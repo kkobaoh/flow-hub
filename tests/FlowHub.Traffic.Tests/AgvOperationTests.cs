@@ -125,7 +125,7 @@ public class AgvOperationTests
     [Fact]
     public void 搬送のあるAGVは行き先がなく待機中でもどかさない()
     {
-        // 搬送元や搬送先に着いてから、キャリアを下げるまでの間など（docs/domain.md「搬送も移動もない AGV」）
+        // 搬送元や搬送先に着いてから、キャリアを下げるまでの間など（docs/domain/traffic.md「搬送も移動もない AGV」）
         var agv = Idle(Agv1);
         agv.HasTransport = true;
 
@@ -164,7 +164,7 @@ public class AgvOperationTests
     [Fact]
     public void 塞がれていて計画が立たないAGVは塞いでいるAGVを待っている()
     {
-        // 行き止まりの2台が、互いに相手のいるパネルを行き先にしている（docs/domain.md「保険：デッドロックを検出して解消する」）
+        // 行き止まりの2台が、互いに相手のいるパネルを行き先にしている（docs/domain/traffic.md「保険：デッドロックを検出して解消する」）
         var agv1 = Idle(Agv1);
         agv1.Destination = new PanelId("S");
         agv1.SetPlanResult(PlanStatus.Blocked, [Agv2]);

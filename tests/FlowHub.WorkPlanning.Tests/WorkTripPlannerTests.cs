@@ -6,7 +6,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.WorkPlanning.Tests;
 
 /// <summary>
-/// 運ぶ先と運ぶワークの選び方（docs/domain.md「ワークの搬送の選び方と順番」）のテスト。
+/// 運ぶ先と運ぶワークの選び方（docs/domain/works.md「ワークの搬送の選び方と順番」）のテスト。
 /// 「受け入れできる」の知らせ1回で、ワークを1個運ぶ。
 /// </summary>
 public class WorkTripPlannerTests

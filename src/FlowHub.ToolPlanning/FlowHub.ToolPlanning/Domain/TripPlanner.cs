@@ -18,7 +18,7 @@ internal sealed record CarrierLoad(ConsumableKind Kind, CarrierCarriage Carriage
 /// <param name="Since">最初に不足を見つけた時刻。</param>
 internal sealed record Shortage(DeviceSerialNumber Device, VarietyId Variety, int Count, DateTimeOffset Since, CarrierLoad Load)
 {
-    /// <summary>搬送の優先度（docs/domain.md「搬送の優先度」。その装置のストッカーの設定の、装置ごとの優先度）。</summary>
+    /// <summary>搬送の優先度（docs/domain/dispatching.md「搬送の優先度」。その装置のストッカーの設定の、装置ごとの優先度）。</summary>
     public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
 }
 

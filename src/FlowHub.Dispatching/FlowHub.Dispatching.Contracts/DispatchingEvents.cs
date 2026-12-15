@@ -68,7 +68,7 @@ public enum UnknownTransportReport
 
 /// <summary>
 /// 搬送に、AGV を割り当てた（割り当てるたびに1回。付け替えで割り当て待ちに戻した搬送を、あとで割り当て直したときも、また出す）。
-/// 上位との連携が、上位へ「AGV を割り当てた」と報告するのに使う（docs/domain.md「上位への報告」。2026-12-14）。
+/// 上位との連携が、上位へ「AGV を割り当てた」と報告するのに使う（docs/domain/host-link.md「上位への報告」。2026-12-14）。
 /// </summary>
 /// <param name="Agv">割り当てた AGV。</param>
 public sealed record TransportAssigned(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv) : IIntegrationEvent;
@@ -80,7 +80,7 @@ public sealed record TransportCompleted(EventMetadata Metadata, TransportId Tran
 public sealed record TransportInterrupted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 
 /// <summary>
-/// 優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。ログに理由を残し、画面で知らせる）。
+/// 優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain/dispatching.md「急ぎの搬送への付け替え」。ログに理由を残し、画面で知らせる）。
 /// 外した搬送は割り当て待ちに戻した。頼んだ側には知らせない（搬送は続いていて、割り当てが変わっただけ）。
 /// </summary>
 /// <param name="Agv">付け替えた AGV。</param>
@@ -113,7 +113,7 @@ public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvSerialNu
 
 /// <summary>
 /// ものを積んだまま止まった AGV の充電残量が下がったので、届ける・返すより充電を先にした。充電しているあいだ、積んだまま充電を待つ
-/// （待ちはじめに1回、画面で知らせる。基本の原則2・5。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+/// （待ちはじめに1回、画面で知らせる。基本の原則2・5。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
 /// </summary>
 public sealed record LoadedAgvWaitingForCharge(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
 

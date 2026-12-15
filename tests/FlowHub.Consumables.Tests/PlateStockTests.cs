@@ -4,7 +4,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>ステーションのプレートの様子、置き場所の様子、プレートを作れるかの判断のテスト（docs/domain.md「ステーション」「プレート」）。</summary>
+/// <summary>ステーションのプレートの様子、置き場所の様子、プレートを作れるかの判断のテスト（docs/domain/consumables.md「ステーション」「プレート」）。</summary>
 public class PlateStockTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");

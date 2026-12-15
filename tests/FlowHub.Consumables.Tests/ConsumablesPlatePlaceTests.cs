@@ -10,7 +10,7 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// プレートに載ったまま置く装置の、置き場所の枚数と、置き場所ごとのストッカーの設定のテスト（docs/domain.md「装置のストッカー」）。
+/// プレートに載ったまま置く装置の、置き場所の枚数と、置き場所ごとのストッカーの設定のテスト（docs/domain/consumables.md「装置のストッカー」）。
 /// </summary>
 public class ConsumablesPlatePlaceTests
 {

@@ -9,7 +9,7 @@ namespace FlowHub.Dispatching.Tests;
 /// <summary>配車の窓口のテスト：急ぎの搬送への付け替え。</summary>
 public class DispatchingReassignmentTests
 {
-    // ---- 急ぎの搬送への付け替え（docs/domain.md「急ぎの搬送への付け替え」） ----
+    // ---- 急ぎの搬送への付け替え（docs/domain/dispatching.md「急ぎの搬送への付け替え」） ----
 
     [Fact]
     public async Task 優先度の高い搬送が来たら搬送元へ移動中のAGVを付け替え外した搬送は割り当て待ちに戻して知らせる()

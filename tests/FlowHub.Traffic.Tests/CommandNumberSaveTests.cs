@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// コマンドの番号を、再起動しても続きから数えられるように保存することのテスト（docs/domain.md「動作コマンドの受信の確認」）。
+/// コマンドの番号を、再起動しても続きから数えられるように保存することのテスト（docs/domain/traffic.md「動作コマンドの受信の確認」）。
 /// 番号は、頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんを保存する。
 /// </summary>
 /// <remarks>十字路：N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。</remarks>

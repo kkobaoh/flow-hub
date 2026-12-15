@@ -7,7 +7,7 @@ AGV がものを受け渡す相手（装置、ステーション、ローダー�
 
 - プロジェクト：本体 `FlowHub.Equipment`、公開の型 `FlowHub.Equipment.Contracts`
 - DB：スキーマ `equipment`（`devices`、`stations`、`loaders`）。装置を使っている相手（`EquipmentHolder`）、同じ種類でなければならない装置の組（`DeviceKindGroup`）、窓口が出した許可は、DB に残しません。
-- 全体の話は、ここには書き写しません。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、仕様は [docs/domain.md](../../docs/domain.md) の「シリアルナンバー（装置、ステーション、ローダー、AGV）」「受け渡しの手順」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
+- 全体の話は、ここには書き写しません。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、仕様は [docs/domain/works.md](../../docs/domain/works.md) の「シリアルナンバー（装置、ステーション、ローダー、AGV）」と [docs/domain/traffic.md](../../docs/domain/traffic.md) の「受け渡しの手順」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 

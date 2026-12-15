@@ -48,7 +48,7 @@ internal abstract record AcceptorKind
 
     /// <summary>
     /// そのワークが、この相手を使うか（この相手のところにいる、戻る予定、行く予定）。使うワークがあるあいだは、この相手を消したり、形を変えたり、
-    /// ワークの設定を外したりしない（docs/domain.md「ワークを使っているローダーと装置の設定」）。
+    /// ワークの設定を外したりしない（docs/domain/system.md「ワークを使っているローダーと装置の設定」）。
     /// </summary>
     /// <param name="reserved">そのワークが予約した運ぶ先（なければ null）。</param>
     /// <param name="counting">

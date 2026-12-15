@@ -6,7 +6,7 @@ using FlowHub.Traffic.Domain;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// 区間の番号（動作コマンドの番号）は、直近の決めた数（1000 個）だけ覚えることのテスト（docs/domain.md「動作コマンドの受信の確認」。2026-12-11 に決定）。
+/// 区間の番号（動作コマンドの番号）は、直近の決めた数（1000 個）だけ覚えることのテスト（docs/domain/traffic.md「動作コマンドの受信の確認」。2026-12-11 に決定）。
 /// それより古い番号の完了の通知は「古い通知」として捨てる（ログだけ）。覚えている範囲の中では、動作コマンドの番号かで分ける扱いを変えない。
 /// </summary>
 public class MotionNumberMemoryTests

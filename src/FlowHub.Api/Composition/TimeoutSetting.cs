@@ -85,7 +85,7 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>コネクテッドで、頼みを待たせる期限の設定のキー（既定 30分。頼みを受けた時刻から数える）。</summary>
     public const string HostHoldLimitKey = "HostLink:HoldLimit";
 
-    /// <summary>コネクテッドで、頼みを待たせる期限（過ぎたら、装置の知らせを待たずに、スタンダードと同じに運ぶ。docs/domain.md「待たせる期限」）。</summary>
+    /// <summary>コネクテッドで、頼みを待たせる期限（過ぎたら、装置の知らせを待たずに、スタンダードと同じに運ぶ。docs/domain/host-link.md「待たせる期限」）。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting HostHoldLimit(string? written) =>
         Parse(HostHoldLimitKey, HostHoldSettings.DefaultHoldLimit, "装置の知らせを待たせている頼みは、受けてから {0} 秒過ぎたら、知らせを待たずに運びます", written);

@@ -3,7 +3,7 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 上位システムとの連携のモード（docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// </summary>
 public sealed class HostLinkModesTests
 {

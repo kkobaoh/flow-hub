@@ -7,7 +7,7 @@
 - 参照してよい相手：`FlowHub.BuildingBlocks`、マップ、ルーティング、全台の経路の計画（どれも Contracts だけ）。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs` です。
 - 全体の話は、ここには書き写しません。次の文書を読みます。
   - コンテキストの間の依存、設計の観点：[AGENTS.md](../../AGENTS.md)
-  - 仕様：[docs/domain.md](../../docs/domain.md)（「AGV の走行」「デッドロックの防止」「コントロールステータス」「充電しているかの見分け方」）
+  - 仕様：[docs/domain/traffic.md](../../docs/domain/traffic.md)（「AGV の走行」「デッドロックの防止」「コントロールステータス」）、[docs/domain/dispatching.md](../../docs/domain/dispatching.md)（「充電しているかの見分け方」）
   - AGV との通信の形：[docs/agv-protocol.md](../../docs/agv-protocol.md)
   - 全体の図：[docs/diagrams/](../../docs/diagrams/README.md)
 
@@ -113,7 +113,7 @@ flowchart LR
 
 - DB を開く入り口は `TrafficDatabase.OpenAsync` です。`ITrafficStore` を返します。
 - マイグレーションは `Infrastructure/Migrations`（PostgreSQL 用だけ）にあります。
-- 再起動すると、コマンドの番号とコントロールステータスと走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）は、DB から戻します（`RegisterAgv` で戻す。docs/domain.md「外部とのやり取りと、再起動の決まり」。RX-7、RX-20）。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したままです。待っているコマンドは、番号と「渡したか」を変えずに戻し、AGV が受け取っていなければ、次の GET で渡します。異常・緊急停止中・位置リセット待ちは、その段階のまま戻ります（配車へ知らせるイベントは出し直しません）。
+- 再起動すると、コマンドの番号とコントロールステータスと走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）は、DB から戻します（`RegisterAgv` で戻す。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。RX-7、RX-20）。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したままです。待っているコマンドは、番号と「渡したか」を変えずに戻し、AGV が受け取っていなければ、次の GET で渡します。異常・緊急停止中・位置リセット待ちは、その段階のまま戻ります（配車へ知らせるイベントは出し直しません）。
 - 切り離し中（戻す先が決まっていない）の AGV は、走行を戻したあとに予約を外します（マップの上にいないため。2026-12-11 に決定）。
 - 再起動すると消えるもの：まだ渡していない区間、行き先、充電残量、搬送があるか、緊急停止が長引いたかを測るタイマー（緊急停止中のまま戻した AGV は、起動した時刻から数え直す）。
 - 走行は、後始末（`CompleteChangeAsync`）で、番号の保存のあとに、処理の中で変わった AGV のぶんをまとめて1回で保存します（`SaveChangedTravels`）。保存に失敗したら、番号の保存と同じく例外をそのまま投げます。

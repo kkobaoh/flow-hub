@@ -10,7 +10,7 @@ namespace FlowHub.Api.Tests;
 
 /// <summary>
 /// ロールを保存したあと、そのロールを持つ人の画面とのつながりを切るのに失敗したときのテスト
-/// （保存は済んでいるので「保存した」を返し、ログと画面で利用者の管理者に知らせる。docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定）。
+/// （保存は済んでいるので「保存した」を返し、ログと画面で利用者の管理者に知らせる。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定）。
 /// </summary>
 public sealed class RoleScreenDisconnectionTests
 {

@@ -4,7 +4,7 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 上位システムとの通信の設定：報告を送る先の上位の URL と、上位からの窓口を守るキー（docs/domain.md「ワークのスタンダードで作ったもの」、docs/host-protocol.md）。
+/// 上位システムとの通信の設定：報告を送る先の上位の URL と、上位からの窓口を守るキー（docs/domain/host-link.md「ワークのスタンダードで作ったもの」、docs/host-protocol.md）。
 /// 上位と連携するモード（スタンダードかコネクテッド）を選んだのに、URL がないか読めないとき、キーがないときは、既定で動かさない：起動のときに、ログに残して起動を止める
 /// （<see cref="HostConnectionCheck"/>。報告が届かないまま、頼みだけ受けて物を動かさないため。守られていない窓口で、頼みを受けないため）。
 /// 仮の上位（シミュレーター。設定の <see cref="SimulatedHostKey"/>）を使うときは、URL は使わず、キーもなくてよい。

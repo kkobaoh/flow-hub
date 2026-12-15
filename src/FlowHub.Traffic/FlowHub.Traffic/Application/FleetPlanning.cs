@@ -7,7 +7,7 @@ using FlowHub.Traffic.Domain;
 namespace FlowHub.Traffic.Application;
 
 /// <summary>
-/// 全台の経路の計画（docs/domain.md「全台の経路の計画」）。全台の様子を全台の経路の計画（PathPlanning）の入力に写して計画させ、
+/// 全台の経路の計画（docs/domain/traffic.md「全台の経路の計画」）。全台の様子を全台の経路の計画（PathPlanning）の入力に写して計画させ、
 /// 結果を各 AGV のまだ渡していない区間と、パネルごとの通る順番に入れ替える。
 /// </summary>
 /// <remarks>

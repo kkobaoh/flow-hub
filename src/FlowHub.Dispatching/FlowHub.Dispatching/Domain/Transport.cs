@@ -128,7 +128,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     }
 
     /// <summary>
-    /// 急ぎの搬送のために、AGV を外してよいか（docs/domain.md「急ぎの搬送への付け替え」）：搬送元へ移動の段階で、一時停止中でなく、
+    /// 急ぎの搬送のために、AGV を外してよいか（docs/domain/dispatching.md「急ぎの搬送への付け替え」）：搬送元へ移動の段階で、一時停止中でなく、
     /// AGV 自身が搬送元でなく、取りやめを頼まれておらず、まだ一度も外されていない。
     /// </summary>
     public bool CanBeReleased =>
@@ -195,7 +195,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
     /// <summary>
     /// 受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。受け渡しの途中で中断していたら、完了を正として受け渡しは済んだと記録し、
-    /// 「受け渡しの途中で中断した」を解く（中断したまま。やり直せて、取りやめても所在不明にしない。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// 「受け渡しの途中で中断した」を解く（中断したまま。やり直せて、取りやめても所在不明にしない。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
     /// </summary>
     public TransportEventResult OnTransferCompleted()
     {
@@ -336,7 +336,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>
     /// AGV が異常になった。搬送を中断して知らせる。すでに中断していれば、何もしない（中断したときの段階と、受け渡しの途中で中断した覚えを残す）。
     /// 受け渡しの許可を頼んだあとか、キャリアの上げ下げのコマンドを出したあとなら、積んだか降ろしたかわからないので
-    /// 「受け渡しの途中で中断した」にする（やり直せない。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// 「受け渡しの途中で中断した」にする（やり直せない。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
     /// </summary>
     public IReadOnlyList<TransportAction> Interrupt()
     {
@@ -352,7 +352,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>
     /// 位置リセットで、交通整理が渡したキャリアの上げ下げを捨てた（緊急停止したかどうかによらず、位置リセットの完了で呼ぶ）。
     /// 上げ下げの段階で、そのコマンドを出していたら、積んだか降ろしたかわからないので「受け渡しの途中で中断した」にして知らせる
-    /// （やり直せない。人が現物を確かめて取りやめる。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// （やり直せない。人が現物を確かめて取りやめる。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
     /// 上げ下げの段階でないか、コマンドを出さずにおいたなら、何もしない（一時停止を外せば、出さずにおいたコマンドを出す）。
     /// </summary>
     public IReadOnlyList<TransportAction> OnCarrierCommandDiscarded() =>

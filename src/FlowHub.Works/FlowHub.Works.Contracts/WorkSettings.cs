@@ -34,7 +34,7 @@ public sealed record FrameTypeId
     public override string ToString() => Value;
 }
 
-/// <summary>ワークの形（docs/domain.md「ワークの種類とサイズ」）。</summary>
+/// <summary>ワークの形（docs/domain/works.md「ワークの種類とサイズ」）。</summary>
 public enum WorkForm
 {
     /// <summary>フレームに載っている。</summary>
@@ -45,7 +45,7 @@ public enum WorkForm
 }
 
 /// <summary>
-/// 装置のワークの設定。これを持つ装置が「ワークを扱う装置」になる（docs/domain.md「装置とのやり取り（ワーク）」）。
+/// 装置のワークの設定。これを持つ装置が「ワークを扱う装置」になる（docs/domain/works.md「装置とのやり取り（ワーク）」）。
 /// </summary>
 public sealed record DeviceWorkSetting
 {
@@ -85,7 +85,7 @@ public sealed record DeviceWorkSetting
 
 /// <summary>
 /// ローダーのワークの設定（入庫する形、出庫する形、置ける数）。ローダーの登録（シリアルナンバー、受け渡しパネル）は Equipment が持つ
-/// （docs/domain.md「ローダーと入出庫」）。
+/// （docs/domain/works.md「ローダーと入出庫」）。
 /// </summary>
 public sealed record LoaderWorkSetting
 {
@@ -148,7 +148,7 @@ public sealed record LoaderNotConfigured : LoaderSettingState
 /// <summary>ローダーの一覧の1行（登録と、ワークの設定）。</summary>
 public sealed record LoaderEntry(LoaderRegistration Registration, LoaderSettingState Setting);
 
-/// <summary>入庫したワークに、レシピ・サイズ・優先度を指定するのはだれか（現場ごとに1つだけ。docs/domain.md「レシピ」）。</summary>
+/// <summary>入庫したワークに、レシピ・サイズ・優先度を指定するのはだれか（現場ごとに1つだけ。docs/domain/works.md「レシピ」）。</summary>
 public enum DesignationSource
 {
     /// <summary>画面で人が指定する。</summary>
@@ -211,13 +211,13 @@ public enum WorkSettingChangeResult
 
     /// <summary>
     /// そのローダーか装置を使うワーク（いる、戻る予定、行く予定）があるので、消せない・形を変えられない・ワークの設定を外せない
-    /// （docs/domain.md「ワークを使っているローダーと装置の設定」）。
+    /// （docs/domain/system.md「ワークを使っているローダーと装置の設定」）。
     /// </summary>
     UsedByWorks,
 }
 
 /// <summary>
-/// ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ）の窓口。画面で登録する（docs/domain.md「ワーク搬送」）。
+/// ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ）の窓口。画面で登録する（docs/domain/works.md「ワーク搬送」）。
 /// </summary>
 public interface IWorkSettings
 {

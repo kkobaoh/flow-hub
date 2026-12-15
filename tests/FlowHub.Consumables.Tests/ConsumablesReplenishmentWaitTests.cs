@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// 補充を頼んでから決めた時間入庫されないときの知らせのテスト（docs/domain.md「届けるときの選び方」。2026-12-10 に決定）。
+/// 補充を頼んでから決めた時間入庫されないときの知らせのテスト（docs/domain/consumables.md「届けるときの選び方」。2026-12-10 に決定）。
 /// </summary>
 public class ConsumablesReplenishmentWaitTests
 {

@@ -18,7 +18,7 @@ public sealed record PlateRequestId
 }
 
 /// <summary>
-/// プレートの要る置き場所（設定があり、プレートも頼んでいる途中のプレートもない）。docs/domain.md「装置のストッカー」。
+/// プレートの要る置き場所（設定があり、プレートも頼んでいる途中のプレートもない）。docs/domain/consumables.md「装置のストッカー」。
 /// </summary>
 /// <param name="Contents">載せる品種と個数（品種の ID の順）。</param>
 /// <param name="Designated">その装置へ指名された、載せる品種の消耗品（ステーションにあるもの。ID の順）。</param>

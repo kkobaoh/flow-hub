@@ -3,7 +3,7 @@ using System.Globalization;
 namespace FlowHub.Map.Contracts;
 
 /// <summary>
-/// 画面に描くための情報の検証（docs/domain.md「パネルとマップ」）。違反をすべて集める。
+/// 画面に描くための情報の検証（docs/domain/traffic.md「パネルとマップ」）。違反をすべて集める。
 /// </summary>
 internal static class MapDrawingValidator
 {

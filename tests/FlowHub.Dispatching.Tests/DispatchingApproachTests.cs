@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
-/// 寄せておく頼み（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）のテスト：空の AGV を1台、受け渡しパネルの手前のパネルへ寄せる。
+/// 寄せておく頼み（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「先回り」）のテスト：空の AGV を1台、受け渡しパネルの手前のパネルへ寄せる。
 /// </summary>
 /// <remarks>
 /// 通常パネル A1 と A2 がつながり、A1 に受け渡しパネル S と充電ピンのある待機パネル CP、A2 に受け渡しパネル D がつながる。

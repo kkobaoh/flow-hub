@@ -64,7 +64,7 @@ public sealed class RecipeStep : IEquatable<RecipeStep>
     public override int GetHashCode() => Devices.Count;
 }
 
-/// <summary>レシピ。ワークをどの装置にどの順番で運び、どのデバイスデータで加工をリクエストするか（docs/domain.md「レシピ」）。</summary>
+/// <summary>レシピ。ワークをどの装置にどの順番で運び、どのデバイスデータで加工をリクエストするか（docs/domain/works.md「レシピ」）。</summary>
 public sealed class Recipe : IEquatable<Recipe>
 {
     /// <exception cref="ArgumentException">工程がないとき。</exception>

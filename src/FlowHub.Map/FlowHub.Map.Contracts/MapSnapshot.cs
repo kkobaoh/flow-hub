@@ -58,7 +58,7 @@ public sealed class MapSnapshot
 
     /// <summary>
     /// 公開済みの版を、残してあるとおりに読み直す（公開したときに確かめてあるので、今の検証に合わなくても作る）。
-    /// 今の検証に合わないところは、一緒に返す（あとから検証の決まりが足されたとき。docs/domain.md「マップの版」）。
+    /// 今の検証に合わないところは、一緒に返す（あとから検証の決まりが足されたとき。docs/domain/traffic.md「マップの版」）。
     /// </summary>
     internal static (MapSnapshot Snapshot, IReadOnlyList<MapValidationError> Problems) Restore(
         IEnumerable<Panel> panels, IEnumerable<Connection> connections, MapValidationOptions options, MapDrawing drawing)
@@ -74,7 +74,7 @@ public sealed class MapSnapshot
 
     /// <summary>
     /// 行き止まりのパネル（受け渡しパネル、待機パネル）に、前進で入ってきたときの向き。前進でだけ入り、後退でだけ出て、回転できないので、
-    /// そこにいる AGV は、いつもこの向き（docs/domain.md「パネルの種類」）。
+    /// そこにいる AGV は、いつもこの向き（docs/domain/traffic.md「パネルの種類」）。
     /// </summary>
     /// <exception cref="ArgumentException">パネルがないか、行き止まりでないとき。</exception>
     public Heading EntryHeadingOf(PanelId panel)

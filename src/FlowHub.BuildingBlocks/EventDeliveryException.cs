@@ -2,7 +2,7 @@ namespace FlowHub.BuildingBlocks;
 
 /// <summary>
 /// イベントを受けた処理（ハンドラー）が失敗した。どのイベントを、どのハンドラーが、どの流れで処理しそこねたかを持つ。
-/// 自動ではやり直さない。受け取った側が、わけをログと画面で知らせ、人が確かめる（docs/domain.md「応答時間」）。
+/// 自動ではやり直さない。受け取った側が、わけをログと画面で知らせ、人が確かめる（docs/domain/system.md「応答時間」）。
 /// </summary>
 /// <remarks><see cref="AggregateException.InnerExceptions"/> は、ハンドラーが投げた例外そのもの（<see cref="Failures"/> と同じ順）。</remarks>
 public sealed class EventDeliveryException : AggregateException

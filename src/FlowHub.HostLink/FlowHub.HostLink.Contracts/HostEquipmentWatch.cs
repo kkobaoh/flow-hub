@@ -4,7 +4,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Contracts;
 
-// ワークのコネクテッド：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
+// ワークのコネクテッド：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」）。
 // 知らせは、見える化と、手前で待たせる判断に使う。知らせだけでは物を運ばず、ワークの記録と所在も変えない。装置には指示を出さない。
 
 /// <summary>装置かローダーの知らせを受けた結果。</summary>
@@ -191,7 +191,7 @@ public sealed record HostTransportHeldBack(EventMetadata Metadata, HostCommandId
 
 /// <summary>
 /// 待たせていた上位の頼みを、配車へ頼んだ（待っていた知らせが来た。または、待たせる期限を過ぎた）。選んだわけをログに残すために知らせる。
-/// 期限を過ぎて運ぶときは、画面のメッセージでも知らせる（docs/domain.md「待たせる期限」）。
+/// 期限を過ぎて運ぶときは、画面のメッセージでも知らせる（docs/domain/host-link.md「待たせる期限」）。
 /// </summary>
 /// <param name="Basis">配車へ頼むことにしたもと（知らせが来た、待たせる期限を過ぎた）。</param>
 /// <param name="Detail">選んだわけ。</param>
@@ -208,7 +208,7 @@ public enum HostReleaseBasis
 }
 
 /// <summary>
-/// 頼みを待たせる決めごと（設定で決める。ワークのコネクテッド。docs/domain.md「待たせる期限」）。
+/// 頼みを待たせる決めごと（設定で決める。ワークのコネクテッド。docs/domain/host-link.md「待たせる期限」）。
 /// </summary>
 public sealed record HostHoldSettings
 {

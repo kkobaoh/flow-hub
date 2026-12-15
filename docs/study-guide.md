@@ -11,7 +11,7 @@
 
 ## 第0段：前提を頭に入れる（写経はしない）
 
-- [ ] [domain.md](domain.md) の用語と [screens.md](screens.md) の画面一覧を読む
+- [ ] [domain.md](domain.md)（目次。中身は `domain/` の6ファイル）の用語と [screens.md](screens.md) の画面一覧を読む
 - [ ] [architecture.md](architecture.md) の「コンテキスト」と「依存の向き」の表を読む
 - [ ] [Directory.Build.props](../Directory.Build.props)、[Directory.Packages.props](../Directory.Packages.props)、[global.json](../global.json) に目を通す
 

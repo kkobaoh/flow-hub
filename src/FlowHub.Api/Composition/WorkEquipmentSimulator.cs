@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// ワークを扱う装置とローダーの仮の相手（本物との通信の形は未定。docs/domain.md「装置とのやり取り（ワーク）」「ローダーと入出庫」）。
+/// ワークを扱う装置とローダーの仮の相手（本物との通信の形は未定。docs/domain/works.md「装置とのやり取り（ワーク）」「ローダーと入出庫」）。
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

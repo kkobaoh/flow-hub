@@ -19,7 +19,7 @@ public sealed record OperatorName
 }
 
 /// <summary>
-/// 消耗品のこれまでの動きの1件（docs/domain.md「消耗品のこれまでの動き」）。
+/// 消耗品のこれまでの動きの1件（docs/domain/consumables.md「消耗品のこれまでの動き」）。
 /// </summary>
 /// <param name="Consumable">消耗品の ID。削除したあとも、同じ ID で残す。</param>
 /// <param name="At">起きた日時。</param>

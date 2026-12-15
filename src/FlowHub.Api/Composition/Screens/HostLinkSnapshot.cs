@@ -3,7 +3,7 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>
-/// 画面の頭に出す、上位システムとの連携の様子の読み元（docs/domain.md「上位と連携するときの画面」）：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか。
+/// 画面の頭に出す、上位システムとの連携の様子の読み元（docs/domain/host-link.md「上位と連携するときの画面」）：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか。
 /// </summary>
 /// <param name="Modes">種類ごとのモード（起動のときの設定で決まり、動いているあいだは変わらない）。</param>
 /// <param name="Connection">上位との通信の様子（上位と連携していなければ「連携していない」）。</param>

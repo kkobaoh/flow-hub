@@ -5,7 +5,7 @@ namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
 /// プレートの置き場所1つの、ストッカーの設定（載せる品種と個数、装置ごとの優先度）。
-/// 置き場所は消耗品の種類を持たず、設定した品種から決まる（docs/domain.md「装置のストッカー」）。
+/// 置き場所は消耗品の種類を持たず、設定した品種から決まる（docs/domain/consumables.md「装置のストッカー」）。
 /// </summary>
 public sealed record PlatePlaceSetting
 {

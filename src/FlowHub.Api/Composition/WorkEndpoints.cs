@@ -127,7 +127,7 @@ internal static partial class WorkEndpoints
     /// <summary>上位と連携しているときの、上位の役割の操作の結果（断った。何も変えていない）。</summary>
     internal const string LeftToHost = "leftToHost";
 
-    /// <summary>上位の役割の操作。上位と連携していれば、頼みの中身を見ずに断る（docs/domain.md「上位と連携するときの画面」）。</summary>
+    /// <summary>上位の役割の操作。上位と連携していれば、頼みの中身を見ずに断る（docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
     private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<string>> action)
     {
         if (hostRoleOnScreen)

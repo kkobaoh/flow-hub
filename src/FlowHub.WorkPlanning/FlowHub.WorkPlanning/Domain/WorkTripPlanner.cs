@@ -77,7 +77,7 @@ internal sealed record UnplannedWork(WorkId Work, WorkNotPlannedReason Reason);
 internal sealed record WorkTripPlan(IReadOnlyList<PlannedWorkTrip> Trips, IReadOnlyList<UnplannedWork> Unplanned);
 
 /// <summary>
-/// 運ぶ先と運ぶワークを選ぶ（docs/domain.md「ワークの搬送の選び方と順番」）。副作用のない計算。
+/// 運ぶ先と運ぶワークを選ぶ（docs/domain/works.md「ワークの搬送の選び方と順番」）。副作用のない計算。
 /// ワークを順（優先度 → 待ち始めた時刻 → 入庫した時刻 → ID）に並べ、先のワークから、
 /// 受け入れできる候補のうち一番近いもの（同じなら先に知らせたもの、それも同じならシリアルナンバーの順）を選ぶ。
 /// 知らせ1回で、ワークを1個運ぶ。

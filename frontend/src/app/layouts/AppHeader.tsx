@@ -31,7 +31,7 @@ export interface AppHeaderProps {
 
 const HOST_LINK_UNKNOWN: HostLinkIndicator = { kind: 'unknown' };
 
-/** 上位との通信が切れているあいだ、帯のすぐ下に出す知らせ（docs/domain.md「上位と連携するときの画面」）。 */
+/** 上位との通信が切れているあいだ、帯のすぐ下に出す知らせ（docs/domain/host-link.md「上位と連携するときの画面」）。 */
 const HOST_DISCONNECTED =
   '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。';
 

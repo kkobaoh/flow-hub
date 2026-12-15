@@ -6,7 +6,7 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.ToolPlanning.Domain;
 
 /// <summary>
-/// 不足と回収が始まった時刻の覚え（docs/domain.md「必要時刻」）。最初に見つけた時刻を必要時刻にし、続いているあいだは変えない。
+/// 不足と回収が始まった時刻の覚え（docs/domain/consumables.md「必要時刻」）。最初に見つけた時刻を必要時刻にし、続いているあいだは変えない。
 /// 続かなくなったもの（判断に出てこなかったもの）は忘れる。
 /// </summary>
 internal sealed class NeedClock
@@ -49,7 +49,7 @@ internal sealed class NeedClock
     }
 }
 
-/// <summary>搬送の優先度の決め方（docs/domain.md「搬送の優先度」）。</summary>
+/// <summary>搬送の優先度の決め方（docs/domain/dispatching.md「搬送の優先度」）。</summary>
 internal static class TransportPriorities
 {
     /// <summary>装置ごとの優先度を、配車に渡す搬送の優先度にする。</summary>
@@ -135,7 +135,7 @@ internal static class CargoCounts
     }
 }
 
-/// <summary>プレートを頼む順（docs/domain.md「搬送の優先度」）。</summary>
+/// <summary>プレートを頼む順（docs/domain/dispatching.md「搬送の優先度」）。</summary>
 internal static class PlateRequestOrder
 {
     /// <summary>プレートの要る置き場所を、優先度の順（同じなら必要時刻、装置の ID、置き場所の番号の順）に並べる。</summary>

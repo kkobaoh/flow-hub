@@ -80,7 +80,7 @@ internal sealed partial class LoadedAgvWaitingForChargeNotifier(ILogger<LoadedAg
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。選んだ理由をログに残す。基本の原則5）。</summary>
+/// <summary>優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain/dispatching.md「急ぎの搬送への付け替え」。選んだ理由をログに残す。基本の原則5）。</summary>
 internal sealed partial class TransportReassignedNotifier(ILogger<TransportReassignedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReassigned>
 {
     public Task HandleAsync(TransportReassigned integrationEvent, CancellationToken cancellationToken)

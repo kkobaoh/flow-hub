@@ -30,7 +30,7 @@ internal interface IHostEquipmentRepository
 /// <summary>
 /// 上位との連携の窓口（ワークのスタンダードとコネクテッド）。上位からの搬送の頼みを受けて配車へ頼み、取りやめと「物が外へ出た」の知らせを受け、
 /// 配車とワークの管理のイベントから、進み具合と所在の変化を、報告の帳面（<see cref="HostReportBook"/>）へ書く。
-/// docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」。
+/// docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」。
 /// </summary>
 /// <remarks>
 /// <para>受けるか断るかの判断は Domain（<see cref="HostTransportRules"/>）。この窓口は、ロックを取って今の様子を読み、決めたことを実行する。</para>

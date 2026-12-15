@@ -45,7 +45,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
     /// <summary>
     /// 許可を断った搬送の、許可を判断し直す（画面から。ユーザーがストッカーを直したあと）。許可できれば装置へ出す。
-    /// また断っても、画面の通知は重ねて出さず、結果で返す（docs/domain.md「許可を断ったあとの頼み直し」）。
+    /// また断っても、画面の通知は重ねて出さず、結果で返す（docs/domain/consumables.md「許可を断ったあとの頼み直し」）。
     /// </summary>
     public async Task<PermissionRetryResult> RetryTransferPermissionAsync(TransportId transport, CancellationToken cancellationToken)
     {

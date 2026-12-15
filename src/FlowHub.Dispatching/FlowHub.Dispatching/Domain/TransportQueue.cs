@@ -46,7 +46,7 @@ internal sealed class TransportQueue
     /// </summary>
     /// <param name="costOf">AGV の今の位置から、搬送元の受け渡しパネルまでの移動コスト。経路が見つからなければ null。</param>
     /// <param name="isSpecialTransfer">特殊消耗品受け渡しパネルか（搬送元か搬送先がそうなら、走れる AGV にだけ割り当てる）。</param>
-    /// <param name="active">搬送中の AGV と、その搬送（急ぎの搬送へ付け替える候補。docs/domain.md「急ぎの搬送への付け替え」）。省略したら付け替えない。</param>
+    /// <param name="active">搬送中の AGV と、その搬送（急ぎの搬送へ付け替える候補。docs/domain/dispatching.md「急ぎの搬送への付け替え」）。省略したら付け替えない。</param>
     public IReadOnlyList<Assignment> AssignWaiting(
         IEnumerable<AgvCandidate> candidates,
         Func<AgvCandidate, PanelId, TimeSpan?> costOf,

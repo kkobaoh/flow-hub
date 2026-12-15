@@ -8,7 +8,7 @@ export type SuspensionNotReady = 'positionReset' | 'notAuto' | null;
  * 中断した搬送をやり直せるか。
  * - allowed：やり直せる。duringTransfer：受け渡しの途中で中断したので、取りやめだけ。
  * - leftToHost：上位の頼みの搬送なので、やり直さず、取りやめだけ（中断は上位へ報告してあり、上位の次の頼みを待つ。
- *   docs/domain.md「中断した搬送のやり直しと取りやめ」）。「やり直す」は出さない。受け渡しの途中で中断していても、こちらにする。
+ *   docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。「やり直す」は出さない。受け渡しの途中で中断していても、こちらにする。
  */
 export type SuspensionRetry = 'allowed' | 'duringTransfer' | 'leftToHost';
 

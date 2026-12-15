@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// ステーションに出す消耗品を頼み、返った ID を確かめるテスト（docs/domain.md「搬送の優先度」。plan.md SP-1）。
+/// ステーションに出す消耗品を頼み、返った ID を確かめるテスト（docs/domain/dispatching.md「搬送の優先度」。plan.md SP-1）。
 /// </summary>
 public class ConsumablesStationPickTests
 {

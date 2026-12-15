@@ -30,7 +30,7 @@ public enum AgvState
 }
 
 /// <summary>
-/// マニュアルで、今走らせているもの（docs/domain.md「コントロールステータス」。走っている途中は、別の指示を受け付けない）。
+/// マニュアルで、今走らせているもの（docs/domain/traffic.md「コントロールステータス」。走っている途中は、別の指示を受け付けない）。
 /// </summary>
 public enum ManualActivity
 {
@@ -79,7 +79,7 @@ public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState 
     public IReadOnlyList<PanelId> ReservedPanels { get; init; } = [];
 
     /// <summary>
-    /// 通信が切れているおそれがあるか（最後に GET か通知が来てから、決めた時間たった。docs/domain.md「AGV との通信」）。
+    /// 通信が切れているおそれがあるか（最後に GET か通知が来てから、決めた時間たった。docs/domain/traffic.md「AGV との通信」）。
     /// 新しい搬送の割り当ての候補にしない。また来たら false に戻る。
     /// </summary>
     public bool ContactMaybeLost { get; init; }
@@ -94,7 +94,7 @@ public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState 
     public AgvWaiting Waiting { get; init; } = AgvWaiting.None;
 }
 
-/// <summary>走る途中で待っているわけ（docs/domain.md「AGV の走行」。2026-12-05 に決定）。</summary>
+/// <summary>走る途中で待っているわけ（docs/domain/traffic.md「AGV の走行」。2026-12-05 に決定）。</summary>
 public abstract record AgvWaiting
 {
     private protected AgvWaiting()
@@ -163,7 +163,7 @@ public enum MoveResult
     Waiting,
 }
 
-/// <summary>AGV が知らせた、充電しているか（docs/domain.md「充電しているかの見分け方」）。</summary>
+/// <summary>AGV が知らせた、充電しているか（docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
 public enum AgvChargingReport
 {
     /// <summary>知らせていない（最後の充電残量の通知に添えていなかったか、まだ届いていない）。</summary>
@@ -176,7 +176,7 @@ public enum AgvChargingReport
     NotCharging,
 }
 
-/// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める。docs/domain.md「充電しているかの見分け方」）。</summary>
+/// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める。docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
 public enum AgvChargingStatus
 {
     /// <summary>わからない（AGV が充電しているかを知らせていない）。</summary>

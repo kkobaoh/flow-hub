@@ -16,7 +16,7 @@ public interface IMapStore
 
     /// <summary>
     /// 今の版が、今の検証の決まりに合わないところ（起動のときに読み直した版が、あとから足した決まりに合わないとき）。
-    /// 空でなければ、直して公開し直すまで、運転をスタートさせない（docs/domain.md「マップの版」）。公開した版は、いつも空。
+    /// 空でなければ、直して公開し直すまで、運転をスタートさせない（docs/domain/traffic.md「マップの版」）。公開した版は、いつも空。
     /// </summary>
     IReadOnlyList<MapValidationError> CurrentProblems { get; }
 

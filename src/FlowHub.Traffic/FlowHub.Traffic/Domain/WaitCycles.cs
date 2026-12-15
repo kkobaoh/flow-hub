@@ -78,7 +78,7 @@ internal sealed record Escape(AgvSerialNumber Agv, PanelId Standby, string Reaso
 internal sealed record NoEscape : EscapeDecision;
 
 /// <summary>
-/// 待ちの輪を解くために逃がす AGV と待機パネルを選ぶ（docs/domain.md「保険：デッドロックを検出して解消する」）。
+/// 待ちの輪を解くために逃がす AGV と待機パネルを選ぶ（docs/domain/traffic.md「保険：デッドロックを検出して解消する」）。
 /// </summary>
 internal static class Escapes
 {
@@ -112,7 +112,7 @@ internal static class Escapes
     }
 }
 
-/// <summary>待ちのグラフの作り方（docs/domain.md「デッドロックの防止」）。</summary>
+/// <summary>待ちのグラフの作り方（docs/domain/traffic.md「デッドロックの防止」）。</summary>
 internal static class WaitGraphs
 {
     /// <summary>

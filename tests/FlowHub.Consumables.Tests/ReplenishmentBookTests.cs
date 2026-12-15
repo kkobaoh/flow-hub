@@ -3,7 +3,7 @@ using FlowHub.Consumables.Domain;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>補充の頼みと、入庫の予定の台帳のテスト（docs/domain.md「ステーション」）。</summary>
+/// <summary>補充の頼みと、入庫の予定の台帳のテスト（docs/domain/consumables.md「ステーション」）。</summary>
 public class ReplenishmentBookTests
 {
     private static readonly VarietyId DrillA = new("DR-A");

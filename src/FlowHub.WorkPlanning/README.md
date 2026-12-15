@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.WorkPlanning`、公開の型 `FlowHub.WorkPlanning.Contracts`
 - DB：持ちません。頼んだ搬送はメモリーにだけ持ちます。知らせの予約はワークの管理が持ち、これも DB に残しません。再起動したら、知らせはまだ使っていないに戻り、選び直して頼み直します。
-- 仕様：[docs/domain.md](../../docs/domain.md) の「ワークの搬送の選び方と順番」「ワークを運ぶキャリア」「ローダーと入出庫」
+- 仕様：[docs/domain/works.md](../../docs/domain/works.md) の「ワークの搬送の選び方と順番」「ワークを運ぶキャリア」「ローダーと入出庫」
 - 全体の中での位置（コンテキストの間の依存、配車に渡す搬送の要求の形）：[docs/diagrams/README.md](../../docs/diagrams/README.md) と、リポジトリ直下の AGENTS.md
 
 ## システム構成

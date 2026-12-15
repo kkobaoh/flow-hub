@@ -78,7 +78,7 @@ internal sealed record SlotsDecided(IReadOnlyList<CargoSlot> Slots) : SlotDecisi
 internal sealed record SlotsRefused(TransferRefusalReason Reason, IReadOnlyList<ConsumableId> Consumables) : SlotDecision;
 
 /// <summary>
-/// 装置のストッカーのスロットの決め方（docs/domain.md「装置のストッカー」）。記録と、完了を待っている受け渡しから決める、副作用のない計算。
+/// 装置のストッカーのスロットの決め方（docs/domain/consumables.md「装置のストッカー」）。記録と、完了を待っている受け渡しから決める、副作用のない計算。
 /// </summary>
 internal static class SlotPlanner
 {

@@ -16,7 +16,7 @@ internal enum RequestCheck
 }
 
 /// <summary>
-/// 割り当て済みの要求が、まるごと要らなくなったかの判断（docs/domain.md「搬送の優先度」）。副作用のない計算。
+/// 割り当て済みの要求が、まるごと要らなくなったかの判断（docs/domain/dispatching.md「搬送の優先度」）。副作用のない計算。
 /// </summary>
 internal static class UnneededRequests
 {

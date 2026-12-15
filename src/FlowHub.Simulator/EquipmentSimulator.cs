@@ -134,7 +134,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
             await target.ReportTransferCompletedAsync(transport, side, ids, token).ConfigureAwait(false);
             if (side == TransferSide.Unload)
             {
-                // 降ろしたものは、すぐに、指示された入れ先のスロットに入れたと知らせる（docs/domain.md「装置から受け取る情報」）
+                // 降ろしたものは、すぐに、指示された入れ先のスロットに入れたと知らせる（docs/domain/consumables.md「装置から受け取る情報」）
                 foreach (var item in cargo)
                 {
                     await target.ReportStoredInStockerAsync(device, item.Consumable, item.Slot, token).ConfigureAwait(false);

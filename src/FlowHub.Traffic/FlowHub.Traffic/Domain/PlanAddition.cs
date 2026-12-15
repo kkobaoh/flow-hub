@@ -3,7 +3,7 @@ using FlowHub.Map.Contracts;
 namespace FlowHub.Traffic.Domain;
 
 /// <summary>
-/// 動かす頼みの AGV を、全台の計画を立て直さずに一番あとに足せるか（docs/domain.md「全台の経路の計画」）。
+/// 動かす頼みの AGV を、全台の計画を立て直さずに一番あとに足せるか（docs/domain/traffic.md「全台の経路の計画」）。
 /// </summary>
 internal enum PlanAdditionCheck
 {

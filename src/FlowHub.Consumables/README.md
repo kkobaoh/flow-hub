@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.Consumables`、公開の型 `FlowHub.Consumables.Contracts`
 - 参照してよい相手：BuildingBlocks、Equipment、Dispatching、Map（どれも Contracts だけ。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）
-- 全体の中での位置は [docs/diagrams/](../../docs/diagrams/README.md)、仕様は [docs/domain.md](../../docs/domain.md)（「消耗品」「ステーション」「装置のストッカー」「プレート」「搬送の優先度」）を見ます。ここには、このプロジェクトの中身だけを書きます。
+- 全体の中での位置は [docs/diagrams/](../../docs/diagrams/README.md)、仕様は [docs/domain/consumables.md](../../docs/domain/consumables.md)（「消耗品」「ステーション」「装置のストッカー」「プレート」）と [docs/domain/dispatching.md](../../docs/domain/dispatching.md)（「搬送の優先度」）を見ます。ここには、このプロジェクトの中身だけを書きます。
 
 ## システム構成
 

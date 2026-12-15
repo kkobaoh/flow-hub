@@ -52,7 +52,7 @@ internal sealed record NoNumberRecount : NumberRecount;
 
 /// <summary>
 /// GET の「前回受け取った番号」が、まだ渡していない番号（今の番号より大きい）だったので、その次から数え直した
-/// （docs/domain.md「コマンドの番号」。DB を戻したときなど）。
+/// （docs/domain/traffic.md「コマンドの番号」。DB を戻したときなど）。
 /// </summary>
 /// <param name="LastIssued">数え直す前の今の番号（最後に付けた番号。まだ付けていなければ 0）。</param>
 /// <param name="LastReceived">AGV が知らせてきた、前回受け取った番号。</param>
@@ -70,7 +70,7 @@ internal sealed record NumbersRecounted(long LastIssued, long LastReceived) : Nu
 /// <param name="motionNumbersKept">区間の番号（動作コマンドの番号）を、直近から何個覚えるか（既定 1000。1 以上）。</param>
 internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null, int motionNumbersKept = AgvTravel.DefaultMotionNumbersKept)
 {
-    /// <summary>区間の番号を、直近から覚える数の既定（docs/domain.md「動作コマンドの受信の確認」。2026-12-11 に決定）。</summary>
+    /// <summary>区間の番号を、直近から覚える数の既定（docs/domain/traffic.md「動作コマンドの受信の確認」。2026-12-11 に決定）。</summary>
     public const int DefaultMotionNumbersKept = 1000;
 
     private readonly ITurnGate _turnGate = turnGate ?? AlwaysMyTurn.Instance;

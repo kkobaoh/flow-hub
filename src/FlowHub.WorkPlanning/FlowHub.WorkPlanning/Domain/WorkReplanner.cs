@@ -28,7 +28,7 @@ internal sealed record ReplanInput(IReadOnlyList<MovableWork> Movable, IReadOnly
 internal sealed record ReplanDecision(IReadOnlyList<(PlannedWorkTrip Trip, MovableWork Work)> Trips, IReadOnlyList<WaitingReason> Waiting);
 
 /// <summary>
-/// ワークの選び直しの判断（docs/domain.md「ワークの搬送の選び方と順番」）。副作用のない計算。
+/// ワークの選び直しの判断（docs/domain/works.md「ワークの搬送の選び方と順番」）。副作用のない計算。
 /// 材料をそろえ（<see cref="Prepare"/>）、呼び出す側が距離を見積もったあとで選び（<see cref="Decide"/>）、前に知らせた待つわけとの差分を返す（<see cref="ToNotice"/>）。
 /// </summary>
 internal static class WorkReplanner

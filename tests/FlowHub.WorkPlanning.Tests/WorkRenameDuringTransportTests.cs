@@ -8,7 +8,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.WorkPlanning.Tests;
 
 /// <summary>
-/// 仮の ID を、搬送の途中で本当の ID に直したときのテスト（docs/domain.md「ローダーと入出庫」）。
+/// 仮の ID を、搬送の途中で本当の ID に直したときのテスト（docs/domain/works.md「ローダーと入出庫」）。
 /// 配車・ワークの搬送計画・受け渡しは、ワークを変わらない内部の番号で覚えるので、頼んだ搬送や出した許可は止まらない。
 /// 出した許可は変えず（相手は、許可で伝えた ID で完了を知らせる）、これからの受け渡しから新しい ID を伝える。
 /// </summary>

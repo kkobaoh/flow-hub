@@ -2,7 +2,7 @@ namespace FlowHub.Traffic.Contracts;
 
 /// <summary>
 /// AGV ごとの走行（位置、パネルの予約、渡した区間）の保存場所。サーバーを再起動しても、走っている途中の AGV の通り道を予約したまま戻すために使う
-/// （docs/domain.md「外部とのやり取りと、再起動の決まり」）。中身の文字列の形は、交通整理が決める（保存場所は、そのまま残すだけ）。
+/// （docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。中身の文字列の形は、交通整理が決める（保存場所は、そのまま残すだけ）。
 /// </summary>
 public interface IAgvTravelStore
 {

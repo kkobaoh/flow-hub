@@ -2,7 +2,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Equipment.Tests;
 
-/// <summary>装置の種類（どんな加工ができるか。docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）のテスト。</summary>
+/// <summary>装置の種類（どんな加工ができるか。docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）のテスト。</summary>
 public class DeviceKindTests
 {
     [Fact]

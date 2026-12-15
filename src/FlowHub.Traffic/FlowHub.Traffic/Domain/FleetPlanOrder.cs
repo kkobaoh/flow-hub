@@ -20,7 +20,7 @@ internal enum PlanningRole
 }
 
 /// <summary>
-/// 全台の計画で、どの AGV を動かし、どの AGV を障害物にするかと、動かす AGV を計画する順番（docs/domain.md「全台の経路の計画」）。
+/// 全台の計画で、どの AGV を動かし、どの AGV を障害物にするかと、動かす AGV を計画する順番（docs/domain/traffic.md「全台の経路の計画」）。
 /// </summary>
 internal static class FleetPlanOrder
 {

@@ -4,7 +4,7 @@ namespace FlowHub.Equipment.Contracts;
 
 /// <summary>
 /// 装置の種類（どんな加工ができるか）。自由に入れる文字で、前後の空白は落とす。大文字と小文字は区別する。
-/// 装置の種類が同じ装置どうしが、「同じ加工ができる装置」（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
+/// 装置の種類が同じ装置どうしが、「同じ加工ができる装置」（docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
 /// </summary>
 public sealed record DeviceKind
 {

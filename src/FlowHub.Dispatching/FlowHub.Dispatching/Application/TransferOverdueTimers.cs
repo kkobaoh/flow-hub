@@ -16,7 +16,7 @@ internal sealed record TransferOverdueTicket(TransportId Transport, long Number,
 /// タイマーの登録（<see cref="Start"/>、<see cref="TryEnd"/>）は、配車の窓口のロックの中で使う。時間が過ぎたときの処理（<c>onElapsed</c>）は、
 /// 窓口がロックを取って行う。その処理は、だれも待たずに走る（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口
 /// （<see cref="AttachFailures"/>）へ、どの処理かを添えて渡す（ログと画面で知らせるのは組み立て。自動ではやり直さない。
-/// docs/domain.md「イベントを受けた処理が失敗したとき」と同じ扱い）。口をつないでいなければ、例外はタイマーの処理のタスクに残す。
+/// docs/domain/system.md「イベントを受けた処理が失敗したとき」と同じ扱い）。口をつないでいなければ、例外はタイマーの処理のタスクに残す。
 /// 走っている処理の覚え（<see cref="WhenIdleAsync"/> のため）だけは、タイマーのスレッドからも触るので、自前のロックで守る。
 /// </remarks>
 internal sealed class TransferOverdueTimers(TimeProvider timeProvider) : IDisposable

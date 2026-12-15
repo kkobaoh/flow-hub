@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 後始末（イベントを届ける、画面へ様子を送る）の失敗を、ログと画面で知らせる（基本の原則5。docs/domain.md「応答時間」）。
+/// 後始末（イベントを届ける、画面へ様子を送る）の失敗を、ログと画面で知らせる（基本の原則5。docs/domain/system.md「応答時間」）。
 /// 画面の操作は結果を先に返すので、ここで知らせないと、続きの処理の失敗がログにしか残らない。
 /// </summary>
 internal static partial class AfterWorkFailures

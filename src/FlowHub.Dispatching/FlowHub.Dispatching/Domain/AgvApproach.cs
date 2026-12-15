@@ -23,7 +23,7 @@ internal abstract record AgvApproachChoice
 }
 
 /// <summary>
-/// 寄せておく頼みの判断（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。副作用のない計算。
+/// 寄せておく頼みの判断（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。副作用のない計算。
 /// </summary>
 internal static class AgvApproachRules
 {

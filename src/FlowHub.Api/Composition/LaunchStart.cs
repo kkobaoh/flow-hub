@@ -7,7 +7,7 @@ namespace FlowHub.Api.Composition;
 
 /// <summary>
 /// 起動したときにスタートする設定（<c>System:StartOnLaunch</c>）で、運転状態をスタートにする。
-/// マップが公開されていなくて断られたら、スタートせず、そのことをログと画面で知らせる（基本の原則5。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+/// マップが公開されていなくて断られたら、スタートせず、そのことをログと画面で知らせる（基本の原則5。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
 /// </summary>
 internal static partial class LaunchStart
 {

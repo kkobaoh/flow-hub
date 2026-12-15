@@ -111,7 +111,7 @@ public sealed record WaitingForAgv : TransportProgress;
 /// <param name="Paused">一時停止しているか（運転状態の停止、AGV の緊急停止など）。</param>
 public sealed record AssignedTo(AgvSerialNumber Agv, AssignedTransportStage Stage, bool Paused) : TransportProgress;
 
-/// <summary>受け渡しの許可を、いま出してよいか（許可を断った搬送の頼み直しに使う。docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
+/// <summary>受け渡しの許可を、いま出してよいか（許可を断った搬送の頼み直しに使う。docs/domain/consumables.md「許可を断ったあとの頼み直し」）。</summary>
 public enum TransferReadiness
 {
     /// <summary>出してよい（運転状態がスタートで、搬送は受け渡し待ち。一時停止も中断もしていない）。</summary>

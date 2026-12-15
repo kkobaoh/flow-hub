@@ -11,7 +11,7 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// ステーションの扱える消耗品の種類のテスト（docs/domain.md「ステーション」）。
+/// ステーションの扱える消耗品の種類のテスト（docs/domain/consumables.md「ステーション」）。
 /// </summary>
 public class ConsumablesStationKindTests
 {

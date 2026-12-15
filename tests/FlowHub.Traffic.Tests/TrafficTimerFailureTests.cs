@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// タイマーの処理で起きた例外を、組み立てがつないだ口へ知らせることのテスト（docs/domain.md「イベントを受けた処理が失敗したとき」と同じ扱い。やり直さない）。
+/// タイマーの処理で起きた例外を、組み立てがつないだ口へ知らせることのテスト（docs/domain/system.md「イベントを受けた処理が失敗したとき」と同じ扱い。やり直さない）。
 /// </summary>
 /// <remarks>
 /// 一本道 P1 →(0度) P2 →(0度) P3 で、AG0001 は P1 から P3 へ、AG0002 は P3 から P1 へ向かい、待ちの輪になる（<see cref="CrossingPlanner"/>）。

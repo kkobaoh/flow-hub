@@ -1,6 +1,6 @@
 # 応答時間を測るテスト
 
-docs/domain.md の「応答時間」の目標（AGV・装置100台の見本で、AGV の通知 200ms、全台の計画・画面 1秒）を守れているかを測ります。
+docs/domain/system.md の「応答時間」の目標（AGV・装置100台の見本で、AGV の通知 200ms、全台の計画・画面 1秒）を守れているかを測ります。
 
 - 重いので、ふだんの `dotnet test` には含めません。
 - 流し方：`dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true`

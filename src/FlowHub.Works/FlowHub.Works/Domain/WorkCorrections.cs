@@ -3,7 +3,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Domain;
 
-/// <summary>異常のワークの所在の手直しの決まり（副作用のない計算）。docs/domain.md「装置とのやり取り（ワーク）」。</summary>
+/// <summary>異常のワークの所在の手直しの決まり（副作用のない計算）。docs/domain/works.md「装置とのやり取り（ワーク）」。</summary>
 internal static class WorkCorrections
 {
     /// <summary>
@@ -89,7 +89,7 @@ internal static class WorkCorrections
     }
 
     /// <summary>
-    /// 異常のワークの所在だけを直す（上位の頼みで運ぶワーク。レシピを持たないので、進み具合は見ず、変えない。docs/domain.md「ワークのスタンダードで作ったもの」）。
+    /// 異常のワークの所在だけを直す（上位の頼みで運ぶワーク。レシピを持たないので、進み具合は見ず、変えない。docs/domain/host-link.md「ワークのスタンダードで作ったもの」）。
     /// 直せるのは、<see cref="Check"/> と同じく、異常のワーク（所在不明、AGV の中、装置の上で要確認）だけ。相手には、ワークの設定があること。
     /// 所在は、ローダーの上か、装置の上で加工中（加工の段階は知らないので、上位の頼みで降ろしたときと同じに持つ）。
     /// 形は、次に運ぶときの搬送元の形に合わせる（装置は出す形、ローダーは入庫する形）。待ち始めた時刻を今にし、予約を解く。

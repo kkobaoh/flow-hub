@@ -5,7 +5,7 @@ using FlowHub.Traffic.Domain;
 namespace FlowHub.Traffic.Application;
 
 /// <summary>
-/// 充電の見張り（docs/domain.md「充電」）。充電ピンのあるパネルに止まっている時間を測り、充電しているかを決め、
+/// 充電の見張り（docs/domain/dispatching.md「充電」）。充電ピンのあるパネルに止まっている時間を測り、充電しているかを決め、
 /// 「充電できていない」になったら知らせる。
 /// </summary>
 /// <remarks>

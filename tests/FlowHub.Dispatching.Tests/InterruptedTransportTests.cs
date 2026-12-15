@@ -6,7 +6,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
-/// 中断した搬送のやり直しと取りやめ（docs/domain.md「中断した搬送のやり直しと取りやめ」）のテスト。
+/// 中断した搬送のやり直しと取りやめ（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）のテスト。
 /// </summary>
 public class InterruptedTransportTests
 {
@@ -99,7 +99,7 @@ public class InterruptedTransportTests
         Assert.Equal([new MoveAgv(Agv, Station.Panel)], raised.Actions);
     }
 
-    // ---- 上げ下げの途中で異常になった（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
+    // ---- 上げ下げの途中で異常になった（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
 
     /// <summary>上げ下げの5つの段階のどれかまで進める（どれも、上げ下げのコマンドをもう出している）。</summary>
     private static void ToCarrierStage(Transport t, string stage)
@@ -270,7 +270,7 @@ public class InterruptedTransportTests
         Assert.Equal([new NotifyCompleted(transport.Id)], outcome.Actions);
     }
 
-    // ---- 受け渡しの途中で中断したあとに届いた完了（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
+    // ---- 受け渡しの途中で中断したあとに届いた完了（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
 
     [Fact]
     public void 積み込みの途中で中断したあとに完了が届いたら積んだと記録して搬送先へ向かうところからやり直せる()

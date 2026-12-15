@@ -19,7 +19,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 {
     /// <summary>
     /// 再起動したときに、AGV が積んでいたので頼みを終えたプレート（読み込む前の記録。積んだ搬送が残らないので、プレートも所在不明。
-    /// 届け先の置き場所は「確かめてください」にした。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。読み込む前は空。
+    /// 届け先の置き場所は「確かめてください」にした。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。D9）。読み込む前は空。
     /// </summary>
     public IReadOnlyList<PlateRequestRecord> PlatesLostOnRestart { get; private set; } = [];
 
@@ -149,7 +149,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             state.ReplenishmentWatch.Restored(configuration.OutstandingReplenishments);
 
             // 届ける搬送を頼んでいたプレート：搬送は残らないので、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直す。
-            // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。
+            // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。D9）。
             // 届け先の置き場所は「確かめてください」にして、人が解くまで頼まない（DB にも残す。2026-12-11 に決定）
             var lostPlates = new List<PlateRequestRecord>();
             foreach (var request in state.PlateRequests.WithDelivery())
@@ -257,7 +257,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
         SetStockerSettingCoreAsync(device, counts, priorities, places: null, cancellationToken);
 
     /// <summary>
-    /// 装置のストッカーの設定を、スロットの設定とプレートの置き場所ごとの設定のまとめて変える（docs/domain.md「装置のストッカー」）。
+    /// 装置のストッカーの設定を、スロットの設定とプレートの置き場所ごとの設定のまとめて変える（docs/domain/consumables.md「装置のストッカー」）。
     /// </summary>
     /// <param name="places">プレートの置き場所ごとの設定（設定する置き場所だけ。ない置き場所は設定なしになる）。</param>
     /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>

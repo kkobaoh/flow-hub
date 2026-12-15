@@ -3,7 +3,7 @@ using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
-/// 消耗品の種類（docs/domain.md「加工の種類と消耗品の種類」）。コードで決め、画面からは加えたり消したりしない。
+/// 消耗品の種類（docs/domain/consumables.md「加工の種類と消耗品の種類」）。コードで決め、画面からは加えたり消したりしない。
 /// 運び方（プレート搬送か、専用 AGV 搬送か）は、消耗品の種類で決まる。
 /// </summary>
 public abstract record ConsumableKind

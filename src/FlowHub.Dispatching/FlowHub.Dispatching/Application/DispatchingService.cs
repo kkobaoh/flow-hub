@@ -249,7 +249,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
 
     /// <summary>
     /// 搬送を取りやめる。割り当て前なら待ち行列から外して <see cref="TransportCanceledBeforeAssignment"/> で知らせる。割り当てたあとなら、AGV へのコマンドの単位で取りやめる
-    /// （docs/domain.md「搬送の流れ」）。運転状態が停止でも受け付ける。
+    /// （docs/domain/dispatching.md「搬送の流れ」）。運転状態が停止でも受け付ける。
     /// </summary>
     /// <remarks>知らない搬送（忘れた搬送など）なら、遅れて届いた取りやめとして捨てる（<see cref="TransportCancelResult.UnknownTransport"/>）。</remarks>
     public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
@@ -273,14 +273,14 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
         });
 
     /// <summary>
-    /// 中断した搬送をやり直す（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
+    /// 中断した搬送をやり直す（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
     /// </summary>
     /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
     public Task<InterruptedTransportResult> RetryInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>
         OnInterruptedAsync(id, (transport, view) => transport.Retry(view.CarrierRaised), cancellationToken);
 
     /// <summary>
-    /// 中断した搬送を取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
+    /// 中断した搬送を取りやめる（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
     /// </summary>
     /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
     public Task<InterruptedTransportResult> CancelInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>
@@ -493,7 +493,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
         });
 
     /// <summary>
-    /// 通路にいる、システムが動かす AGV を、待機パネルへ動かして止める（docs/domain.md「スタートから停止にしたとき」）。
+    /// 通路にいる、システムが動かす AGV を、待機パネルへ動かして止める（docs/domain/dispatching.md「スタートから停止にしたとき」）。
     /// 充電ピンのある待機パネル、一番近い待機パネル、一番近い受け渡しパネルの順に選び、どれも空いていなければその場で止めて知らせる。
     /// 取り合うときは、充電残量が少ない AGV（わからなければ最後）、同じなら空いている候補に近い AGV から決める。
     /// </summary>
@@ -618,7 +618,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
 
     /// <summary>
     /// 通信が切れているおそれのあった AGV から、また GET か通知が来た（交通整理から）。割り当ての候補に戻ったので、待っている搬送を割り当て直す
-    /// （docs/domain.md「AGV との通信」）。
+    /// （docs/domain/traffic.md「AGV との通信」）。
     /// </summary>
     internal Task OnAgvContactRestoredAsync(AgvContactRestored restored, CancellationToken cancellationToken) =>
         RunAsync(async () =>

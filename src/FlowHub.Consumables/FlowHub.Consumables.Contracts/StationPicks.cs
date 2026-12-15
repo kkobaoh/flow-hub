@@ -20,7 +20,7 @@ public sealed record PickCount
 }
 
 /// <summary>
-/// ステーションに出してもらう、1往復ぶんの消耗品（docs/domain.md「搬送の優先度」）。どの消耗品を出すかはステーションが決める（先入れ先出し）。
+/// ステーションに出してもらう、1往復ぶんの消耗品（docs/domain/dispatching.md「搬送の優先度」）。どの消耗品を出すかはステーションが決める（先入れ先出し）。
 /// </summary>
 /// <param name="Counts">品種ごとの個数（指名したものも数に入る）。</param>
 /// <param name="Designated">出してもらうよう指名した消耗品。</param>

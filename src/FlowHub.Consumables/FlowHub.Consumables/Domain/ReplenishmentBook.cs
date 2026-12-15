@@ -4,7 +4,7 @@ using FlowHub.Consumables.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// 補充の頼みと、入庫の予定の台帳（docs/domain.md「ステーション」）。品種ごとの「頼んで、まだ入庫されていない数」、
+/// 補充の頼みと、入庫の予定の台帳（docs/domain/consumables.md「ステーション」）。品種ごとの「頼んで、まだ入庫されていない数」、
 /// 前もって登録した「入庫する ID と品種の対応」、品種の対応なしに入庫した ID を持つ。
 /// </summary>
 internal sealed class ReplenishmentBook

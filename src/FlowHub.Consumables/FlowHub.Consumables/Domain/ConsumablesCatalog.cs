@@ -4,7 +4,7 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// 消耗品の管理の構成（docs/domain.md「消耗品」「装置のストッカー」「ステーション」）。加工の種類、プレートの種類、消耗品の種類の設定、
+/// 消耗品の管理の構成（docs/domain/consumables.md「消耗品」「装置のストッカー」「ステーション」）。加工の種類、プレートの種類、消耗品の種類の設定、
 /// 品種、装置、ステーション、装置ごとのストッカーの設定を持ち、互いの決まり（設定に使えるか、ストッカーの設定を保存できるか）を確かめる。
 /// </summary>
 /// <remarks>

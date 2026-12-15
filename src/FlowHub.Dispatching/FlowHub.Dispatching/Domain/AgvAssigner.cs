@@ -72,7 +72,7 @@ internal sealed record AgvCandidate(
     public bool CanTakeTransport => IsIdle && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge);
 
     /// <summary>
-    /// 搬送中で、急ぎの搬送へ付け替えてよい状態か（走行中か待機中で、オート。充電に向かっていない。docs/domain.md「急ぎの搬送への付け替え」）。
+    /// 搬送中で、急ぎの搬送へ付け替えてよい状態か（走行中か待機中で、オート。充電に向かっていない。docs/domain/dispatching.md「急ぎの搬送への付け替え」）。
     /// 今の搬送が付け替えてよい段階かは、搬送の側で決める。
     /// </summary>
     public bool Reassignable { get; init; }

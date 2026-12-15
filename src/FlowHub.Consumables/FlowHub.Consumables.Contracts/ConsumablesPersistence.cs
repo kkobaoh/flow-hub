@@ -231,7 +231,7 @@ public sealed record PlateNeededSinceConfiguration(DeviceSerialNumber Device, in
 public sealed record PlatePlaceToCheckConfiguration(DeviceSerialNumber Device, int Place);
 
 /// <summary>
-/// 再起動しても残す、消耗品1個の記録（docs/domain.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。
+/// 再起動しても残す、消耗品1個の記録（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。
 /// 届ける・回収する予約は残さない（搬送が残らないため。再起動したら判断し直す）。
 /// </summary>
 public sealed record StoredConsumable(ConsumableId Id, ConsumableVariety Variety, StoredKind Kind, ConsumableCondition Condition, ConsumableLocation Location, NeedsCheckReason Check)

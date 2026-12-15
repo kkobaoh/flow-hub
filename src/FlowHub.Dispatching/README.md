@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.Dispatching`、公開の型 `FlowHub.Dispatching.Contracts`
 - DB：スキーマ `dispatching`（`agv_types`、`agvs`、`charging_defaults`）。AGV の種類の充電の値、AGV のキャリアの種類、充電の既定値を残します。搬送と待ち行列はメモリーにだけ持ちます（再起動したら、頼んだ側が判断し直して頼み直す）。
-- 全体の話は、ここには書き写しません。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、仕様は [docs/domain.md](../../docs/domain.md) の「配車」「搬送の流れ」「急ぎの搬送への付け替え」「充電」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
+- 全体の話は、ここには書き写しません。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、仕様は [docs/domain/dispatching.md](../../docs/domain/dispatching.md) の「配車」「搬送の流れ」「急ぎの搬送への付け替え」「充電」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 
@@ -66,7 +66,7 @@ flowchart LR
 |---|---|---|
 | 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`）、取りやめる（`CancelTransportAsync`、`CancelAsync`）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
-| 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
+| 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain/host-link.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
 | 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
 | 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
 | 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
@@ -157,7 +157,7 @@ flowchart LR
 ```
 
 - 割り当てをやり直すきっかけは、搬送を頼まれた、搬送が終わった・取りやめた、AGV が空いた（アラームクリア、位置リセットの完了、コントロールステータスの切り替え、通信が戻った `AgvContactRestored`）、充電残量がわかった・回復した、スタートにした、です。どれも `AssignWaitingAsync` を通ります。
-- 通信が切れているおそれのある AGV（`AgvView.ContactMaybeLost`）は、待機中の候補にも付け替えの候補にもしません（`AgvDispatch.CandidateFrom`。今の搬送はそのまま。docs/domain.md「AGV との通信」）。
+- 通信が切れているおそれのある AGV（`AgvView.ContactMaybeLost`）は、待機中の候補にも付け替えの候補にもしません（`AgvDispatch.CandidateFrom`。今の搬送はそのまま。docs/domain/traffic.md「AGV との通信」）。
 - 急ぎの搬送への付け替えは、待機中の AGV で割り当てられなかったときだけ試します。外せるのは、搬送元へ移動の段階で、一時停止中でなく、取りやめを頼まれておらず、まだ一度も外されていない搬送です（`Transport.CanBeReleased`）。外す搬送は、優先度が一番低いもの、同じなら急ぎの搬送元に近い AGV の順に選びます（`UrgentReassignment.Choose`）。
 - 停止中は、割り当て、充電に向かわせること、次のコマンドを出すことをしません。取りやめに要るコマンドだけは出します。
   - 停止で止める先（待機パネルなど）へ動かした搬送の AGV が、そこに着いた知らせは、段階と合わないとしません（`Transport.ParkAt`。スタートしたら忘れます）。
@@ -390,7 +390,7 @@ classDiagram
 
 ### 寄せておく頼み（先回り）
 
-docs/domain.md「コネクテッドの中身」の「先回り」と「先回りで作ったもの」（仮に決めたものは、そこと docs/open-issues.md の C11）。
+docs/domain/host-link.md「コネクテッドの中身」の「先回り」と「先回りで作ったもの」（仮に決めたものは、そこと docs/open-issues.md の C11）。
 
 - **寄せる先** は、受け渡しパネルに隣り合う通常パネルです（`AgvApproachRules.SpotOf`。受け渡しパネルは、ふさぎません）。選べなければ、寄せません。
 - **寄せる AGV** は、搬送の割り当ての候補（`AgvDispatch.CandidateFrom`）のうち、搬送を割り当ててよく、ものを積んでおらず、キャリアの種類が合い、ほかへ寄せていないもので、寄せる先に一番近い1台です（`AgvApproachRules.Choose`。近さが同じなら、搬送の割り当てと同じ順）。いなければ、待たずに断ります（頼んだ側が、頼み直します）。

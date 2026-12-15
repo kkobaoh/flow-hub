@@ -103,7 +103,7 @@ public sealed record NeededByGiven : HostNeededBy
 }
 
 /// <summary>
-/// 上位からの、ワークの搬送の頼み（1往復ぶん。ワークは1個）。docs/domain.md「上位からの搬送の頼み」。
+/// 上位からの、ワークの搬送の頼み（1往復ぶん。ワークは1個）。docs/domain/host-link.md「上位からの搬送の頼み」。
 /// </summary>
 /// <param name="Command">コマンド ID。</param>
 /// <param name="Work">運ぶワークの ID。</param>
@@ -135,7 +135,7 @@ public sealed record HostRequestAccepted(HostWaitingReason Waiting) : HostReques
 /// <summary>断った。</summary>
 public sealed record HostRequestRefused(HostRequestRefusal Reason) : HostRequestAnswer;
 
-/// <summary>頼みを断るわけ（docs/domain.md「上位からの搬送の頼み」）。</summary>
+/// <summary>頼みを断るわけ（docs/domain/host-link.md「上位からの搬送の頼み」）。</summary>
 public enum HostRequestRefusal
 {
     /// <summary>読めない頼み（通信の形を読む窓口が返す）。</summary>
@@ -194,7 +194,7 @@ public enum HostWaitingReason
     NoRoute,
 
     /// <summary>
-    /// 搬送先の装置が「受け入れできる」と知らせていない（コネクテッド。積まずに待ち、知らせが来たら運ぶ。docs/domain.md「コネクテッドの中身」）。
+    /// 搬送先の装置が「受け入れできる」と知らせていない（コネクテッド。積まずに待ち、知らせが来たら運ぶ。docs/domain/host-link.md「コネクテッドの中身」）。
     /// </summary>
     DestinationNotAccepting,
 
@@ -225,7 +225,7 @@ public enum HostCancelResult
 
 /// <summary>
 /// 画面から、待たせている頼み（コネクテッド：装置の知らせを待っていて、まだ配車へ頼んでいない頼み）を取りやめた結果
-/// （docs/domain.md「モードごとの原則に合わせて決めたこと」の 4）。
+/// （docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 4）。
 /// </summary>
 public enum HostHeldCancelResult
 {
@@ -249,7 +249,7 @@ public enum HostTakenOutResult
     UnknownWork,
 }
 
-/// <summary>搬送の進み具合（docs/domain.md「上位への報告」）。</summary>
+/// <summary>搬送の進み具合（docs/domain/host-link.md「上位への報告」）。</summary>
 public enum HostTransportProgress
 {
     /// <summary>受けた。</summary>
@@ -375,7 +375,7 @@ public sealed record HostWorkLocation(WorkId Work, HostWorkPlace Place);
 public sealed record HostSystemStatus(HostOperationState Operation);
 
 /// <summary>
-/// AGV の位置と様子（上位の「AGV の一覧」の問い合わせに答える形。docs/domain.md「上位への報告」）。中身は、交通整理が公開している AGV の様子。
+/// AGV の位置と様子（上位の「AGV の一覧」の問い合わせに答える形。docs/domain/host-link.md「上位への報告」）。中身は、交通整理が公開している AGV の様子。
 /// </summary>
 /// <param name="Agv">AGV の ID。</param>
 /// <param name="Position">今の位置（パネルと向き。わからないこともある）。</param>

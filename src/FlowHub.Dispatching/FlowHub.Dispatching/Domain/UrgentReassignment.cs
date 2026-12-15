@@ -3,7 +3,7 @@ using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Dispatching.Domain;
 
 /// <summary>
-/// 急ぎの搬送へ、まだ積んでいない AGV を付け替えるかを決める（docs/domain.md「急ぎの搬送への付け替え」）。副作用のない計算。
+/// 急ぎの搬送へ、まだ積んでいない AGV を付け替えるかを決める（docs/domain/dispatching.md「急ぎの搬送への付け替え」）。副作用のない計算。
 /// </summary>
 internal static class UrgentReassignment
 {

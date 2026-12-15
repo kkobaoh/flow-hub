@@ -31,7 +31,7 @@ internal sealed record ConsumableItem(
 }
 
 /// <summary>
-/// 消耗品の台帳（docs/domain.md「消耗品」「ステーション」「配車」）。消耗品の記録と、それに付く予約（届ける、回収する）、廃棄リクエスト、
+/// 消耗品の台帳（docs/domain/consumables.md「消耗品」「ステーション」「配車」）。消耗品の記録と、それに付く予約（届ける、回収する）、廃棄リクエスト、
 /// 出庫の頼み、指名、入庫した順、出したステーションを、1つにまとめて持つ。
 /// </summary>
 /// <remarks>

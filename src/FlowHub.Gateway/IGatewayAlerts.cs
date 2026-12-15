@@ -9,7 +9,7 @@ namespace FlowHub.Gateway;
 public interface IGatewayAlerts
 {
     /// <summary>
-    /// AGV から、意味のわからない通知（知らない種類、壊れた内容）が届いたので、受け付けなかった（docs/domain.md「予期しない通知の扱い」）。
+    /// AGV から、意味のわからない通知（知らない種類、壊れた内容）が届いたので、受け付けなかった（docs/domain/traffic.md「予期しない通知の扱い」）。
     /// </summary>
     /// <param name="body">届いた通知の中身（そのまま）。</param>
     Task UnreadableAgvNotificationAsync(AgvSerialNumber agv, string body, CancellationToken cancellationToken);

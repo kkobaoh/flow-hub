@@ -1,7 +1,7 @@
 namespace FlowHub.HostLink.Contracts;
 
 /// <summary>
-/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 上位システムとの連携のモード（docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// ワークの搬送と消耗品の搬送で、別々に選ぶ（<see cref="HostLinkModes"/>）。
 /// </summary>
 public enum HostLinkMode

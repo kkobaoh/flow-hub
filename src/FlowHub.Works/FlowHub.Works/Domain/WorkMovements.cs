@@ -5,7 +5,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.Works.Domain;
 
 /// <summary>
-/// ワークの受け渡しと加工のリクエストで、所在を変える決まり（副作用のない計算）。docs/domain.md「装置とのやり取り（ワーク）」。
+/// ワークの受け渡しと加工のリクエストで、所在を変える決まり（副作用のない計算）。docs/domain/works.md「装置とのやり取り（ワーク）」。
 /// 所在を変えるものは、ワークがなければ何もしない（知らせも出さない）。所在が変わらなくても、保存はする。
 /// </summary>
 internal static class WorkMovements

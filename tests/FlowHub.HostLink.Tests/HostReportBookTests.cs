@@ -5,7 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 報告の帳面（docs/domain.md「上位への報告」）。報告は DB にため、順番どおりに、届くまで送り直す。届いたら帳面から消す。
+/// 報告の帳面（docs/domain/host-link.md「上位への報告」）。報告は DB にため、順番どおりに、届くまで送り直す。届いたら帳面から消す。
 /// 上限を超えたら古いものから捨てて知らせる。上位へ送るのは、ロックの外。
 /// </summary>
 public class HostReportBookTests

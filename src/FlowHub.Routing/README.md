@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.Routing`（`RoutePlanner` の1ファイルだけ）、公開の型 `FlowHub.Routing.Contracts`
 - DB：持ちません。イベント、ロック、時計も持ちません。
-- 仕様と決めごと：[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」（ルーティングを取り外せるようにする理由、安全は予約で守ること）、[docs/domain.md](../../docs/domain.md) の「パネルの種類」。全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
+- 仕様と決めごと：[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」（ルーティングを取り外せるようにする理由、安全は予約で守ること）、[docs/domain/traffic.md](../../docs/domain/traffic.md) の「パネルの種類」。全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 

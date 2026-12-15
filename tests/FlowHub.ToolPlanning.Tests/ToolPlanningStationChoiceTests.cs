@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.ToolPlanning.Tests;
 
 /// <summary>
-/// 届ける元と返す先のステーションの選び方のテスト（docs/domain.md「ステーション」）。
+/// 届ける元と返す先のステーションの選び方のテスト（docs/domain/consumables.md「ステーション」）。
 /// </summary>
 /// <remarks>
 /// 装置 D1（受け渡しパネル D、スロット3つ）。ステーション S1（パネル P1）と S2（パネル P2）はグラインダーホイールを扱い、S3（パネル P3）はダイシングブレードだけを扱う。

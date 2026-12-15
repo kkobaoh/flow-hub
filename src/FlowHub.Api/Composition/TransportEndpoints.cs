@@ -29,7 +29,7 @@ internal static class TransportEndpoints
 
         var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
 
-        // 待たせている上位の頼みを取りやめる（現場の操作。パーミッションは、搬送の取りやめと同じ。docs/domain.md「モードごとの原則に合わせて決めたこと」の 4）。
+        // 待たせている上位の頼みを取りやめる（現場の操作。パーミッションは、搬送の取りやめと同じ。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 4）。
         // コマンド ID は、上位が付けた文字列なので、URL でなく中身に入れる（上位の窓口の取りやめと同じ）
         group.MapPost("/held/cancel", async (HeldCancelBody body, CancellationToken cancellationToken) =>
         {
@@ -51,7 +51,7 @@ internal static class TransportEndpoints
                 : Results.Json(new { result = ToText(result) });
         });
 
-        // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。
+        // 中断した搬送をやり直す・取りやめる（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
         // 上位の頼みの搬送（要求元が上位との連携）は、やり直しを断る（leftToHost。配車へは頼まない）：中断は上位へ報告してあり、上位の次の頼みを待つ。
         // 取りやめは受ける（取りやめたことは、配車の知らせで、上位へ報告する）。搬送の要求元は変わらないので、ここで読んで判断してよい
         group.MapPost("/{id:long}/retry", (long id, CancellationToken cancellationToken) =>
@@ -61,7 +61,7 @@ internal static class TransportEndpoints
         group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
             OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
 
-        // 受け渡しの許可を断った搬送の、許可を頼み直す（docs/domain.md「許可を断ったあとの頼み直し」）
+        // 受け渡しの許可を断った搬送の、許可を頼み直す（docs/domain/consumables.md「許可を断ったあとの頼み直し」）
         group.MapPost("/{id:long}/retry-permission", async (long id, CancellationToken cancellationToken) =>
             Results.Json(await consumables.RetryTransferPermissionAsync(new TransportId(id), cancellationToken).ConfigureAwait(false) switch
             {

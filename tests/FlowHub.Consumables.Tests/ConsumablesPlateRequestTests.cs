@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// プレートの要る置き場所と、ステーションへのプレートの頼みのテスト（docs/domain.md「ステーション」「装置のストッカー」）。
+/// プレートの要る置き場所と、ステーションへのプレートの頼みのテスト（docs/domain/consumables.md「ステーション」「装置のストッカー」）。
 /// </summary>
 public class ConsumablesPlateRequestTests
 {

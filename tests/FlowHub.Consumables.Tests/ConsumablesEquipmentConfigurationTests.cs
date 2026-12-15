@@ -85,7 +85,7 @@ public class ConsumablesEquipmentConfigurationTests
     [Fact]
     public async Task ストッカーもプレートの置き場所もない装置も加えられる()
     {
-        // ワークだけを扱う装置（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）
+        // ワークだけを扱う装置（docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）
         var f = Setup();
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddDeviceAsync(Layout("D2", "PD2"), Panels, None));

@@ -7,7 +7,7 @@ using FlowHub.Works.Domain;
 namespace FlowHub.Works.Application;
 
 /// <summary>
-/// ワークの受け渡しの窓口（docs/domain.md「装置とのやり取り（ワーク）」）。配車の「許可がほしい」を受けて、装置かローダーにワークの ID つきの許可を出し、
+/// ワークの受け渡しの窓口（docs/domain/works.md「装置とのやり取り（ワーク）」）。配車の「許可がほしい」を受けて、装置かローダーにワークの ID つきの許可を出し、
 /// 完了を受けてワークの所在を変え（積んだら AGV の中、装置で降ろしたら装置の上で加工中、ローダーで降ろしたら出庫した）、配車に伝える。
 /// </summary>
 /// <remarks>
@@ -143,7 +143,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             }
 
             // 所在を書けてから、許可の覚えを消して完了を覚える。書けなければ（例外）、覚えはそのままにし、配車にも伝えない。
-            // 許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱う（消耗品の管理と同じ。docs/domain.md「受け渡しの完了を DB に残せなかったとき」）
+            // 許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱う（消耗品の管理と同じ。docs/domain/system.md「受け渡しの完了を DB に残せなかったとき」）
             pending = found;
             if (transferred != pending.Granted)
             {

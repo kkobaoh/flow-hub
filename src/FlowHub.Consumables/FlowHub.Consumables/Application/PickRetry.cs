@@ -6,7 +6,7 @@ namespace FlowHub.Consumables.Application;
 /// <summary>
 /// ステーションが出す ID を返さなかった（この回は届けないとした）品種の、判断し直し。ステーションと品種ごとに、
 /// 決めた時間（既定 1分）のあとに1回だけ判断し直す（<see cref="StockChanged"/> を公開し、搬送計画が判断をやり直す）。
-/// それでもだめなら、ほかの変化を待つ（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定）。
+/// それでもだめなら、ほかの変化を待つ（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定）。
 /// </summary>
 /// <remarks>
 /// <para>

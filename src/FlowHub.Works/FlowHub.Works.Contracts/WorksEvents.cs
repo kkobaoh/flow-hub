@@ -99,7 +99,7 @@ public sealed record WorkWaitingChanged(EventMetadata Metadata) : IIntegrationEv
 
 /// <summary>
 /// ワークの所在が変わった（積んだ、降ろした、所在不明にした、人が直した、など。記録に加えたときと、記録から外したときは出さない。外したことは <see cref="WorkRemoved"/>）。
-/// 上位システムへの報告のもとにする（docs/domain.md「上位への報告」）。
+/// 上位システムへの報告のもとにする（docs/domain/host-link.md「上位への報告」）。
 /// </summary>
 /// <param name="Work">今の ID。</param>
 /// <param name="Number">変わらない内部の番号。</param>

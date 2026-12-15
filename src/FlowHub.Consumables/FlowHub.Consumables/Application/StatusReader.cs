@@ -258,7 +258,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
     // ---- これまでの動き ----
 
     /// <summary>
-    /// 消耗品のこれまでの動きを、新しい順に読む（docs/domain.md「消耗品のこれまでの動き」）。削除した消耗品の記録も、同じ ID で読める。
+    /// 消耗品のこれまでの動きを、新しい順に読む（docs/domain/consumables.md「消耗品のこれまでの動き」）。削除した消耗品の記録も、同じ ID で読める。
     /// </summary>
     /// <param name="skip">新しいほうから読み飛ばす件数（0以上）。</param>
     /// <param name="take">読む件数（1以上）。</param>

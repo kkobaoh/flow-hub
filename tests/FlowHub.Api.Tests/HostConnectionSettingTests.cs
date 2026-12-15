@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 上位システムとの通信の設定を確かめる（docs/domain.md「ワークのスタンダードで作ったもの」の「上位との通信の形について決まったこと」）。
+/// 上位システムとの通信の設定を確かめる（docs/domain/host-link.md「ワークのスタンダードで作ったもの」の「上位との通信の形について決まったこと」）。
 /// スタンダードを選んだのに、上位の URL がないか読めないとき、キーがないときは、起動を止める。
 /// </summary>
 public sealed class HostConnectionSettingTests

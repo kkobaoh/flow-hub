@@ -75,7 +75,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>充電の見張り。</summary>
     private readonly ChargingWatch _charging;
 
-    /// <summary>待ちの輪の見張り（docs/domain.md「保険：デッドロックを検出して解消する」）。</summary>
+    /// <summary>待ちの輪の見張り（docs/domain/traffic.md「保険：デッドロックを検出して解消する」）。</summary>
     private readonly WaitCycleWatch _waitCycles;
 
     /// <summary>種類が決まっていない AGV（自動で登録したもの）。種類が決まったら、動かす AGV に登録して外す。</summary>
@@ -263,7 +263,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>
     /// AGV を登録する。速さは移動コストの計算に使う（AGV の種類ごとの設定から渡す）。
     /// コントロールステータスは、保存場所から読む（再起動しても残す）。走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）を残してあれば、戻す
-    /// （docs/domain.md「外部とのやり取りと、再起動の決まり」。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したまま）。
+    /// （docs/domain/system.md「外部とのやり取りと、再起動の決まり」。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したまま）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか（AGV の種類ごとの設定。既定は走れない）。</param>
     public void RegisterAgv(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer = false)

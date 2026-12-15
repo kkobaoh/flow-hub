@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// 充電しているかの見分け方（docs/domain.md「充電しているかの見分け方」）のテスト。
+/// 充電しているかの見分け方（docs/domain/dispatching.md「充電しているかの見分け方」）のテスト。
 /// </summary>
 /// <remarks>C（充電ピンのある待機パネル）→(180度) M →(180度) S の通路。</remarks>
 public class ChargingStatusTests

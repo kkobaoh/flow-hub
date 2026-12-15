@@ -4,7 +4,7 @@ using static FlowHub.PathPlanning.Tests.PlanningKit;
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
-/// 互いを塞いで行けない AGV の片方を、待機パネルに寄り道させて解くテスト（docs/domain.md「互いを塞いで行けない AGV」）。
+/// 互いを塞いで行けない AGV の片方を、待機パネルに寄り道させて解くテスト（docs/domain/traffic.md「互いを塞いで行けない AGV」）。
 /// </summary>
 /// <remarks>
 /// 交差点 M の北（0度）に受け渡しパネル D1、南（180度）に受け渡しパネル ST、東（90度）に待機パネル S1、西（270度）に待機パネル S2（S1 より遠い）。

@@ -50,7 +50,7 @@ namespace FlowHub.Api.Composition;
 /// 各コンテキストの組み立て。起動するときに DB を開いて構成を読み、サービスを作って、購読をつなぐ。
 /// </summary>
 /// <remarks>
-/// 起動したときは、運転状態を停止から始める（docs/domain.md「システムの運転状態」）。
+/// 起動したときは、運転状態を停止から始める（docs/domain/dispatching.md「システムの運転状態」）。
 /// イベントは、処理（HTTP のリクエスト、シミュレーターの通知、交通整理のタイマー）を終えたあとにまとめて届け、
 /// そのあとで画面へ様子を送る（<see cref="AfterWorkAsync"/>。後始末はここにまとめる）。
 /// 装置・ステーション・上位システムとのやり取りは、本物の通信ができるまでシミュレーターで仮に実装する。
@@ -562,7 +562,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await next(context).ConfigureAwait(false);
 
-            // 画面の操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain.md「応答時間」）。
+            // 画面の操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain/system.md「応答時間」）。
             // 続きの処理の結果は、画面の更新で届く。ログインと画面とのつながり（ハブ）は、これまでどおり後始末のあとに返す
             if (IsScreenOperation(context.Request))
             {
@@ -681,7 +681,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private static partial void LogLostOnRestart(ILogger logger, string ids);
 
     /// <summary>
-    /// 再起動したときに、AGV が積んでいたので頼みを終えたプレートを、ログと画面で知らせる（docs/domain.md「外部とのやり取りと、再起動の決まり」。D9。基本の原則5）。
+    /// 再起動したときに、AGV が積んでいたので頼みを終えたプレートを、ログと画面で知らせる（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。D9。基本の原則5）。
     /// </summary>
     private static async Task WarnPlatesLostOnRestartAsync(IReadOnlyList<PlateRequestRecord> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
     {

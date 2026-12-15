@@ -5,7 +5,7 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// ステーションの、プレートを作るための様子（docs/domain.md「ステーション」「プレート」）。空のプレートの枚数（ステーションの知らせを正とする）、
+/// ステーションの、プレートを作るための様子（docs/domain/consumables.md「ステーション」「プレート」）。空のプレートの枚数（ステーションの知らせを正とする）、
 /// 作れないと応答したステーション、空のプレートが足りないと上位システムに知らせたところを持つ。
 /// </summary>
 internal sealed class StationPlateStock
@@ -126,7 +126,7 @@ internal sealed class StationPlateStock
 }
 
 /// <summary>
-/// 装置のプレートの置き場所の様子（docs/domain.md「装置のストッカー」）。置いてあるプレート、プレートが要るようになった時刻、
+/// 装置のプレートの置き場所の様子（docs/domain/consumables.md「装置のストッカー」）。置いてあるプレート、プレートが要るようになった時刻、
 /// 作れないことを知らせた置き場所を持つ。
 /// </summary>
 internal sealed class PlatePlaceBook
@@ -264,7 +264,7 @@ internal sealed class PlatePlaceBook
     /// <summary>置き場所にあるプレートの種類。なければ null。</summary>
     public PlateTypeId? PlacedType(DeviceSerialNumber device, int place) => _placed.GetValueOrDefault((device, place));
 
-    // ---- 確かめてください（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定） ----
+    // ---- 確かめてください（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定） ----
 
     /// <summary>
     /// 「確かめてください」の置き場所（プレートが所在不明になり、置き場所がどうなっているかわからない）。人が確かめて解くまで、プレートを頼まない
@@ -297,7 +297,7 @@ internal sealed class PlatePlaceBook
 }
 
 /// <summary>
-/// ステーションでプレートを作れるかの判断（docs/domain.md「ステーション」「プレート」）。台帳を読むだけで、書き換えない。
+/// ステーションでプレートを作れるかの判断（docs/domain/consumables.md「ステーション」「プレート」）。台帳を読むだけで、書き換えない。
 /// 頼んでいる途中のプレートのぶんの在庫と空のプレートは、取ってあるものとして数えない。
 /// </summary>
 internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requests, StationPlateStock plates)
@@ -355,7 +355,7 @@ internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requ
 }
 
 /// <summary>
-/// プレートの要る置き場所の判断（docs/domain.md「装置のストッカー」）。構成と台帳を読むだけの、副作用のない計算。
+/// プレートの要る置き場所の判断（docs/domain/consumables.md「装置のストッカー」）。構成と台帳を読むだけの、副作用のない計算。
 /// </summary>
 internal static class PlateNeedFinder
 {

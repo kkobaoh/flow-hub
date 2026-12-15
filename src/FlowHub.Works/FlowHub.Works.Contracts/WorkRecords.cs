@@ -20,7 +20,7 @@ public sealed record WorkId
 
 /// <summary>
 /// ワークの変わらない内部の番号（1 から、入庫した順に付ける）。ID（<see cref="WorkId"/>）は仮の ID から本当の ID に直ることがあるので、
-/// 配車への頼み（運ぶものの参照）、ワークの搬送計画、受け渡しは、この番号でワークを覚える（docs/domain.md「ローダーと入出庫」）。
+/// 配車への頼み（運ぶものの参照）、ワークの搬送計画、受け渡しは、この番号でワークを覚える（docs/domain/works.md「ローダーと入出庫」）。
 /// </summary>
 public sealed record WorkNumber
 {
@@ -263,7 +263,7 @@ public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority
 
 /// <summary>
 /// ワークの入庫のもと（このシステムが、そのワークを初めて知ったところ）。ローダーに入庫したか、上位が「この装置の上にある」と知らせたか
-/// （docs/domain.md「上位からの搬送の頼み」。知らない ID で、搬送元に装置を添えた頼み）。
+/// （docs/domain/host-link.md「上位からの搬送の頼み」。知らない ID で、搬送元に装置を添えた頼み）。
 /// </summary>
 public abstract record WorkEntrySource
 {
@@ -317,7 +317,7 @@ public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, Wor
 
     /// <summary>
     /// 直す前の ID（仮の ID を本当の ID に直したら、直す前の仮の ID）。装置やローダーは伝えられた ID で知らせるので、
-    /// 直す前の ID で届いた知らせも、このワークのものとして受ける（docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// 直す前の ID で届いた知らせも、このワークのものとして受ける（docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
     /// </summary>
     public PreviousWorkIds PreviousIds { get; init; } = PreviousWorkIds.None;
 
@@ -587,13 +587,13 @@ public interface IWorkLedger
     Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain.md「上位からの搬送の頼み」）。
+    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「上位からの搬送の頼み」）。
     /// 形は装置の出す形、所在は装置の上（加工の段階は知らないので、加工中のまま持つ）、入庫のもとはその装置。
     /// </summary>
     Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 上位が「このローダーの上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain.md「モードごとの原則に合わせて決めたこと」）。
+    /// 上位が「このローダーの上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
     /// ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作るが、仮の ID は付けず、置ける数は見ず、超えても知らせない。
     /// </summary>
     Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
@@ -666,7 +666,7 @@ public interface IWorkLedger
 /// <summary>ワークを画面や知らせに出すときの名前。</summary>
 public static class WorkDisplayNames
 {
-    /// <summary>記録から外したワーク：外したときの ID に「（記録から外した）」を添える（docs/domain.md「外部とのやり取りと、再起動の決まり」）。</summary>
+    /// <summary>記録から外したワーク：外したときの ID に「（記録から外した）」を添える（docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。</summary>
     public static string Removed(WorkId lastId)
     {
         ArgumentNullException.ThrowIfNull(lastId);

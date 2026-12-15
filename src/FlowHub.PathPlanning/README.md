@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.PathPlanning`、公開の型 `FlowHub.PathPlanning.Contracts`
 - DB：持ちません。イベントとロックもありません。
-- 仕様と決めごと：[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」（ほかに依存しない理由、通る順番を守らせるのは交通整理であること）、[docs/domain.md](../../docs/domain.md) の「応答時間」。全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
+- 仕様と決めごと：[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」（ほかに依存しない理由、通る順番を守らせるのは交通整理であること）、[docs/domain/system.md](../../docs/domain/system.md) の「応答時間」。全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 

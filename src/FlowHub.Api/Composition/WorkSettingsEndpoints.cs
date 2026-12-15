@@ -109,7 +109,7 @@ internal static partial class WorkSettingsEndpoints
             !hostRoleOnScreen ? LeftToHost(logger, "レシピの削除", id) : RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
     }
 
-    /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain.md「上位と連携するときの画面」）。</summary>
+    /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
     private static Task<IResult> LeftToHost(ILogger logger, string operation, string target)
     {
         LogDone(logger, operation, target, WorkEndpoints.LeftToHost);

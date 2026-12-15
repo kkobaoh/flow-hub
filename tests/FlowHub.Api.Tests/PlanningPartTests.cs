@@ -12,7 +12,7 @@ namespace FlowHub.Api.Tests;
 
 /// <summary>
 /// 組み立てのテスト：搬送計画（ワーク、消耗品）は、その種類の上位システムとの連携のモードが「インテグレーテッド」のときだけ組み込む
-/// （docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// （docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// </summary>
 public sealed class PlanningPartTests : FlowHubSystemTestBase
 {

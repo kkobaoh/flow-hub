@@ -133,7 +133,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
 
     /// <summary>
     /// 上位の頼みの搬送か（要求元が、上位との連携）。上位の頼みの搬送は、中断しても、画面から「やり直す」を出さない（取りやめだけ。
-    /// docs/domain.md「モードごとの原則に合わせて決めたこと」）。
+    /// docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
     /// </summary>
     public bool HostRequested { get; init; }
 

@@ -9,7 +9,7 @@ namespace FlowHub.Traffic.Tests;
 
 /// <summary>
 /// サーバーを再起動したとき、AGV の状態（異常、緊急停止中、位置リセット待ちの段階）、キャリアの状態、待っているコマンドも戻すことのテスト
-/// （docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定。C7）。異常だった AGV を「待機中」として戻さない（基本の原則2）。
+/// （docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定。C7）。異常だった AGV を「待機中」として戻さない（基本の原則2）。
 /// </summary>
 /// <remarks>十字路：N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。受け渡しの道：T（受け渡しパネル）→(180度) U。</remarks>
 public class AgvStateRestoreTests

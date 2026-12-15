@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 上位システムとの連携のモードの設定を読む（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 上位システムとの連携のモードの設定を読む（docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// 読めない値と、まだ作っていないモードは、既定で動かさない（起動を止めるのは <see cref="FlowHubSystemHostLinkTests"/>）。
 /// </summary>
 public sealed class HostLinkModeSettingTests

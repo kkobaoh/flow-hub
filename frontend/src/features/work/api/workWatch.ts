@@ -3,7 +3,7 @@ import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
 import type { WorkLocation } from './worksSnapshot';
 
 /**
- * ワークのコネクテッドの見える化（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「見える化」）。
+ * ワークのコネクテッドの見える化（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「見える化」）。
  * サーバーのハブの `workWatch` と同じ言葉。コネクテッドでなければ、どれも空で届く。
  */
 
@@ -311,7 +311,7 @@ export function conditionTag(condition: DeviceCondition): string {
 
 /**
  * ワークの一覧に出す所在を、装置の知らせに合わせる。上位と連携しているときは、サーバーが装置の上の加工の段階を送らず、
- * 場所だけ（notTracked）が届く（加工の段階を知るのは上位。docs/domain.md「モードごとの原則に合わせて決めたこと」の 2）。
+ * 場所だけ（notTracked）が届く（加工の段階を知るのは上位。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2）。
  * コネクテッドの例外として、装置が「加工が終わった」と知らせたワークは、「加工が終わった」として出す
  * （装置の知らせで知ったことは見せる。装置の様子と、食い違って見えないように）。知らせていないワークは、場所だけのまま。記録は変えない。
  * 「加工中」で届いたもの（加工の段階を送っていたころのサーバー）も、同じに合わせる。

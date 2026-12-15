@@ -74,7 +74,7 @@ public abstract record TransferredItems
 }
 
 /// <summary>
-/// 受け渡しの相手（装置、ステーション、ローダー）に、許可を出すポート（docs/domain.md「受け渡しの手順」）。やり取りの方式は未定（未決事項）。
+/// 受け渡しの相手（装置、ステーション、ローダー）に、許可を出すポート（docs/domain/traffic.md「受け渡しの手順」）。やり取りの方式は未定（未決事項）。
 /// 相手は、受け渡しを終えたら、出し入れしたものを付けて完了を知らせてくる（<see cref="ITransferDesk.ReportTransferCompletedAsync"/>）。
 /// </summary>
 public interface ITransferGateway

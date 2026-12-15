@@ -163,7 +163,7 @@ internal abstract record HostTransportDecision
 }
 
 /// <summary>
-/// 上位からの搬送の頼みを、受けるか断るかの判断（副作用のない計算）。docs/domain.md「上位からの搬送の頼み」「ワークのモード」。
+/// 上位からの搬送の頼みを、受けるか断るかの判断（副作用のない計算）。docs/domain/host-link.md「上位からの搬送の頼み」「ワークのモード」。
 /// </summary>
 internal static class HostTransportRules
 {

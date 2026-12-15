@@ -11,7 +11,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.PerformanceTests;
 
 /// <summary>
-/// AGV からの通知を受けてから、取りに来ている GET に次のコマンドを返すまで（docs/domain.md「応答時間」：200ms 以内。plan.md PF-2）。
+/// AGV からの通知を受けてから、取りに来ている GET に次のコマンドを返すまで（docs/domain/system.md「応答時間」：200ms 以内。plan.md PF-2）。
 /// AGV 100台を格子の工場で一斉に走らせ、AGV と同じ公開の入り口（<see cref="AgvLink"/>）で、動作の完了を知らせては次のコマンドを取りに行く。
 /// 行き先に着いた通知は、塞がれた AGV がいると全台の計画を立て直すので、全台の計画の目標（1秒以内）で測る。
 /// </summary>

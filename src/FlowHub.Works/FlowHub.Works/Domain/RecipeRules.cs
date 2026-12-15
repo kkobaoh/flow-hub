@@ -3,7 +3,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Domain;
 
-/// <summary>レシピの決まり（副作用のない計算）。docs/domain.md「レシピ」。</summary>
+/// <summary>レシピの決まり（副作用のない計算）。docs/domain/works.md「レシピ」。</summary>
 internal static class RecipeRules
 {
     /// <summary>

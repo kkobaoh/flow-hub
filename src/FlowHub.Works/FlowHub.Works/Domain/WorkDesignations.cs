@@ -3,7 +3,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Domain;
 
-/// <summary>入庫したワークへの指定の決まり（副作用のない計算）。docs/domain.md「ローダーと入出庫」。</summary>
+/// <summary>入庫したワークへの指定の決まり（副作用のない計算）。docs/domain/works.md「ローダーと入出庫」。</summary>
 internal static class WorkDesignations
 {
     /// <summary>
@@ -47,7 +47,7 @@ internal static class WorkDesignations
             return LedgerDecision.Unchanged(DesignationResult.AlreadyDesignated, current);
         }
 
-        // 上位システムが指定する現場では、画面からは指定しない（ぶつからないように。docs/domain.md「レシピ」）
+        // 上位システムが指定する現場では、画面からは指定しない（ぶつからないように。docs/domain/works.md「レシピ」）
         if (settings.Source == DesignationSource.Upstream)
         {
             return LedgerDecision.Unchanged(DesignationResult.DesignatedByUpstream, current);

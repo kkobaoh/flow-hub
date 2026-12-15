@@ -69,7 +69,7 @@ export function hostLinkModeText(value: HostLinkMode): string {
 /**
  * 画面の頭に、今のモードを出すか。ワークか消耗品のどちらかが上位と連携しているとき（スタンダードかコネクテッド）だけ出す。
  * どちらもインテグレーテッドのときは、何も出さない。頭に出すのは、モードの名前だけ（{@link hostLinkModeText}）。
- * どちらも 2026-12-15 に決定済み（docs/domain.md「上位と連携するときの画面」）。
+ * どちらも 2026-12-15 に決定済み（docs/domain/host-link.md「上位と連携するときの画面」）。
  * 上位と連携するときの画面で、確認待ちで残っているのは、docs/open-issues.md の C10-r・C10-t・C10-u。
  */
 export function showsHostLink(indicator: HostLinkIndicator): boolean {
@@ -78,7 +78,7 @@ export function showsHostLink(indicator: HostLinkIndicator): boolean {
 
 /**
  * ワークの、上位の役割の画面と操作（レシピ、入庫の指定、優先度の変更、加工のリクエストの出し直し、入庫の指定をするもとの設定）を、
- * 上位に任せて出さないか（docs/domain.md「上位と連携するときの画面」）。届くまでは、わからない（null。出すとも出さないとも決めない）。
+ * 上位に任せて出さないか（docs/domain/host-link.md「上位と連携するときの画面」）。届くまでは、わからない（null。出すとも出さないとも決めない）。
  */
 export function workLeftToHost(indicator: HostLinkIndicator): boolean | null {
   return indicator.kind === 'unknown' ? null : indicator.work !== 'integrated';

@@ -84,7 +84,7 @@ internal sealed class AgvDispatch
     /// <inheritdoc cref="CandidateFrom(AgvView)"/>
     /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
     /// <param name="approaching">
-    /// 寄せておく頼みで、寄せる先へ向かっている途中か（docs/domain.md「コネクテッドの中身」の「先回り」）。向かっている途中なら、走っていても空いているものとする
+    /// 寄せておく頼みで、寄せる先へ向かっている途中か（docs/domain/host-link.md「コネクテッドの中身」の「先回り」）。向かっている途中なら、走っていても空いているものとする
     /// （先回りは、いつでも搬送に譲る。行き先は、交通整理が、渡した区間を走り終えたところから変える）。
     /// </param>
     public AgvCandidate? CandidateFrom(AgvView view, bool approaching)
@@ -101,7 +101,7 @@ internal sealed class AgvDispatch
             && Active is null
             && Charging.State == ChargingState.Normal
             && Charging.BatteryPercent is not null // 充電残量がわからない AGV には、割り当てない（基本の原則2）
-            && !view.ContactMaybeLost; // 通信が切れているおそれのある AGV には、新しい搬送を割り当てない（docs/domain.md「AGV との通信」）
+            && !view.ContactMaybeLost; // 通信が切れているおそれのある AGV には、新しい搬送を割り当てない（docs/domain/traffic.md「AGV との通信」）
 
         return new AgvCandidate(
             Id,
@@ -115,7 +115,7 @@ internal sealed class AgvDispatch
             Loaded,
             view.CanTravelSpecialTransfer)
         {
-            // 急ぎの搬送へ付け替えてよい状態（docs/domain.md「急ぎの搬送への付け替え」。今の搬送の段階は、搬送の側で確かめる）
+            // 急ぎの搬送へ付け替えてよい状態（docs/domain/dispatching.md「急ぎの搬送への付け替え」。今の搬送の段階は、搬送の側で確かめる）
             Reassignable = Active is not null
                 && view.State is AgvState.Moving or AgvState.Idle
                 && view.Control == ControlStatus.Auto
@@ -169,7 +169,7 @@ internal sealed record ParkingSpots(IReadOnlyList<PanelId> Pins, IReadOnlyList<P
 }
 
 /// <summary>
-/// スタートから停止にしたときに、通路にいる AGV を止める先の決め方（docs/domain.md「スタートから停止にしたとき」）。副作用のない計算。
+/// スタートから停止にしたときに、通路にいる AGV を止める先の決め方（docs/domain/dispatching.md「スタートから停止にしたとき」）。副作用のない計算。
 /// 交通整理に聞くこと（予約、移動コスト）は、引数の関数で受け取る。
 /// </summary>
 internal static class ParkingPlanner

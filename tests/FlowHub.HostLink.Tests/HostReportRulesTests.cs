@@ -7,7 +7,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位への報告の並べ方（連番、上限）と、出来事を報告にする決まり（docs/domain.md「上位への報告」）。副作用のない計算。
+/// 上位への報告の並べ方（連番、上限）と、出来事を報告にする決まり（docs/domain/host-link.md「上位への報告」）。副作用のない計算。
 /// </summary>
 public class HostReportRulesTests
 {

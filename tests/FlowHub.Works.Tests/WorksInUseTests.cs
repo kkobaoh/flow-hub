@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Works.Tests;
 
 /// <summary>
-/// ワークを使っているローダーと装置の設定のテスト（docs/domain.md「ワークを使っているローダーと装置の設定」）。
+/// ワークを使っているローダーと装置の設定のテスト（docs/domain/system.md「ワークを使っているローダーと装置の設定」）。
 /// そのローダー・装置を使うワーク（いる、戻る予定、行く予定）があるあいだは、消す・形を変える・ワークの設定を外すことを断る。
 /// </summary>
 public class WorksInUseTests

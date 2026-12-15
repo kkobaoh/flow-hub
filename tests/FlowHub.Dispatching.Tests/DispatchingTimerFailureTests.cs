@@ -9,7 +9,7 @@ namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
 /// 配車の窓口のテスト：タイマーの処理（受け渡しが終わらないかの確かめ）で起きた例外を、組み立てがつないだ口へ知らせる
-/// （docs/domain.md「イベントを受けた処理が失敗したとき」と同じ扱い。やり直さない）。
+/// （docs/domain/system.md「イベントを受けた処理が失敗したとき」と同じ扱い。やり直さない）。
 /// </summary>
 public class DispatchingTimerFailureTests
 {

@@ -12,7 +12,7 @@ public sealed record WorkTransferContents(WorkId Work) : TransferContents;
 /// <summary>ワークの受け渡しの完了で、相手が知らせてくる中身：受け渡したワークの ID。</summary>
 public sealed record WorkTransferred(WorkId Work) : TransferredItems;
 
-/// <summary>装置に加工をリクエストするポート（docs/domain.md「装置とのやり取り（ワーク）」）。やり取りの方式は未定（未決事項）。</summary>
+/// <summary>装置に加工をリクエストするポート（docs/domain/works.md「装置とのやり取り（ワーク）」）。やり取りの方式は未定（未決事項）。</summary>
 public interface IWorkProcessingGateway
 {
     /// <summary>装置に、ワークの加工をリクエストする（ワークの ID と、レシピのその工程のデバイスデータの名前を渡す）。装置は、受けるか断るかを返す。</summary>
@@ -61,7 +61,7 @@ public static class WorkTransportRequests
 }
 
 /// <summary>
-/// 上位の頼みで運ぶ搬送（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」のスタンダード）。その要求元の搬送も、ワークの受け渡しが扱う。
+/// 上位の頼みで運ぶ搬送（docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」のスタンダード）。その要求元の搬送も、ワークの受け渡しが扱う。
 /// 上位の頼みの搬送では、装置で降ろしたあとの加工のリクエストを出さず（加工のリクエストは上位が出す）、
 /// 装置の上のワークは、加工の段階を知らないので、加工中でも積ませる（要確認のワークは積ませない）。
 /// </summary>

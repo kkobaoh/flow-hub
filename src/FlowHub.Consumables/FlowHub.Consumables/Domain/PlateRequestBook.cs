@@ -25,7 +25,7 @@ internal abstract record PlateRequestChange
 }
 
 /// <summary>
-/// 頼んだプレートの台帳（docs/domain.md「ステーション」「プレート」）。頼みの段階の進み方を決める。
+/// 頼んだプレートの台帳（docs/domain/consumables.md「ステーション」「プレート」）。頼みの段階の進み方を決める。
 /// 変わり方を決めるメソッドは台帳を書き換えず、<see cref="PlateRequestChange"/> を返す。保存が済んでから <see cref="Commit"/> で反映する
 /// （保存に失敗したのに、台帳だけ進むことがないように）。
 /// </summary>

@@ -119,7 +119,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     public async Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
-        // コマンドの番号は消さない（登録し直したら続きから数え、古い指示への通知と見分けるため。docs/domain.md「コマンドの番号」）
+        // コマンドの番号は消さない（登録し直したら続きから数え、古い指示への通知と見分けるため。docs/domain/traffic.md「コマンドの番号」）
         // 走行は消す（登録し直した AGV は、位置のわからないところから始める）
         if (await context.AgvTravels.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } travel)
         {

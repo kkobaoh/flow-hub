@@ -216,7 +216,7 @@ public class DispatchingInterruptedTests
         Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
     }
 
-    // ---- 緊急停止せずに位置リセットした・上げ下げの途中で異常になった（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
+    // ---- 緊急停止せずに位置リセットした・上げ下げの途中で異常になった（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
 
     [Fact]
     public async Task キャリアを下げる途中で緊急停止せずに位置リセットしたら受け渡しの途中で中断したと知らせる()

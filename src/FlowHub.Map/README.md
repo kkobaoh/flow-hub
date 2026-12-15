@@ -5,7 +5,7 @@
 - プロジェクト：本体 `FlowHub.Map`、公開の型 `FlowHub.Map.Contracts`
 - DB：スキーマ `map`（本番は PostgreSQL、テストとデバッグは SQLite の `map.db`）
 - イベント：公開しません。購読もしません（`FlowHub.BuildingBlocks` は参照していますが、今は使っていません）。
-- 仕様：[docs/domain.md](../../docs/domain.md) の「パネルとマップ」「パネルの種類」。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
+- 仕様：[docs/domain/traffic.md](../../docs/domain/traffic.md) の「パネルとマップ」「パネルの種類」。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 

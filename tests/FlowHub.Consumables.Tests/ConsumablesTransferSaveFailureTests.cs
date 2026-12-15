@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// 受け渡しの完了を DB に残せなかったときのテスト（docs/domain.md「受け渡しの完了を残せなかったとき」。2026-12-10 に決定）。
+/// 受け渡しの完了を DB に残せなかったときのテスト（docs/domain/system.md「受け渡しの完了を残せなかったとき」。2026-12-10 に決定）。
 /// メモリーを完了の前に戻して例外を返し、同じ完了がもう一度届いたら、はじめから扱う。
 /// </summary>
 public class ConsumablesTransferSaveFailureTests

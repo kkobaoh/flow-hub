@@ -7,7 +7,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Domain;
 
 /// <summary>
-/// 報告の帳面の中身：最後に付けた連番と、まだ上位へ届いていない報告（連番の順）。docs/domain.md「上位への報告」。
+/// 報告の帳面の中身：最後に付けた連番と、まだ上位へ届いていない報告（連番の順）。docs/domain/host-link.md「上位への報告」。
 /// 変え方は、副作用のない計算（DB に残すのと、送るのは Application）。
 /// </summary>
 /// <param name="LastSequence">最後に付けた連番（まだ付けていなければ 0。届いても、捨てても、戻さない）。</param>

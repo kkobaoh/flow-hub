@@ -75,7 +75,7 @@ public class DispatchingChargingTests
         Assert.Equal(2, traffic.Moves.Count(m => m.To == CP));
     }
 
-    // ---- 積んだまま止まった AGV の充電（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
+    // ---- 積んだまま止まった AGV の充電（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
 
     /// <summary>搬送元で積んでから取りやめて、積んだまま A で止まった AGV にする。</summary>
     private static async Task<(DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events)> LoadedAndStoppedAsync()

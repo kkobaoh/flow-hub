@@ -20,7 +20,7 @@ public enum TransportPurpose
     ReturnFromAgv,
 }
 
-/// <summary>消耗品の搬送の方式（docs/domain.md「搬送の考え方」）。画面の搬送の一覧に札で出す。</summary>
+/// <summary>消耗品の搬送の方式（docs/domain/dispatching.md「搬送の考え方」）。画面の搬送の一覧に札で出す。</summary>
 public enum TransportMethod
 {
     /// <summary>カンバン方式（使われたこと、カンバンの枚数＝ストッカーの設定が変わったことで、システムが指令する）。</summary>

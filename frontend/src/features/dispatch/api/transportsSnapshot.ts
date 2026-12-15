@@ -86,7 +86,7 @@ export interface TransportData {
   readonly plate: TransportPlate | null;
   /**
    * 上位の頼みの搬送か（要求元が上位との連携）。中断しても、やり直さず、取りやめだけにする
-   * （docs/domain.md「中断した搬送のやり直しと取りやめ」）。
+   * （docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
    */
   readonly hostRequested: boolean;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */

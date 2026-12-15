@@ -5,7 +5,7 @@ namespace FlowHub.Consumables.Application;
 
 /// <summary>
 /// 補充の待ちの見張り。品種ごとに、まだ入庫されていない数が 0 から増えたとき（待ちはじめ）にタイマーをかけ、
-/// 決めた時間がたってもまだ入庫されていない数が残っていれば、1回だけ知らせる（<see cref="ReplenishmentOverdue"/>。docs/domain.md「届けるときの選び方」）。
+/// 決めた時間がたってもまだ入庫されていない数が残っていれば、1回だけ知らせる（<see cref="ReplenishmentOverdue"/>。docs/domain/consumables.md「届けるときの選び方」）。
 /// まだ入庫されていない数が 0 になったら（全部入庫した、0 に戻した、品種を消した）、待ちを終える。
 /// </summary>
 /// <remarks>
@@ -46,7 +46,7 @@ internal sealed class ReplenishmentWatch(ConsumablesState state, ConsumablesOutb
 
     /// <summary>
     /// 起動したときに DB から戻した、まだ入庫されていない数（ロックの中で呼ぶ）。数が残っている品種は、起動した時刻から待ちはじめる
-    /// （待ちはじめた時刻は DB に残していないので、起動した時刻から数え直す。docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定）。
+    /// （待ちはじめた時刻は DB に残していないので、起動した時刻から数え直す。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定）。
     /// </summary>
     public void Restored(IReadOnlyList<OutstandingReplenishment> restored) => Changed(restored);
 

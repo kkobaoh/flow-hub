@@ -8,7 +8,7 @@ namespace FlowHub.ToolPlanning.Domain;
 internal sealed record StationChoice(StationSerialNumber Station, string Reason);
 
 /// <summary>
-/// 届ける元と返す先のステーションを選ぶ（docs/domain.md「ステーション」）。行けないステーション（距離が null）は選ばない。
+/// 届ける元と返す先のステーションを選ぶ（docs/domain/consumables.md「ステーション」）。行けないステーション（距離が null）は選ばない。
 /// 同じなら、ステーションの ID の順。選んだわけも返す。
 /// </summary>
 internal static class StationChooser

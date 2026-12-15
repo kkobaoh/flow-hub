@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace FlowHub.Api.Tests;
 
-/// <summary>結果を先に返す「画面からの操作」の見分け方のテスト（docs/domain.md「応答時間」）。</summary>
+/// <summary>結果を先に返す「画面からの操作」の見分け方のテスト（docs/domain/system.md「応答時間」）。</summary>
 public class ScreenOperationTests
 {
     [Theory]

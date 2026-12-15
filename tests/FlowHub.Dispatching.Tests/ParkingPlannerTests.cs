@@ -6,7 +6,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
-/// 停止にしたときに止める先の決め方と、割り当ての候補の決め方のテスト（docs/domain.md「スタートから停止にしたとき」「配車」）。
+/// 停止にしたときに止める先の決め方と、割り当ての候補の決め方のテスト（docs/domain/dispatching.md「スタートから停止にしたとき」「配車」）。
 /// </summary>
 public class ParkingPlannerTests
 {

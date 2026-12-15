@@ -9,7 +9,7 @@ using FlowHub.Map.Contracts;
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
-/// ステーションの役割。ステーションとのやり取りを、ここに集める（docs/domain.md「ステーション」）。
+/// ステーションの役割。ステーションとのやり取りを、ここに集める（docs/domain/consumables.md「ステーション」）。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -304,7 +304,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             }
         }
 
-        // 届けない品種は、決めた時間のあとに1回だけ判断し直す（docs/domain.md「外部とのやり取りと、再起動の決まり」）
+        // 届けない品種は、決めた時間のあとに1回だけ判断し直す（docs/domain/system.md「外部とのやり取りと、再起動の決まり」）
         state.PickRetry.Refused(station, refused);
 
         var problem = returned is null ? StationPickProblem.NoAnswer : StationPickProblem.Undeliverable;

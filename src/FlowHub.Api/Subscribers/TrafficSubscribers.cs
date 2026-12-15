@@ -45,7 +45,7 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（docs/domain.md「充電しているかの見分け方」）。</summary>
+/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
 internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFailedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvChargingFailed>
 {
     public Task HandleAsync(AgvChargingFailed integrationEvent, CancellationToken cancellationToken)
@@ -63,7 +63,7 @@ internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFaile
     private static partial void Log(ILogger logger, string agv, string panel, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>AGV から決めた時間 GET も通知も来ない（通信が切れているおそれ。docs/domain.md「AGV との通信」）。</summary>
+/// <summary>AGV から決めた時間 GET も通知も来ない（通信が切れているおそれ。docs/domain/traffic.md「AGV との通信」）。</summary>
 internal sealed partial class AgvContactLostNotifier(ILogger<AgvContactLostNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvContactLost>
 {
     public Task HandleAsync(AgvContactLost integrationEvent, CancellationToken cancellationToken)
@@ -158,7 +158,7 @@ internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> log
 }
 
 /// <summary>
-/// GET の「前回受け取った番号」に、まだ渡していない番号が載ってきたので、その次から番号を数え直した（DB を戻したときなど。docs/domain.md「コマンドの番号」）。
+/// GET の「前回受け取った番号」に、まだ渡していない番号が載ってきたので、その次から番号を数え直した（DB を戻したときなど。docs/domain/traffic.md「コマンドの番号」）。
 /// </summary>
 internal sealed partial class AgvCommandNumbersRecountedNotifier(ILogger<AgvCommandNumbersRecountedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvCommandNumbersRecounted>
 {

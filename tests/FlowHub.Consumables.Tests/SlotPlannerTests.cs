@@ -6,7 +6,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>装置のストッカーのスロットの決め方のテスト（docs/domain.md「装置のストッカー」）。</summary>
+/// <summary>装置のストッカーのスロットの決め方のテスト（docs/domain/consumables.md「装置のストッカー」）。</summary>
 public class SlotPlannerTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");

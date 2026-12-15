@@ -90,7 +90,7 @@ public enum TransferRefusalReason
 /// <param name="Consumables">わけにかかわる消耗品。</param>
 public sealed record RefusedTransfer(TransportId Transport, DeviceSerialNumber Device, TransferRefusalReason Reason, IReadOnlyList<ConsumableId> Consumables);
 
-/// <summary>許可を頼み直した結果（docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
+/// <summary>許可を頼み直した結果（docs/domain/consumables.md「許可を断ったあとの頼み直し」）。</summary>
 public abstract record PermissionRetryResult
 {
     private protected PermissionRetryResult()
@@ -241,7 +241,7 @@ public sealed record ExternalCallFailed(EventMetadata Metadata, ExternalPartner 
 
 /// <summary>
 /// 装置の登録（Equipment）と、消耗品の設定がずれたまま残った（消耗品の設定を保存できず、登録を戻すのにも失敗した、など）。
-/// 画面とログで知らせ、ユーザーが装置を設定し直すか消す（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
+/// 画面とログで知らせ、ユーザーが装置を設定し直すか消す（docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
 /// </summary>
 public sealed record DeviceRegistrationDiverged(EventMetadata Metadata, DeviceSerialNumber Device, RegistrationDivergence Divergence) : IIntegrationEvent;
 

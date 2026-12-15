@@ -9,7 +9,7 @@ using FlowHub.Map.Contracts;
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
-/// プレートに載ったまま置く装置の、プレートの要る置き場所、届け先、回収（docs/domain.md「プレート」「装置のストッカー」）。
+/// プレートに載ったまま置く装置の、プレートの要る置き場所、届け先、回収（docs/domain/consumables.md「プレート」「装置のストッカー」）。
 /// どの置き場所のプレートを、どのステーションに、いつ頼むかは搬送計画が決め、ここは置き場所の記録と、プレートの受け渡しを受け持つ。
 /// </summary>
 /// <remarks>
@@ -156,12 +156,12 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     public bool PlateMatchesSetting(PlateRequestId request) =>
         state.Locked(() => state.PlateRequests.Find(request) is { } record && state.MatchesSetting(record) && !state.PlatePlaces.IsPlaced(record.Device, record.Place));
 
-    /// <summary>搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（docs/domain.md「プレート」）。</summary>
+    /// <summary>搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（docs/domain/consumables.md「プレート」）。</summary>
     public IReadOnlyList<PlateRequestRecord> BlockedPlateDeliveries() => state.Locked(() =>
         state.PlateRequests.WithDelivery().Where(r => state.PlatePlaces.IsPlaced(r.Device, r.Place)).ToArray());
 
     /// <summary>
-    /// できたプレートを、ステーションに置いたまま頼みを終える（docs/domain.md「ステーション」。設定が変わって、届け先がなくなったとき）。
+    /// できたプレートを、ステーションに置いたまま頼みを終える（docs/domain/consumables.md「ステーション」。設定が変わって、届け先がなくなったとき）。
     /// ステーションへの頼みは取り消さない（外へ出した依頼は変えない）。まだできていない頼みや、搬送を頼んだ頼みは、終えない。
     /// </summary>
     public void ReleaseMadePlate(PlateRequestId request) => state.Locked(() =>
@@ -335,7 +335,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         return result;
     }
 
-    // ---- プレートの回収（docs/domain.md「プレート」「装置のストッカー」） ----
+    // ---- プレートの回収（docs/domain/consumables.md「プレート」「装置のストッカー」） ----
 
     /// <summary>
     /// 装置から、プレートごとの回収の指示が来た（載っている消耗品を使い切っていなくても回収する）。

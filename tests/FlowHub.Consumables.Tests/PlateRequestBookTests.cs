@@ -5,7 +5,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>頼んだプレートの台帳の、段階の進み方のテスト（docs/domain.md「ステーション」「プレート」）。</summary>
+/// <summary>頼んだプレートの台帳の、段階の進み方のテスト（docs/domain/consumables.md「ステーション」「プレート」）。</summary>
 public class PlateRequestBookTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");

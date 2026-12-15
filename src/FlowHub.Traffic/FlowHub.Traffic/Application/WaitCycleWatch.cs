@@ -7,7 +7,7 @@ using FlowHub.Traffic.Domain;
 namespace FlowHub.Traffic.Application;
 
 /// <summary>
-/// 待ちの輪の見張り（docs/domain.md「保険：デッドロックを検出して解消する」）。後始末のたびに待ちの輪を探し、決まった時間続いたら、
+/// 待ちの輪の見張り（docs/domain/traffic.md「保険：デッドロックを検出して解消する」）。後始末のたびに待ちの輪を探し、決まった時間続いたら、
 /// 知らせて計画を立て直し、それでも残っていたら1台を待機パネルへ逃がす。
 /// </summary>
 /// <remarks>

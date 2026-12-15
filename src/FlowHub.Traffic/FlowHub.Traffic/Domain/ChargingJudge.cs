@@ -3,7 +3,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Traffic.Domain;
 
 /// <summary>
-/// 充電しているかを決める（docs/domain.md「充電しているかの見分け方」）。副作用のない計算。
+/// 充電しているかを決める（docs/domain/dispatching.md「充電しているかの見分け方」）。副作用のない計算。
 /// </summary>
 internal static class ChargingJudge
 {

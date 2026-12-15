@@ -9,7 +9,7 @@ namespace FlowHub.HostLink.Tests;
 
 /// <summary>
 /// 上位との連携の窓口（ワークのコネクテッド）：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、
-/// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
+/// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」）。
 /// ワークの管理は本物（DB に残さない）、配車と上位は代わり。
 /// </summary>
 public class HostWorkLinkConnectedTests

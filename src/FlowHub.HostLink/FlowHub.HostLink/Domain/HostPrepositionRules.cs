@@ -136,7 +136,7 @@ internal abstract record HostPrepositionStage
 internal sealed record HostPrepositionPlan(DeviceSerialNumber Device, WorkId Work, HostPrepositionBasis Basis, HostPrepositionStage Stage);
 
 /// <summary>
-/// 先回りの判断（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。副作用のない計算。
+/// 先回りの判断（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。副作用のない計算。
 /// 先回りで動かすのは空の AGV だけで、外れても物は動かない。
 /// </summary>
 internal static class HostPrepositionRules

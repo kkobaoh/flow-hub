@@ -5,7 +5,7 @@ namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
 /// 通信が切れているおそれのある AGV は、新しい搬送の割り当ての候補から外し、また来たら候補に戻すことのテスト
-/// （docs/domain.md「AGV との通信」。2026-12-10 に決定。D2）。
+/// （docs/domain/traffic.md「AGV との通信」。2026-12-10 に決定。D2）。
 /// </summary>
 public class DispatchingContactLossTests
 {

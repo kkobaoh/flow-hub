@@ -18,7 +18,7 @@ import { placeText, waitingReasonText, type WaitingRequest } from '../features/w
 export interface DispatchPageProps {
   readonly transports: readonly Transport[];
   /**
-   * 上位の頼みのうち、装置の様子を見て待たせているもの（ワークのコネクテッド。docs/domain.md「コネクテッドの中身」）。
+   * 上位の頼みのうち、装置の様子を見て待たせているもの（ワークのコネクテッド。docs/domain/host-link.md「コネクテッドの中身」）。
    * まだ配車へ頼んでいないので、搬送の番号がない。待ち行列のタブに、ふつうの搬送と分けて並べる。なければ、何も足さない。
    */
   readonly waiting?: readonly WaitingRequest[];
@@ -69,7 +69,7 @@ const RETRY_PERMISSION_BODY =
 
 const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
 
-/** 中断した上位の頼みの搬送の行に出す文（「やり直す」の代わり。docs/domain.md「中断した搬送のやり直しと取りやめ」）。 */
+/** 中断した上位の頼みの搬送の行に出す文（「やり直す」の代わり。docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。 */
 const LEFT_TO_HOST_NOTE =
   'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
 

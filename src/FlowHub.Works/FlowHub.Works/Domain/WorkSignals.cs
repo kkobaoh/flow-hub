@@ -3,7 +3,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Domain;
 
-/// <summary>装置とローダーの知らせ（受け入れできる、加工が終わった）と、知らせの予約の決まり（副作用のない計算）。docs/domain.md「装置とのやり取り（ワーク）」。</summary>
+/// <summary>装置とローダーの知らせ（受け入れできる、加工が終わった）と、知らせの予約の決まり（副作用のない計算）。docs/domain/works.md「装置とのやり取り（ワーク）」。</summary>
 internal static class WorkSignals
 {
     /// <summary>「受け入れできる」の知らせを覚える。まだ使っていない同じ知らせがあれば、1回とみなす（時刻も変えない）。</summary>

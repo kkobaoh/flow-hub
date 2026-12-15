@@ -30,7 +30,7 @@ using FlowHub.Equipment.Infrastructure;
 namespace FlowHub.PerformanceTests;
 
 /// <summary>
-/// 画面の応答時間（docs/domain.md「応答時間」：状態が変わってから画面に出るまで、画面の操作の結果が返るまで、どちらも1秒以内。plan.md PF-3）。
+/// 画面の応答時間（docs/domain/system.md「応答時間」：状態が変わってから画面に出るまで、画面の操作の結果が返るまで、どちらも1秒以内。plan.md PF-3）。
 /// AGV・装置・ステーション100台と、ステーションの在庫1000個で動かし、イベントを届けて画面へ送る形（JSON）にするまでを測る。
 /// HTTP の通信そのものは含めない（画面の操作は、窓口が呼ぶのと同じサービスを呼んで測る。窓口は、続きの処理を待たずに結果を返す）。
 /// </summary>

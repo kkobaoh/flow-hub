@@ -1,6 +1,6 @@
 import type { Permissions } from '../auth/permissions';
 
-/** コントロールステータス（docs/domain.md「コントロールステータス」）。 */
+/** コントロールステータス（docs/domain/traffic.md「コントロールステータス」）。 */
 export type ControlStatus = 'auto' | 'assignmentPaused' | 'manual' | 'locked' | 'detached';
 
 /** AGV の動きの状態。positionUnknown は、位置がわからない（位置リセットの前など。サーバーの「未登録」）。 */
@@ -70,7 +70,7 @@ function denialReason(target: ControlStatus, input: ControlInput): string | null
 
 /**
  * コントロールステータスの、それぞれに切り替えられるかと、できない理由を返す。
- * 切り替えの条件は docs/domain.md、ロールごとの操作は docs/screens.md のとおり。
+ * 切り替えの条件は docs/domain/traffic.md「コントロールステータス」、ロールごとの操作は docs/screens.md のとおり。
  */
 export function controlOptions(input: ControlInput): ControlOption[] {
   return ORDER.map((status) => {

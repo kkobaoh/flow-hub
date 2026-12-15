@@ -180,7 +180,7 @@ public class TransportQueueTests
         Assert.Throws<InvalidOperationException>(() => queue.Cancel(new TransportId(99)));
     }
 
-    // ---- 急ぎの搬送への付け替え（docs/domain.md「急ぎの搬送への付け替え」） ----
+    // ---- 急ぎの搬送への付け替え（docs/domain/dispatching.md「急ぎの搬送への付け替え」） ----
 
     /// <summary>搬送中で、付け替えてよい状態の AGV（走行中か待機中で、オート）。</summary>
     private static AgvCandidate BusyAgv(string id, long distanceMm = 0) => IdleAgv(id) with { IsIdle = false, Reassignable = true, CumulativeDistanceMm = distanceMm };

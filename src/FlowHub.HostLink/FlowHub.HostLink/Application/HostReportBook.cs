@@ -18,7 +18,7 @@ internal interface IHostReportRepository
 }
 
 /// <summary>
-/// 報告の帳面（docs/domain.md「上位への報告」）。報告に連番と時刻を付けて残し、上位へ、順番どおりに、届くまで送る。届いたら帳面から消す。
+/// 報告の帳面（docs/domain/host-link.md「上位への報告」）。報告に連番と時刻を付けて残し、上位へ、順番どおりに、届くまで送る。届いたら帳面から消す。
 /// 並べ方と上限の判断は Domain（<see cref="HostReportQueue"/>）。
 /// </summary>
 /// <remarks>

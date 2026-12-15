@@ -35,7 +35,7 @@ internal abstract record PlateRecoveryDecision
 }
 
 /// <summary>
-/// プレートの計画（届け先、頼むステーション、回収の返す先、待つわけ）。docs/domain.md「プレート」「配車」。副作用のない計算。
+/// プレートの計画（届け先、頼むステーション、回収の返す先、待つわけ）。docs/domain/consumables.md「プレート」「配車」。副作用のない計算。
 /// </summary>
 internal static class PlatePlanner
 {

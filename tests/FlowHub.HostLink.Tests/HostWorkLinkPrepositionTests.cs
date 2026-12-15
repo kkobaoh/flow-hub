@@ -9,7 +9,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位との連携の窓口（ワークのコネクテッド）の先回りと、時間の実績（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」「見える化」）。
+/// 上位との連携の窓口（ワークのコネクテッド）の先回りと、時間の実績（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「先回り」「見える化」）。
 /// ワークの管理は本物（DB に残さない）、配車（搬送と、寄せておく頼み）と上位は代わり。加工は、どれも 10 分。寄せる AGV が動く時間は 60 秒。
 /// </summary>
 public class HostWorkLinkPrepositionTests

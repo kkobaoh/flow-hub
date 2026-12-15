@@ -39,7 +39,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
 
     /// <summary>
     /// サーバーを再起動しても戻す写し。走行の写し（<see cref="AgvTravel.Snapshot"/>）に、切り離しから切り替える先（<see cref="PendingControl"/>）を足す
-    /// （docs/domain.md「サーバーを再起動したとき」。2026-12-11 に決定）。
+    /// （docs/domain/system.md「サーバーを再起動したとき」。2026-12-11 に決定）。
     /// </summary>
     public AgvTravelState Snapshot() => Travel.Snapshot() with { PendingControl = PendingControl };
 
@@ -171,7 +171,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
 
     /// <summary>
     /// 搬送も行き先もなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
-    /// 充電ピンのあるパネル（充電中）にいないこと（docs/domain.md「搬送も移動もない AGV」）。
+    /// 充電ピンのあるパネル（充電中）にいないこと（docs/domain/traffic.md「搬送も移動もない AGV」）。
     /// </summary>
     /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
     public bool CanBeMovedAside(bool onChargingPin) =>

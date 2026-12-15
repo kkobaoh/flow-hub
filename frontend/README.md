@@ -283,12 +283,12 @@ flowchart LR
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
 - 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
 - 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
-- **上位システムと連携するとき**（docs/domain.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
+- **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
   - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
-  - **サーバーは、上位と連携しているとき、ワークの中身を送りません**（docs/domain.md「モードごとの原則に合わせて決めたこと」の 2。送る形は `src/FlowHub.Api/README.md`）。画面は、その形を、型と読み方で受けます。
+  - **サーバーは、上位と連携しているとき、ワークの中身を送りません**（docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2。送る形は `src/FlowHub.Api/README.md`）。画面は、その形を、型と読み方で受けます。
     - `works`（`worksSnapshot.ts`）：一覧の印 `contentsLeftToHost`、ワークの `stage` の `leftToHost`（指定 `designation` は null）、装置の上の `phase` の `notTracked`（`locationText` は、場所だけ「装置 FR0001」を出す。要確認は、そのまま）、入庫の指定をするもとの `leftToHost` を読みます。印と、ワークの段階・入庫の指定をするもとが食い違う一覧は、読めない様子（例外）にします。印の項目がない（印を足す前のサーバー）ときは、false とみなします。
     - コネクテッドの例外：`watchedLocation` が、装置が「加工が終わった」と知らせたワーク（`workWatch` の装置の `finished`）だけを「（加工が終わった）」にします。ほかは、場所だけのままです。
     - `transports`（`transportsSnapshot.ts`）：運んでいるワークの印 `contentsLeftToHost` を読み、印があれば、運ぶものを「ワーク W-1」と ID だけにします。AGV のカードの搬送は、もともとワークの ID だけです。
@@ -297,7 +297,7 @@ flowchart LR
     - 見本（`mockSnapshots.ts`）も、上位と連携している見本では、サーバーと同じ形にして送ります（世界の持ち方は変えず、送る形にするときに中身を落とす）。
   - **中断した上位の頼みの搬送**（サーバーが送る搬送の `hostRequested`）は、やり直せない中断（`TransportStatus` の `retry: 'leftToHost'`。`transportsSnapshot.ts` の `statusOf`）にします。搬送の一覧（`DispatchPage`）は、その行に「やり直す」を出さず（`transports.ts` の `leftToHost`）、取りやめだけを出して、上位システムの次の頼みを待つ旨を出します。サーバーがやり直しを断った結果（`leftToHost`）は、`interruptedNotice` が文にします。
   - 消耗品の画面の出し分けは、まだありません（消耗品のスタンダードを作るとき）。
-- **ワークのコネクテッドの見える化**（docs/domain.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
+- **ワークのコネクテッドの見える化**（docs/domain/host-link.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
   - `workWatchOf` は、届く前も、空のものとして返します。どの画面も、中身がなければ何も足しません（スタンダード・インテグレーテッドの見た目を変えない）。
   - ワークの画面（`WorksPage` の `watch`）は、一覧の上に「装置の様子」の欄（`features/work/DeviceWatch.tsx` の `DeviceWatchSection`）を出します。1台ぶんの中身（`DeviceWatchSummary`：様子の札、加工中と取り待ちのワーク、加工が終わる見込み、先回りの AGV、待ち時間の実績）は、地図の装置のカード（`EquipmentCard` の `work`）でも同じものを使います。一覧の所在は、装置が「加工が終わった」と知らせたワークだけ、装置の知らせに合わせます（`watchedLocation`。ほかは、場所だけ）。
   - 搬送の一覧（`DispatchPage` の `waiting`）は、「待ち行列」のタブに「上位の頼み（待っている）」を、ふつうの搬送と分けて並べます。行の「取りやめ」で、確かめてから、コマンド ID で取りやめます（`ServerLink` の `cancelHeldRequest` → `sendCancelHeldRequest` が `POST /transports/held/cancel` へ送る。結果の文は `heldCancelNotice`。押せない理由は `transports.ts` の `heldCancelBlockedReason` で、パーミッションは搬送の取りやめと同じ `transportCancel`）。確かめているあいだに、その頼みが待っている一覧から消えたら、送らずに閉じて知らせます。Vite の設定は、`/transports` をもう通しているので、足していません。

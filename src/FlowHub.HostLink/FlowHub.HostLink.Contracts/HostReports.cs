@@ -4,7 +4,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Contracts;
 
 /// <summary>
-/// 上位への報告（docs/domain.md「上位への報告」）。連番と時刻を付ける。同じ報告は、同じ連番で送り直す（上位は、連番で重なりを捨てられる）。
+/// 上位への報告（docs/domain/host-link.md「上位への報告」）。連番と時刻を付ける。同じ報告は、同じ連番で送り直す（上位は、連番で重なりを捨てられる）。
 /// </summary>
 /// <param name="Sequence">連番（1 から。再起動しても続きから）。</param>
 /// <param name="At">報告を作った時刻。</param>
@@ -85,7 +85,7 @@ public enum HostAlarm
 
     /// <summary>
     /// 待たせる期限を過ぎたので、装置の知らせを待たずに、スタンダードと同じに運ぶ（コネクテッド。搬送先の装置が受け入れできない、
-    /// 搬送元の装置の加工が終わっていない、で待たせていた頼み。docs/domain.md「待たせる期限」）。
+    /// 搬送元の装置の加工が終わっていない、で待たせていた頼み。docs/domain/host-link.md「待たせる期限」）。
     /// </summary>
     HoldLimitPassed,
 }
@@ -111,7 +111,7 @@ public interface IHostReportSink
 /// <summary>報告の帳面の決めごと（設定で決める）。</summary>
 public sealed record HostReportSettings
 {
-    /// <summary>ためる報告の上限の既定値（docs/domain.md「上位への報告」）。</summary>
+    /// <summary>ためる報告の上限の既定値（docs/domain/host-link.md「上位への報告」）。</summary>
     public const int DefaultCapacity = 10_000;
 
     /// <param name="capacity">上位へ届く前の報告を、ためておく上限（件数。1 以上）。超えたら、古いものから捨てる。</param>

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// 頼んだプレートを、ステーションで積み、装置の置き場所に降ろすテスト（docs/domain.md「プレート」「装置のストッカー」）。
+/// 頼んだプレートを、ステーションで積み、装置の置き場所に降ろすテスト（docs/domain/consumables.md「プレート」「装置のストッカー」）。
 /// </summary>
 public class ConsumablesPlateTransferTests
 {

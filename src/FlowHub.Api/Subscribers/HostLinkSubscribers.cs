@@ -9,7 +9,7 @@ namespace FlowHub.Api;
 // 上位との連携（FlowHub.HostLink）のイベントの購読者。登録は Subscriptions.cs の ApiSubscriptions.Register に書く。
 
 /// <summary>
-/// 上位へ届く前の報告が、ためる上限を超えたので、古いものから捨てた（上位は、問い合わせで今の様子と突き合わせる。docs/domain.md「上位への報告」）。
+/// 上位へ届く前の報告が、ためる上限を超えたので、古いものから捨てた（上位は、問い合わせで今の様子と突き合わせる。docs/domain/host-link.md「上位への報告」）。
 /// </summary>
 internal sealed partial class HostReportsDroppedNotifier(ILogger<HostReportsDroppedNotifier> logger, INoticeBoard notices) : IEventSubscriber<HostReportsDropped>
 {
@@ -101,7 +101,7 @@ internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositi
 
 /// <summary>
 /// 待たせていた上位の頼みを、配車へ頼んだ（コネクテッド）。選んだわけをログに残す。待っていた知らせが来ないまま、待たせる期限を過ぎて運ぶときは、
-/// ふつうでない動きなので、画面のメッセージでも知らせる（上位へは、上位との連携が、警報として報告する。docs/domain.md「待たせる期限」。基本の原則5）。
+/// ふつうでない動きなので、画面のメッセージでも知らせる（上位へは、上位との連携が、警報として報告する。docs/domain/host-link.md「待たせる期限」。基本の原則5）。
 /// </summary>
 internal sealed partial class HostTransportReleasedNotifier(ILogger<HostTransportReleasedNotifier> logger, INoticeBoard notices) : IEventSubscriber<HostTransportReleased>
 {

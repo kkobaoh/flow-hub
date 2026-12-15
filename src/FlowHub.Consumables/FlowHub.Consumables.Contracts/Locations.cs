@@ -159,7 +159,7 @@ public sealed record DeviceLayout
     public bool HasPlace(int place) => place >= 1 && place <= PlatePlaces;
 
     /// <summary>
-    /// 入れるスロットの優先順位（docs/domain.md「装置のストッカー」）。順位を設定したスロットだけを持つ。1 が一番先。
+    /// 入れるスロットの優先順位（docs/domain/consumables.md「装置のストッカー」）。順位を設定したスロットだけを持つ。1 が一番先。
     /// 設定していないスロットは、設定したスロットのあとに使う。
     /// </summary>
     /// <exception cref="ArgumentException">装置にないスロットか、1 より小さい順位のとき。</exception>

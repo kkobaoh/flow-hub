@@ -44,7 +44,7 @@ public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, 
 {
     /// <summary>
     /// ストッカーが詰まっているか：不足があるのに空きがなく、空きを作る回収（頼んだもの、頼む予定のもの）もない
-    /// （廃棄リクエストを待っている。docs/domain.md「装置のストッカー」の責務の範囲外。知らせるだけ）。
+    /// （廃棄リクエストを待っている。docs/domain/consumables.md「装置のストッカー」の責務の範囲外。知らせるだけ）。
     /// </summary>
     public bool StockerJammed { get; init; }
 }
@@ -61,7 +61,7 @@ public sealed record LackingVariety(VarietyId Variety, int Count);
 public sealed record StationStock(ConsumableId Consumable, StationSerialNumber Station);
 
 /// <summary>
-/// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain.md「ステーション」）。
+/// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain/consumables.md「ステーション」）。
 /// </summary>
 public enum StationSelectionRule
 {

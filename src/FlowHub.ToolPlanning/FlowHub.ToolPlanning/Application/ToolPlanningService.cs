@@ -292,7 +292,7 @@ public sealed class ToolPlanningService(
             consumables.StationSelection,
             (station, shortage) => supply.GetValueOrDefault((station, shortage.Device, shortage.Load.Kind)));
 
-        // 回収は、すぐ頼む（必要時刻の順）。届けるものは、ロックを外してからステーションに出す消耗品を頼み、返った ID で頼む（docs/domain.md「搬送の優先度」）
+        // 回収は、すぐ頼む（必要時刻の順）。届けるものは、ロックを外してからステーションに出す消耗品を頼み、返った ID で頼む（docs/domain/dispatching.md「搬送の優先度」）
         await RequestAsync(TripPlanner.PlanRecoveries(recoveries).OrderBy(t => t.NeededBy), cancellationToken).ConfigureAwait(false);
         // ステーションに頼む順は、届ける順と同じ（装置ごとの優先度、次に必要時刻。基本の原則6）
         foreach (var trip in deliveries.Trips.OrderBy(t => t.Priority, TransportPriorityOrder.Comparer).ThenBy(t => t.NeededBy))
@@ -642,7 +642,7 @@ public sealed class ToolPlanningService(
     /// ロックを取って処理し、ロックを外してから、処理の中でためた外部への通信を送る（ロックを持ったまま通信を待たないため）。
     /// 処理が途中で失敗しても、ためた通信は送る（消耗品の管理は、もう頼んだものとして状態を進めているため）。
     /// 届ける往復は、そのあとでステーションに出す消耗品を頼み、返るのを待って（決まった時間まで）、もう一度ロックを取ってから、
-    /// 返った ID に予約を付けて搬送を頼む（docs/domain.md「搬送の優先度」）。
+    /// 返った ID に予約を付けて搬送を頼む（docs/domain/dispatching.md「搬送の優先度」）。
     /// </summary>
     private async Task<T> LockedAsync<T>(Func<PlanningWork, Task<T>> work, CancellationToken cancellationToken)
     {

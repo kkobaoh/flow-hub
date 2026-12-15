@@ -2,7 +2,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Equipment.Tests;
 
-/// <summary>シリアルナンバー（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）のテスト。</summary>
+/// <summary>シリアルナンバー（docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）のテスト。</summary>
 public class SerialNumberTests
 {
     [Theory]

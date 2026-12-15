@@ -3,7 +3,7 @@ using FlowHub.Consumables.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// 装置の不足と回収の判断（docs/domain.md「装置のストッカー」「配車」）。装置の設定と、台帳にある中身・予約を比べる、副作用のない計算。
+/// 装置の不足と回収の判断（docs/domain/consumables.md「装置のストッカー」「配車」）。装置の設定と、台帳にある中身・予約を比べる、副作用のない計算。
 /// 品種ごとの過不足は <see cref="StockerEvaluator"/> が決め、ここは、台帳から中身を集めることと、照合のエラーと廃棄リクエストの回収を足すことを受け持つ。
 /// </summary>
 internal static class DeviceEvaluator

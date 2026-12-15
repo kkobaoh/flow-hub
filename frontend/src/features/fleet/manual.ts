@@ -39,7 +39,7 @@ const STOPPED_REASON: Partial<Record<AgvOperation, string>> = {
 const CARDINAL = new Set([0, 90, 180, 270]);
 
 /**
- * マニュアルで送れるものと、送れない理由（docs/domain.md「コントロールステータス」）。
+ * マニュアルで送れるものと、送れない理由（docs/domain/traffic.md「コントロールステータス」）。
  * 画面でも先に防ぐが、最後に確かめるのはサーバー。
  */
 export function manualAvailability(input: ManualInput): ManualAvailability {

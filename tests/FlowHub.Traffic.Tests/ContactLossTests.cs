@@ -7,7 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// 通信が切れているおそれのテスト（docs/domain.md「AGV との通信」。2026-12-10 に決定。D2）。
+/// 通信が切れているおそれのテスト（docs/domain/traffic.md「AGV との通信」。2026-12-10 に決定。D2）。
 /// AGV ごとに最後に GET か通知が来た時刻を覚え、決めた時間来なければ、画面に1回知らせ、新しい搬送の割り当ての候補から外す。
 /// 予約と今の搬送は、そのまま。また来たら、候補に戻す。
 /// </summary>

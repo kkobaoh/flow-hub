@@ -32,11 +32,11 @@ public sealed record ManualStepsDropped(EventMetadata Metadata, AgvSerialNumber 
 /// <summary>充電ポート（充電ピンのあるパネル）にいた AGV が離れて、予約を外した（ほかの AGV が向かえるようになった）。</summary>
 public sealed record ChargingPortReleased(EventMetadata Metadata, PanelId Panel) : IIntegrationEvent;
 
-/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（画面で知らせる。docs/domain.md「充電しているかの見分け方」）。</summary>
+/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（画面で知らせる。docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
 public sealed record AgvChargingFailed(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Panel) : IIntegrationEvent;
 
 /// <summary>
-/// AGV から、決めた時間 GET も通知も来ない（通信が切れているおそれ。画面で知らせる。docs/domain.md「AGV との通信」）。
+/// AGV から、決めた時間 GET も通知も来ない（通信が切れているおそれ。画面で知らせる。docs/domain/traffic.md「AGV との通信」）。
 /// 予約と今の搬送はそのままにし、新しい搬送の割り当ての候補から外す。なったときに1回。
 /// </summary>
 /// <param name="LastContactAt">最後に GET か通知が来た時刻。</param>
@@ -53,7 +53,7 @@ public sealed record AgvAutoRegistered(EventMetadata Metadata, AgvSerialNumber A
 
 /// <summary>
 /// GET の「前回受け取った番号」に、まだ渡していない番号（今の番号より大きい）が載ってきたので、その次から番号を数え直した
-/// （DB を戻したときなど。画面とログで知らせる。docs/domain.md「コマンドの番号」）。まだ受け取られていないコマンドは、数え直した番号で渡す。
+/// （DB を戻したときなど。画面とログで知らせる。docs/domain/traffic.md「コマンドの番号」）。まだ受け取られていないコマンドは、数え直した番号で渡す。
 /// </summary>
 /// <param name="LastIssued">数え直す前の今の番号（最後に付けた番号。まだ付けていなければ 0）。</param>
 /// <param name="LastReceived">AGV が知らせてきた、前回受け取った番号。次の番号は、この次から。</param>

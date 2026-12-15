@@ -24,7 +24,7 @@ export type WorkLocation =
 /**
  * 装置の上のワークの段階（加工中、加工が終わった、要確認）。
  * notTracked は、加工の段階を見ていない（ワークの搬送が上位と連携しているとき。中身は上位が持ち、扱うのは ID と場所だけ。
- * docs/domain.md「モードごとの原則に合わせて決めたこと」の 2）。場所だけを出す。要確認は、上位と連携していても届く。
+ * docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2）。場所だけを出す。要確認は、上位と連携していても届く。
  */
 export type DevicePhase = 'processing' | 'finished' | 'needsCheck' | 'notTracked';
 
@@ -141,7 +141,7 @@ export type CorrectedPlace =
 
 /**
  * ワークの搬送が上位と連携しているときに、所在を直すときの所在（ローダーの上か、装置の上）。
- * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain.md「ワークのスタンダードで作ったもの」）。
+ * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain/host-link.md「ワークのスタンダードで作ったもの」）。
  */
 export interface CorrectedPlaceOnly {
   readonly kind: 'loader' | 'device';
