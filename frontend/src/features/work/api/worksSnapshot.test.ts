@@ -99,6 +99,35 @@ describe('parseWorks', () => {
     });
   });
 
+  describe('画面からの入庫の指定の扱い（screenDesignation）', () => {
+    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'leftToHost' };
+    const hostWire = { ...wire, works: [hostWork], recipes: [], sizes: [], designationSource: 'leftToHost', contentsLeftToHost: true };
+
+    it('画面で指定する、上位に任せる、上位の代わりに画面で指定できる、を読む', () => {
+      expect(parseWorks({ ...wire, screenDesignation: 'onScreen' }).screenDesignation).toBe('onScreen');
+      expect(parseWorks({ ...wire, designationSource: 'upstream', screenDesignation: 'leftToHost' }).screenDesignation).toBe('leftToHost');
+      expect(parseWorks({ ...wire, designationSource: 'upstream', screenDesignation: 'standingIn' }).screenDesignation).toBe('standingIn');
+      expect(parseWorks({ ...hostWire, screenDesignation: 'leftToHost' }).screenDesignation).toBe('leftToHost');
+    });
+
+    it('項目がない（足す前のサーバー）ときは、入庫の指定をするもとから、今までどおりに決める（上位の代わりに指定できる、とはしない）', () => {
+      expect(parseWorks(wire).screenDesignation).toBe('onScreen');
+      expect(parseWorks({ ...wire, designationSource: 'upstream' }).screenDesignation).toBe('leftToHost');
+      expect(parseWorks(hostWire).screenDesignation).toBe('leftToHost');
+    });
+
+    it.each([
+      ['知らない値', { ...wire, screenDesignation: 'anyone' }],
+      ['画面で指定する現場なのに、上位に任せる', { ...wire, screenDesignation: 'leftToHost' }],
+      ['画面で指定する現場なのに、上位の代わり', { ...wire, screenDesignation: 'standingIn' }],
+      ['上位が指定する現場なのに、画面で指定する', { ...wire, designationSource: 'upstream', screenDesignation: 'onScreen' }],
+      ['ワークの中身を上位が持つのに、画面で指定する', { ...hostWire, screenDesignation: 'onScreen' }],
+      ['ワークの中身を上位が持つのに、上位の代わり', { ...hostWire, screenDesignation: 'standingIn' }],
+    ])('入庫の指定をするもとと食い違っていれば、例外にする（%s）', (_, value) => {
+      expect(() => parseWorks(value)).toThrow(TypeError);
+    });
+  });
+
   it('入庫のもとは、ローダーか、上位が知らせた装置', () => {
     const found = parseWorks({ ...wire, works: [{ ...wire.works[0], entrySource: { kind: 'device', serialNumber: 'FR0001' } }] }).works[0];
     expect(found?.entrySource).toEqual({ kind: 'device', serialNumber: 'FR0001' });
@@ -210,5 +239,9 @@ describe('workRequest', () => {
     expect(workNotice('entrySourceNotLoader')).toBe('ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした。');
     expect(workNotice('notTemporary')).toBe('仮の ID のワークではないので、ID を直せませんでした。');
     expect(workNotice('alreadyRegistered')).toBe('その ID のワークが、もうあります。');
+  });
+
+  it('上位システムが指定する現場で、画面からの指定をサーバーが断ったら（上位とつながり直した直後など）、そのことを出す', () => {
+    expect(workNotice('designatedByUpstream', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
   });
 });

@@ -117,8 +117,10 @@ export interface WorksSnapshot extends Versioned {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
-  /** 入庫したワークに指定するのはだれか（upstream なら、画面では指定しない。leftToHost は、ワークの中身を上位が持つので、指定そのものがない）。 */
+  /** 入庫したワークに指定するのはだれか（設定。leftToHost は、ワークの中身を上位が持つので、指定そのものがない）。画面で指定できるかは、screenDesignation で決める。 */
   readonly designationSource: WorkDesignationSource;
+  /** 画面からの入庫の指定を、どう扱うか。「指定する」を出すかは、これで決める（designationSource では決めない）。 */
+  readonly screenDesignation: ScreenDesignation;
   /**
    * ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を上位が持っていて、サーバーが送っていないか
    * （ワークの搬送が上位と連携しているとき）。true なら、どのワークも指定がなく、レシピとサイズの一覧は空で届く。
@@ -128,6 +130,14 @@ export interface WorksSnapshot extends Versioned {
 
 /** ワークの一覧に付いてくる、入庫の指定をするもと（サーバーの言葉）。 */
 export type WorkDesignationSource = 'screen' | 'upstream' | 'leftToHost';
+
+/**
+ * 画面からの入庫の指定の扱い（サーバーの言葉。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+ * - onScreen：画面で指定する。
+ * - leftToHost：上位システムが指定するので、画面からは指定しない（ワークの中身を上位が持つときも）。
+ * - standingIn：上位システムが指定する現場だが、上位の代わりに画面で指定できる（上位との通信が切れているあいだ、または、上位とつないでいない設定のとき）。
+ */
+export type ScreenDesignation = 'onScreen' | 'leftToHost' | 'standingIn';
 
 /** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
 export function isAbnormal(work: WorkView): boolean {
@@ -272,8 +282,28 @@ export function parseWorks(value: unknown): WorksSnapshot {
     loaders: texts(value.loaders, 'ローダー'),
     devices: texts(value.devices, '装置'),
     designationSource,
+    screenDesignation: screenDesignationOf(value.screenDesignation, designationSource),
     contentsLeftToHost,
   };
+}
+
+/**
+ * 画面からの入庫の指定の扱いを読む。項目がなければ（項目を足す前のサーバー）、入庫の指定をするもとから、今までどおりに決める
+ * （画面なら画面で指定する、ほかは指定しない。「上位の代わりに指定できる」とは、推測で決めない）。
+ * 入庫の指定をするもとと食い違う値（画面の現場なのに指定しない、上位の現場・中身を上位が持つのに画面で指定する、など）は、読めない様子として例外にする。
+ */
+function screenDesignationOf(value: unknown, source: WorkDesignationSource): ScreenDesignation {
+  if (value === undefined) {
+    return source === 'screen' ? 'onScreen' : 'leftToHost';
+  }
+  if (value !== 'onScreen' && value !== 'leftToHost' && value !== 'standingIn') {
+    throw new TypeError(`画面からの入庫の指定の扱いが正しくありません（${String(value)}）。`);
+  }
+  const fits = source === 'screen' ? value === 'onScreen' : source === 'upstream' ? value !== 'onScreen' : value === 'leftToHost';
+  if (!fits) {
+    throw new TypeError(`画面からの入庫の指定の扱い（${value}）が、入庫の指定をするもと（${source}）と合いません。`);
+  }
+  return value;
 }
 
 /** ワークの中身を上位が持つかの印。項目がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす。 */

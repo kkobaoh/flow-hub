@@ -19,7 +19,7 @@ import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
-import { hostLinkIndicator, workLeftToHost } from '../features/system/hostLink';
+import { hostLinkIndicator, workHostLinked, workLeftToHost } from '../features/system/hostLink';
 import { workWatchOf } from '../features/work/api/workWatch';
 import { withPrepositions } from '../features/fleet/agvPlacement';
 import { useServer } from './realtime/useServer';
@@ -453,7 +453,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             sizes={server.works.snapshot.sizes}
             loaders={server.works.snapshot.loaders}
             devices={server.works.snapshot.devices}
-            designationSource={server.works.snapshot.designationSource}
+            // 「指定する」を出すかは、サーバーが決めた扱いで決める（上位の代わりに指定できるあいだは、わけを添えて出す）
+            screenDesignation={server.works.snapshot.screenDesignation}
+            workHostLinked={workHostLinked(hostLink)}
             // サーバーがもうワークの中身を送っていなければ（モードの様子と入れ違いに届いた）、出さない側にそろえる
             leftToHost={leftToHost || server.works.snapshot.contentsLeftToHost}
             watch={workWatch}

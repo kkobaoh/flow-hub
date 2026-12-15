@@ -36,12 +36,17 @@ export const Stopped: Story = {
 
 /** ワークの搬送が上位と連携している（スタンダード）。今のモードを、ワークと消耗品それぞれ出す。 */
 export const HostLinked: Story = {
-  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected' } },
+  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected', workHost: 'none', stoppedBy: 'none' } },
 };
 
 /** 上位との通信が切れている。帯のすぐ下に、目立つ形で知らせる。 */
 export const HostDisconnected: Story = {
-  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected' } },
+  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected', workHost: 'none', stoppedBy: 'none' } },
+};
+
+/** ワークのインテグレーテッドで、上位とつないでいる。人が画面で止めたので、上位からはスタートできない。 */
+export const WorkHostLinkedStopped: Story = {
+  args: { run: 'stopped', hostLink: { kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'connected', workHost: 'linked', stoppedBy: 'screen' } },
 };
 
 /** サーバーから運転状態が届く前。 */

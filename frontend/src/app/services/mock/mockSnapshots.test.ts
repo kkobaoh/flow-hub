@@ -50,6 +50,8 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
     // 装置の上は、場所だけ（加工の段階を送らない）
     expect(works.flatMap((w) => ((w.location as { kind: string }).kind === 'device' ? [(w.location as { phase: string }).phase] : []))).toEqual(works.filter((w) => (w.location as { kind: string }).kind === 'device').map(() => 'notTracked'));
     expect([at(wire.works, 'recipes'), at(wire.works, 'sizes'), at(wire.works, 'designationSource'), at(wire.works, 'contentsLeftToHost')]).toEqual([[], [], 'leftToHost', true]);
+    expect(at(wire.works, 'screenDesignation')).toBe('leftToHost');
+    expect([at(wire.hostLink, 'workHost'), at(wire.hostLink, 'stoppedBy')]).toEqual(['none', 'none']);
     expect(at(wire.works, 'loaders')).toEqual(['LD0001']);
     expect([at(wire.configuration, 'recipes'), at(wire.configuration, 'workDesignationSource')]).toEqual([[], 'leftToHost']);
     expect((at(wire.configuration, 'deviceWorkSettings') as unknown[]).length).toBeGreaterThan(0);
@@ -62,11 +64,19 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
     expect(transports.find((t) => t.id === 21)).toMatchObject({ hostRequested: true, work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true } });
   });
 
+  it('見本で、入庫の指定をするもとを「上位」にしたら、画面からは指定しない（今までの見本の見た目のまま。上位の代わりに指定できる、とはしない）', () => {
+    const wire = snapshotsOf({ ...createMockWorld(), workDesignationSource: 'upstream' }, 1);
+
+    expect([at(wire.works, 'designationSource'), at(wire.works, 'screenDesignation')]).toEqual(['upstream', 'leftToHost']);
+  });
+
   it('インテグレーテッドの見本は、今までどおり、ワークの中身を送る（印は false）', () => {
     const wire = snapshotsOf(createMockWorld(), 1);
 
     expect(at(wire.works, 'contentsLeftToHost')).toBe(false);
     expect(at(wire.works, 'designationSource')).toBe('screen');
+    expect(at(wire.works, 'screenDesignation')).toBe('onScreen');
+    expect([at(wire.hostLink, 'workHost'), at(wire.hostLink, 'stoppedBy')]).toEqual(['none', 'none']);
     expect(at(wire.works, 'recipes')).toEqual(['R-STD']);
     expect(at(wire.works, 'works', 1, 'location')).toEqual({ kind: 'device', device: 'BB0001', phase: 'needsCheck' });
     expect(at(wire.configuration, 'workDesignationSource')).toBe('screen');

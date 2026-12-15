@@ -39,6 +39,8 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
       loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
       devices: world.deviceWorkSettings.map((d) => d.device).sort(),
       designationSource: contentsLeftToHost ? 'leftToHost' : world.workDesignationSource,
+      // 見本は、上位とつないでいる現場を持たないので、「上位の代わりに画面で指定できる」（standingIn）は送らない（今までの見本の見た目のまま）
+      screenDesignation: !contentsLeftToHost && world.workDesignationSource === 'screen' ? 'onScreen' : 'leftToHost',
       contentsLeftToHost,
     },
     workWatch: workWatchJson(world.workWatch, version),

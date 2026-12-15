@@ -2,7 +2,7 @@ import { panelId, type MapLayout } from '../../../features/routing/model';
 import type { DeviceWorkSetting, KindSetup, LoaderConfig, RecipeConfig } from '../../../features/tool/config';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
-import type { HostConnection, HostLinkMode } from '../../../features/system/hostLink';
+import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/hostLink';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
 import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
@@ -19,8 +19,11 @@ import { sampleEquipment, sampleLayout } from '../../demo/sampleLayout';
  */
 export interface MockWorld {
   running: boolean;
-  /** 上位システムとの連携（今のモードと、上位との通信の様子）。 */
-  hostLink: { workMode: HostLinkMode; consumableMode: HostLinkMode; hostConnection: HostConnection };
+  /**
+   * 上位システムとの連携（今のモードと、上位との通信の様子）。
+   * 見本は、どれも、ワークのインテグレーテッドで上位とつないでいない（workHost は none、stoppedBy も none。今までの見た目のまま）。
+   */
+  hostLink: { workMode: HostLinkMode; consumableMode: HostLinkMode; hostConnection: HostConnection; workHost: WorkHost; stoppedBy: StoppedBy };
   /** 公開中のマップ。outlines は受け渡しパネルごとの外形。 */
   map: { version: number; layout: MapLayout; outlines: Record<string, Rect> };
   draft: { revision: number; savedAt: Date | null; draft: MapDraft | null };
@@ -91,7 +94,7 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
   return {
     ...world,
-    hostLink: { workMode: 'standard', consumableMode: 'integrated', hostConnection: host === 'standardDisconnected' ? 'disconnected' : 'connected' },
+    hostLink: { workMode: 'standard', consumableMode: 'integrated', hostConnection: host === 'standardDisconnected' ? 'disconnected' : 'connected', workHost: 'none', stoppedBy: 'none' },
     devices: world.devices.filter((d) => d.id !== 'CC0001'),
     loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
     recipes: [],
@@ -144,7 +147,7 @@ function createConnectedWorld(world: MockWorld): MockWorld {
   return {
     ...world,
     running: true,
-    hostLink: { workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected' },
+    hostLink: { workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' },
     devices: world.devices.filter((d) => d.id !== 'CC0001'),
     deviceWorkSettings: [
       { device: 'AA0001', input: 'bare', output: 'framed', capacity: 1 },
@@ -208,7 +211,7 @@ function createIntegratedWorld(): MockWorld {
   ];
   return {
     running: false,
-    hostLink: { workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' },
+    hostLink: { workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' },
     map: { version: 1, layout: sampleLayout, outlines },
     draft: { revision: 0, savedAt: null, draft: null },
     heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },

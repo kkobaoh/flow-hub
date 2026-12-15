@@ -35,7 +35,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' }); // 見本は、インテグレーテッド
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' }); // 見本は、インテグレーテッド（上位とつないでいない）
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
@@ -55,7 +55,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('スタンダードの見本（ワークの搬送が上位と連携している）は、上位の役割の操作を断り、所在だけの手直しは受ける', async () => {
     const { link, last } = connect(createMockWorld('standard'));
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected' });
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
     // スタンダードのワークは、レシピを持たない
     expect(last('onWorks').works.map((w) => [w.id, w.designation])).toEqual([
       ['W-0201', null],
@@ -97,7 +97,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('コネクテッドの見本は、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を送る', async () => {
     const { link, last } = connect(createMockWorld('connected'));
 
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected' });
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
     const watch = last('onWorkWatch');
     // 加工中で見込みのある装置と、加工が終わって取りに来るのを待っている装置。どちらにも、待ち時間の実績がある
     expect(watch.devices.map((d) => [d.serialNumber, d.acceptSignals, d.finishSignals, d.processing, d.finished])).toEqual([

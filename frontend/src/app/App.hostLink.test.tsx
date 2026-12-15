@@ -25,8 +25,10 @@ vi.mock('./lazyPages', async () => ({
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
 
-const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected' };
-const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' };
+const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' };
+const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' };
+/** ワークのインテグレーテッドで、上位とつないでいる（1台の装置として、上位と通信する）。 */
+const linked: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'linked', stoppedBy: 'none' };
 const entered = new Date('2026-12-14T09:00:00Z');
 
 /** 上位と連携しているときのワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
@@ -40,6 +42,7 @@ const works: WorksSnapshot = {
   loaders: ['LD0001'],
   devices: ['FR0001'],
   designationSource: 'screen',
+  screenDesignation: 'onScreen',
   contentsLeftToHost: false,
 };
 
@@ -104,6 +107,117 @@ describe('App（上位との連携。画面の頭）', () => {
   });
 });
 
+describe('App（インテグレーテッドで上位とつないでいる。画面の頭）', () => {
+  const stoppedBy = (c: HTMLElement) => c.querySelector('header [data-stopped-by]');
+
+  it('頭に「ワーク：インテグレーテッド（上位とつないでいる）」と出し、消耗品も並べる', () => {
+    window.location.hash = '#/transports';
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: linked })} />);
+
+    expect([...hostLinkOf(container)!.children].map((e) => e.textContent)).toEqual(['ワーク：インテグレーテッド（上位とつないでいる）', '消耗品：インテグレーテッド']);
+  });
+
+  it('上位との通信が切れているあいだは、赤い帯を出し、戻ったら消す', () => {
+    window.location.hash = '#/transports';
+    const link = createFakeLink({ connection: 'connected', hostLink: { ...linked, hostConnection: 'disconnected' } });
+    const { container } = render(<App link={link} />);
+    expect(container.querySelector('[data-host-disconnected]')?.textContent).toContain('上位システムとの通信が切れています。');
+
+    act(() => link.emitHostLink({ ...linked, version: 2 }));
+    expect(container.querySelector('[data-host-disconnected]')).toBeNull();
+  });
+
+  it('停止中は、運転状態のそばに、だれが止めたかを出す。スタートしたら消す', () => {
+    window.location.hash = '#/transports';
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, hostLink: { ...linked, stoppedBy: 'screen' } });
+    const { container } = render(<App link={link} />);
+    expect(stoppedBy(container)?.textContent).toBe('画面で停止（上位システムからは、スタートできません）');
+
+    act(() => link.emitHostLink({ ...linked, version: 2, stoppedBy: 'host' }));
+    expect(stoppedBy(container)?.textContent).toBe('上位システムが停止');
+
+    act(() => {
+      link.emitSystemStatus({ version: 2, state: 'started' });
+      link.emitHostLink({ ...linked, version: 3 });
+    });
+    expect(stoppedBy(container)).toBeNull();
+  });
+
+  it('上位とつないでいなければ、停止中でも、だれが止めたかを出さない（今までの見た目のまま）', () => {
+    window.location.hash = '#/transports';
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, hostLink: integrated })} />);
+
+    expect(container.querySelector('header [role="status"]')?.textContent).toBe('停止中');
+    expect(stoppedBy(container)).toBeNull();
+  });
+});
+
+describe('App（インテグレーテッドで上位とつないでいる。入庫の指定）', () => {
+  /** 上位が指定する現場の、指定を待っているワーク。 */
+  const awaiting: WorksSnapshot = {
+    ...works,
+    works: [{ id: 'W-2', temporary: false, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered }],
+    designationSource: 'upstream',
+    screenDesignation: 'leftToHost',
+  };
+  const standingIn = (c: HTMLElement) => c.querySelector('main [data-standing-in]');
+
+  it('上位とつながっているあいだは「指定する」を出さず、通信が切れたら出して、わけを添える。つながり直したら引っ込める', () => {
+    window.location.hash = '#/works';
+    const link = createFakeLink({ connection: 'connected', hostLink: linked, works: awaiting });
+    const { container } = render(<App link={link} />);
+    expect(buttons(container)).toEqual(['取り除いた']);
+    expect(container.textContent).toContain('この現場では、入庫したワークへの指定は上位システムが行います。');
+
+    act(() => {
+      link.emitHostLink({ ...linked, version: 2, hostConnection: 'disconnected' });
+      link.emitWorks({ ...awaiting, version: 2, screenDesignation: 'standingIn' });
+    });
+    expect(buttons(container)).toEqual(['指定する', '取り除いた']);
+    expect(standingIn(container)?.textContent).toBe('上位システムとの通信が切れているので、画面で指定できます。指定したことは、つながったときに上位システムへ報告します。');
+
+    act(() => {
+      link.emitHostLink({ ...linked, version: 3 });
+      link.emitWorks({ ...awaiting, version: 3 });
+    });
+    expect(buttons(container)).toEqual(['取り除いた']);
+    expect(standingIn(container)).toBeNull();
+  });
+
+  it('上位とつないでいない設定で、入庫の指定をするもとが上位なら、「指定する」を出して、そのわけを添える', () => {
+    window.location.hash = '#/works';
+    const link = createFakeLink({ connection: 'connected', hostLink: integrated, works: { ...awaiting, screenDesignation: 'standingIn' } });
+    const { container } = render(<App link={link} />);
+
+    expect(buttons(container)).toEqual(['指定する', '取り除いた']);
+    expect(standingIn(container)?.textContent).toBe('入庫の指定をするもとが「上位システム」ですが、上位システムとつないでいないので、画面で指定できます。');
+  });
+
+  it('上位の代わりに指定したのを、サーバーが断ったら（つながり直した直後）、そのわけを出す', async () => {
+    window.location.hash = '#/works';
+    const link = createFakeLink({ connection: 'connected', hostLink: { ...linked, hostConnection: 'disconnected' }, works: { ...awaiting, recipes: ['R1'], sizes: ['12インチ'], screenDesignation: 'standingIn' } });
+    link.respondToWorks('designatedByUpstream');
+    const { container } = render(<App link={link} />);
+    click([...container.querySelectorAll('main button')].find((b) => b.textContent === '指定する')!);
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const choose = (label: string, value: string) =>
+      act(() => {
+        const select = dialog.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    choose('レシピ', 'R1');
+    choose('サイズ', '12インチ');
+    await act(async () => {
+      click([...dialog.querySelectorAll('button')].find((b) => b.textContent === '指定する')!);
+      await Promise.resolve();
+    });
+
+    expect(link.workCommands).toEqual([{ kind: 'designate', work: 'W-2', recipe: 'R1', size: '12インチ', priority: null }]);
+    expect(container.querySelector('main [role="alert"]')?.textContent).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
+  });
+});
+
 describe('App（上位との連携。ワークの、上位の役割の画面と操作）', () => {
   it('今のモードが届くまでは、ワークの画面を出さない（出す操作を、推測で決めない）', () => {
     window.location.hash = '#/works';
@@ -153,7 +267,7 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
 
   it('届いているモードがまだインテグレーテッドでも、サーバーがワークの中身を送っていなければ（様子が入れ違いに届いた）、上位の役割の操作を出さない', () => {
     window.location.hash = '#/works';
-    const left: WorksSnapshot = { ...works, designationSource: 'leftToHost', contentsLeftToHost: true };
+    const left: WorksSnapshot = { ...works, designationSource: 'leftToHost', screenDesignation: 'leftToHost', contentsLeftToHost: true };
     const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, works: left })} />);
 
     expect(buttons(container)).toEqual(['所在を直す', '取り除いた']);

@@ -3,7 +3,7 @@ import type { RunIndicator } from '../../features/system/systemStatus';
 import { screens, pagePermission, type ScreenKey } from '../screens';
 import type { SnapshotKind } from '../realtime/link';
 import { StaleNotice } from './StaleNotice';
-import { hostLinkModeText, showsHostLink, type HostLinkIndicator } from '../../features/system/hostLink';
+import { hostLinkModeText, hostLinkWorkText, showsHostLink, stoppedByText, workHostLinked, type HostLinkIndicator } from '../../features/system/hostLink';
 
 export interface SignedInUser {
   readonly visible?: import('../../features/auth/permissions').Permissions;
@@ -35,6 +35,13 @@ const HOST_LINK_UNKNOWN: HostLinkIndicator = { kind: 'unknown' };
 const HOST_DISCONNECTED =
   '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。';
 
+/**
+ * 上位とつなぐインテグレーテッドで、上位との通信が切れているあいだに出す知らせ（搬送の頼みは受けないモードなので、ワークの指定と報告のことを言う。
+ * docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+ */
+const CELL_HOST_DISCONNECTED =
+  '上位システムとの通信が切れています。指定の済んだワークは最後まで加工して運び、報告はためておいて、つながったら送ります。入庫の指定を上位システムがする現場では、つながるまで、画面で指定できます。';
+
 /** 帯に出す運転状態の言葉。 */
 const runLabels: Record<RunIndicator, string> = { running: '運転中', stopped: '停止中', unknown: '運転状態を確かめています' };
 
@@ -48,6 +55,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
   const [open, setOpen] = useState(false);
   const allowed = screens.filter(s => !user.visible || user.visible.has(pagePermission[s.key]));
   const menuRef = useRef<HTMLDivElement>(null);
+  const stopped = stoppedByText(hostLink, run);
 
   useEffect(() => {
     if (!open) {
@@ -103,17 +111,23 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
         {runLabels[run]}
       </div>
-      {/* 今のモード（ワークと消耗品それぞれ）。どちらもインテグレーテッドのときは、何も出さない */}
+      {/* だれが運転を止めたか（上位とつなぐインテグレーテッドで、停止中のときだけ） */}
+      {stopped !== null && (
+        <span data-stopped-by="" className="text-[13px] font-bold text-white">
+          {stopped}
+        </span>
+      )}
+      {/* 今のモード（ワークと消耗品それぞれ）。どちらも、上位とつながないインテグレーテッドのときは、何も出さない */}
       {hostLink.kind === 'known' && showsHostLink(hostLink) && (
         <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
           {(
             [
-              ['ワーク', hostLink.work],
-              ['消耗品', hostLink.consumable],
+              ['ワーク', hostLinkWorkText(hostLink), hostLink.work !== 'integrated' || workHostLinked(hostLink)],
+              ['消耗品', hostLinkModeText(hostLink.consumable), hostLink.consumable !== 'integrated'],
             ] as const
-          ).map(([what, mode]) => (
-            <span key={what} className={`rounded-full border px-2.5 py-1 ${mode === 'integrated' ? 'border-header-border text-header-muted' : 'border-white text-white'}`}>
-              {what}：{hostLinkModeText(mode)}
+          ).map(([what, text, withHost]) => (
+            <span key={what} className={`rounded-full border px-2.5 py-1 ${withHost ? 'border-white text-white' : 'border-header-border text-header-muted'}`}>
+              {what}：{text}
             </span>
           ))}
         </div>
@@ -173,7 +187,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
     </header>
     {hostLink.kind === 'known' && hostLink.connection === 'disconnected' && (
       <p role="alert" data-host-disconnected="" className="m-0 bg-estop px-3 py-2 text-center text-sm font-bold text-balance text-white sm:px-24">
-        {HOST_DISCONNECTED}
+        {workHostLinked(hostLink) ? CELL_HOST_DISCONNECTED : HOST_DISCONNECTED}
       </p>
     )}
     <StaleNotice kinds={unreadable} />

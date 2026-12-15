@@ -5,7 +5,7 @@ import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
-import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type WorkCommand, type WorkDesignationSource, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -18,8 +18,13 @@ export interface WorksPageProps {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
-  /** 入庫したワークに指定するのはだれか（upstream なら、この画面では指定しない。leftToHost は、上位に任せていて、指定そのものがない）。 */
-  readonly designationSource: WorkDesignationSource;
+  /**
+   * 画面からの入庫の指定の扱い（サーバーが決めて送る）。onScreen と standingIn（上位の代わり）なら「指定する」を出し、leftToHost なら出さない。
+   * standingIn のときは、わけを1行添える。
+   */
+  readonly screenDesignation: ScreenDesignation;
+  /** ワークのインテグレーテッドで、上位とつないでいるか（standingIn のわけの文を選ぶ：通信が切れているのか、つないでいない設定なのか）。 */
+  readonly workHostLinked: boolean;
   /**
    * ワークの搬送が上位と連携していて（スタンダード・コネクテッド）、上位の役割を上位に任せているか（docs/domain/host-link.md「上位と連携するときの画面」）。
    * 任せていれば、上位の役割の項目と操作（レシピ・進み具合・サイズ・優先度、指定、優先度の変更、加工のリクエストの出し直し）を出さず、
@@ -59,6 +64,12 @@ const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先�
 const LEFT_TO_HOST_NOTE =
   'この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。現物と記録が合わないときの手直し（ID を直す、所在を直す、取り除いた）は、ここで行います。';
 
+/** 上位システムが指定する現場で、上位の代わりに画面で指定できるときに添える、わけ（上位とつないでいて通信が切れている／上位とつないでいない設定）。 */
+const STANDING_IN_NOTES = {
+  disconnected: '上位システムとの通信が切れているので、画面で指定できます。指定したことは、つながったときに上位システムへ報告します。',
+  noHost: '入庫の指定をするもとが「上位システム」ですが、上位システムとつないでいないので、画面で指定できます。',
+} as const;
+
 /** 優先度の欄を読む。空なら順位なし（null）、1 以上の整数でなければ undefined（保存できない）。 */
 function priorityOf(text: string): number | null | undefined {
   const t = text.trim();
@@ -76,6 +87,9 @@ export function WorksPage(props: WorksPageProps) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const close = () => setDialog(null);
+  // 入庫の指定を、この画面でするか（画面で指定する現場か、上位の代わり）。上位の役割を上位に任せていれば（スタンダード・コネクテッド）、しない
+  const designatesOnScreen = !props.leftToHost && props.screenDesignation !== 'leftToHost';
+  const standingIn = !props.leftToHost && props.screenDesignation === 'standingIn';
   const enabled = !props.offline && !sending;
   const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry') => enabled && props.permissions.has(permission);
   const send = async (command: WorkCommand) => {
@@ -130,7 +144,12 @@ export function WorksPage(props: WorksPageProps) {
         ) : (
           <p className={note}>
             ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
-            {props.designationSource === 'upstream' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
+            {props.screenDesignation === 'leftToHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
+          </p>
+        )}
+        {standingIn && (
+          <p data-standing-in="" className={note}>
+            {STANDING_IN_NOTES[props.workHostLinked ? 'disconnected' : 'noHost']}
           </p>
         )}
         {notice !== null && (
@@ -177,7 +196,7 @@ export function WorksPage(props: WorksPageProps) {
                       <RowActions reason={null}>
                         {/* 指定と優先度の変更は、上位の役割（上位に任せていれば出さない） */}
                         {props.leftToHost ? null : w.designation === null ? (
-                          props.designationSource === 'screen' && (
+                          designatesOnScreen && (
                             <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
                               指定する
                             </button>
@@ -215,7 +234,7 @@ export function WorksPage(props: WorksPageProps) {
         )}
       </section>
 
-      {dialog?.kind === 'designate' && target !== null && !props.leftToHost && can('workDesignate') && (
+      {dialog?.kind === 'designate' && target !== null && designatesOnScreen && can('workDesignate') && (
         <DesignateDialog
           work={target}
           recipes={props.recipes}

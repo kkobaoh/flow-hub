@@ -149,7 +149,7 @@ flowchart LR
 | 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
 | --- | --- | --- | --- |
 | `systemStatus` | 運転状態 | `system/systemStatus.ts` | 上の帯、運転の切り替え |
-| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
+| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか、ワークのインテグレーテッドで上位とつないでいるか `workHost`、だれが運転を止めたか `stoppedBy`） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
 | `agvs` | AGV の位置、状態、充電しているか、搬送、待っているわけ | `fleet/api/agvSnapshots.ts` | マップ |
 | `messages` | 画面のメッセージ | `alarm/api/messages.ts` | メッセージの列 |
 | `map` | 公開中のマップと、装置・ステーションの外形 | `routing/api/mapSnapshot.ts` | マップ |
@@ -282,9 +282,12 @@ flowchart LR
 - ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
 - 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
-- 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
+- 入庫したワークへの指定を、画面でするか（「指定する」を出すか）は、サーバーが送る `works` の `screenDesignation`（`onScreen`・`leftToHost`・`standingIn`）で決めます（`WorksPage` の `screenDesignation`。設定の `designationSource` では決めません）。
+  - `leftToHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
+  - 読み方は `worksSnapshot.ts` の `parseWorks` です。項目がない（項目を足す前のサーバー）ときは、`designationSource` から今までどおりに決め（`standingIn` にはしません）、`designationSource` と食い違う値は、読めない様子（例外）にします。
 - **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
+  - **ワークのインテグレーテッドで上位とつないでいるとき**（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。`hostLink` に増えた `workHost` が `linked`。判定は `workHostLinked`）は、上の帯に「ワーク：インテグレーテッド（上位とつないでいる）」（`hostLinkWorkText`）と消耗品のモードを出します。運転状態が停止中なら、運転状態のとなりに、だれが止めたか（`hostLink` に増えた `stoppedBy`。`stoppedByText`）を「画面で停止（上位システムからは、スタートできません）」「上位システムが停止」と出します。`workHost` と `stoppedBy` の項目がない（項目を足す前のサーバー）ときは、`none` とみなします（今までの見た目のまま）。見本（`mockWorld.ts`）は、どれも `workHost: none`・`stoppedBy: none` です。
   - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
@@ -381,6 +384,8 @@ classDiagram
         指定に使えるレシピとサイズ
         所在を直すときに選べるローダーと装置
         designationSource 指定するのはだれか
+        screenDesignation 画面からの指定の扱い
+        （onScreen・leftToHost・standingIn）
         contentsLeftToHost 中身を上位が持つか
     }
     class WorkView {
@@ -404,6 +409,9 @@ classDiagram
         （standard・connected・integrated）
         hostConnection
         （notLinked・connected・disconnected）
+        workHost 上位とつないでいるか（none・linked）
+        stoppedBy だれが運転を止めたか
+        （none・screen・host）
     }
     class ConfigurationSnapshot {
         加工の種類・消耗品の種類・プレートの種類・

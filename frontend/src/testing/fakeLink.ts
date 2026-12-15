@@ -25,7 +25,7 @@ const emitterName = (kind: SnapshotKind) => `emit${handlerName(kind).slice('on'.
 type InitialSnapshots = { readonly status?: SystemStatusSnapshot } & { readonly [K in Exclude<SnapshotKind, 'systemStatus'>]?: SnapshotTypes[K] };
 
 /** 上位と連携していないサーバーの様子（つないだときに送るものに hostLink がなければ、これを送る）。 */
-const INTEGRATED: SnapshotTypes['hostLink'] = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' };
+const INTEGRATED: SnapshotTypes['hostLink'] = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' };
 
 const initialOf = (initial: InitialSnapshots, kind: SnapshotKind): SnapshotTypes[SnapshotKind] | undefined =>
   kind === 'systemStatus' ? initial.status : kind === 'hostLink' ? (initial.hostLink ?? INTEGRATED) : initial[kind];
