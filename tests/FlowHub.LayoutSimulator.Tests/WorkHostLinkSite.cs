@@ -98,10 +98,47 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
 
     public WorkHostLinkPart.Linked Linked => Assert.IsType<WorkHostLinkPart.Linked>(Server.WorkHostLink);
 
+    /// <summary>セルとしての窓口を組み込んだ形（インテグレーテッドで上位とつなぐ現場：<see cref="StartCellAsync"/>）。</summary>
+    public WorkHostLinkPart.CellLinked Cell => Assert.IsType<WorkHostLinkPart.CellLinked>(Server.WorkHostLink);
+
     /// <summary>仮の上位（頼みを出し、届いた報告を覚える）。</summary>
-    public HostSimulator Host => Linked.SimulatedHost;
+    public HostSimulator Host => Server.WorkHostLink switch
+    {
+        WorkHostLinkPart.Linked linked => linked.SimulatedHost,
+        WorkHostLinkPart.CellLinked cell => cell.SimulatedHost,
+        var other => throw new InvalidOperationException($"仮の上位がありません（{other.GetType().Name}）。"),
+    };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>レシピ R1（1番めの工程は AA0001、2番めの工程は AB0001）。インテグレーテッドで上位とつなぐ現場で使う。</summary>
+    public static readonly RecipeId R1 = new("R1");
+
+    /// <summary>サイズ（インテグレーテッドで上位とつなぐ現場で使う）。</summary>
+    public static readonly WorkSizeId Size12 = new("12インチ");
+
+    /// <summary>2番めの工程の装置（インテグレーテッドで上位とつなぐ現場では、ローダー LD0003 の代わりに、パネル L3 に置く。フレーム → フレーム）。</summary>
+    public static readonly DeviceSerialNumber Ab1 = new("AB0001");
+
+    /// <summary>
+    /// インテグレーテッドで、上位とつなぐ現場を DB に入れて起動する（運転はスタート。仮の上位を使う）。ローダー LD0003 の代わりに、装置 AB0001（フレーム → フレーム）を
+    /// パネル L3 に置き、レシピ R1（AA0001 → AB0001）とサイズ 12インチを登録する。入庫の指定をするもとは「上位」。
+    /// 入庫は、テストが知らせる（<see cref="EnterAsync"/>。仮のローダーは、間隔ごとの入庫を出さない）。
+    /// </summary>
+    /// <param name="processingDelay">仮の装置の加工の時間（加工のリクエストを受けてから「加工が終わった」を知らせるまで）。</param>
+    public static async Task<WorkHostLinkSite> StartCellAsync(string processingDelay = "00:01:00", params AgvSerialNumber[] agvs)
+    {
+        var directory = Directory.CreateTempSubdirectory("flowhub-hostlink-run-").FullName;
+        await SeedAsync(new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory }, agvs.Length == 0 ? [Agv1] : agvs, cell: true);
+        return await LaunchAsync(directory, processingDelay, configuration => configuration["HostLink:WorkHost"] = "Linked");
+    }
+
+    /// <summary>ローダー LD0001 の「入庫した」を、仮のローダーと同じ口から知らせる（やり取りが落ち着くまで流す。時刻は進めない）。</summary>
+    public async Task EnterAsync(WorkId work)
+    {
+        Assert.IsType<WorkEntered>(await Server.WorkHostLink.EquipmentSignalsTo(Server.WorkLedger).ReportEnteredAsync(Ld1, ReadWorkId.Of(work), Token));
+        await SettleAsync();
+    }
 
     /// <summary>現場を DB に入れて、そのモードで起動する（運転はスタート）。AGV は、まだ置いていない（<see cref="PlaceAgvAsync"/>）。</summary>
     /// <param name="workMode">ワークの搬送のモード（Standard か Connected）。</param>
@@ -110,18 +147,22 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     public static async Task<WorkHostLinkSite> StartAsync(string workMode, string processingDelay = "00:10:00", params AgvSerialNumber[] agvs)
     {
         var directory = Directory.CreateTempSubdirectory("flowhub-hostlink-run-").FullName;
-        await SeedAsync(new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory }, agvs.Length == 0 ? [Agv1] : agvs);
+        await SeedAsync(new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory }, agvs.Length == 0 ? [Agv1] : agvs, cell: false);
+        return await LaunchAsync(directory, processingDelay, configuration => configuration["HostLink:WorkMode"] = workMode);
+    }
 
+    private static async Task<WorkHostLinkSite> LaunchAsync(string directory, string processingDelay, Action<ConfigurationManager> configure)
+    {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
         configuration["Database:SqliteDirectory"] = directory;
         configuration["Identity:SetupPassword"] = "test-only-setup-password"; // 画面は使わないが、起動の確かめを通すため
         configuration["System:StartOnLaunch"] = "true";
-        configuration["HostLink:WorkMode"] = workMode;
         configuration["Simulator:UseHost"] = "true";
         configuration["Simulator:DeviceTransferDelay"] = "00:00:05";
         configuration["Simulator:WorkProcessingDelay"] = processingDelay;
         configuration["Simulator:WorkTakeOutDelay"] = "00:00:30";
+        configure(configuration);
 
         var clock = new VirtualClock(Start);
         var errors = new ErrorWatch();
@@ -132,7 +173,8 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         return new WorkHostLinkSite(directory, loggers, watching, errors, clock, system) { Logs = logs };
     }
 
-    private static async Task SeedAsync(DatabaseOptions options, AgvSerialNumber[] agvs)
+    /// <param name="cell">インテグレーテッドで上位とつなぐ現場か（LD0003 の代わりに装置 AB0001 を置き、レシピとサイズを登録して、入庫の指定をするもとを「上位」にする）。</param>
+    private static async Task SeedAsync(DatabaseOptions options, AgvSerialNumber[] agvs, bool cell)
     {
         void Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder b, string schema) => Databases.Configure(b, options, schema);
         Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
@@ -181,9 +223,23 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Aa1, WorkForm.Bare, WorkForm.Framed, 1), Token));
         Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, L), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token));
         Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld2, L2), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld3, L3), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
         await works.SetCarrierAsync(WorkForm.Bare, CarrierX, Token);
         await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
+        if (cell)
+        {
+            await equipment.AddAsync(new DeviceRegistration(Ab1, L3, new DeviceKind("AB")), panels, Token);
+            await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Ab1, L3, []), Token);
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Ab1, WorkForm.Framed, WorkForm.Framed, 1), Token));
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddSizeAsync(Size12, Token));
+            var recipe = new Recipe(R1, [new RecipeStep([new RecipeStepDevice(Aa1, new DeviceDataName("d-1"))]), new RecipeStep([new RecipeStepDevice(Ab1, new DeviceDataName("d-2"))])]);
+            Assert.Empty((await works.AddRecipeAsync(recipe, Token)).Problems);
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.SetDesignationSourceAsync(DesignationSource.Upstream, Token));
+        }
+        else
+        {
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld3, L3), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
+        }
+
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
@@ -318,9 +374,20 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         await Server.WhenSimulatorIdleAsync();
         await Server.Traffic.WhenTimersIdleAsync();
         await Server.Dispatching.WhenTimersIdleAsync();
-        await Linked.WhenPrepositionIdleAsync();
-        await _deliveries.WhenDeliveredAsync(Token);
-        await Linked.WhenReportsIdleAsync();
+        switch (Server.WorkHostLink)
+        {
+            case WorkHostLinkPart.Linked linked:
+                await linked.WhenPrepositionIdleAsync();
+                await _deliveries.WhenDeliveredAsync(Token);
+                await linked.WhenReportsIdleAsync();
+                break;
+            case WorkHostLinkPart.CellLinked cell:
+                await _deliveries.WhenDeliveredAsync(Token);
+                await cell.WhenReportsIdleAsync();
+                break;
+            case var other:
+                throw new InvalidOperationException($"上位との連携を組み込んでいません（{other.GetType().Name}）。");
+        }
     }
 
     /// <summary>
