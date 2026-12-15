@@ -49,7 +49,7 @@ export const Maintainer: Story = {
   args: { permissions: initialRoles.保守 },
 };
 
-/** ワークの搬送が上位と連携している（スタンダード）。レシピのタブを出さない。 */
+/** ワークの搬送が上位と連携している（スタンダード・コネクテッド）。レシピのタブを出さない。 */
 export const WorkLeftToHost: Story = {
   args: { workLeftToHost: true },
 };

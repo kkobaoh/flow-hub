@@ -29,7 +29,7 @@ const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumabl
 const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' };
 const entered = new Date('2026-12-14T09:00:00Z');
 
-/** スタンダードのワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
+/** 上位と連携しているときのワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
 const works: WorksSnapshot = {
   version: 1,
   works: [

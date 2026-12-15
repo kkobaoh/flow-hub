@@ -196,7 +196,7 @@ flowchart LR
 
 | ファイル | 受け持つこと |
 | --- | --- |
-| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、インテグレーテッド・スタンダード・スタンダードで通信が切れている、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
+| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、インテグレーテッド・スタンダード・スタンダードで通信が切れている・コネクテッド、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
 | `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。送るときは、本物と同じ `deliverSnapshot` で、種類ごとの `parse…` に通します。 |
 | `mockSnapshots.ts` | 世界から、**サーバーと同じ形の様子の JSON** を作る関数（`snapshotsOf`。項目の名前はサーバーと同じ `serialNumber` など、日時は文字列）。 |
 | `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |

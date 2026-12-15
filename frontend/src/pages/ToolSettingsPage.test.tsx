@@ -237,7 +237,7 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
   });
 });
 
-describe('ToolSettingsPage（ワークの搬送が上位と連携している。スタンダード）', () => {
+describe('ToolSettingsPage（ワークの搬送が上位と連携している。スタンダード・コネクテッド）', () => {
   const tabLabels = (c: HTMLElement) => [...c.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
 
   it('レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ほかのワークの設定のタブは残す', () => {
