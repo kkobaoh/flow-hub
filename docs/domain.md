@@ -1846,6 +1846,7 @@ flowchart TB
 
 上位との連携（`FlowHub.HostLink`）に、ワークのスタンダードの、受け付けと報告の核を作りました（作業計画の M2a と M2a-2）。**上位との通信の形（JSON、HTTP）と、仮の上位、画面のためのサーバー側の口も作りました**（作業計画の M2b のサーバー側。2026-12-14）。通信の形は [host-protocol.md](host-protocol.md) にあり、外部との窓口（`FlowHub.Gateway`）が受け持ちます。**画面（frontend）の出し分けと E2E（モック）も作りました**（作業計画の M2b の画面。2026-12-14。下の「画面の出し分け」）。
 
+- **この節の「スタンダード」は、コネクテッドにも当てはまります**（コネクテッドは、スタンダードの上乗せです）。「スタンダードを選んだのに」「スタンダードでは」「スタンダードの所在の手直し」などは、「上位と連携しているとき（ワークの搬送のモードがスタンダードかコネクテッドのとき）」のことです（2026-12-15 に、言い回しをそろえました。コードのコメントと各 README も、同じに直しました）。
 - **コードでの名前**
   - 窓口は `IHostWorkLink`（搬送の頼み `RequestTransportAsync`、取りやめ `CancelAsync`、物が外へ出た知らせ `ReportTakenOutAsync`、問い合わせ `Transports`・`WorkLocations`・`Agvs`・`SystemStatus`）。AGV の一覧の1台ぶんは `HostAgvStatus`（ID、位置、状態、コントロールステータス、充電残量、充電しているか、通信が切れているおそれ）。
   - 頼みは `HostWorkTransportRequest`（コマンド ID `HostCommandId`、ワークの ID、搬送先、添えた搬送元 `HostRequestedSource`、優先度、必要時刻 `HostNeededBy`）。答えは `HostRequestAnswer`（受けた `HostRequestAccepted`、断った `HostRequestRefused`）、断るわけは `HostRequestRefusal`、待っているわけは `HostWaitingReason`。

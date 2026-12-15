@@ -20,10 +20,10 @@ namespace FlowHub.Api.Composition;
 /// - 取り除いた：<c>POST /works/{id}/remove</c>。<c>saved</c>、<c>notFound</c>。
 /// - 所在の手直し：<c>POST /works/{id}/location</c>（<c>{ "kind": "loader" | "device", "serialNumber", "phase": "processing" | "finished", "completedSteps" }</c>。phase は装置のときだけ）。
 ///   <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>notDesignated</c>、<c>placeNotConfigured</c>、<c>stepsOutOfRange</c>、<c>doesNotFitRecipe</c>。パーミッションは手直し。
-///   ワークの搬送が上位と連携しているとき（スタンダード）は、所在だけを直す（<c>{ "kind": "loader" | "device", "serialNumber" }</c>。レシピを持たないので、phase と completedSteps は受け付けず、添えてあれば 400）。
+///   ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、所在だけを直す（<c>{ "kind": "loader" | "device", "serialNumber" }</c>。レシピを持たないので、phase と completedSteps は受け付けず、添えてあれば 400）。
 ///   結果は <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>placeNotConfigured</c>。装置の上は「加工中」として持つ。所在の変化は、上位へ報告する。
 /// - 加工のリクエストの出し直し：<c>POST /works/{id}/retry-processing</c>。<c>accepted</c>、<c>refused</c>、<c>noReply</c>、<c>notFound</c>、<c>notNeedsCheck</c>。
-/// - ワークの搬送が上位と連携しているとき（スタンダード）は、上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を断り、<c>leftToHost</c> を返す（何も変えていない）。
+/// - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を断り、<c>leftToHost</c> を返す（何も変えていない）。
 ///   現場の操作（仮の ID を直す、取り除いた、所在の手直し）は受ける。
 /// - 名前が空、優先度が 1 未満：400（何も変えていない）。ワークの閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>

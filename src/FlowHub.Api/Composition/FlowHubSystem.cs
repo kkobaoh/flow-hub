@@ -135,7 +135,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>ワークの搬送計画（ワークの搬送のモードが「インテグレーテッド」のときだけ組み込む）。</summary>
     public WorkPlanningPart WorkPlanning { get; }
 
-    /// <summary>上位との連携（ワーク。ワークの搬送のモードがスタンダードのときだけ組み込む）。</summary>
+    /// <summary>上位との連携（ワーク。ワークの搬送が上位と連携しているとき＝モードがスタンダードかコネクテッドのときだけ組み込む）。</summary>
     internal WorkHostLinkPart WorkHostLink { get; }
 
     /// <summary>ワークの受け渡し（組み立てのときに付ける）。</summary>
@@ -250,7 +250,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
-        // 上位との連携（ワーク）は、ワークの搬送のモードがスタンダードのときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
+        // 上位との連携（ワーク）は、ワークの搬送が上位と連携しているとき（モードがスタンダードかコネクテッドのとき）だけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),

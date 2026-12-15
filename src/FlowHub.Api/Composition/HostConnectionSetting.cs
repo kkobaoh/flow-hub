@@ -5,7 +5,7 @@ namespace FlowHub.Api.Composition;
 
 /// <summary>
 /// 上位システムとの通信の設定：報告を送る先の上位の URL と、上位からの窓口を守るキー（docs/domain.md「ワークのスタンダードで作ったもの」、docs/host-protocol.md）。
-/// スタンダードを選んだのに、URL がないか読めないとき、キーがないときは、既定で動かさない：起動のときに、ログに残して起動を止める
+/// 上位と連携するモード（スタンダードかコネクテッド）を選んだのに、URL がないか読めないとき、キーがないときは、既定で動かさない：起動のときに、ログに残して起動を止める
 /// （<see cref="HostConnectionCheck"/>。報告が届かないまま、頼みだけ受けて物を動かさないため。守られていない窓口で、頼みを受けないため）。
 /// 仮の上位（シミュレーター。設定の <see cref="SimulatedHostKey"/>）を使うときは、URL は使わず、キーもなくてよい。
 /// </summary>
@@ -55,7 +55,7 @@ internal abstract record HostReportRoute
 internal sealed record HostConnection(HostReportRoute Reports, HostAccessKey Key);
 
 /// <summary>
-/// 起動のときに、上位システムとの通信の設定を確かめる。スタンダードを選んだのに、上位の URL がないか読めない、キーがない、のどれかなら、
+/// 起動のときに、上位システムとの通信の設定を確かめる。上位と連携するモード（スタンダードかコネクテッド）を選んだのに、上位の URL がないか読めない、キーがない、のどれかなら、
 /// どの設定が悪いかをログに残して、起動を止める（上位システムとの連携のモードの設定の誤り <see cref="HostLinkModeCheck"/> と同じ流儀）。
 /// </summary>
 internal static partial class HostConnectionCheck
@@ -64,7 +64,7 @@ internal static partial class HostConnectionCheck
     public const string Stopped = "上位システムとの通信の設定が誤っているので、起動を中止しました。";
 
     /// <summary>上位との通信の決めごとを返す。誤りがあれば、すべてログに残してから例外にする。</summary>
-    /// <exception cref="InvalidOperationException">スタンダードを選んだのに、上位の URL がないか読めない、またはキーがないとき。</exception>
+    /// <exception cref="InvalidOperationException">上位と連携するモード（スタンダードかコネクテッド）を選んだのに、上位の URL がないか読めない、またはキーがないとき。</exception>
     /// <param name="simulatedHost">上位の代わりに、プロセスの中の仮の上位（シミュレーター）へ報告を送るか（設定の Simulator:UseHost）。</param>
     public static HostConnection Require(HostLinkModes modes, HostConnectionSetting setting, bool simulatedHost, ILogger logger)
     {
