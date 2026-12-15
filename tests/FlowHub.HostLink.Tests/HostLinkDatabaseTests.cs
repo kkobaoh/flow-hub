@@ -41,6 +41,53 @@ public sealed class HostLinkDatabaseTests : IDisposable
 
     private DbHostProcessRepository Processes() => new(() => new HostLinkDbContext(_options));
 
+    private DbHostDesignationRepository Designations() => new(() => new HostLinkDbContext(_options));
+
+    [Fact]
+    public async Task 上位から受けた指定は入庫を待っているものも使い終えたものも残り書き換えられる()
+    {
+        var pending = new HostDesignation(
+            new HostDesignationRequest(C1, W1, new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.Rank(2)), HostDesignationState.AwaitingEntry, HostDesignationStatus.AwaitingEntry, Now);
+        var applied = new HostDesignation(
+            new HostDesignationRequest(C2, new WorkId("W-2"), new RecipeId("R2"), new WorkSizeId("8インチ"), WorkPriority.None), HostDesignationState.Designated, HostDesignationStatus.Applied, Now.AddMinutes(1));
+        await Designations().SaveAsync(pending, Token);
+        await Designations().SaveAsync(applied, Token);
+
+        Assert.Equal([pending, applied], (await Designations().LoadAsync(Token)).OrderBy(d => d.Request.Command.Value, StringComparer.Ordinal));
+
+        // 入庫して当てた：同じコマンド ID の覚えを書き換える（返した答えは、そのまま）
+        await Designations().SaveAsync(pending with { Status = HostDesignationStatus.Applied }, Token);
+
+        var reloaded = (await Designations().LoadAsync(Token)).Single(d => d.Request.Command == C1);
+        Assert.Equal((HostDesignationState.AwaitingEntry, HostDesignationStatus.Applied, false), (reloaded.Answered, reloaded.Status, reloaded.Pending));
+        Assert.Equal(pending.Request, reloaded.Request);
+    }
+
+    [Fact]
+    public async Task セルとしての報告も帳面に残って読み直せる()
+    {
+        HostReportContent[] contents =
+        [
+            new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.AwaitingDesignation),
+            new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.Designated),
+            new HostWorkDesignatedReport(W1, new RecipeId("R1"), HostDesignator.Screen),
+            new HostDesignationRefusedReport(C1, W1, HostDesignationRefusal.OutputFormMismatch),
+            new HostProcessStepReport(W1, 2, Fr1, HostStepState.Finished),
+            new HostWorkReadyToExitReport(W1, Ld1),
+            new HostWorkTakenOutReport(W1),
+            new HostCellTransportReport(12, W1, HostTransportProgress.Interrupted),
+            new HostAlarmReport(HostAlarm.WorkNeedsCheck, "要確認"),
+            new HostAlarmReport(HostAlarm.WorkLost, "所在不明"),
+        ];
+        HostReport[] reports = [.. contents.Select((content, index) => new HostReport(index + 1, Now.ToUniversalTime().AddSeconds(index), content))];
+
+        await Reports().SaveAsync(reports.Length, reports, [], Token);
+
+        var loaded = await Reports().LoadAsync(Token);
+        Assert.Equal(reports, loaded.Pending);
+        Assert.Equal(reports.Length, loaded.LastSequence);
+    }
+
     [Fact]
     public async Task 加工の時間の実績は装置ごとに丸ごと入れ替えて残る()
     {

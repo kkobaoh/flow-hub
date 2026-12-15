@@ -81,6 +81,101 @@ public static class HostLinkDatabase
             workMode,
             cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// セルとしての窓口（上位とつなぐインテグレーテッド）を開く：DB を準備し、残してある指定と報告を読む
+    /// （docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+    /// </summary>
+    /// <param name="operation">運転状態を切り替えるポート（上位からのスタートと停止）。</param>
+    public static async Task<HostCellLinkService> OpenCellAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        IHostReportSink sink,
+        IWorkLedger ledger,
+        IWorkSettings settings,
+        IHostOperationSwitch operation,
+        IAgvDirectory agvs,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        HostReportSettings reportSettings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(initialize);
+
+        var builder = new DbContextOptionsBuilder<HostLinkDbContext>();
+        configure(builder);
+        var options = builder.Options;
+
+        await using (var context = new HostLinkDbContext(options))
+        {
+            await initialize(context, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await InMemoryHostLink.OpenCellAsync(
+            new DbHostDesignationRepository(() => new HostLinkDbContext(options)),
+            new DbHostReportRepository(() => new HostLinkDbContext(options)),
+            sink,
+            ledger,
+            settings,
+            operation,
+            agvs,
+            publisher,
+            timeProvider,
+            reportSettings,
+            cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>上位から受けた、入庫の指定を残す先（DB）。</summary>
+internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> createContext) : IHostDesignationRepository
+{
+    public async Task<IReadOnlyList<HostDesignation>> LoadAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var rows = await context.Designations.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return
+        [
+            .. rows.Select(row => new HostDesignation(
+                new HostDesignationRequest(
+                    new HostCommandId(row.CommandId),
+                    new WorkId(row.WorkId),
+                    new RecipeId(row.Recipe),
+                    new WorkSizeId(row.Size),
+                    row.Priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None),
+                DbHostReportRepository.Parse<HostDesignationState>(row.Answered),
+                DbHostReportRepository.Parse<HostDesignationStatus>(row.Status),
+                row.ReceivedAt)),
+        ];
+    }
+
+    public async Task SaveAsync(HostDesignation designation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(designation);
+        await using var context = createContext();
+        var id = designation.Request.Command.Value;
+        var row = await context.Designations.SingleOrDefaultAsync(d => d.CommandId == id, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new HostDesignationRow { CommandId = id };
+            context.Designations.Add(row);
+        }
+
+        var request = designation.Request;
+        row.WorkId = request.Work.Value;
+        row.Recipe = request.Recipe.Value;
+        row.Size = request.Size.Value;
+        row.Priority = request.Priority switch
+        {
+            RankedPriority { Order: var rank } => rank,
+            UnrankedPriority => null,
+            var other => throw new ArgumentOutOfRangeException(nameof(designation), other, "知らない優先度です。"),
+        };
+        row.Answered = designation.Answered.ToString();
+        row.Status = designation.Status.ToString();
+        row.ReceivedAt = designation.ReceivedAt.ToUniversalTime();
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>受けた頼みを残す先（DB）。</summary>
@@ -318,6 +413,13 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
     private const string IdMismatch = "idMismatch";
     private const string Alarm = "alarm";
     private const string Operation = "operation";
+    private const string Entered = "entered";
+    private const string Designated = "designated";
+    private const string DesignationRefused = "designationRefused";
+    private const string Step = "step";
+    private const string ReadyToExit = "readyToExit";
+    private const string TakenOut = "takenOut";
+    private const string CellTransport = "cellTransport";
 
     public async Task<HostReportQueue> LoadAsync(CancellationToken cancellationToken)
     {
@@ -402,6 +504,46 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
                 row.Kind = Operation;
                 row.Code = operation.State.ToString();
                 break;
+            case HostWorkEnteredReport entered:
+                row.Kind = Entered;
+                row.WorkId = entered.Work.Value;
+                row.AfterSerial = entered.Loader.Value;
+                row.Code = entered.Designation.ToString();
+                break;
+            case HostWorkDesignatedReport designated:
+                row.Kind = Designated;
+                row.WorkId = designated.Work.Value;
+                row.Recipe = designated.Recipe.Value;
+                row.Code = designated.By.ToString();
+                break;
+            case HostDesignationRefusedReport refused:
+                row.Kind = DesignationRefused;
+                row.CommandId = refused.Command.Value;
+                row.WorkId = refused.Work.Value;
+                row.Code = refused.Reason.ToString();
+                break;
+            case HostProcessStepReport step:
+                row.Kind = Step;
+                row.WorkId = step.Work.Value;
+                row.Step = step.Step;
+                row.AfterSerial = step.Device.Value;
+                row.Code = step.State.ToString();
+                break;
+            case HostWorkReadyToExitReport ready:
+                row.Kind = ReadyToExit;
+                row.WorkId = ready.Work.Value;
+                row.AfterSerial = ready.Loader.Value;
+                break;
+            case HostWorkTakenOutReport takenOut:
+                row.Kind = TakenOut;
+                row.WorkId = takenOut.Work.Value;
+                break;
+            case HostCellTransportReport trip:
+                row.Kind = CellTransport;
+                row.TransportId = trip.Transport;
+                row.WorkId = trip.Work.Value;
+                row.Code = trip.Progress.ToString();
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(report), report.Content, "知らない報告の中身です。");
         }
@@ -419,6 +561,20 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
         IdMismatch => new HostIdMismatchReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), new WorkId(Required(row.ReportedWorkId))),
         Alarm => new HostAlarmReport(Parse<HostAlarm>(row.Code), row.Detail ?? string.Empty),
         Operation => new HostOperationReport(Parse<HostOperationState>(row.Code)),
+        Entered => new HostWorkEnteredReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial)), Parse<HostEntryDesignation>(row.Code)),
+        Designated => new HostWorkDesignatedReport(new WorkId(Required(row.WorkId)), new RecipeId(Required(row.Recipe)), Parse<HostDesignator>(row.Code)),
+        DesignationRefused => new HostDesignationRefusedReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), Parse<HostDesignationRefusal>(row.Code)),
+        Step => new HostProcessStepReport(
+            new WorkId(Required(row.WorkId)),
+            row.Step ?? throw new InvalidOperationException("DB の報告に、工程の番号がありません。"),
+            new DeviceSerialNumber(Required(row.AfterSerial)),
+            Parse<HostStepState>(row.Code)),
+        ReadyToExit => new HostWorkReadyToExitReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial))),
+        TakenOut => new HostWorkTakenOutReport(new WorkId(Required(row.WorkId))),
+        CellTransport => new HostCellTransportReport(
+            row.TransportId ?? throw new InvalidOperationException("DB の報告に、搬送の番号がありません。"),
+            new WorkId(Required(row.WorkId)),
+            Parse<HostTransportProgress>(row.Code)),
         var other => throw new InvalidOperationException($"DB に、知らない種類の報告があります（{other}）。"),
     });
 

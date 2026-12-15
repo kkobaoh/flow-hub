@@ -88,6 +88,15 @@ public enum HostAlarm
     /// 搬送元の装置の加工が終わっていない、で待たせていた頼み。docs/domain/host-link.md「待たせる期限」）。
     /// </summary>
     HoldLimitPassed,
+
+    /// <summary>
+    /// ワークが、装置の上で要確認になった（加工のリクエストを断られたか、返事がなかった。セルとしての報告。
+    /// docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+    /// </summary>
+    WorkNeedsCheck,
+
+    /// <summary>ワークが、所在不明になった（セルとしての報告）。</summary>
+    WorkLost,
 }
 
 /// <summary>全体の状態（運転のスタートと停止）。</summary>

@@ -100,6 +100,48 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.ToTable("commands", "hostlink");
                 });
 
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostDesignationRow", b =>
+                {
+                    b.Property<string>("CommandId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Answered")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int?>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Recipe")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Size")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("WorkId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("CommandId");
+
+                    b.ToTable("designations", "hostlink");
+                });
+
             modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostHeardEquipmentRow", b =>
                 {
                     b.Property<string>("Kind")
@@ -225,9 +267,19 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("Recipe")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ReportedWorkId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("TransportId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Waiting")
                         .HasMaxLength(40)

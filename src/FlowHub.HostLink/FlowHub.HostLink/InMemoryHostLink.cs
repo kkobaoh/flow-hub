@@ -98,6 +98,62 @@ public static class InMemoryHostLink
         return service;
     }
 
+    /// <summary>
+    /// DB を使わない、セルとしての窓口（上位とつなぐインテグレーテッド）を作る（受けた指定と報告は、メモリーにだけ持つ）。
+    /// </summary>
+    /// <param name="sink">上位へ報告を送るポート。</param>
+    /// <param name="operation">運転状態を切り替えるポート（上位からのスタートと停止）。</param>
+    public static Task<HostCellLinkService> CreateCellAsync(
+        IHostReportSink sink,
+        IWorkLedger ledger,
+        IWorkSettings settings,
+        IHostOperationSwitch operation,
+        IAgvDirectory agvs,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        HostReportSettings reportSettings,
+        CancellationToken cancellationToken) =>
+        OpenCellAsync(new InMemoryDesignationRepository(), new InMemoryReportRepository(), sink, ledger, settings, operation, agvs, publisher, timeProvider, reportSettings, cancellationToken);
+
+    /// <summary>保存先を渡して、セルとしての窓口を開く（残してある指定と報告を読む）。</summary>
+    internal static async Task<HostCellLinkService> OpenCellAsync(
+        IHostDesignationRepository designations,
+        IHostReportRepository reports,
+        IHostReportSink sink,
+        IWorkLedger ledger,
+        IWorkSettings settings,
+        IHostOperationSwitch operation,
+        IAgvDirectory agvs,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        HostReportSettings reportSettings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(designations);
+        ArgumentNullException.ThrowIfNull(reports);
+        ArgumentNullException.ThrowIfNull(sink);
+        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(agvs);
+        ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(reportSettings);
+
+        var service = new HostCellLinkService(
+            designations, new HostReportBook(reports, sink, publisher, timeProvider, reportSettings), ledger, settings, operation, agvs, publisher, timeProvider);
+        await service.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return service;
+    }
+
+    /// <summary>何も残さない、受けた指定の保存先（指定は、窓口がメモリーに持つ）。</summary>
+    private sealed class InMemoryDesignationRepository : IHostDesignationRepository
+    {
+        public Task<IReadOnlyList<HostDesignation>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<HostDesignation>>([]);
+
+        public Task SaveAsync(HostDesignation designation, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     /// <summary>何も残さない、時間の実績の保存先（実績は、窓口がメモリーに持つ）。</summary>
     private sealed class InMemoryProcessRepository : IHostProcessRepository
     {

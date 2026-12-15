@@ -84,6 +84,42 @@ internal sealed class HostReportRow
     public string? ReportedWorkId { get; set; }
 
     public string? Detail { get; set; }
+
+    /// <summary>レシピの名前（指定を受けた、の報告だけ）。</summary>
+    public string? Recipe { get; set; }
+
+    /// <summary>何番めの工程か（工程の進み具合の報告だけ）。</summary>
+    public int? Step { get; set; }
+
+    /// <summary>このシステムの搬送の番号（セルの中の搬送の様子の報告だけ）。</summary>
+    public long? TransportId { get; set; }
+}
+
+/// <summary>
+/// 上位から受けた、入庫の指定（コマンド ID ごと。セルとしての窓口：上位とつなぐインテグレーテッド）。入庫を待って覚えている指定も、使い終えた指定も残す
+/// （同じコマンド ID の指定に、前の答えを返すため）。断った指定は、残さない。
+/// </summary>
+internal sealed class HostDesignationRow
+{
+    public string CommandId { get; set; } = string.Empty;
+
+    public string WorkId { get; set; } = string.Empty;
+
+    public string Recipe { get; set; } = string.Empty;
+
+    public string Size { get; set; } = string.Empty;
+
+    /// <summary>優先度（順位なしなら null）。</summary>
+    public int? Priority { get; set; }
+
+    /// <summary>受けたときに返した答え（<see cref="HostDesignationState"/> の名前）。</summary>
+    public string Answered { get; set; } = string.Empty;
+
+    /// <summary>今の様子（入庫を待っている、当てた、取り消した、入庫のときに当てられなかった）。</summary>
+    public string Status { get; set; } = string.Empty;
+
+    /// <summary>受けた時刻（UTC）。</summary>
+    public DateTimeOffset ReceivedAt { get; set; }
 }
 
 /// <summary>最後に付けた報告の連番（1行だけ。報告がすべて届いて消えても、続きから付けるため）。</summary>
@@ -184,9 +220,23 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
 
     public DbSet<HostPickupWaitRow> PickupWaits => Set<HostPickupWaitRow>();
 
+    public DbSet<HostDesignationRow> Designations => Set<HostDesignationRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(HostLinkDatabase.Schema);
+
+        modelBuilder.Entity<HostDesignationRow>(entity =>
+        {
+            entity.ToTable("designations");
+            entity.HasKey(d => d.CommandId);
+            entity.Property(d => d.CommandId).HasMaxLength(HostCommandId.MaxLength);
+            entity.Property(d => d.WorkId).HasMaxLength(NameLength);
+            entity.Property(d => d.Recipe).HasMaxLength(NameLength);
+            entity.Property(d => d.Size).HasMaxLength(NameLength);
+            entity.Property(d => d.Answered).HasMaxLength(CodeLength);
+            entity.Property(d => d.Status).HasMaxLength(CodeLength);
+        });
 
         modelBuilder.Entity<HostCommandRow>(entity =>
         {
@@ -221,6 +271,7 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
             entity.Property(r => r.AfterSerial).HasMaxLength(NameLength);
             entity.Property(r => r.ReportedWorkId).HasMaxLength(NameLength);
             entity.Property(r => r.Detail).HasMaxLength(DetailLength);
+            entity.Property(r => r.Recipe).HasMaxLength(NameLength);
         });
 
         modelBuilder.Entity<HostReportCounterRow>(entity =>

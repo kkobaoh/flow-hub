@@ -146,3 +146,109 @@ internal sealed class HostWorkTransferGrantFailedSubscriber(HostWorkLinkService 
     public Task HandleAsync(WorkTransferGrantFailed integrationEvent, CancellationToken cancellationToken) =>
         service.OnWorkTransferGrantFailedAsync(integrationEvent, cancellationToken);
 }
+
+/// <summary>
+/// セルとしての窓口（上位とつなぐインテグレーテッド）が購読するイベントの一覧（上位への報告のもと）。購読は、ここにだけ明示的に書く。
+/// </summary>
+/// <remarks>
+/// 搬送の頼みの窓口（<see cref="HostLinkSubscriptions"/>）とは、どちらか片方だけを登録する（モードで決まる）。
+/// ワークの入庫は、イベントではなく、組み立てが、ローダーの知らせをワークの記録に渡したあとで伝える（<see cref="HostCellLinkService.OnWorkEnteredAsync"/>）。
+/// </remarks>
+public static class HostCellSubscriptions
+{
+    public static void Register(EventSubscriptions subscriptions, HostCellLinkService service)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(service);
+
+        // 配車から（セルの中の搬送の終わり、警報、運転のスタート）
+        subscriptions.Subscribe(() => new HostCellTransportCompletedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellTransportCanceledSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellTransportInterruptedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellTransferOverdueSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellOperationStartedSubscriber(service));
+
+        // 交通整理から（AGV の警報）
+        subscriptions.Subscribe(() => new HostCellAgvFaultedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellAgvStoppedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellAgvContactLostSubscriber(service));
+
+        // ワークの管理から（所在と加工の段階の変化、記録から外した、警報）
+        subscriptions.Subscribe(() => new HostCellWorkLocationChangedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellWorkRemovedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellWorkTransferNotGrantedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellWorkTransferGrantFailedSubscriber(service));
+    }
+}
+
+internal sealed class HostCellTransportCompletedSubscriber(HostCellLinkService service) : IEventSubscriber<TransportCompleted>
+{
+    public Task HandleAsync(TransportCompleted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCompletedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellTransportCanceledSubscriber(HostCellLinkService service) : IEventSubscriber<TransportCanceled>
+{
+    public Task HandleAsync(TransportCanceled integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellTransportInterruptedSubscriber(HostCellLinkService service) : IEventSubscriber<TransportInterrupted>
+{
+    public Task HandleAsync(TransportInterrupted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportInterruptedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellTransferOverdueSubscriber(HostCellLinkService service) : IEventSubscriber<TransferOverdue>
+{
+    public Task HandleAsync(TransferOverdue integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransferOverdueAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellOperationStartedSubscriber(HostCellLinkService service) : IEventSubscriber<OperationStarted>
+{
+    public Task HandleAsync(OperationStarted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnOperationStartedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellAgvFaultedSubscriber(HostCellLinkService service) : IEventSubscriber<AgvFaulted>
+{
+    public Task HandleAsync(AgvFaulted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvFaultedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellAgvStoppedSubscriber(HostCellLinkService service) : IEventSubscriber<AgvStopped>
+{
+    public Task HandleAsync(AgvStopped integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvStoppedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellAgvContactLostSubscriber(HostCellLinkService service) : IEventSubscriber<AgvContactLost>
+{
+    public Task HandleAsync(AgvContactLost integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvContactLostAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellWorkLocationChangedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkLocationChanged>
+{
+    public Task HandleAsync(WorkLocationChanged integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkLocationChangedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellWorkRemovedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkRemoved>
+{
+    public Task HandleAsync(WorkRemoved integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkRemovedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellWorkTransferNotGrantedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkTransferNotGranted>
+{
+    public Task HandleAsync(WorkTransferNotGranted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkTransferNotGrantedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellWorkTransferGrantFailedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkTransferGrantFailed>
+{
+    public Task HandleAsync(WorkTransferGrantFailed integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkTransferGrantFailedAsync(integrationEvent, cancellationToken);
+}

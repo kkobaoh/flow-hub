@@ -125,6 +125,9 @@ internal sealed class AcceptingPartners : ITransferDesk, IWorkProcessingGateway
 
     public List<WorkId> ProcessingRequests { get; } = [];
 
+    /// <summary>加工のリクエストを、断るか（セルとしての窓口のテストで、ワークを要確認にする）。</summary>
+    public bool RefuseProcessing { get; set; }
+
     public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
     {
         Grants.Add((transport, side, ((WorkTransferContents)contents).Work));
@@ -137,7 +140,7 @@ internal sealed class AcceptingPartners : ITransferDesk, IWorkProcessingGateway
     public Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
     {
         ProcessingRequests.Add(work);
-        return Task.FromResult(ProcessingAnswer.Accepted);
+        return Task.FromResult(RefuseProcessing ? ProcessingAnswer.Refused("デバイスデータがありません。") : ProcessingAnswer.Accepted);
     }
 }
 
