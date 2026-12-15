@@ -139,18 +139,31 @@ public sealed class HostPrepositionRulesTests
 
     /// <summary>「加工が終わった」の知らせが来たときに、寄せるか（表）。</summary>
     [Theory]
-    [InlineData(false, true, false, false, true)] // 積む頼みがなく、先回りの AGV もいない：寄せる
-    [InlineData(true, true, false, false, false)] // その装置から積む頼みが、もうある
-    [InlineData(false, true, true, false, false)] // もう先回りの AGV がいる（そのまま待つ）
-    [InlineData(false, false, false, false, false)] // 運転が停止
-    [InlineData(false, true, false, true, false)] // その加工の先回りを、やり直さないわけでやめていた
-    [InlineData(true, false, true, true, false)]
-    public void 加工が終わった知らせが来たとき積む頼みも先回りのAGVもなければ寄せる(bool pickupRequested, bool running, bool approaching, bool barred, bool approaches)
+    [InlineData(false, true, "None", false, "Approach")] // 積む頼みがなく、先回りの AGV もいない：寄せる
+    [InlineData(true, true, "None", false, "Leave")] // その装置から積む頼みが、もうある
+    [InlineData(false, true, "ForOtherWork", false, "Leave")] // ほかのワークのための先回りの AGV がいる（そのまま待つ）
+    [InlineData(false, true, "ForThisWork", false, "Recount")] // そのワークのために、もう寄せている：やめる時刻を、終わった時刻から数え直す
+    [InlineData(false, true, "ForThisWork", true, "Recount")]
+    [InlineData(true, true, "ForThisWork", false, "Leave")] // 積む頼みがもうあれば、先回りは役目を終える（数え直さない）
+    [InlineData(false, false, "None", false, "Leave")] // 運転が停止
+    [InlineData(false, true, "None", true, "Leave")] // その加工の先回りを、やり直さないわけでやめていた
+    [InlineData(true, false, "ForOtherWork", true, "Leave")]
+    public void 加工が終わった知らせが来たとき積む頼みも先回りのAGVもなければ寄せそのワークのために寄せていれば数え直す(
+        bool pickupRequested, bool running, string approaching, bool barred, string expected)
     {
-        var decision = HostPrepositionRules.DecideOnFinished(new HostFinishedFacts(pickupRequested, running, approaching, barred));
+        var decision = HostPrepositionRules.DecideOnFinished(new HostFinishedFacts(pickupRequested, running, Enum.Parse<HostFinishedApproach>(approaching), barred));
 
-        Assert.Equal(approaches, decision is HostFinishedDecision.Approach);
+        Assert.Equal(expected, decision.GetType().Name);
         Assert.False(string.IsNullOrWhiteSpace(decision.Why));
+    }
+
+    [Fact]
+    public void 見積もりで寄せたあとに加工が終わったら先回りのもとを替えて終わった時刻から決まった時間でやめる()
+    {
+        // 見込みは 10:00、決まった時間は 5 分。寄せたあと、9:50 に「加工が終わった」が来た：もとを替えると、やめるのは 9:55（見込みからなら 10:05）
+        Assert.Equal(Expected.AddMinutes(5), HoldOf(Facts(600, approaching: true)));
+        Assert.Equal(Expected.AddMinutes(-5), HoldOf(AfterFinished(0, approaching: true)));
+        Assert.Equal(HostPrepositionEndReason.GaveUp, EndOf(AfterFinished(300, approaching: true)));
     }
 
     [Fact]

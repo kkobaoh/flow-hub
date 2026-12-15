@@ -522,20 +522,72 @@ public class HostWorkLinkPrepositionTests
     }
 
     [Fact]
-    public async Task もう寄せたあとで見込みより早く加工が終わったら見込みの時刻から5分まで待つ()
+    public async Task もう寄せたあとで見込みより早く加工が終わったら終わった時刻から5分でやめる()
     {
         using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (approach, _) = Assert.Single(site.Approaches.Requests);
 
+        var finishedAt = site.Time.GetUtcNow();
         await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token); // 見込みより 60 秒早い。もう寄せている
-        await AdvanceAsync(site, TimeSpan.FromSeconds(60 + 290));
-        Assert.Empty(site.Approaches.Canceled); // 終わった時刻から 5 分を過ぎても、見込みの時刻から 5 分までは待つ
-        Assert.Single(site.Approaches.Requests);
+        await site.SettleAsync(Token);
 
+        // 寄せた AGV は、そのまま（寄せ直さない）。先回りのもとは、「加工が終わった」の知らせに替わる
+        Assert.Single(site.Approaches.Requests);
+        Assert.Empty(site.Approaches.Canceled);
+        Assert.Equal([new HostPrepositionedAgv(Fr1, Agv1, W4, HostPrepositionBasis.Finished(finishedAt))], site.Link.TimingWatch().Prepositions);
+
+        // やめるのは、見込みの時刻からではなく、加工が終わった時刻から 5 分（ちょうどで、やめる）
+        await AdvanceAsync(site, TimeSpan.FromSeconds(290));
+        Assert.Empty(site.Approaches.Canceled);
         await AdvanceAsync(site, TimeSpan.FromSeconds(10));
         Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Contains("GaveUp", Changes(site)[^1].Detail, StringComparison.Ordinal);
+        Assert.Contains("加工が終わった時刻", Changes(site)[^1].Detail, StringComparison.Ordinal);
+        await AdvanceAsync(site, TimeSpan.FromMinutes(10));
+        Assert.Single(site.Approaches.Requests); // やめたあとは、寄せ直さない
+    }
+
+    [Fact]
+    public async Task 見込みより遅く加工が終わったら終わった時刻から数え直してやめる時刻が延びる()
+    {
+        using var site = await ConnectedAsync();
+        await StartFourthAsync(site);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(540));
+        var (approach, _) = Assert.Single(site.Approaches.Requests);
+
+        // 見込みの時刻を 3 分過ぎて（見込み ＋ 5 分より前に）、「加工が終わった」が来た
+        await AdvanceAsync(site, TimeSpan.FromSeconds(60 + 180));
+        Assert.Empty(site.Approaches.Canceled);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token);
+        await site.SettleAsync(Token);
+
+        // 見込みの時刻 ＋ 5 分を過ぎても、やめない（終わった時刻から数え直す）
+        await AdvanceAsync(site, TimeSpan.FromSeconds(290));
+        Assert.Empty(site.Approaches.Canceled);
+        Assert.Single(site.Link.TimingWatch().Prepositions);
+
+        // 終わった時刻 ＋ 5 分ちょうどで、やめる
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+        Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Single(site.Approaches.Requests);
+    }
+
+    [Fact]
+    public async Task 加工が終わったが来ないあいだは見込みの時刻から5分でやめる()
+    {
+        using var site = await ConnectedAsync();
+        await StartFourthAsync(site);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(540));
+        var (approach, _) = Assert.Single(site.Approaches.Requests);
+
+        await AdvanceAsync(site, TimeSpan.FromSeconds(60 + 290));
+        Assert.Empty(site.Approaches.Canceled);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+
+        Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Contains("見込みの時刻", Changes(site)[^1].Detail, StringComparison.Ordinal);
     }
 
     [Fact]

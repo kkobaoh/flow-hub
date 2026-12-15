@@ -130,7 +130,8 @@ internal sealed class HostPrepositioning(
     /// <summary>
     /// 「加工が終わった」を、初めて受けた。始まりを知っていれば、実績に数えて残す。
     /// その装置から積む上位の頼みがまだなく、先回りの AGV もいなければ、その場で寄せることにする（見込みより早く終わって、まだ寄せていなかったとき。
-    /// 実績が足りなくて見積もれない装置）。寄せるのは、このあとの見直し（<see cref="ReviewAsync(CancellationToken)"/>）。
+    /// 実績が足りなくて見積もれない装置）。そのワークのために、もう寄せていれば、先回りのもとを「加工が終わった」の知らせに替える
+    /// （やめる時刻を、加工が終わった時刻から数え直す）。寄せるのは、このあとの見直し（<see cref="ReviewAsync(CancellationToken)"/>）。
     /// </summary>
     public async Task OnFinishedAsync(DeviceSerialNumber device, WorkId work, DateTimeOffset at, CancellationToken cancellationToken)
     {
@@ -141,7 +142,7 @@ internal sealed class HostPrepositioning(
 
         var current = _plans.GetValueOrDefault(device);
         var decision = HostPrepositionRules.DecideOnFinished(new HostFinishedFacts(
-            pickupRequested(device), isRunning(), current?.Stage is HostPrepositionStage.Approaching, _barred.Contains((device, work))));
+            pickupRequested(device), isRunning(), ApproachFor(current, work), _barred.Contains((device, work))));
         switch (decision)
         {
             case HostFinishedDecision.Approach { Why: var why }:
@@ -155,6 +156,11 @@ internal sealed class HostPrepositioning(
                 _waitingNoticed.Remove(device);
                 await NoticeAsync(device, work, HostPrepositionStep.Planned, why).ConfigureAwait(false);
                 break;
+            case HostFinishedDecision.Recount { Why: var why } when current is not null:
+                // 寄せた AGV は、そのまま。やめる時刻は、次の見直し（このあと、ロックを取る入り口の後始末）で、加工が終わった時刻から数える
+                _plans[device] = current with { Basis = HostPrepositionBasis.Finished(at) };
+                await NoticeAsync(device, work, HostPrepositionStep.NotPlanned, why).ConfigureAwait(false);
+                break;
             case HostFinishedDecision.Leave { Why: var why }:
                 await NoticeAsync(device, work, HostPrepositionStep.NotPlanned, why).ConfigureAwait(false);
                 break;
@@ -162,6 +168,14 @@ internal sealed class HostPrepositioning(
                 throw new InvalidOperationException($"知らない、「加工が終わった」を受けたときの判断です（{decision}）。");
         }
     }
+
+    /// <summary>その装置の先回りの予定が、もう寄せているか。寄せているなら、加工が終わったワークのためか。</summary>
+    private static HostFinishedApproach ApproachFor(HostPrepositionPlan? current, WorkId finished) => current switch
+    {
+        { Stage: HostPrepositionStage.Approaching } when current.Work == finished => HostFinishedApproach.ForThisWork,
+        { Stage: HostPrepositionStage.Approaching } => HostFinishedApproach.ForOtherWork,
+        _ => HostFinishedApproach.None,
+    };
 
     /// <summary>
     /// ワークが装置を離れた。AGV が積み終えたのなら、「加工が終わった」からの待ち時間を実績に数えて残す。ほかの手段（手直し、取り除いた）なら、数えない。

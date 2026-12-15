@@ -56,9 +56,22 @@ internal sealed record HostPrepositionFacts(
 /// <summary>「加工が終わった」の知らせを初めて受けたときの、その装置の様子。</summary>
 /// <param name="PickupRequested">その装置から積む上位の頼みが、もうあるか（待たせているものも）。</param>
 /// <param name="Running">運転状態がスタートか。</param>
-/// <param name="Approaching">その装置に、もう先回りの AGV がいるか（寄せている途中か、寄せ終えた。どのワークのためでも）。</param>
+/// <param name="Approaching">その装置に、もう先回りの AGV がいるか（寄せている途中か、寄せ終えた）。いるなら、どのワークのためか。</param>
 /// <param name="Barred">その加工の先回りを、やり直さないわけでやめていたか（運転の停止、どかされた、寄せる先を選べない、寄せておく頼みに失敗した）。</param>
-internal sealed record HostFinishedFacts(bool PickupRequested, bool Running, bool Approaching, bool Barred);
+internal sealed record HostFinishedFacts(bool PickupRequested, bool Running, HostFinishedApproach Approaching, bool Barred);
+
+/// <summary>「加工が終わった」の知らせを受けたとき、その装置に、もう先回りの AGV がいるか。</summary>
+internal enum HostFinishedApproach
+{
+    /// <summary>いない（まだ寄せていない予定は、いないに数える）。</summary>
+    None,
+
+    /// <summary>加工が終わったワークのために、寄せている（寄せている途中か、寄せ終えた）。</summary>
+    ForThisWork,
+
+    /// <summary>ほかのワークのために、寄せている。</summary>
+    ForOtherWork,
+}
 
 /// <summary>「加工が終わった」の知らせを受けたときの判断（わけを添える）。</summary>
 internal abstract record HostFinishedDecision(string Why)
@@ -68,6 +81,12 @@ internal abstract record HostFinishedDecision(string Why)
 
     /// <summary>寄せない（今の先回りがあれば、そのまま）。</summary>
     public sealed record Leave(string Why) : HostFinishedDecision(Why);
+
+    /// <summary>
+    /// そのワークのために寄せた AGV は、そのままにする。先回りのもとを「加工が終わった」の知らせに替え、やめる時刻を、加工が終わった時刻から数え直す
+    /// （見込みより早く終わったら早くやめ、遅く終わったら延びる）。
+    /// </summary>
+    public sealed record Recount(string Why) : HostFinishedDecision(Why);
 }
 
 /// <summary>先回りを終えるわけ。</summary>
@@ -142,7 +161,9 @@ internal sealed record HostPrepositionPlan(DeviceSerialNumber Device, WorkId Wor
 internal static class HostPrepositionRules
 {
     /// <summary>
-    /// やめる時刻：見積もりで寄せたら、見込みの時刻から決まった時間。「加工が終わった」の知らせで寄せたら、加工が終わった時刻から決まった時間。
+    /// やめる時刻：「加工が終わった」が来ないあいだ（もとが見込み）は、見込みの時刻から決まった時間。「加工が終わった」が来たら（もとが、その知らせ）、
+    /// どちらの寄せ方でも、加工が終わった時刻から決まった時間（見積もりで寄せたあとに知らせが来たら、もとを知らせに替える。
+    /// <see cref="HostFinishedDecision.Recount"/>）。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない、先回りのもとのとき。</exception>
     public static DateTimeOffset GiveUpAt(HostPrepositionBasis basis, TimeSpan giveUpAfter) => basis switch
@@ -167,6 +188,7 @@ internal static class HostPrepositionRules
     /// <summary>
     /// 「加工が終わった」の知らせを初めて受けたとき、その場で寄せるか：その装置から積む上位の頼みがまだなく、先回りの AGV もいなければ、寄せる
     /// （見込みより早く終わって、まだ寄せていなかったとき。実績が足りなくて見積もれない装置）。
+    /// そのワークのために、もう寄せていれば、寄せた AGV はそのままにして、やめる時刻を、加工が終わった時刻から数え直す。
     /// </summary>
     public static HostFinishedDecision DecideOnFinished(HostFinishedFacts facts)
     {
@@ -176,9 +198,17 @@ internal static class HostPrepositionRules
             return new HostFinishedDecision.Leave("加工が終わりましたが、その装置から積む頼みがもうあるので、寄せません。");
         }
 
-        if (facts.Approaching)
+        switch (facts.Approaching)
         {
-            return new HostFinishedDecision.Leave("加工が終わりました。その装置には、もう先回りの AGV がいるので、そのまま、積む頼みを待ちます。");
+            case HostFinishedApproach.None:
+                break;
+            case HostFinishedApproach.ForThisWork:
+                return new HostFinishedDecision.Recount(
+                    "加工が終わりました。このワークのために寄せた AGV は、そのままにして、積む頼みを待ちます。やめる時刻は、加工が終わった時刻から数え直します。");
+            case HostFinishedApproach.ForOtherWork:
+                return new HostFinishedDecision.Leave("加工が終わりました。その装置には、もう、ほかのワークのための先回りの AGV がいるので、そのまま、積む頼みを待ちます。");
+            default:
+                throw new ArgumentOutOfRangeException(nameof(facts), facts.Approaching, "知らない、先回りの AGV の様子です。");
         }
 
         if (!facts.Running)
