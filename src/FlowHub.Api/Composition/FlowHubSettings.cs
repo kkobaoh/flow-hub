@@ -13,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning:…」（ContactLossAfter は読まない）「Traffic:AgvEndpoints:CommandWait」「Consumables:PlateAnswerTimeout」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -51,6 +51,31 @@ internal sealed record FlowHubSettings(
 
     /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間。</summary>
     public TimeoutSetting AgvContactLoss { get; init; } = TimeoutSetting.AgvContactLoss(null);
+
+    /// <summary>プレートを作れるか、ステーションの応答を待つ時間。</summary>
+    public TimeoutSetting PlateAnswerTimeout { get; init; } = TimeoutSetting.PlateAnswer(null);
+
+    /// <summary>
+    /// 全台の計画（<see cref="Planning"/>）と、コマンドを取りに来た GET を待つ時間（<see cref="AgvEndpoints"/>）を読んだ設定
+    /// （誤りを、起動のときに知らせるため。<see cref="Read"/> で読んだときだけ入る）。
+    /// </summary>
+    public IReadOnlyList<TimeoutSetting> TrafficTimeoutSettings { get; init; } = [];
+
+    /// <summary>待つ時間の設定すべて（誤りを、起動のときに知らせるため）。</summary>
+    public IReadOnlyList<TimeoutSetting> TimeoutSettings =>
+    [
+        ExternalCallTimeout, StationPickTimeout, StationPickRetry, TransferOverdue, ReplenishmentOverdue, AgvContactLoss, PlateAnswerTimeout,
+        HostReportRetry, HostCheck, HostPrepositionGiveUp, HostHoldLimit, .. TrafficTimeoutSettings,
+    ];
+
+    /// <summary>
+    /// 書いてあっても読まないキー（起動のときに、使わないキーとして管理者へ知らせる）。今は、AGV との通信が切れたとみなす時間の古いキー
+    /// <see cref="UnusedContactLossKey"/>（<see cref="TimeoutSetting.AgvContactLossKey"/> の1つにまとめた。2026-12-16）。
+    /// </summary>
+    public IReadOnlyList<string> UnusedKeys { get; init; } = [];
+
+    /// <summary>AGV との通信が切れたとみなす時間の、使わなくなったキー（<see cref="TimeoutSetting.AgvContactLossKey"/> だけを読む）。</summary>
+    public const string UnusedContactLossKey = "Traffic:Planning:ContactLossAfter";
 
     /// <summary>ワークの搬送の、上位システムとの連携のモード（書いていなければ、インテグレーテッド）。</summary>
     public HostLinkModeSetting WorkHostLink { get; init; } = HostLinkModeSetting.Work(null);
@@ -113,10 +138,28 @@ internal sealed record FlowHubSettings(
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var initialData = configuration["InitialData:Path"];
+
+        // 全台の計画とコマンドを待つ時間も、ほかの待つ時間と同じく、0 以下か読めなければ既定で動いて知らせる（2026-12-16）
+        var horizon = TimeoutSetting.PlanningHorizon(configuration[TimeoutSetting.PlanningHorizonKey]);
+        var budget = TimeoutSetting.PlanningImprovementBudget(configuration[TimeoutSetting.PlanningImprovementBudgetKey]);
+        var stopDelay = TimeoutSetting.EmergencyStopReplanDelay(configuration[TimeoutSetting.EmergencyStopReplanDelayKey]);
+        var waitCycle = TimeoutSetting.WaitCycleDelay(configuration[TimeoutSetting.WaitCycleDelayKey]);
+        var chargeGrace = TimeoutSetting.ChargeStartGrace(configuration[TimeoutSetting.ChargeStartGraceKey]);
+        var commandWait = TimeoutSetting.CommandWait(configuration[TimeoutSetting.CommandWaitKey]);
+
+        // 通信が切れたとみなす時間は Traffic:ContactLossAfter の1つだけを読む（全台の計画の側のキーは、書いてあれば、使わないキーとして知らせる）
+        var planning = new TrafficPlanningOptions
+        {
+            Horizon = horizon.Timeout,
+            ImprovementBudget = budget.Timeout,
+            EmergencyStopReplanDelay = stopDelay.Timeout,
+            WaitCycleDelay = waitCycle.Timeout,
+            ChargeStartGrace = chargeGrace.Timeout,
+        };
         return new FlowHubSettings(
             configuration.GetSection("Database").Get<DatabaseOptions>() ?? new DatabaseOptions(),
-            configuration.GetSection("Traffic:Planning").Get<TrafficPlanningOptions>() ?? new TrafficPlanningOptions(),
-            configuration.GetSection("Traffic:AgvEndpoints").Get<AgvEndpointOptions>() ?? new AgvEndpointOptions(),
+            planning,
+            new AgvEndpointOptions { CommandWait = commandWait.Timeout },
             configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions(),
             string.IsNullOrWhiteSpace(initialData) ? null : Path.Combine(contentRoot, initialData),
             configuration.GetValue<bool>("System:StartOnLaunch"),
@@ -132,6 +175,9 @@ internal sealed record FlowHubSettings(
             TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
             ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue(configuration[TimeoutSetting.ReplenishmentOverdueKey]),
             AgvContactLoss = TimeoutSetting.AgvContactLoss(configuration[TimeoutSetting.AgvContactLossKey]),
+            PlateAnswerTimeout = TimeoutSetting.PlateAnswer(configuration[TimeoutSetting.PlateAnswerKey]),
+            TrafficTimeoutSettings = [horizon, budget, stopDelay, waitCycle, chargeGrace, commandWait],
+            UnusedKeys = configuration[UnusedContactLossKey] is null ? [] : [UnusedContactLossKey],
             WorkHostLink = HostLinkModeSetting.Work(configuration[HostLinkModeSetting.WorkKey]),
             ConsumableHostLink = HostLinkModeSetting.Consumable(configuration[HostLinkModeSetting.ConsumableKey]),
             WorkHost = WorkHostSetting.Read(configuration[WorkHostSetting.Key]),

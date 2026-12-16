@@ -185,6 +185,70 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
     }
 
     [Theory]
+    [InlineData("Traffic:Planning:Horizon", "0")]
+    [InlineData("Traffic:Planning:ImprovementBudget", "-00:00:01")]
+    [InlineData("Traffic:Planning:EmergencyStopReplanDelay", "abc")]
+    [InlineData("Traffic:Planning:WaitCycleDelay", "00:00:00")]
+    [InlineData("Traffic:Planning:ChargeStartGrace", "十秒")]
+    [InlineData("Traffic:AgvEndpoints:CommandWait", "0")]
+    [InlineData("Consumables:PlateAnswerTimeout", "-1")]
+    public void 全台の計画とコマンドを待つ時間とプレートの応答を待つ時間も0以下か読めなければ既定で動き書いた値を覚える(string key, string written)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = written }).Build();
+
+        var settings = FlowHubSettings.Read(configuration, _directory);
+
+        var rejected = Assert.IsType<TimeoutSetting.Rejected>(Assert.Single(settings.TimeoutSettings, s => s.Key == key));
+        Assert.Equal(written, rejected.Written);
+        var planning = new TrafficPlanningOptions();
+        Assert.Equal(
+            (planning.Horizon, planning.ImprovementBudget, planning.EmergencyStopReplanDelay, planning.WaitCycleDelay, planning.ChargeStartGrace),
+            (settings.Planning.Horizon, settings.Planning.ImprovementBudget, settings.Planning.EmergencyStopReplanDelay, settings.Planning.WaitCycleDelay, settings.Planning.ChargeStartGrace));
+        Assert.Equal(new AgvEndpointOptions().CommandWait, settings.AgvEndpoints.CommandWait);
+        Assert.Equal(TimeSpan.FromMinutes(5), settings.PlateAnswerTimeout.Timeout);
+    }
+
+    [Fact]
+    public void プレートの応答を待つ時間を設定から読み書いていなければ5分にする()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(5), FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).PlateAnswerTimeout.Timeout);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Consumables:PlateAnswerTimeout"] = "00:02:00" }).Build();
+        Assert.Equal(TimeSpan.FromMinutes(2), FlowHubSettings.Read(configuration, _directory).PlateAnswerTimeout.Timeout);
+    }
+
+    [Fact]
+    public void AGVとの通信が切れたとみなす時間は1つのキーだけを読み全台の計画の側のキーは使わないキーとして覚える()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Traffic:ContactLossAfter"] = "00:01:30",
+            ["Traffic:Planning:ContactLossAfter"] = "00:00:05",
+        }).Build();
+
+        var settings = FlowHubSettings.Read(configuration, _directory);
+
+        Assert.Equal(TimeSpan.FromSeconds(90), settings.AgvContactLoss.Timeout);
+        Assert.Equal(["Traffic:Planning:ContactLossAfter"], settings.UnusedKeys);
+        Assert.Empty(FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).UnusedKeys);
+    }
+
+    [Fact]
+    public async Task 使わないキーとプレートの応答を待つ時間の誤りを起動のときに管理者へ知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            PlateAnswerTimeout = TimeoutSetting.PlateAnswer("0"),
+            UnusedKeys = ["Traffic:Planning:ContactLossAfter"],
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), _system.Consumables.PlateAnswerTimeout);
+        var notices = _system.Notices.Recent.Where(n => n.Title == "設定の誤り").ToArray();
+        Assert.Contains(notices, n => n.Detail.Contains("Consumables:PlateAnswerTimeout", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Detail.Contains("Traffic:Planning:ContactLossAfter", StringComparison.Ordinal) && n.Detail.Contains("使わない", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(null, 10)]
     [InlineData("00:00:30", 30)]
     public void 外部との通信のタイムアウトを設定から読み書いていなければ10秒にする(string? written, int seconds)

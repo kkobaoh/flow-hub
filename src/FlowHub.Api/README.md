@@ -573,9 +573,14 @@ sequenceDiagram
 | 項目 | 中身 | 既定 |
 |---|---|---|
 | `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
-| `Traffic:Planning` | 全台の計画のオプション（交通整理の `TrafficPlanningOptions`） | 交通整理の既定 |
+| `Traffic:Planning:Horizon` | 全台の経路を計画する時間の長さの上限（計算の上限） | 10分 |
+| `Traffic:Planning:ImprovementBudget` | 止まらない計画ができたあと、改善にかけてよい時間の上限（計算の上限） | 0.2秒 |
+| `Traffic:Planning:EmergencyStopReplanDelay` | 緊急停止中の AGV を、障害物にして計画を立て直すまでの時間（止まった時刻から） | 1分 |
+| `Traffic:Planning:WaitCycleDelay` | 待ちの輪が続いたら、知らせて計画を立て直すまでの時間 | 10秒 |
+| `Traffic:Planning:ChargeStartGrace` | 充電ピンのあるパネルに止まってから、充電していなければ「充電できていない」にするまでの時間 | 30秒 |
 | `Traffic:AgvEndpoints:CommandWait` | AGV がコマンドを取りに来たときに待つ時間 | 25秒 |
-| `Traffic:ContactLossAfter` | AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間（`TimeoutSetting`。`Traffic:Planning` の中の `ContactLossAfter` は、この値で上書きする） | 60秒 |
+| `Traffic:ContactLossAfter` | AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間。**このキーの1つだけを読む**（2026-12-16。`Traffic:Planning:ContactLossAfter` は使わないキーで、書いてあれば、起動のときにログと画面（管理者）で知らせる） | 60秒 |
+| `Consumables:PlateAnswerTimeout` | プレートを作れるかのステーションの応答を待つ時間（頼んだ時刻から。DB に残すので、再起動のあとも続きから数える）。過ぎたら、ステーションの閲覧の人へ1回知らせる（2026-12-16 に足した） | 5分 |
 | `Simulator:DeviceTransferDelay` | 仮の相手：装置に受け渡しの許可を出してから、完了を通知するまで | 10秒 |
 | `Simulator:StationTransferDelay` | 仮の相手：ステーションに受け渡しの許可を出してから、完了を通知するまで | 10秒 |
 | `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
@@ -613,7 +618,8 @@ sequenceDiagram
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
 
 - 上位システムとの通信の設定（`HostLink:HostUrl`、`HostLink:ApiKey`）も、モードの設定と同じく、誤っていても既定では動かしません。モードを確かめたすぐあと（DB を開く前）に確かめ、どの設定が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostConnectionCheck`）。上位と連携する種類がなく、インテグレーテッドで上位とつなぐのでもなければ、確かめません。`Simulator:UseHost` が `true` なら、URL は使わず、キーもなくてよいです（docs/domain/host-link.md「上位との通信の方式」）。
-- 待つ時間（`External:CallTimeout` など。`HostLink:ReportRetryAfter` と `HostLink:CheckInterval` も）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
+- 待つ時間（`External:CallTimeout` など。`HostLink:ReportRetryAfter` と `HostLink:CheckInterval`、`Traffic:Planning:*`、`Traffic:AgvEndpoints:CommandWait`、`Consumables:PlateAnswerTimeout` も）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面（管理者）で知らせます（`TimeoutSetting`。`FlowHubSettings.TimeoutSettings` がすべての時間の設定。2026-12-16 に、`Traffic:Planning:*` と `CommandWait` も同じ扱いにした。前は、そのまま読み、0 ならそのまま、読めなければ起動の途中で例外になっていた）。期限の数え始めと、過ぎたときの扱いの決まりは docs/domain/system.md「期限の共通の決まり」、どの設定の誤りで起動を止めるかは「設定の誤りの基準」です。
+- 書いてあっても読まないキー（今は `Traffic:Planning:ContactLossAfter`）は、起動のときにログ（Warning）と画面（題「設定の誤り」。管理者へ）で知らせます（`FlowHubSettings.UnusedKeys`、`FlowHubSystem.WarnUnusedKeysAsync`）。
 - 上位システムとの連携のモード（`HostLink:WorkMode`、`HostLink:ConsumableMode`）は、待つ時間と違って、誤っていても既定では動かしません。起動のはじめ（DB を開く前）に確かめ、どの設定のどの値が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostLinkModeCheck`。docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。空の文字も、読めない値です。搬送計画（ToolPlanning、WorkPlanning）は、その種類のモードが「インテグレーテッド」のときだけ組み込みます（`ToolPlanningPart`、`WorkPlanningPart`）。上位との連携（HostLink）は、ワークの搬送のモードがスタンダードかコネクテッドのとき（搬送の頼みの窓口）と、インテグレーテッドで上位とつなぐとき（セルとしての窓口）に組み込みます（`WorkHostLinkPart`。上の「上位との連携の3つの形」）。
 - インテグレーテッドで上位とつなぐかの設定（`HostLink:WorkHost`）も、モードの設定と同じ流儀です。モードを確かめたすぐあとに確かめ（`WorkHostCheck`）、ワークのモードがインテグレーテッドで読めない値なら、ログ（Error）と例外のわけに残して、起動を止めます。続けて、上位との通信の設定を確かめます（`HostConnectionCheck.Require` に、上位とつなぐかを渡す）。
 - **上位とつながないインテグレーテッドなのに、入庫の指定をするもとが「上位」** になっているときは、起動を止めずに、ログ（Warning）と画面のメッセージ（題「設定の誤り」。利用者の管理者へ）で知らせ、画面で指定できるようにして動かします（`FlowHubSystem.WarnDesignationSourceWithoutHostAsync`。文は `DesignationSourceWithoutHost`。2026-12-15）。入庫の指定をするもとが「画面」なら、何も知らせません。

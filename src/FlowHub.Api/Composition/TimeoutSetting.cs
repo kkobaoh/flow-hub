@@ -1,5 +1,7 @@
 using System.Globalization;
+using FlowHub.Gateway.Agv;
 using FlowHub.HostLink.Contracts;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -89,6 +91,56 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting HostHoldLimit(string? written) =>
         Parse(HostHoldLimitKey, HostHoldSettings.DefaultHoldLimit, "装置の知らせを待たせている頼みは、受けてから {0} 秒過ぎたら、知らせを待たずに運びます", written);
+
+    /// <summary>プレートを作れるか、ステーションの応答を待つ時間の設定のキー（既定 5分。頼んだ時刻から数える。2026-12-16）。</summary>
+    public const string PlateAnswerKey = "Consumables:PlateAnswerTimeout";
+
+    /// <summary>プレートを作れるか、ステーションの応答を待つ時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting PlateAnswer(string? written) =>
+        Parse(PlateAnswerKey, TimeSpan.FromMinutes(5), "プレートを作れるかのステーションの応答を、頼んでから {0} 秒待ちます", written);
+
+    /// <summary>全台の経路を計画する時間の長さの上限の設定のキー（既定 10分）。</summary>
+    public const string PlanningHorizonKey = "Traffic:Planning:Horizon";
+
+    /// <summary>全台の経路を計画する時間の長さの上限（期限ではなく、計算の上限）。</summary>
+    public static TimeoutSetting PlanningHorizon(string? written) =>
+        Parse(PlanningHorizonKey, new TrafficPlanningOptions().Horizon, "全台の経路は、{0} 秒先まで計画します", written);
+
+    /// <summary>止まらない計画ができたあと、改善にかけてよい時間の上限の設定のキー（既定 0.2秒）。</summary>
+    public const string PlanningImprovementBudgetKey = "Traffic:Planning:ImprovementBudget";
+
+    /// <summary>止まらない計画ができたあと、改善にかけてよい時間の上限（期限ではなく、計算の上限）。</summary>
+    public static TimeoutSetting PlanningImprovementBudget(string? written) =>
+        Parse(PlanningImprovementBudgetKey, new TrafficPlanningOptions().ImprovementBudget, "止まらない計画ができたあと、改善には {0} 秒までかけます", written);
+
+    /// <summary>緊急停止中の AGV を、障害物にして計画を立て直すまでの時間の設定のキー（既定 1分）。</summary>
+    public const string EmergencyStopReplanDelayKey = "Traffic:Planning:EmergencyStopReplanDelay";
+
+    /// <summary>緊急停止中の AGV を、障害物にして計画を立て直すまでの時間（止まった時刻から数える）。</summary>
+    public static TimeoutSetting EmergencyStopReplanDelay(string? written) =>
+        Parse(EmergencyStopReplanDelayKey, new TrafficPlanningOptions().EmergencyStopReplanDelay, "緊急停止が {0} 秒続いたら、その AGV を障害物にして計画を立て直します", written);
+
+    /// <summary>待ちの輪が続いたら、知らせて計画を立て直すまでの時間の設定のキー（既定 10秒）。</summary>
+    public const string WaitCycleDelayKey = "Traffic:Planning:WaitCycleDelay";
+
+    /// <summary>待ちの輪が続いたら、知らせて計画を立て直すまでの時間（輪になった時刻から数える）。</summary>
+    public static TimeoutSetting WaitCycleDelay(string? written) =>
+        Parse(WaitCycleDelayKey, new TrafficPlanningOptions().WaitCycleDelay, "待ちの輪が {0} 秒続いたら、知らせて計画を立て直します", written);
+
+    /// <summary>充電ピンのあるパネルに止まってから、「充電できていない」にするまでの時間の設定のキー（既定 30秒）。</summary>
+    public const string ChargeStartGraceKey = "Traffic:Planning:ChargeStartGrace";
+
+    /// <summary>充電ピンのあるパネルに止まってから、充電していなければ「充電できていない」にするまでの時間（止まった時刻から数える）。</summary>
+    public static TimeoutSetting ChargeStartGrace(string? written) =>
+        Parse(ChargeStartGraceKey, new TrafficPlanningOptions().ChargeStartGrace, "充電ピンのあるパネルに止まって {0} 秒たっても充電していなければ、充電できていないにします", written);
+
+    /// <summary>コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間の設定のキー（既定 25秒）。</summary>
+    public const string CommandWaitKey = "Traffic:AgvEndpoints:CommandWait";
+
+    /// <summary>コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間。</summary>
+    public static TimeoutSetting CommandWait(string? written) =>
+        Parse(CommandWaitKey, new AgvEndpointOptions().CommandWait, "コマンドを取りに来た AGV に、渡すコマンドがなければ {0} 秒待ってから空で答えます", written);
 
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);

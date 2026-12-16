@@ -249,7 +249,15 @@ internal sealed partial class FlowHubSystem : IDisposable
             PickTimeout = settings.StationPickTimeout.Timeout,
             ReplenishmentOverdueAfter = settings.ReplenishmentOverdue.Timeout,
             PickRetryAfter = settings.StationPickRetry.Timeout,
+            PlateAnswerTimeout = settings.PlateAnswerTimeout.Timeout,
         };
+        await WarnRejectedSettingAsync(settings.PlateAnswerTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
+        foreach (var trafficTimeout in settings.TrafficTimeoutSettings)
+        {
+            await WarnRejectedSettingAsync(trafficTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
+        }
+
+        await WarnUnusedKeysAsync(settings.UnusedKeys, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnRejectedSettingAsync(settings.ExternalCallTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnRejectedSettingAsync(settings.StationPickTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnRejectedSettingAsync(settings.StationPickRetry, notices, logger, cancellationToken).ConfigureAwait(false);
@@ -825,6 +833,22 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} の「{Written}」は使えないので、既定の時間で動きます（{Effect}）。0 より長い時間を \"00:00:10\" の形で書いてください。")]
     private static partial void LogRejectedTimeout(ILogger logger, string key, string written, string effect);
+
+    /// <summary>書いてあっても読まないキーを、ログと画面（管理者へ）で知らせる（起動は止めない。docs/domain/system.md「設定の誤りの基準」）。</summary>
+    private static async Task WarnUnusedKeysAsync(IReadOnlyList<string> keys, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        foreach (var key in keys)
+        {
+            LogUnusedKey(logger, key);
+            await notices.PostAsync(
+                "設定の誤り",
+                $"{key} は使わないキーなので、読みません。AGV との通信が切れたとみなす時間は {TimeoutSetting.AgvContactLossKey} に書いてください（今は {TimeoutSetting.AgvContactLossKey} の値で動いています）。",
+                NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} は使わないキーなので、読みません（AGV との通信が切れたとみなす時間は Traffic:ContactLossAfter に書く）。")]
+    private static partial void LogUnusedKey(ILogger logger, string key);
 
     /// <summary>起動のときに、上位とつながないのに入庫の指定をするもとが「上位」になっていることを知らせる、画面のメッセージの文。</summary>
     internal const string DesignationSourceWithoutHost =

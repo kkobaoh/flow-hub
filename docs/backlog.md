@@ -73,7 +73,6 @@
 | 81 | Dispatching | 運転状態を、交通整理を呼ぶ前に書き換える |
 | 82 | Consumables | 出庫を2回頼まれると、ステーションへ2回頼む（`StationDesk.RequestShipmentAsync` に頼み済みの確かめがない。基本の原則3） |
 | 83 | Consumables | 廃棄品の排出：domain/consumables.md にあるのに、作っていない |
-| 84 | Consumables | プレートの応答待ちの時間（`PlateAnswerTimeout`）を、組み立ての設定から入れていない |
 | 85 | Works | キャリアを決めても、選び直さない（`SetCarrierAsync` が知らせず、WorkPlanning も購読していない） |
 | 86 | 画面 | 搬送の一覧の必要時刻に日付が出ない（`clockOf`） |
 | 87 | S1 仕様の文書 | 外部への頼みごとごとに「失敗したとき」「返事がないとき」「知らせ」を並べた表を1つ作る（今は4通りの扱いが散っている） |
