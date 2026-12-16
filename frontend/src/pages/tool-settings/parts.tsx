@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Permissions } from '../../features/auth/permissions';
-import type { ConfigurationCommand, DesignationSource, WorkCarriers } from '../../features/tool/api/configurationSnapshot';
+import type { ConfigurationCommand, DesignationSource, UpstreamDesignation, WorkCarriers } from '../../features/tool/api/configurationSnapshot';
 import type {
   ConsumableKindConfig,
   DeviceConfig,
@@ -45,6 +45,8 @@ export interface ToolSettingsData {
   readonly workCarriers: WorkCarriers;
   /** 入庫したワークに指定するのはだれか（leftToHost は、上位に任せていて、サーバーが送らない。そのときは、レシピのタブを出さない）。 */
   readonly workDesignationSource: DesignationSource | 'leftToHost';
+  /** 入庫したワークに指定するのを「上位システム」にできるか（noHostLink：上位システムとつないでいないので、選ばせない）。 */
+  readonly upstreamDesignation: UpstreamDesignation;
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
 }

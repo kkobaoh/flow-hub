@@ -180,6 +180,7 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
       recipes={[]}
       workCarriers={{ framed: null, bare: null }}
       workDesignationSource="screen"
+      upstreamDesignation="selectable"
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -630,6 +631,33 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     });
 
     expect(onSetDesignationSource).toHaveBeenCalledWith('upstream');
+    expect(container.textContent).not.toContain('上位システムとつないでいないので');
+  });
+
+  it('上位システムとつながないインテグレーテッドでは、「上位システム」を選べず、わけを1行出す', () => {
+    const { container } = setup({ upstreamDesignation: 'noHostLink' });
+
+    click(tab(container, 'レシピ'));
+
+    const options = [...select(container, '入庫したワークに指定するのは').options];
+    expect(options.map((o) => [o.text, o.disabled])).toEqual([
+      ['画面', false],
+      ['上位システム', true],
+    ]);
+    expect(container.textContent).toContain('上位システムとつないでいないので、「上位システム」は選べません。');
+  });
+
+  it('上位システムとつながないのに「上位システム」になっているときは、そのまま見せて「画面」に直せる', async () => {
+    const { container, onSetDesignationSource } = setup({ upstreamDesignation: 'noHostLink', workDesignationSource: 'upstream' });
+
+    click(tab(container, 'レシピ'));
+    expect(select(container, '入庫したワークに指定するのは').value).toBe('上位システム');
+    await act(async () => {
+      change(select(container, '入庫したワークに指定するのは'), '画面');
+      await Promise.resolve();
+    });
+
+    expect(onSetDesignationSource).toHaveBeenCalledWith('screen');
   });
 
   it('ワークを運ぶキャリアの種類を、形ごとに決める（決めていない形は、運べないと出す）', async () => {

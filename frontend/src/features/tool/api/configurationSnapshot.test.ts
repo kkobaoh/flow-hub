@@ -58,7 +58,21 @@ describe('parseConfiguration', () => {
       recipes: [{ id: 'R1', steps: [[{ device: 'AA0001', data: 'cut-12' }]] }],
       workCarriers: { framed: 'frame-carrier', bare: null },
       workDesignationSource: 'upstream',
+      upstreamDesignation: 'selectable',
     });
+  });
+
+  it('入庫の指定をするもとに「上位」を選べるかを読む（古い形で項目がなければ、選べる）', () => {
+    expect(parseConfiguration({ ...wire, upstreamDesignation: 'noHostLink' }).upstreamDesignation).toBe('noHostLink');
+    expect(parseConfiguration({ ...wire, upstreamDesignation: 'selectable' }).upstreamDesignation).toBe('selectable');
+    expect(parseConfiguration(wire).upstreamDesignation).toBe('selectable');
+    expect(() => parseConfiguration({ ...wire, upstreamDesignation: 'maybe' })).toThrow(TypeError);
+  });
+
+  it('上位システムとつないでいないので「上位」にできなかったことを、文にする', () => {
+    expect(configurationNotice({ kind: 'setDesignationSource', source: 'upstream' }, 'noHostLink')).toBe(
+      '上位システムとつないでいないので、入庫したワークに指定するのを「上位システム」にはできません（何も変えていません）。表示を確かめてください。',
+    );
   });
 
   it('ワークの搬送が上位と連携しているとき（レシピは空、入庫の指定をするもとは leftToHost）を読む', () => {

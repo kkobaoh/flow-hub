@@ -37,10 +37,15 @@ export interface ConfigurationSnapshot extends Versioned {
    * leftToHost は、ワークの搬送が上位と連携していて、この設定そのものを上位に任せている（サーバーが送らない。レシピも空で届く）。
    */
   readonly workDesignationSource: DesignationSource | 'leftToHost';
+  /** 入庫したワークに指定するのを「上位システム」にできるか（noHostLink：上位システムとつながないインテグレーテッドなので、できない）。 */
+  readonly upstreamDesignation: UpstreamDesignation;
 }
 
 /** 入庫したワークに指定するのはだれか（画面から選べるもの）。 */
 export type DesignationSource = 'screen' | 'upstream';
+
+/** 入庫したワークに指定するのを「上位システム」にできるか。 */
+export type UpstreamDesignation = 'selectable' | 'noHostLink';
 
 /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null。決めていない形のワークは運ばない）。 */
 export interface WorkCarriers {
@@ -263,6 +268,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       };
     }),
     workDesignationSource: designationSource(value.workDesignationSource),
+    upstreamDesignation: upstreamDesignation(value.upstreamDesignation),
     workCarriers: {
       framed: value.framedWorkCarrier === null ? null : text(value.framedWorkCarrier, 'フレームに載っているワークを運ぶキャリアの種類'),
       bare: value.bareWorkCarrier === null ? null : text(value.bareWorkCarrier, 'そのまま搬送するワークを運ぶキャリアの種類'),
@@ -273,6 +279,17 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
 function designationSource(value: unknown): DesignationSource | 'leftToHost' {
   if (value !== 'screen' && value !== 'upstream' && value !== 'leftToHost') {
     throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+/** 古い形（項目がない）は、選べるとして読む（サーバーが、選べない場合を送る前の形）。 */
+function upstreamDesignation(value: unknown): UpstreamDesignation {
+  if (value === undefined) {
+    return 'selectable';
+  }
+  if (value !== 'selectable' && value !== 'noHostLink') {
+    throw new TypeError(`入庫の指定をするもとに「上位」を選べるかが正しくありません（${String(value)}）。`);
   }
   return value;
 }
@@ -315,7 +332,7 @@ export type ConfigurationCommand =
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
- * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks：断った（何も変えていない）。
+ * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks・leftToHost・noHostLink：断った（何も変えていない）。
  * - failed：応答がない、または思わない応答（やり直さない）。
  */
 export type ConfigurationResult =
@@ -332,6 +349,7 @@ export type ConfigurationResult =
   | 'recipeInvalid'
   | 'usedByWorks'
   | 'leftToHost'
+  | 'noHostLink'
   | Rejection
   | 'failed';
 
@@ -349,6 +367,7 @@ const SERVER_RESULTS = [
   'recipeInvalid',
   'usedByWorks',
   'leftToHost',
+  'noHostLink',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -473,6 +492,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
     case 'leftToHost':
       // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んだ（古い画面や競合のとき）
       return 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。';
+    case 'noHostLink':
+      // 上位システムとつながないインテグレーテッドで、入庫の指定をするもとを「上位」にしようとした（画面は選ばせないので、古い画面か競合のとき）
+      return '上位システムとつないでいないので、入庫したワークに指定するのを「上位システム」にはできません（何も変えていません）。表示を確かめてください。';
     case 'alreadyRegistered':
       return command.kind === 'addId'
         ? `${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります。`

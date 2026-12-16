@@ -19,9 +19,12 @@ export function RecipeTab({ data, context }: TabProps) {
           options={['画面', '上位システム']}
           unselected={false}
           disabled={!context.serverEnabled || !canEdit}
+          // 上位システムとつながないインテグレーテッドでは、「上位システム」にすると、だれも指定できなくなるので、選ばせない（サーバーも断る）
+          disabledOptions={data.upstreamDesignation === 'noHostLink' ? ['上位システム'] : []}
           onChange={(source) => context.operate({ kind: 'setDesignationSource', source: source === '上位システム' ? 'upstream' : 'screen' })}
         />
         <p className="m-0 text-[13px] text-ink-muted">入庫したワークにレシピ・サイズ・優先度を指定するのは、現場ごとに画面か上位システムのどちらか1つです。上位システムにすると、「ワーク」の画面では指定できません。</p>
+        {data.upstreamDesignation === 'noHostLink' && <p className="m-0 text-[13px] text-ink-muted">上位システムとつないでいないので、「上位システム」は選べません。</p>}
       </div>
       <Table
         note="レシピは、ワークを運ぶ装置の順と、装置ごとのデバイスデータの名前です。工程には、ワークを扱う装置で、装置の種類が同じものだけを並べられます。前の工程の装置が出す形と、次の工程の装置が受け取る形が合わないレシピは保存できません。直しても、加工の途中のワークは入庫したときのレシピのままです。"

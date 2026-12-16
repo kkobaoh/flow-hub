@@ -48,6 +48,11 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
 }
 
 /** コネクテッドの見える化（サーバーの WorkWatchSnapshot と同じ形）。 */
+/** 入庫の指定をするもとに「上位」を選べるか（サーバーと同じく、上位とつながないインテグレーテッドでは選べない）。 */
+export function upstreamDesignationOf(world: MockWorld): 'selectable' | 'noHostLink' {
+  return world.hostLink.workMode === 'integrated' && world.hostLink.workHost === 'none' ? 'noHostLink' : 'selectable';
+}
+
 function workWatchJson(watch: WorkWatch, version: number) {
   return {
     version,
@@ -336,6 +341,7 @@ function configurationJson(world: MockWorld, version: number, contentsLeftToHost
           .sort((a, b) => a.id.localeCompare(b.id))
           .map((r) => ({ id: r.id, steps: r.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data }))) })),
     workDesignationSource: contentsLeftToHost ? 'leftToHost' : world.workDesignationSource,
+    upstreamDesignation: upstreamDesignationOf(world),
     framedWorkCarrier: world.workCarriers.framed,
     bareWorkCarrier: world.workCarriers.bare,
   };

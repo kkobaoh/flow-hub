@@ -63,6 +63,7 @@ const configuration: ConfigurationSnapshot = {
   recipes: [],
   workCarriers: { framed: null, bare: null },
   workDesignationSource: 'screen',
+  upstreamDesignation: 'selectable',
 };
 
 const serverMap = { version: 1, mapVersion: 3, layout: sampleLayout, equipment: sampleEquipment.map((e) => ({ ...e, attentions: [] })) };

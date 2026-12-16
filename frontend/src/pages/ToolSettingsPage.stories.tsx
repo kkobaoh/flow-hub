@@ -21,6 +21,7 @@ const meta = {
     plateCarrier: '[キャリアの種類P]',
     workCarriers: { framed: '[キャリアの種類F]', bare: null },
     workDesignationSource: 'screen',
+    upstreamDesignation: 'selectable',
     stationSelection: 'nearest',
     workSizes: ['[サイズA]', '[サイズB]'],
     frameTypes: ['[フレームA]'],

@@ -437,6 +437,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
             workCarriers={server.configuration.snapshot.workCarriers}
             workDesignationSource={server.configuration.snapshot.workDesignationSource}
+            upstreamDesignation={server.configuration.snapshot.upstreamDesignation}
             loaders={server.configuration.snapshot.loaders}
             recipes={server.configuration.snapshot.recipes}
             onOperate={operateConfiguration}

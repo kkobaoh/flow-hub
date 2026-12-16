@@ -12,7 +12,7 @@ import type { ConsumableData } from '../../../features/tool/api/consumablesSnaps
 import type { ConsumableLocation } from '../../../features/tool/consumables';
 import { demoValidate } from '../../demo/demo';
 import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
-import { deviceBusy, snapshotsOf, stationBusy, asAgvId } from './mockSnapshots';
+import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf } from './mockSnapshots';
 import { createMockWorld, hasPanel, type MockWorld } from './mockWorld';
 
 /**
@@ -654,6 +654,10 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       world.workCarriers[command.form] = command.carrier;
       return 'saved';
     case 'setDesignationSource':
+      // 上位とつながないインテグレーテッドでは、サーバーと同じく「上位」にするのを断る（何も変えない）
+      if (command.source === 'upstream' && upstreamDesignationOf(world) === 'noHostLink') {
+        return 'noHostLink';
+      }
       world.workDesignationSource = command.source;
       return 'saved';
     case 'addVariety':

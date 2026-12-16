@@ -74,6 +74,13 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onWorks').works.find((w) => w.id === 'W-0202')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'notTracked' }); // 装置の上は、場所だけを送る（加工の段階は送らない）
   });
 
+  it('上位とつながないインテグレーテッドの見本は、入庫の指定をするもとを「上位」にするのを断り、「画面」にはできる', async () => {
+    const { link } = connect(createMockWorld());
+
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('noHostLink');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'screen' })).toBe('saved');
+  });
+
   it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（leftToHost）、取りやめは受ける', async () => {
     const { link, last } = connect(createMockWorld('standard'));
     const interrupted = () => last('onTransports').transports.filter((t) => t.stage === 'interrupted');

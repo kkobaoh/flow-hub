@@ -31,6 +31,7 @@ const data: ToolSettingsData = {
   recipes: [],
   workCarriers: { framed: null, bare: null },
   workDesignationSource: 'screen',
+  upstreamDesignation: 'selectable',
   transferPanels: ['D2'],
 };
 

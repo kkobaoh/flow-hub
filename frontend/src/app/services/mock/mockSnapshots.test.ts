@@ -80,6 +80,11 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
     expect(at(wire.works, 'recipes')).toEqual(['R-STD']);
     expect(at(wire.works, 'works', 1, 'location')).toEqual({ kind: 'device', device: 'BB0001', phase: 'needsCheck' });
     expect(at(wire.configuration, 'workDesignationSource')).toBe('screen');
+    expect(at(wire.configuration, 'upstreamDesignation')).toBe('noHostLink'); // 上位とつながない見本なので、「上位」は選べない
+  });
+
+  it('上位とつなぐ見本では、入庫の指定をするもとに「上位」を選べる', () => {
+    expect(at(snapshotsOf(createMockWorld('standard'), 1).configuration, 'upstreamDesignation')).toBe('selectable');
   });
 
   it('すべての種類に、同じ番号を付ける', () => {
