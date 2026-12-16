@@ -18,4 +18,20 @@ public sealed class WorkModesScenarioTests
             Assert.Equal(100_000, scenario.Agv.DrainMmPerPercent);
         });
     }
+
+    [Fact]
+    public void ばらつきの小さい見本は加工の時間のばらつきだけが違う()
+    {
+        var directory = Path.Combine(RepositoryFiles.Root, "tools", "FlowHub.LayoutSimulator", "Scenarios");
+        var sample = Scenario.Load(Path.Combine(directory, "work-modes.json"));
+        var steady = Scenario.Load(Path.Combine(directory, "work-modes-steady.json"));
+
+        var (works, steadyWorks) = (Assert.IsType<WorkDemandSettings>(sample.Works), Assert.IsType<WorkDemandSettings>(steady.Works));
+        Assert.Equal(new TimeSpread { Minutes = 8, SpreadMinutes = 0.25 }, steadyWorks.Processing);
+        Assert.All(steadyWorks.ProcessingOverrides, rule => Assert.Equal((6, 0.25), (rule.Minutes, rule.SpreadMinutes)));
+        Assert.Equal(works.ProcessingOverrides.Select(o => o.Device), steadyWorks.ProcessingOverrides.Select(o => o.Device));
+        Assert.Equal((works.Entry, works.TakeOut, sample.InitialData, sample.Seed), (steadyWorks.Entry, steadyWorks.TakeOut, steady.InitialData, steady.Seed));
+        Assert.Equal(sample.Agvs, steady.Agvs);
+        Assert.Equal((sample.WarmUpMinutes, sample.MeasureMinutes, sample.Agv.DrainMmPerPercent), (steady.WarmUpMinutes, steady.MeasureMinutes, steady.Agv.DrainMmPerPercent));
+    }
 }
