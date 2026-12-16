@@ -289,6 +289,7 @@ flowchart LR
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
   - **ワークのインテグレーテッドで上位とつないでいるとき**（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。`hostLink` に増えた `workHost` が `linked`。判定は `workHostLinked`）は、上の帯に「ワーク：インテグレーテッド（上位とつないでいる）」（`hostLinkWorkText`）と消耗品のモードを出します。運転状態が停止中なら、運転状態のとなりに、だれが止めたか（`hostLink` に増えた `stoppedBy`。`stoppedByText`）を「画面で停止（上位システムからは、スタートできません）」「上位システムが停止」と出します。`workHost` と `stoppedBy` の項目がない（項目を足す前のサーバー）ときは、`none` とみなします（今までの見た目のまま）。見本（`mockWorld.ts`）は、どれも `workHost: none`・`stoppedBy: none` です。
   - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
+  - 上位とつながないインテグレーテッドでは、レシピのタブの「入庫したワークに指定するのは」で「上位システム」を押せない選択肢にし、わけを1行出します（構成の様子の `upstreamDesignation` が `noHostLink`。古い形で項目がなければ `selectable`。`Choice` の `disabledOptions`）。サーバーの断り `noHostLink` は、`configurationNotice` が文にします（2026-12-16）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
   - **サーバーは、上位と連携しているとき、ワークの中身を送りません**（docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2。送る形は `src/FlowHub.Api/README.md`）。画面は、その形を、型と読み方で受けます。

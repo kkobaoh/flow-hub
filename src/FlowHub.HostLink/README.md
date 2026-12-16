@@ -154,6 +154,8 @@ flowchart LR
 ```
 
 - 上位との通信が切れているかは、報告か確かめが届いたかで決めます（届かなかったら切れている、届いたら戻す。`HostConnectionChanged` を、変わったときに1回ずつ出す）。確かめ（`IHostReportSink.CheckAsync`）は、送る報告がなく、送り直しも待っていないあいだだけ、決めた間隔（`HostReportSettings.CheckInterval`。既定 30秒）で送ります。連番は使わず、帳面にも残しません。届かなくても、同じ間隔で確かめ続けます。間隔は、最後に送り終えたところから数え直します。
+  - **起動したら（`LoadAsync`）、間隔を待たずに、すぐ1回送ります**（2026-12-16）。残っている報告があればそれを送り（届けば、確かめは送らない）、なければ確かめを1回送ります。届かなければ、すぐ「切れている」にします。
+  - 届いているかは `HostReach`（Contracts。まだわからない `Unconfirmed`、届いている `Reachable`、切れている `Unreachable`）で持ちます。起動してから最初の結果が出るまでは `Unconfirmed` です。次の様子と知らせること（`HostReachNotice`：`None`・`Lost`・`Restored`）は、Domain の `HostReachRules.After` が決めます（起動してから初めて届いたときは知らせない、初めて届かなかったときは「切れた」と知らせる）。窓口（`HostWorkLinkService.Reach`、`HostCellLinkService.Reach`）は、帳面の様子をそのまま見せます。
 - 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した2つ（搬送元が登録にない、キャリアの種類を決めていない）です。
 - 知らない ID のワークは、添えた搬送元がローダーなら、ワークの管理の「入庫した」と同じ記録を、**置ける数を見ない入り口**（`IWorkLedger.ReportFoundOnLoaderAsync`。置ける数を超えても知らせない。運ぶものと置く場所は上位が決めるため。2026-12-15 に決定）で、装置なら、上位が知らせた装置の上のワークの記録（`IWorkLedger.ReportFoundOnDeviceAsync`。形は装置の出す形、入庫のもとはその装置）を作ってから運びます（2026-12-14）。
 - 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、答えを返す前に、その場で「取りやめた」と報告します。配車も取りやめをイベントで知らせてきますが（割り当て前は `TransportCanceledBeforeAssignment`、あとは `TransportCanceled`）、もう終わりにしてあるので、報告は重なりません。画面からの取りやめは、このイベントで報告します。
@@ -584,7 +586,7 @@ classDiagram
     class HostCellLinkService {
         <<Application。窓口の実装>>
         HostOperationHold Hold 今の運転状態と、だれが止めたか
-        bool Connected 上位へ報告が届いているか
+        HostReach Reach 上位へ報告か確かめが届いているか（起動してすぐは、まだわからない）
         ScreenDesignation() 画面からの指定を、どう扱うか
         DesignateOnScreenAsync(work, recipe, size, priority) 画面からの指定
         NoticeStoppedOnScreenAsync(wasRunning) 画面で停止にした
@@ -715,7 +717,7 @@ classDiagram
 - ワークの様子（`HostCellWorkState`：`AwaitingDesignation`・`WaitingForTransport`・`InTransport`・`Processing`・`ProcessingFinished`・`NeedsCheck`・`ReadyToExit`・`Lost`）は、ワークの記録の所在と進み具合から、問い合わせのたびに決めます（`HostCellReports.WorkOf`）。問い合わせは、窓口のロックを取らずに読みます（入庫の前に覚えた指定は、写しを読む）。
 - 名前の補い
   - 取り消しの結果は `HostDesignationCancelResult`（取り消した `Canceled`、取り消す指定がない `NotDesignated`、もう運び始めた `AlreadyMoving`、画面で指定する現場 `DesignatedOnScreen`）、優先度の変更の結果は `HostPriorityChangeResult`、スタートの結果は `HostStartResult`（`Accepted`、`StoppedByPerson`、マップの3つ）。
-  - 上位との通信の様子（画面から指定できるかの判断に使う）は `HostCellConnection`（上位とつながない設定 `NoHost`、`Connected`、`Disconnected`）。停止にしたのはだれかは `HostStopper`（`Host`・`Person`。Domain）。
+  - 上位との通信の様子（画面から指定できるかの判断に使う）は `HostCellConnection`（上位とつながない設定 `NoHost`、`Connected`、`Disconnected`、起動してすぐの、まだわからない `Unconfirmed`）。`Unconfirmed` は、切れているとみなさない（入庫の指定をするもとが「上位」なら、画面からは指定させない。2026-12-16）。停止にしたのはだれかは `HostStopper`（`Host`・`Person`。Domain）。
   - 報告の中の値：入庫したワークの指定の様子 `HostEntryDesignation`、指定したのはだれか `HostDesignator`（`Host`・`Screen`）、工程の様子 `HostStepState`（`Started`・`Finished`）。セルの中の搬送の様子（`HostCellTransportReport`）で報告する進み具合は、積んだ・降ろした・終わった・中断した・取りやめた、だけです（ほかは、作るときに断ります）。
 
 ### オブジェクト（セルとしての窓口）
@@ -728,7 +730,7 @@ classDiagram
 
     class cell["窓口 : HostCellLinkService"] {
         Hold = Running
-        Connected = true
+        Reach = Reachable
     }
     class d1["D-1 : HostDesignation"] {
         Request = W-1 にレシピ R1、サイズ 12インチ、順位なし
@@ -811,7 +813,8 @@ classDiagram
   - `HostLinkModesTests.cs`：モードの3つの値、種類ごとに別々に持つこと、決めていない値では作れないこと
   - `HostTransportRulesTests.cs`：受けるか断るかの判断の表（搬送元の決め方、形の確かめ、断るわけ、同じコマンド ID、進み具合）
   - `HostReportRulesTests.cs`：報告の連番と上限、出来事を報告にする決まり、値の型の確かめ
-  - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る、送る報告がないあいだの確かめ（間隔、連番を使わない、切れた・戻ったの知らせ）
+  - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る、送る報告がないあいだの確かめ（間隔、連番を使わない、切れた・戻ったの知らせ）、起動したらすぐ報告か確かめを1回送る（届かなければすぐ切れている、結果が出るまではまだわからない）
+  - `HostReachRulesTests.cs`：届いたかで、次の様子と知らせることを決める表
   - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで（知らない ID を、ローダーにも装置にも記録する）、AGV を割り当てた、取りやめ、外へ出た知らせ、警報（受け渡しと AGV）、AGV の一覧、再起動（ワークの管理は本物、配車と交通整理と上位は代わり）
   - `HostHoldRulesTests.cs`：コネクテッドの、知らせの覚え（重なった知らせ、使い切る、忘れる）と、待たせるか配車へ頼むかの判断の表（知らせを受けていない装置、ローダー、搬送元と搬送先、先に運ぶ順、わけ）
   - `HostWorkLinkConnectedTests.cs`：コネクテッドの窓口（待たせる、知らせが来たら配車へ頼む、取りやめ、同じコマンド ID、運転の停止、押さえた知らせを手放す、知らせの重なりと遅れ、ローダーの知らせ、再起動、スタンダードでは受けない）
