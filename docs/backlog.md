@@ -25,3 +25,64 @@
 | 40 | 製品化：インストーラーと更新手順 | 入れ方と、止める時間を短くする更新手順（冗長化があれば、控えを先に更新して切り替える）。診断の材料（ログ、DB の様子、設定）をまとめて持ち出せるようにする | （まだ仕様なし） |
 | 41 | 製品化：長時間の負荷試験 | 100台の AGV で長時間（例：24時間）流し、メモリーや DB が増え続けないかを確かめる。構成を比べるシミュレーションで、充電を入れた長時間の確かめ（今の応答時間のテストは短時間） | domain/system.md「システムの規模」「応答時間」 |
 | 42 | 製品化：運用と導入の文書 | 運用の手引き（起動・停止、切り替え、バックアップと戻し方、困ったとき）、導入の手引き（マップ、装置の登録、上位とのつなぎ方）、対応するバージョンと動く環境（OS、PostgreSQL、ブラウザー） | （まだ仕様なし） |
+
+## レビューの残り（直すだけのもの）
+
+2026-12-09（変更容易性とテスト容易性）と 2026-12-10（仕様と実装の抜け漏れ）のレビューの指摘のうち、2026-12-16 にコードで確かめて、まだ直っていないものです。振る舞いを変えない直しか、仕様どおりに直すだけのものを置きます。扱いを決めるものは [open-issues.md](open-issues.md) の「レビューで見つかった、扱いを決めていないもの」にあります。レビューの文書は消しました（もとの文と場所は、git の履歴の docs/review-2026-12-09.md・docs/review-2026-12-10.md）。S1〜S10 は、2026-12-10 のレビューの「構造をシンプルにする提案」の番号です。
+
+| # | 範囲 | 中身 |
+|---|---|---|
+| 43 | 画面 | HTTP の答えのモックが `parse…` を通らない（様子のモックは通している）。モックが JSON の形を作って `parse…` を通す |
+| 44 | Map | 下書き `MapDraft` を、そのまま JSON にして `drafts.Content` に残す（形の版の印がない。enum を名前の文字で残す）。DB 用の形を分けるか、版の番号を持たせる |
+| 45 | Map | 高さの設定で、AGV が測ったほうは例外、手入力は結果の enum。結果の型にそろえる（交通整理も直す） |
+| 46 | Map | 1つのロックを持ったまま、同期で DB に書く（公開や下書きの保存のあいだ、`Current` の読み出しが待つ） |
+| 47 | Routing・PathPlanning | 動き方・所要時間・同じコストの選び方が2つにあるのに、そろっていることを確かめるテストがない（同じ小さなグラフを両方に流す） |
+| 48 | Routing | ノードの ID の検証がない。速さに無限大が通る。`ExactGoalHeading` に 360 を直に書いている |
+| 49 | PathPlanning | `Timeline.After` が、知らない動作を黙って通す（`default` を例外に） |
+| 50 | Traffic | テストのための入り口 `MotionOf`・`DestinationOf` が本体に残る（公開の様子で確かめる） |
+| 51 | Traffic・Dispatching・Consumables | 相関 ID を文字の組み立て（`$"agv:{id}"` など）で作る。1つの型に寄せる。配車は `TransportReassigned` だけ接頭辞がない・読む側のない `"agv:{holder}"`・`RunAsync` が `CancellationToken` を受けない。消耗品は `CausedBy` を使っていない |
+| 52 | Dispatching | `Transport` の bool 6本の組み合わせで意味を決めている。「積み荷の位置」と「中断の種類」を enum に |
+| 53 | Dispatching | 段階を1つ足すと `TransportStage`・`AssignedTransportStage`・一覧・画面を直す。段階ごとの性質を1つの表に |
+| 54 | Equipment | `ITransferGateway` のタイムアウトをどこで決めるかが書いていない（ポートのコメントとテストで保証する） |
+| 55 | Equipment | `TransferPartnerReference` に `Of(TransferPartner)`・`TryParse` がない。純粋な決まり（`EquipmentRegistrations`）が Application のファイルにある |
+| 56 | Consumables | `ConsumablesPersistence` の38メソッドがすべて同期で、ロックの中から呼ぶ（「変わったものの束を1回で渡す」口に） |
+| 57 | ToolPlanning | 「まだ要るか」の判断で、予約を解く → 判断する → 付け直す、を別々のロックで行う（`ToolPlanningService`。そのあいだ予約のない在庫が見え、途中の例外で予約が戻らない）。S3 と一緒に1回の問い合わせか写しにする |
+| 58 | ToolPlanning | 判断が Application に残る（`PlatePlanner`・`UnneededRequests` は Domain へ出した。残りを出す） |
+| 59 | ToolPlanning | テストがすべて本物の `ConsumablesService` を組む（細い口か写しができたら、軽い偽物に）。分岐のテストの抜け（途中で失敗したときの後始末など）を確かめる |
+| 60 | ToolPlanning | 判断の文とテストに `station:ST0001` の文字がそのまま出る（`TransferPartnerReference` を使う）。ロックを持ったままイベントを公開する約束を、コードかテストで固める |
+| 61 | Works | `WorkTransferService` が具体の `WorkLedger` に頼る（使う口を internal interface に）。`DesignateAsync` の中身（指定と「だれが」の確かめ）を分ける |
+| 62 | Works | 受け渡しの「許可を出して完了を待つ」作りが、消耗品の写し（共通の部品にするなら、置き場を決めてから）。設定のロックの包みが3つ。`CompletedSteps` の範囲を確かめていない |
+| 63 | WorkPlanning | テストが Works と Equipment の本体を組む（「予約を断られた」のような場面を作れない） |
+| 64 | WorkPlanning | 「運ぶ先の候補はローダーか装置の上だけ」という暗黙の約束（AGV の中・所在不明は例外になる）を、型かテストで固める |
+| 65 | WorkPlanning | `WorkTransportRequested` が、出来上がった文を運ぶ（値にして、購読者が文にする） |
+| 66 | Identity | 業務の断りを、例外を捕まえて判断する（`UserId.TryCreate` に）。`SetupLoginState` の名前と置き場が中身とずれる |
+| 67 | Notifications | 見せる相手とパーミッションの対応が3か所にある（`DbNoticeRepository`、`MessagesSnapshot`、`ScreenAccess`）。`PermissionAudience` は空でなければ何でも通る。`Notice.cs` の型とファイル名が合わない |
+| 68 | BuildingBlocks | `IEventPublisher` に、届ける側の口がない（アウトボックスに替える前に切る）。「登録は起動のときだけ」をコードで固める |
+| 69 | Api | 外の相手の組（`IExternalPartners`）を設定で選ぶ口がない（本物ができたら）。窓口は、システムを丸ごと起動しないと試せない |
+| 70 | Api | `NotReadyOf` が配車の決まりを写している（配車の Contracts に口を）。`Identity:` の設定を窓口が直に読む。`ScreenFeed` に `TimeProvider.System` を渡している |
+| 71 | Api・Simulator | 「あとで知らせる／知らせ終えるまで待つ」仕組みが、`WorkEquipmentSimulator` と `EquipmentSimulator` の写し。`EquipmentSimulator` に止める口がない（閉じたあとの相手を呼びうる）。`ISimulationTarget` が大きい（16個）。選ぶ処理が2つ |
+| 72 | 画面 | ワークの設定のタブが `pages/tool-settings` に残る（`features/work` へ）。`BusinessScreen` の `switch` の `default` を `satisfies never` に |
+| 73 | 画面 | 本物の E2E が `fullyParallel` のまま（状態を変える spec を直列に）。e2e-mock の `if (await dialog.isVisible())`。探し方の関数を `testing/queries.ts` に |
+| 74 | 画面 | 時刻を `new Date()`・`Date.now()` で直に読む（`now` を引数に） |
+| 75 | 画面 | パーミッションが手書きの union。本人情報を検証せずに `as AccountData` で受ける |
+| 76 | 画面 | `isRecord` などの小さな関数を、api の約11ファイルに写している（`shared/api/wire.ts` に）。ワークの入力の判断が `WorksPage` の中にある（`features/work/work.ts` に） |
+| 77 | AgvSimulator | Gateway の JSON と `AgvWire` を突き合わせるテストがない。つなぎ方と動きが1つの型 |
+| 78 | LayoutSimulator | 数字を1つ足すと何か所も直す（`Describe` を手で書く）。時刻を飛ばしたあとの待ちが、暗黙の約束に頼る（`SimulationRun`）。`Scenario` がファイルの形と「流す1回ぶん」を兼ねる |
+| 79 | Traffic | `SetControl` がメモリーを変えてから保存する（保存してから変える） |
+| 80 | Dispatching | 「充電ポートの空きがない」を、探すたびに知らせる（1回にする） |
+| 81 | Dispatching | 運転状態を、交通整理を呼ぶ前に書き換える |
+| 82 | Consumables | 出庫を2回頼まれると、ステーションへ2回頼む（`StationDesk.RequestShipmentAsync` に頼み済みの確かめがない。基本の原則3） |
+| 83 | Consumables | 廃棄品の排出：domain/consumables.md にあるのに、作っていない |
+| 84 | Consumables | プレートの応答待ちの時間（`PlateAnswerTimeout`）を、組み立ての設定から入れていない |
+| 85 | Works | キャリアを決めても、選び直さない（`SetCarrierAsync` が知らせず、WorkPlanning も購読していない） |
+| 86 | 画面 | 搬送の一覧の必要時刻に日付が出ない（`clockOf`） |
+| 87 | S1 仕様の文書 | 外部への頼みごとごとに「失敗したとき」「返事がないとき」「知らせ」を並べた表を1つ作る（今は4通りの扱いが散っている） |
+| 88 | S2 仕様の文書 | 「頼めずに待っているわけを1回知らせる」の決まり（6か所）と、返す先のステーションの選び方（4か所）を、それぞれ1節にまとめる |
+| 89 | S3 ToolPlanning | 1回の判断で消耗品の管理のロックを何十回も取り直すのをやめ、判断に要る様子を1回で写す問い合わせにする（#57） |
+| 90 | S4 ToolPlanning | プレートのキャリアが決まっていないかの確かめ（`CarrierNotSet` が4か所）を、判断の最初の1回に |
+| 91 | S5 Traffic | 経路のグラフ・計画用のマップ・パネルの一覧を、マップの版ごとに1回だけ作って持つ（今は `RouteGraphFactory.FromMap`・`PlanningMapFactory.FromMap` を呼ぶたびに作る） |
+| 92 | S6 Traffic | ロックの包み（約10か所）を2つの形に（「計画で動かせないか」は `IsFixedInPlan` に寄せた） |
+| 93 | S7 Dispatching | 取りやめの入り口 `CancelTransportAsync`（bool）と `CancelAsync`（enum）を1つに。生きている搬送を二重に持たない |
+| 94 | S8 WorkPlanning | 距離の見積もり（`EstimateDistanceAsync`。1件ずつ）を、まとめて頼む口に。画面が読む一覧を、ロックで待たない写しに |
+| 95 | S9 画面 | 「送って結果の文を出す」形（約8か所）を `useCommand` に。POST の関数（4種類）を1つに。日時の形の関数を1つに |
+| 96 | S10 Api | 画面へ送るたびに、接続ごとに利用者の情報を読み直す（`ScreenHub` の `GetCurrentAccountAsync`）のをやめ、1回読んで使い回す |
