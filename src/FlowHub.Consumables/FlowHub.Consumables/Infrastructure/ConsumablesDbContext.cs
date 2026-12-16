@@ -306,6 +306,30 @@ internal sealed class ConsumableHistoryRow
     public string Payload { get; set; } = string.Empty;
 }
 
+/// <summary>入れ物の記録（消耗品のスタンダード。上位が付けた入れ物の ID ごと）。</summary>
+internal sealed class ContainerRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>入れ物の種類（プレートの種類）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>所在の種類（<c>station</c>、<c>device</c>、<c>agv</c>、<c>lost</c>）。</summary>
+    public string Location { get; set; } = string.Empty;
+
+    /// <summary>ステーションか装置のシリアルナンバー（所在がステーションか装置のときだけ）。</summary>
+    public string? Place { get; set; }
+
+    /// <summary>積んだ搬送の番号（所在が AGV の中のときだけ）。</summary>
+    public long? LoadedBy { get; set; }
+
+    /// <summary>所在不明にしたわけ（所在不明のときだけ）。</summary>
+    public string? LostReason { get; set; }
+
+    /// <summary>記録を作った時刻（UTC の tick）。</summary>
+    public long RegisteredAtUtcTicks { get; set; }
+}
+
 /// <summary>
 /// 消耗品の管理のコンテキストの DB。スキーマは <see cref="ConsumablesDatabase.Schema"/>。
 /// </summary>
@@ -363,9 +387,23 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<ConsumableHistoryRow> History => Set<ConsumableHistoryRow>();
 
+    public DbSet<ContainerRow> Containers => Set<ContainerRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(ConsumablesDatabase.Schema);
+
+        // 入れ物は、消した装置やステーションを指すこともあるので、ほかの表とはつながない
+        modelBuilder.Entity<ContainerRow>(entity =>
+        {
+            entity.ToTable("containers");
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).HasMaxLength(ContainerId.MaxLength);
+            entity.Property(c => c.Kind).HasMaxLength(IdLength);
+            entity.Property(c => c.Location).HasMaxLength(IdLength);
+            entity.Property(c => c.Place).HasMaxLength(IdLength);
+            entity.Property(c => c.LostReason).HasMaxLength(IdLength);
+        });
 
         modelBuilder.Entity<DeviceRow>(entity =>
         {

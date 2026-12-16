@@ -1,3 +1,5 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
@@ -44,6 +46,39 @@ public static class ConsumablesDatabase
         }
 
         return new DbConsumablesStore(() => new ConsumablesDbContext(options), equipment);
+    }
+
+    /// <summary>
+    /// 入れ物の記録の窓口（消耗品のスタンダード）を、DB に残すものとして開く。残してある記録を読む（AGV の中だった入れ物は、所在不明にして残し直す）。
+    /// </summary>
+    /// <param name="consumables">消耗品の管理（入れ物を運ぶために要る構成の写しを読む）。</param>
+    /// <param name="requester">上位の頼みの搬送の要求元。</param>
+    /// <param name="externalCallTimeout">受け渡しの相手へ許可を送るときに待つ時間。</param>
+    public static async Task<ContainerLedger> OpenContainerLedgerAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        ConsumablesService consumables,
+        IDispatchingService dispatching,
+        ITransferDesk desk,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        string requester,
+        TimeSpan externalCallTimeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(initialize);
+
+        var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
+        configure(builder);
+        var options = builder.Options;
+        await using (var context = new ConsumablesDbContext(options))
+        {
+            await initialize(context, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await InMemoryContainers.OpenAsync(
+            new DbContainerStore(() => new ConsumablesDbContext(options)), consumables, dispatching, desk, publisher, timeProvider, requester, externalCallTimeout, cancellationToken).ConfigureAwait(false);
     }
 }
 

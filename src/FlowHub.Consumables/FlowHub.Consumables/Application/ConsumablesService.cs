@@ -306,6 +306,9 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlanningDesk.PlateCarrier"/>
     public PlateCarrier PlateCarrier => _planning.PlateCarrier;
 
+    /// <inheritdoc cref="PlanningDesk.ContainerSetup"/>
+    public ContainerSetup ContainerSetup() => _planning.ContainerSetup();
+
     /// <inheritdoc cref="PlanningDesk.StationsHandling"/>
     public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => _planning.StationsHandling(kind);
 

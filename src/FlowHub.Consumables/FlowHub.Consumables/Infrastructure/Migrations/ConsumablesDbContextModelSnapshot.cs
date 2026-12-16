@@ -132,6 +132,41 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("settings", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ContainerRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("LoadedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("LostReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Place")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("RegisteredAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("containers", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceRow", b =>
                 {
                     b.Property<string>("Id")

@@ -48,6 +48,9 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     /// <summary>プレートを運ぶキャリアの種類。</summary>
     public PlateCarrier PlateCarrier => state.Locked(() => state.PlateCarrier);
 
+    /// <summary>入れ物を運ぶために要る、構成の写し（消耗品のスタンダード。決め方は <see cref="ContainerSites"/>）。</summary>
+    public ContainerSetup ContainerSetup() => state.Locked(() => ContainerSites.Setup(state.Catalog, state.PlateCarrier));
+
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
     public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => state.Locked(() =>
         state.Catalog.Stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
