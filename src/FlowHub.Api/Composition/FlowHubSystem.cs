@@ -580,6 +580,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         await (_partners?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 照合の確かめのため、仮のステーションか装置に、この入れ物の受け渡しの完了を、ほかの ID で知らせさせる（取り違えた入れ物。消耗品のスタンダードの通しのテスト）。
+    /// </summary>
+    public void ReportContainerAs(ContainerId granted, ContainerId reported) =>
+        (_partners as SimulatedPartners ?? throw new InvalidOperationException("仮の相手がありません。")).ReportContainerAs(granted, reported);
+
     /// <summary>ワークの装置とローダーの仮の相手の、加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にする（構成を比べるシミュレーション）。</summary>
     public void UseWorkEquipmentTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime) =>
         (_partners as SimulatedPartners ?? throw new InvalidOperationException("ワークの装置とローダーの仮の相手がありません。")).UseWorkEquipmentTimings(processingTime, takeOutTime);

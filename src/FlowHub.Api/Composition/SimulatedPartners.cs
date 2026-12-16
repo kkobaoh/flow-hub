@@ -74,6 +74,9 @@ internal sealed class SimulatedPartners : IExternalPartners
     public void UseWorkEquipmentTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime) =>
         _works.UseTimings(processingTime, takeOutTime);
 
+    /// <summary>照合の確かめのため、仮のステーションか装置に、この入れ物の受け渡しの完了を、ほかの ID で知らせさせる（1回だけ）。</summary>
+    public void ReportContainerAs(ContainerId granted, ContainerId reported) => _consumables.ReportContainerAs(granted, reported);
+
     /// <summary>入庫の知らせを止める。</summary>
     public void Dispose() => _works.Dispose();
 }

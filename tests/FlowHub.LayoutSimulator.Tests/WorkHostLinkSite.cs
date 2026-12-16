@@ -101,13 +101,78 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     /// <summary>セルとしての窓口を組み込んだ形（インテグレーテッドで上位とつなぐ現場：<see cref="StartCellAsync"/>）。</summary>
     public WorkHostLinkPart.CellLinked Cell => Assert.IsType<WorkHostLinkPart.CellLinked>(Server.WorkHostLink);
 
-    /// <summary>仮の上位（頼みを出し、届いた報告を覚える）。</summary>
-    public HostSimulator Host => Server.WorkHostLink switch
+    /// <summary>仮の上位（頼みを出し、届いた報告を覚える。ワークと消耗品の窓口で、1つを分け合う）。</summary>
+    public HostSimulator Host => (Server.WorkHostLink, Server.ConsumableHostLink) switch
     {
-        WorkHostLinkPart.Linked linked => linked.SimulatedHost,
-        WorkHostLinkPart.CellLinked cell => cell.SimulatedHost,
-        var other => throw new InvalidOperationException($"仮の上位がありません（{other.GetType().Name}）。"),
+        (WorkHostLinkPart.Linked linked, _) => linked.SimulatedHost,
+        (WorkHostLinkPart.CellLinked cell, _) => cell.SimulatedHost,
+        (_, ConsumableHostLinkPart.Linked consumables) => consumables.SimulatedHost,
+        var other => throw new InvalidOperationException($"仮の上位がありません（{other}）。"),
     };
+
+    /// <summary>消耗品のスタンダードの窓口を組み込んだ形（<see cref="StartConsumableAsync"/>）。</summary>
+    public ConsumableHostLinkPart.Linked Consumables => Assert.IsType<ConsumableHostLinkPart.Linked>(Server.ConsumableHostLink);
+
+    /// <summary>消耗品のスタンダードの現場のステーション（ローダー LD0001 の代わりに、パネル L に置く。ダイシングブレードを扱う）。</summary>
+    public static readonly StationSerialNumber St1 = new("ST0001");
+
+    /// <summary>消耗品のスタンダードの現場の、入れ物の種類（ダイシングブレードが使うプレートの種類）。</summary>
+    public static readonly FlowHub.Consumables.Contracts.PlateTypeId Blade = new("BLADE");
+
+    /// <summary>
+    /// 消耗品のスタンダード（ワークはインテグレーテッド）の現場を DB に入れて起動する（運転はスタート。仮の上位を使う）。ローダーの代わりに、ステーション ST0001 をパネル L に置き、
+    /// 装置 AA0001（パネル D）にプレートの置き場所を 2 つ持たせる。プレートの種類 BLADE（ダイシングブレード）、プレートを運ぶキャリアは X（どの AGV も付けている）。
+    /// ワークの設定は入れない（ワークの搬送計画は、何も運ばない）。
+    /// </summary>
+    public static async Task<WorkHostLinkSite> StartConsumableAsync(params AgvSerialNumber[] agvs)
+    {
+        var directory = Directory.CreateTempSubdirectory("flowhub-hostlink-run-").FullName;
+        await SeedConsumableAsync(new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory }, agvs.Length == 0 ? [Agv1] : agvs);
+        return await LaunchAsync(directory, "00:10:00", configuration => configuration["HostLink:ConsumableMode"] = "Standard");
+    }
+
+    /// <summary>消耗品のスタンダードの現場：マップは、ワークの現場と同じ。ステーションと装置と、入れ物を運ぶのに要る消耗品の構成だけを入れる。</summary>
+    private static async Task SeedConsumableAsync(DatabaseOptions options, AgvSerialNumber[] agvs)
+    {
+        void Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder b, string schema) => Databases.Configure(b, options, schema);
+        Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
+
+        await SeedMapAndAgvsAsync(options, agvs);
+        var panels = new HashSet<PanelId> { L, D };
+        var equipment = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, Token);
+        var consumables = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, equipment, Token);
+        await consumables.AddProcessTypeAsync(new FlowHub.Consumables.Contracts.ProcessTypeId("カット"), Token);
+        await consumables.AddPlateTypeAsync(new FlowHub.Consumables.Contracts.PlateTypeSettings(Blade, 10), Token);
+        await consumables.AddKindAsync(
+            new FlowHub.Consumables.Contracts.ConsumableKindSettings(
+                FlowHub.Consumables.Contracts.ConsumableKind.DicingBlade, new FlowHub.Consumables.Contracts.ProcessTypeId("カット"), new FlowHub.Consumables.Contracts.PlateCarriage(Blade)),
+            Token);
+        consumables.SavePlateCarrier(CarrierX);
+        await equipment.AddAsync(new StationRegistration(St1, L), panels, Token);
+        await consumables.AddStationAsync(new FlowHub.Consumables.Contracts.StationLayout(St1, L, [FlowHub.Consumables.Contracts.ConsumableKind.DicingBlade]), Token);
+        await equipment.AddAsync(new DeviceRegistration(Aa1, D, new DeviceKind("AA")), panels, Token);
+        await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Aa1, D, [], PlatePlaces: 2), Token);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    /// <summary>入れ物の今の所在。</summary>
+    public FlowHub.Consumables.Contracts.ContainerLocation ContainerLocationOf(FlowHub.Consumables.Contracts.ContainerId container) =>
+        Consumables.Ledger.Containers().Single(c => c.Id == container).Location;
+
+    /// <summary>その入れ物の頼みの、進み具合の報告（届いた順）。</summary>
+    public IReadOnlyList<HostContainerProgressReport> ContainerProgressOf(HostCommandId command) =>
+        [.. Reports.Select(r => r.Content).OfType<HostContainerProgressReport>().Where(p => p.Command == command)];
+
+    /// <summary>その入れ物の頼みが、まだ終わっていないか（上位の問い合わせの、今ある搬送の一覧にあるか）。</summary>
+    public bool IsContainerActive(HostCommandId command) => Consumables.Link.Transports().Any(t => t.Command == command);
+
+    /// <summary>上位の代わりに、入れ物の搬送を頼む（頼みのあとのやり取りが落ち着くまで流す。時刻は進めない）。</summary>
+    public async Task<HostRequestAnswer> RequestContainerAsync(HostContainerTransportRequest request)
+    {
+        var answer = await Host.RequestContainerTransportAsync(request, Token);
+        await SettleAsync();
+        return answer;
+    }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -179,6 +244,46 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         void Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder b, string schema) => Databases.Configure(b, options, schema);
         Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
 
+        await SeedMapAndAgvsAsync(options, agvs);
+        await SeedWorksAsync(cell);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+        async Task SeedWorksAsync(bool withCell)
+        {
+            var panels = new HashSet<PanelId> { L, L2, D, L3 };
+            var equipment = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, Token);
+            var consumables = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, equipment, Token);
+            await equipment.AddAsync(new DeviceRegistration(Aa1, D, new DeviceKind("AA")), panels, Token);
+            await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Aa1, D, []), Token);
+            var works = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, equipment, new IgnoringPublisher(), new FakeTimeProvider(), Token);
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Aa1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, L), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token));
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld2, L2), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
+            await works.SetCarrierAsync(WorkForm.Bare, CarrierX, Token);
+            await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
+            if (withCell)
+            {
+                await equipment.AddAsync(new DeviceRegistration(Ab1, L3, new DeviceKind("AB")), panels, Token);
+                await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Ab1, L3, []), Token);
+                Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Ab1, WorkForm.Framed, WorkForm.Framed, 1), Token));
+                Assert.Equal(WorkSettingChangeResult.Saved, await works.AddSizeAsync(Size12, Token));
+                var recipe = new Recipe(R1, [new RecipeStep([new RecipeStepDevice(Aa1, new DeviceDataName("d-1"))]), new RecipeStep([new RecipeStepDevice(Ab1, new DeviceDataName("d-2"))])]);
+                Assert.Empty((await works.AddRecipeAsync(recipe, Token)).Problems);
+                Assert.Equal(WorkSettingChangeResult.Saved, await works.SetDesignationSourceAsync(DesignationSource.Upstream, Token));
+            }
+            else
+            {
+                Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld3, L3), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
+            }
+        }
+    }
+
+    /// <summary>マップ（下の図）と、AGV の種類と AGV（どれも、キャリア X）を DB に入れる（ワークの現場と、消耗品のスタンダードの現場で同じ）。</summary>
+    private static async Task SeedMapAndAgvsAsync(DatabaseOptions options, AgvSerialNumber[] agvs)
+    {
+        void Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder b, string schema) => Databases.Configure(b, options, schema);
+        Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
+
         var map = await MapDatabase.OpenAsync(b => Configure(b, MapDatabase.Schema), Initialize, Token);
         map.Publish(MapSnapshot.Create(
             [
@@ -213,34 +318,6 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
             await traffic.AddAgvAsync(agv, "small", Token);
             await dispatching.AddAgvAsync(agv, "small", CarrierX, Token);
         }
-
-        var panels = new HashSet<PanelId> { L, L2, D, L3 };
-        var equipment = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, Token);
-        var consumables = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, equipment, Token);
-        await equipment.AddAsync(new DeviceRegistration(Aa1, D, new DeviceKind("AA")), panels, Token);
-        await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Aa1, D, []), Token);
-        var works = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, equipment, new IgnoringPublisher(), new FakeTimeProvider(), Token);
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Aa1, WorkForm.Bare, WorkForm.Framed, 1), Token));
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, L), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token));
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld2, L2), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
-        await works.SetCarrierAsync(WorkForm.Bare, CarrierX, Token);
-        await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
-        if (cell)
-        {
-            await equipment.AddAsync(new DeviceRegistration(Ab1, L3, new DeviceKind("AB")), panels, Token);
-            await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Ab1, L3, []), Token);
-            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Ab1, WorkForm.Framed, WorkForm.Framed, 1), Token));
-            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddSizeAsync(Size12, Token));
-            var recipe = new Recipe(R1, [new RecipeStep([new RecipeStepDevice(Aa1, new DeviceDataName("d-1"))]), new RecipeStep([new RecipeStepDevice(Ab1, new DeviceDataName("d-2"))])]);
-            Assert.Empty((await works.AddRecipeAsync(recipe, Token)).Problems);
-            Assert.Equal(WorkSettingChangeResult.Saved, await works.SetDesignationSourceAsync(DesignationSource.Upstream, Token));
-        }
-        else
-        {
-            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld3, L3), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2), panels, Token));
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
     /// <summary>出したログを覚えておく。</summary>
@@ -374,19 +451,23 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         await Server.WhenSimulatorIdleAsync();
         await Server.Traffic.WhenTimersIdleAsync();
         await Server.Dispatching.WhenTimersIdleAsync();
-        switch (Server.WorkHostLink)
+        switch (Server.WorkHostLink, Server.ConsumableHostLink)
         {
-            case WorkHostLinkPart.Linked linked:
+            case (WorkHostLinkPart.Linked linked, _):
                 await linked.WhenPrepositionIdleAsync();
                 await _deliveries.WhenDeliveredAsync(Token);
                 await linked.WhenReportsIdleAsync();
                 break;
-            case WorkHostLinkPart.CellLinked cell:
+            case (WorkHostLinkPart.CellLinked cell, _):
                 await _deliveries.WhenDeliveredAsync(Token);
                 await cell.WhenReportsIdleAsync();
                 break;
+            case (_, ConsumableHostLinkPart.Linked consumables):
+                await _deliveries.WhenDeliveredAsync(Token);
+                await consumables.WhenReportsIdleAsync();
+                break;
             case var other:
-                throw new InvalidOperationException($"上位との連携を組み込んでいません（{other.GetType().Name}）。");
+                throw new InvalidOperationException($"上位との連携を組み込んでいません（{other}）。");
         }
     }
 
