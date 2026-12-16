@@ -645,6 +645,9 @@ GET /host/cell/status
 - 相手とキー：`HostLink:HostUrl`（報告と確かめを送る先）、`HostLink:ApiKey`（ヘッダー `X-FlowHub-Key`。なければ窓口はすべて 401）。
 - 報告の送り方：`HostLink:ReportRetryAfter`、`HostLink:CheckInterval`、`HostLink:ReportCapacity`、上位の返事を待つ時間 `External:CallTimeout`。
 - コネクテッドの待たせる期限：`HostLink:HoldLimit`（過ぎたら、知らせを待たずに運び、警報 `holdLimitPassed` を報告する）。
+- コネクテッドの先回り：`HostLink:PrepositionGiveUpAfter`（加工が終わる見込みの時刻を過ぎてから、先回りをやめるまで）、`HostLink:PickupWaitRetentionDays`（装置から取りに来るまで待った時間の記録を残す日数）。
+- 仮の上位：`Simulator:UseHost`（上位の URL とキーなしで、プロセスの中の仮の上位を使う）。
+- 期限の数え始めと、過ぎたときの扱いの決まりは docs/domain/system.md「期限の共通の決まり」、どの設定の誤りで起動を止めるかは「設定の誤りの基準」です。
 - 開発用：`Simulator:UseHost`（上位の代わりに、プロセスの中の仮の上位へ報告を送る）。
 
 ## まだ決めていないこと
