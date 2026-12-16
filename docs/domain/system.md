@@ -270,7 +270,7 @@ sequenceDiagram
 
 2026-12-16 に決定。起動のときに読む設定が誤っていたときの扱いです。
 
-- **安全や、何を正とするかに関わる設定は、起動を止めます**：モード（`HostLink:WorkMode`、`HostLink:ConsumableMode`、`HostLink:WorkHost`）、相手（上位の URL `HostLink:HostUrl`、キー `HostLink:ApiKey`）、DB の設定、最初の管理者の合言葉（`Identity:SetupPassword`。まだ管理者がいないとき）、数（`HostLink:ReportCapacity`、`Notifications:Capacity`、`Consumables:HistoryRetentionDays`、`HostLink:PickupWaitRetentionDays`。1 より小さければ止める）。誤ったまま動かすと、何を運ぶか・どこへ知らせるかを推測で決めることになるためです（基本の原則2）。
+- **安全や、何を正とするかに関わる設定は、起動を止めます**：モード（`HostLink:WorkMode`、`HostLink:ConsumableMode`、`HostLink:WorkHost`）、相手（上位の URL `HostLink:HostUrl`、キー `HostLink:ApiKey`）、DB の設定、最初の管理者の合言葉（`Identity:SetupPassword`。まだ管理者がいないとき）、数（`HostLink:ReportCapacity`、`Notifications:Capacity`、`Consumables:HistoryRetentionDays`、`HostLink:PickupWaitRetentionDays`、隣り合うパネルの十字の間の最小の距離 `Map:MinimumCrossDistanceMm`。1 より小さければ止める。使わないモードのもの＝ワークの搬送が上位と連携していないときの `HostLink:PickupWaitRetentionDays` などは、確かめない）。誤ったまま動かすと、何を運ぶか・どこへ知らせるかを推測で決めることになるためです（基本の原則2）。
 - **調子を変えるだけの設定（時間）は、既定で動いて知らせます**：上の「期限の共通の決まり」の時間の設定すべて。ログと画面（管理者）で、使えない値と、代わりに動く既定の時間を知らせます。
 - **使わないキー**（書いてあっても読まないキー）も、起動を止めずに知らせます。今は `Traffic:Planning:ContactLossAfter`（AGV との通信が切れたとみなす時間は `Traffic:ContactLossAfter` の1つにまとめた。2026-12-16）。
 - **例外：AGV の登録の食い違い**（交通整理と配車で登録が合わない）は、画面で直せるので、起動を止めずに、ログと画面（AGV の閲覧）で知らせます。

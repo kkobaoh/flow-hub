@@ -232,6 +232,16 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Empty(FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).UnusedKeys);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task 画面のメッセージを残す件数が1より小さければ起動を止める(int capacity)
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), NoticeCapacity: capacity, HasSetupPassword: true);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token));
+    }
+
     [Fact]
     public async Task 使わないキーとプレートの応答を待つ時間の誤りを起動のときに管理者へ知らせる()
     {
