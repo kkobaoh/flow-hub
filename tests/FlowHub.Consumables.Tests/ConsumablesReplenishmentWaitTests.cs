@@ -150,25 +150,30 @@ public class ConsumablesReplenishmentWaitTests
     }
 
     [Fact]
-    public async Task 再起動したらDBから戻したまだ入庫されていない数のある品種は起動した時刻から数え直す()
+    public async Task 再起動したらDBから戻したまだ入庫されていない数のある品種は頼んだ時刻から数える()
     {
         var time = new FakeTimeProvider(T0);
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(publisher: events, time: time);
+        var requestedAt = T0.AddMinutes(-50); // 再起動の 50分前に頼んだ（DB に残した待ちはじめの時刻）
         service.LoadConfiguration(new ConsumablesConfiguration([], [], [Process], [new VarietyConfiguration(VarietyA, ConsumableKind.GrinderWheel), new VarietyConfiguration(VarietyB, ConsumableKind.GrinderWheel)], [], [])
         {
             Kinds = [new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2))],
-            OutstandingReplenishments = [new OutstandingReplenishment(VarietyA, 2)],
+            OutstandingReplenishments = [new OutstandingReplenishment(VarietyA, 2, requestedAt), new OutstandingReplenishment(VarietyB, 1, T0.AddMinutes(-90))],
         });
 
-        time.Advance(TimeSpan.FromMinutes(59));
+        // B は、もう期限を過ぎているので、起動してすぐ知らせる
         await service.WhenTimersIdleAsync();
-        Assert.Empty(events.Published.OfType<ReplenishmentOverdue>());
-        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(VarietyB, Assert.Single(events.Published.OfType<ReplenishmentOverdue>()).Variety);
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        await service.WhenTimersIdleAsync();
+        Assert.DoesNotContain(events.Published.OfType<ReplenishmentOverdue>(), o => o.Variety == VarietyA);
+        time.Advance(TimeSpan.FromMinutes(1)); // 頼んでからちょうど 60分（ちょうどで過ぎた扱い）
         await service.WhenTimersIdleAsync();
 
-        var overdue = Assert.Single(events.Published.OfType<ReplenishmentOverdue>());
-        Assert.Equal((VarietyA, 2, T0), (overdue.Variety, overdue.Outstanding, overdue.WaitingSince));
+        var overdue = Assert.Single(events.Published.OfType<ReplenishmentOverdue>(), o => o.Variety == VarietyA);
+        Assert.Equal((2, requestedAt), (overdue.Outstanding, overdue.WaitingSince));
     }
 
     [Fact]

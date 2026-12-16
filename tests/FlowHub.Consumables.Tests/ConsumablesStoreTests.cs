@@ -708,6 +708,24 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 補充の待ちはじめた時刻は最初に頼んだときのものを残し増やしても変えない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var time = new FakeTimeProvider(FixedNow);
+        using (var service = ConsumablesFixture.Create(time: time, persistence: store, deviceRegistry: _devices, stationRegistry: _devices))
+        {
+            service.LoadConfiguration(await store.LoadAsync(Token));
+            await service.RequestReplenishmentAsync(VarietyA, 2, Token);
+            time.Advance(TimeSpan.FromMinutes(10));
+            await service.RequestReplenishmentAsync(VarietyA, 3, Token); // 待っているあいだに増えても、待ちはじめは変えない
+        }
+
+        var outstanding = Assert.Single((await (await OpenAsync()).LoadAsync(Token)).OutstandingReplenishments);
+        Assert.Equal((VarietyA, 3, FixedNow), (outstanding.Variety, outstanding.Count, outstanding.WaitingSince));
+    }
+
+    [Fact]
     public async Task 再起動したときAGVの中にあった消耗品は所在不明にして返し所在不明として残す()
     {
         var store = await OpenAsync();

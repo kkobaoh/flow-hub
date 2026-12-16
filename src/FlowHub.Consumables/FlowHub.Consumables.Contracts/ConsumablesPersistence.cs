@@ -109,8 +109,11 @@ public interface IConsumablesPersistence
     /// <summary>消耗品1個の記録を消す（システムの外に出た、手入力で消した）。</summary>
     void DeleteConsumable(ConsumableId id);
 
-    /// <summary>品種の、補充を頼んでまだ入庫されていない数を保存する（0 なら消す）。</summary>
-    void SaveOutstandingReplenishment(VarietyId variety, int count);
+    /// <summary>
+    /// 品種の、補充を頼んでまだ入庫されていない数を保存する（0 なら消す）。まだ残していなければ、<see cref="OutstandingReplenishment.WaitingSince"/> を
+    /// 待ちはじめた時刻として残す（もう残していれば、時刻は変えない。再起動のあとも、頼んだ時刻から数えるため）。
+    /// </summary>
+    void SaveOutstandingReplenishment(OutstandingReplenishment outstanding);
 }
 
 /// <summary>
@@ -300,5 +303,5 @@ public sealed record NoDiscard : StoredDiscard;
 /// <summary>その装置が廃棄リクエストを出した。</summary>
 public sealed record DiscardRequested(DeviceSerialNumber Device) : StoredDiscard;
 
-/// <summary>品種の、補充を頼んでまだ入庫されていない数。</summary>
-public sealed record OutstandingReplenishment(VarietyId Variety, int Count);
+/// <summary>品種の、補充を頼んでまだ入庫されていない数と、待ちはじめた時刻（0 から増えたとき。補充が来ないと知らせる期限は、ここから数える）。</summary>
+public sealed record OutstandingReplenishment(VarietyId Variety, int Count, DateTimeOffset WaitingSince);

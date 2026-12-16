@@ -6,6 +6,7 @@ namespace FlowHub.Consumables.Tests;
 /// <summary>補充の頼みと、入庫の予定の台帳のテスト（docs/domain/consumables.md「ステーション」）。</summary>
 public class ReplenishmentBookTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly VarietyId DrillB = new("DR-B");
     private static readonly ConsumableId A1 = new("A-1");
@@ -47,13 +48,13 @@ public class ReplenishmentBookTests
     {
         var book = new ReplenishmentBook();
         book.Request(DrillA, 3);
-        book.TakeChangedOutstanding();
+        book.TakeChangedOutstanding(Now);
 
         Assert.True(book.ResetOutstanding(DrillA));
-        Assert.Equal([new OutstandingReplenishment(DrillA, 0)], book.TakeChangedOutstanding());
+        Assert.Equal([new OutstandingReplenishment(DrillA, 0, Now)], book.TakeChangedOutstanding(Now));
         Assert.False(book.ResetOutstanding(DrillA)); // もう待っていない
         Assert.False(book.ResetOutstanding(DrillB));
-        Assert.Empty(book.TakeChangedOutstanding());
+        Assert.Empty(book.TakeChangedOutstanding(Now));
         Assert.Equal(3, book.Request(DrillA, 3));
     }
 

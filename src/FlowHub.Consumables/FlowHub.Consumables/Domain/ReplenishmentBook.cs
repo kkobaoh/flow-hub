@@ -22,10 +22,13 @@ internal sealed class ReplenishmentBook
     private readonly HashSet<VarietyId> _changedVarieties = [];
     private readonly HashSet<ConsumableId> _changedConsumables = [];
 
-    /// <summary>まだ入庫されていない数が変わった品種と、その数を取り出す（取り出したら忘れる）。</summary>
-    public IReadOnlyList<OutstandingReplenishment> TakeChangedOutstanding()
+    /// <summary>
+    /// まだ入庫されていない数が変わった品種と、その数を取り出す（取り出したら忘れる）。待ちはじめた時刻には <paramref name="now"/> を入れる
+    /// （0 から増えた品種なら、それが待ちはじめ。もう待っていた品種の時刻は、残す側と見張る側が、前の時刻のまま使う）。
+    /// </summary>
+    public IReadOnlyList<OutstandingReplenishment> TakeChangedOutstanding(DateTimeOffset now)
     {
-        OutstandingReplenishment[] changed = [.. _changedVarieties.Select(v => new OutstandingReplenishment(v, Outstanding(v)))];
+        OutstandingReplenishment[] changed = [.. _changedVarieties.Select(v => new OutstandingReplenishment(v, Outstanding(v), now))];
         _changedVarieties.Clear();
         return changed;
     }

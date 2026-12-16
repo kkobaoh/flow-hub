@@ -177,6 +177,9 @@ internal sealed class OutstandingReplenishmentRow
     public string VarietyId { get; set; } = string.Empty;
 
     public int Count { get; set; }
+
+    /// <summary>待ちはじめた時刻（UTC。0 から増えたとき。再起動のあとも、補充が来ないと知らせる期限をここから数える。2026-12-16）。</summary>
+    public DateTimeOffset WaitingSince { get; set; }
 }
 
 /// <summary>回収すると決めた、装置の置き場所のプレート。</summary>

@@ -238,7 +238,7 @@ internal sealed class RecordingPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    public void SaveOutstandingReplenishment(OutstandingReplenishment outstanding)
     {
     }
 

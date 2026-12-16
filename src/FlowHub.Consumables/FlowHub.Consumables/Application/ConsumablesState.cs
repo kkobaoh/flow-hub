@@ -196,10 +196,10 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             }
         }
 
-        var changedOutstanding = Replenishment.TakeChangedOutstanding();
+        var changedOutstanding = Replenishment.TakeChangedOutstanding(Time.GetUtcNow());
         foreach (var outstanding in changedOutstanding)
         {
-            Persistence.SaveOutstandingReplenishment(outstanding.Variety, outstanding.Count);
+            Persistence.SaveOutstandingReplenishment(outstanding);
         }
 
         ReplenishmentWatch.Changed(changedOutstanding);

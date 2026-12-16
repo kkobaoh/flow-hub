@@ -378,7 +378,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
             OutstandingReplenishments = [.. outstandingRows
                 .OrderBy(o => o.VarietyId, StringComparer.Ordinal)
-                .Select(o => new OutstandingReplenishment(new VarietyId(o.VarietyId), o.Count))],
+                .Select(o => new OutstandingReplenishment(new VarietyId(o.VarietyId), o.Count, o.WaitingSince))],
         };
     }
 
@@ -810,8 +810,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    public void SaveOutstandingReplenishment(OutstandingReplenishment outstanding)
     {
+        ArgumentNullException.ThrowIfNull(outstanding);
+        var (variety, count, since) = outstanding;
         ArgumentNullException.ThrowIfNull(variety);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         using var context = _createContext();
@@ -829,7 +831,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         if (row is null)
         {
-            row = new OutstandingReplenishmentRow { VarietyId = variety.Value };
+            // 待ちはじめた時刻は、行を作るとき（0 から増えたとき）だけ残す
+            row = new OutstandingReplenishmentRow { VarietyId = variety.Value, WaitingSince = since.ToUniversalTime() };
             context.OutstandingReplenishments.Add(row);
         }
 

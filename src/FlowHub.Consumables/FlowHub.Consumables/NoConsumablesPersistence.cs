@@ -87,7 +87,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    public void SaveOutstandingReplenishment(OutstandingReplenishment outstanding)
     {
     }
 
