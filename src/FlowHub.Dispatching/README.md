@@ -17,10 +17,10 @@ flowchart LR
     Api["FlowHub.Api<br/>（運転状態、搬送の一覧の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph dispatching["FlowHub.Dispatching"]
-        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>IAgvApproaches（寄せておく頼み）、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>ApproachOrder、ApproachId、<br/>TransportPriority、TransferReadiness、イベント"]
+        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>IDispatchingStore、ITransportNumberStore、<br/>IAgvApproaches（寄せておく頼み）、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>ApproachOrder、ApproachId、<br/>TransportPriority、TransferReadiness、イベント"]
         Service["Application<br/>DispatchingService（窓口とロック）、<br/>ChargingCoordinator、ApproachCoordinator、<br/>TransferOverdueTimers、<br/>DispatchingNotices、DispatchingRegistry、<br/>DispatchingSubscriptions"]
         Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、<br/>ChargingPortSelector、DispatchingListings、PathDistance、<br/>AgvApproachRules、AgvApproachBook"]
-        Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository"]
+        Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository、<br/>DbTransportNumberStore"]
     end
 
     Traffic["FlowHub.Traffic.Contracts<br/>（ITrafficService：AGV を動かす、AGV の様子）"]
@@ -415,8 +415,10 @@ classDiagram
 | `agv_types` | AGV の種類と、充電に向かう値・割り当てに戻す値 |
 | `agvs` | AGV と、使う AGV の種類・キャリアの種類 |
 | `charging_defaults` | システム全体の充電の既定値（設定していなければ 20% と 80%） |
+| `transport_numbers` | 次に付ける搬送の番号（1行。再起動のあとも続きから数える。2026-12-16） |
 
-- 入り口は `DispatchingDatabase`（`Infrastructure`）です。決まりごと（値の確かめ、既定値で埋める、使っている種類は消さない）は `DispatchingRegistry` が持ち、`DbDispatchingRegistryRepository` は読み書きだけをします。
+- 入り口は `DispatchingDatabase`（`Infrastructure`）です。開くと `IDispatchingStore`（登録の `IDispatchingRegistry` と、搬送の番号の `ITransportNumberStore`）を返します。決まりごと（値の確かめ、既定値で埋める、使っている種類は消さない）は `DispatchingRegistry` が持ち、`DbDispatchingRegistryRepository` と `DbTransportNumberStore` は読み書きだけをします。
+- `DispatchingService` は、搬送に番号を付ける前に、次の番号を `ITransportNumberStore` に残します（渡されなければ、メモリーの中にだけ持ち、再起動で 1 に戻る）。
 - マイグレーションは `Infrastructure/Migrations` にあります（作り方は [AGENTS.md](../../AGENTS.md)）。
 
 ## オブジェクト
@@ -509,6 +511,7 @@ dotnet test --project tests/FlowHub.Dispatching.Tests
 | `DispatchingSubscriptionsTests` | 交通整理のイベントの購読 |
 | `AgvApproachRulesTests`、`DispatchingApproachTests` | 寄せておく頼み（寄せる先のパネル、寄せる AGV の選び方、見積もり、同じ頼みは2台めを寄せない、寄せている AGV への搬送の割り当て、取りやめ、充電・異常・オートでなくなった・運転の停止・どかされた・登録から外した、で終わること） |
 | `DispatchingRegistryTests` | DB に残す登録（メモリ上の SQLite） |
+| `DispatchingTransportNumberTests` | 搬送の番号を DB に残し、再起動のあとも続きから数える（メモリ上の SQLite） |
 
 - Domain のテストは、偽物を使わずに型と関数を直接呼びます。
 - 時刻は `TimeProvider` の偽物で渡します。タイマーを進めるテストは 公式の `FakeTimeProvider`を使います。実時間は待ちません。

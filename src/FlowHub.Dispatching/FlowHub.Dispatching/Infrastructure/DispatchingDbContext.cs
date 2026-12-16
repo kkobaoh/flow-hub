@@ -36,6 +36,16 @@ internal sealed class ChargingDefaultsRow
     public int ResumeAtPercent { get; set; }
 }
 
+/// <summary>次に付ける搬送の番号（1行だけ）。再起動のあとも、続きから数えるために残す。</summary>
+internal sealed class TransportNumberRow
+{
+    public const int SingleId = 1;
+
+    public int Id { get; set; } = SingleId;
+
+    public long NextNumber { get; set; }
+}
+
 /// <summary>
 /// 配車のコンテキストの DB。スキーマは <see cref="DispatchingDatabase.Schema"/>。
 /// </summary>
@@ -46,6 +56,8 @@ internal sealed class DispatchingDbContext(DbContextOptions<DispatchingDbContext
     public DbSet<DispatchingAgvRow> Agvs => Set<DispatchingAgvRow>();
 
     public DbSet<ChargingDefaultsRow> ChargingDefaults => Set<ChargingDefaultsRow>();
+
+    public DbSet<TransportNumberRow> TransportNumbers => Set<TransportNumberRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +85,13 @@ internal sealed class DispatchingDbContext(DbContextOptions<DispatchingDbContext
             entity.ToTable("charging_defaults");
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<TransportNumberRow>(entity =>
+        {
+            entity.ToTable("transport_numbers");
+            entity.HasKey(n => n.Id);
+            entity.Property(n => n.Id).ValueGeneratedNever();
         });
     }
 }

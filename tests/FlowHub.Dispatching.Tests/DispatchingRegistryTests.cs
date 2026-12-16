@@ -24,8 +24,8 @@ public sealed class DispatchingRegistryTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<IDispatchingRegistry> OpenAsync() =>
-        DispatchingDatabase.OpenAsync(
+    private async Task<IDispatchingRegistry> OpenAsync() =>
+        await DispatchingDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);

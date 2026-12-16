@@ -239,7 +239,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
         await WarnRejectedSettingAsync(settings.AgvContactLoss, notices, logger, cancellationToken).ConfigureAwait(false);
-        var dispatching = new DispatchingService(traffic, map, events, timeProvider) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
+        var dispatching = new DispatchingService(traffic, map, events, timeProvider, dispatchingStore) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 

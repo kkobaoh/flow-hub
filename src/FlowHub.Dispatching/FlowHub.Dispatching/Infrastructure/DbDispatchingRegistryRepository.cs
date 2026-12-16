@@ -15,11 +15,11 @@ public static class DispatchingDatabase
     public const string Schema = "dispatching";
 
     /// <summary>
-    /// DB に残す配車の登録を開く。DB を使える状態にしてから返す。
+    /// DB に残す配車の登録と、次に付ける搬送の番号を開く。DB を使える状態にしてから返す。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    public static async Task<IDispatchingRegistry> OpenAsync(
+    public static async Task<IDispatchingStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         CancellationToken cancellationToken)
@@ -36,7 +36,35 @@ public static class DispatchingDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return new DispatchingRegistry(new DbDispatchingRegistryRepository(() => new DispatchingDbContext(options)));
+        DispatchingDbContext CreateContext() => new(options);
+        return new DispatchingRegistry(new DbDispatchingRegistryRepository(CreateContext), new DbTransportNumberStore(CreateContext));
+    }
+}
+
+/// <summary>次に付ける搬送の番号を残す先（DB。1行だけ）。</summary>
+internal sealed class DbTransportNumberStore(Func<DispatchingDbContext> createContext) : ITransportNumberStore
+{
+    public long NextTransportNumber()
+    {
+        using var context = createContext();
+        return context.TransportNumbers.Find(TransportNumberRow.SingleId)?.NextNumber ?? 1;
+    }
+
+    public void SaveNextTransportNumber(long nextNumber)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nextNumber);
+        using var context = createContext();
+        var row = context.TransportNumbers.Find(TransportNumberRow.SingleId);
+        if (row is null)
+        {
+            context.TransportNumbers.Add(new TransportNumberRow { NextNumber = nextNumber });
+        }
+        else
+        {
+            row.NextNumber = nextNumber;
+        }
+
+        context.SaveChanges();
     }
 }
 

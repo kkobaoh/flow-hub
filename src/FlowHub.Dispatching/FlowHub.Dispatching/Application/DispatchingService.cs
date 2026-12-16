@@ -24,7 +24,10 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
     private readonly IMapStore _mapStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _mapPublications;
-    private readonly TransportQueue _queue = new();
+    private readonly TransportQueue _queue;
+
+    /// <summary>次に付ける搬送の番号の保存場所（番号を付けるたびに、次の番号を残す）。</summary>
+    private readonly ITransportNumberStore _transportNumbers;
     private readonly Dictionary<TransportId, Transport> _transports = [];
     private readonly AgvLedger _agvs = new();
 
@@ -60,7 +63,8 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
     /// <summary>寄せておく頼みの調整（空の AGV を、受け渡しパネルの手前のパネルへ寄せる）。</summary>
     private readonly ApproachCoordinator _approaches;
 
-    public DispatchingService(ITrafficService traffic, IMapStore mapStore, IEventPublisher publisher, TimeProvider timeProvider)
+    /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
+    public DispatchingService(ITrafficService traffic, IMapStore mapStore, IEventPublisher publisher, TimeProvider timeProvider, ITransportNumberStore? transportNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(traffic);
         ArgumentNullException.ThrowIfNull(mapStore);
@@ -68,6 +72,8 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
         ArgumentNullException.ThrowIfNull(timeProvider);
         _traffic = traffic;
         _mapStore = mapStore;
+        _transportNumbers = transportNumbers ?? new InMemoryTransportNumberStore();
+        _queue = new TransportQueue(_transportNumbers.NextTransportNumber());
         _transferTimers = new TransferOverdueTimers(timeProvider);
         _notices = new DispatchingNotices(publisher, timeProvider);
         _charging = new ChargingCoordinator(_agvs, traffic, mapStore, _notices, IsSystemControlled);
@@ -159,7 +165,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
         ArgumentNullException.ThrowIfNull(order);
         return RunAsync(async () =>
         {
-            var transport = _queue.Add(new TransportRequest(
+            var transport = Enqueue(new TransportRequest(
                 order.Requester,
                 order.CargoRefs,
                 new TransferPoint(order.SourcePanel, order.SourceEndpoint),
@@ -167,11 +173,22 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 order.Carrier,
                 order.Priority,
                 order.NeededBy));
-            _transports.Add(transport.Id, transport);
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
             return transport.Id;
         });
+    }
+
+    /// <summary>
+    /// 頼まれた搬送に番号を付けて、待ち行列に入れる。番号を付ける前に次の番号を残す
+    /// （残せなければ、例外のまま頼みを受けない。再起動のあとに同じ番号を2度付けないため）。
+    /// </summary>
+    private Transport Enqueue(TransportRequest request)
+    {
+        _transportNumbers.SaveNextTransportNumber(_queue.NextId + 1);
+        var transport = _queue.Add(request);
+        _transports.Add(transport.Id, transport);
+        return transport;
     }
 
     /// <summary>
@@ -196,7 +213,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
             }
 
             var here = _traffic.GetAgv(holder).StopsAt is KnownAgvPosition stopsAt ? stopsAt.Panel : order.DestinationPanel;
-            var transport = _queue.Add(new TransportRequest(
+            var transport = Enqueue(new TransportRequest(
                 order.Requester,
                 order.CargoRefs,
                 new TransferPoint(here, $"agv:{holder}"),
@@ -207,7 +224,6 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 FromAgv: holder,
                 CargoRemains: order.CargoRemains,
                 LoadedBy: order.LoadedBy));
-            _transports.Add(transport.Id, transport);
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
             return transport.Id;

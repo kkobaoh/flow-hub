@@ -55,9 +55,14 @@ internal interface IDispatchingRegistryRepository
 
 /// <summary>
 /// 配車の登録。充電の設定値を確かめ、省いた値を既定値で埋め、使っている種類は消さない。
+/// 次に付ける搬送の番号は、渡された保存場所へそのまま読み書きする。
 /// </summary>
-internal sealed class DispatchingRegistry(IDispatchingRegistryRepository repository) : IDispatchingRegistry
+internal sealed class DispatchingRegistry(IDispatchingRegistryRepository repository, ITransportNumberStore transportNumbers) : IDispatchingStore
 {
+    public long NextTransportNumber() => transportNumbers.NextTransportNumber();
+
+    public void SaveNextTransportNumber(long nextNumber) => transportNumbers.SaveNextTransportNumber(nextNumber);
+
     public Task<bool> IsEmptyAsync(CancellationToken cancellationToken) => repository.IsEmptyAsync(cancellationToken);
 
     public Task SetChargingDefaultsAsync(int goChargeBelowPercent, int resumeAtPercent, CancellationToken cancellationToken)

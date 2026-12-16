@@ -15,10 +15,14 @@ internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAc
 /// <summary>
 /// 割り当て待ちの搬送の待ち行列。優先度の順、同じなら必要時刻が早い順、それも同じなら頼まれた順に並べる。
 /// </summary>
-internal sealed class TransportQueue
+/// <param name="nextId">次に付ける搬送の番号（再起動のあとも続きから数えるため、保存しておいた番号を渡す）。</param>
+internal sealed class TransportQueue(long nextId = 1)
 {
     private readonly List<Transport> _waiting = [];
-    private long _nextId = 1;
+    private long _nextId = nextId >= 1 ? nextId : throw new ArgumentOutOfRangeException(nameof(nextId), nextId, "搬送の番号は 1 以上です。");
+
+    /// <summary>次に付ける搬送の番号（付けたら、保存場所へ残すため）。</summary>
+    public long NextId => _nextId;
 
     /// <summary>割り当て待ちの搬送（並べた順）。</summary>
     public IReadOnlyList<Transport> Waiting =>

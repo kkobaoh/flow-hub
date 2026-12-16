@@ -109,13 +109,26 @@ public class TrafficAndDispatchingDatabaseTests
         Assert.Equal([new DispatchingAgvConfiguration(Agv, new CarrierTypeId("X"), 30, 85)], await reopened.LoadAgvsAsync(Token));
     }
 
+    [Fact]
+    public async Task 次に付ける搬送の番号を保存し読み直せる()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, DispatchingDatabase.Schema, Token);
+
+        var store = await OpenDispatchingAsync(options);
+        Assert.Equal(1, store.NextTransportNumber());
+        store.SaveNextTransportNumber(42);
+
+        Assert.Equal(42, (await OpenDispatchingAsync(options)).NextTransportNumber());
+    }
+
     private static Task<ITrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
         TrafficDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, TrafficDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             Token);
 
-    private static Task<IDispatchingRegistry> OpenDispatchingAsync(DatabaseOptions options) =>
+    private static Task<IDispatchingStore> OpenDispatchingAsync(DatabaseOptions options) =>
         DispatchingDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, DispatchingDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
