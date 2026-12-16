@@ -29,6 +29,9 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>ワークの中身を、だれが持つか（上位が持つなら、レシピの一覧と、入庫の指定をするもとを、画面へ送らない）。</summary>
     public WorkContentsHolder WorkContents { get; init; } = WorkContentsHolder.System;
 
+    /// <summary>入庫の指定をするもとに「上位」を、画面から選べるか。</summary>
+    public UpstreamDesignationChoice UpstreamDesignation { get; init; } = UpstreamDesignationChoice.Selectable;
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
@@ -40,7 +43,8 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
         && FramedCarrier == other.FramedCarrier
         && BareCarrier == other.BareCarrier
         && DesignationSource == other.DesignationSource
-        && WorkContents == other.WorkContents;
+        && WorkContents == other.WorkContents
+        && UpstreamDesignation == other.UpstreamDesignation;
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -99,6 +103,12 @@ internal sealed record ConfigurationSnapshot(
     /// </summary>
     public string WorkDesignationSource { get; init; } = "screen";
 
+    /// <summary>
+    /// 入庫の指定をするもとに「上位」を選べるか（<c>selectable</c>：選べる、<c>noHostLink</c>：上位とつながないインテグレーテッドなので、選べない）。
+    /// 上位と連携していて、入庫の指定をするもとを送らないとき（<c>leftToHost</c>）は、<c>selectable</c>（画面は、レシピのタブを出さない）。
+    /// </summary>
+    public string UpstreamDesignation { get; init; } = "selectable";
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -118,6 +128,12 @@ internal sealed record ConfigurationSnapshot(
             {
                 Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
                 WorkDesignationSource = SourceText(configuration.DesignationSource),
+                UpstreamDesignation = configuration.UpstreamDesignation switch
+                {
+                    UpstreamDesignationChoice.Selectable => "selectable",
+                    UpstreamDesignationChoice.NoHostLink => "noHostLink",
+                    _ => throw new InvalidOperationException($"知らない、「上位」を選べるかです（{configuration.UpstreamDesignation}）。"),
+                },
             },
 
             // 上位が持つ：レシピの一覧と、入庫の指定をするもとは、送らない（運ぶために要る設定＝装置のワークの設定、ローダー、キャリアの種類は送る）
@@ -204,7 +220,8 @@ internal sealed record ConfigurationSnapshot(
         && Recipes.SequenceEqual(other.Recipes)
         && FramedWorkCarrier == other.FramedWorkCarrier
         && BareWorkCarrier == other.BareWorkCarrier
-        && WorkDesignationSource == other.WorkDesignationSource;
+        && WorkDesignationSource == other.WorkDesignationSource
+        && UpstreamDesignation == other.UpstreamDesignation;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

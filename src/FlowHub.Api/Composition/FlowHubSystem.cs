@@ -443,6 +443,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare),
             DesignationSource = WorkSettings.DesignationSource(),
             WorkContents = WorkHostLink.WorkContents,
+            UpstreamDesignation = WorkHostLink.UpstreamDesignation,
         };
 
     /// <summary>
@@ -609,7 +610,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
         app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
-        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen);
+        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
     }
 
     public void Dispose()

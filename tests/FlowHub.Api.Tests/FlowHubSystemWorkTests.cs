@@ -80,18 +80,33 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         var framed = await OperateAsync(client, "/configuration/work-carriers/framed", """{ "carrier": "frame-carrier" }""");
         var blank = await OperateAsync(client, "/configuration/work-carriers/bare", """{ "carrier": " " }""");
         var unknownForm = await OperateAsync(client, "/configuration/work-carriers/boxed", """{ "carrier": "x" }""");
-        var upstream = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }""");
+        var screen = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "screen" }""");
         var badSource = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "robot" }""");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), framed);
         Assert.Equal(HttpStatusCode.BadRequest, blank.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownForm.Status);
-        Assert.Equal((HttpStatusCode.OK, "saved"), upstream);
+        Assert.Equal((HttpStatusCode.OK, "saved"), screen);
         Assert.Equal(HttpStatusCode.BadRequest, badSource.Status);
-        Assert.Equal(DesignationSource.Upstream, system.WorkSettings.DesignationSource());
+        Assert.Equal(DesignationSource.Screen, system.WorkSettings.DesignationSource());
         Assert.Equal(WorkCarrier.Of(new CarrierTypeId("frame-carrier")), system.WorkSettings.CarrierFor(WorkForm.Framed));
         Assert.Equal(WorkCarrier.NotSet, system.WorkSettings.CarrierFor(WorkForm.Bare));
         Assert.Contains(new CarrierTypeId("frame-carrier"), FlowHubSystem.CarrierTypes(system.Consumables, system.WorkSettings)); // AGV に付けるキャリアの種類の候補に入る
+    }
+
+    [Fact]
+    public async Task 上位とつながないインテグレーテッドでは入庫の指定をするもとを上位にするのを断り画面には選べないと送る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var upstream = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }""");
+
+        Assert.Equal((HttpStatusCode.OK, "noHostLink"), upstream); // 何も変えていない
+        Assert.Equal(DesignationSource.Screen, system.WorkSettings.DesignationSource());
+        Assert.Equal("noHostLink", ConfigurationSnapshot.From(1, system.ReadScreenConfiguration()).UpstreamDesignation);
     }
 
     [Fact]

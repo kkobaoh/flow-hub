@@ -196,6 +196,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         await EnterAsync(system, W1);
 
         var designated = await PostJsonAsync(client, "/host/cell/designations", """{ "commandId": "D-1", "workId": "W-1", "recipe": "R1", "size": "12インチ", "priority": 2 }""");
+        var remembered = await PostJsonAsync(client, "/host/cell/designations", """{ "commandId": "D-2", "workId": "W-2", "recipe": "R1", "size": "12インチ" }""");
         var status = await GetJsonAsync(client, "/host/cell/status");
         var works = await GetJsonAsync(client, "/host/cell/works");
         using var transport = await client.PostAsync(
@@ -209,6 +210,9 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal("""{"operation":"stopped","stoppedBy":"screen"}""", status.ToJsonString());
         Assert.Equal("W-1", works["works"]![0]!["workId"]!.GetValue<string>());
         Assert.Equal(("waitingForTransport", "R1", 2), (works["works"]![0]!["state"]!.GetValue<string>(), works["works"]![0]!["recipe"]!.GetValue<string>(), works["works"]![0]!["priority"]!.GetValue<int>()));
+        Assert.Equal("""{"result":"accepted","state":"awaitingEntry"}""", remembered.ToJsonString());
+        var pending = Assert.Single(works["pendingDesignations"]!.AsArray())!; // 入庫の前に覚えた指定は、上位の問い合わせで見える
+        Assert.Equal(("D-2", "W-2", "R1", "12インチ"), (pending["commandId"]!.GetValue<string>(), pending["workId"]!.GetValue<string>(), pending["recipe"]!.GetValue<string>(), pending["size"]!.GetValue<string>()));
         Assert.Equal(HttpStatusCode.Conflict, transport.StatusCode);
         Assert.Equal("""{"result":"refused","reason":"notLinked"}""", await transport.Content.ReadAsStringAsync(Token));
         Assert.Equal(HttpStatusCode.Unauthorized, noKey.StatusCode);
@@ -247,6 +251,31 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
                 new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen),
             ],
             await DeliveredAsync(system, 3));
+    }
+
+    [Fact]
+    public async Task 上位が止まったまま起動すると確かめの間隔を待たずに切れているになり画面で指定できる()
+    {
+        await SeedSiteAsync();
+        await using var receiver = await HostReceiver.StartAsync();
+        receiver.Status = 503;
+        var system = await StartAsync(configure: c =>
+        {
+            c["Simulator:UseHost"] = "false"; // 本物の上位の URL へ送る（止まっている上位の代わり）
+            c["HostLink:HostUrl"] = receiver.Url;
+            c["HostLink:ApiKey"] = "cell-key";
+        });
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、まだ何も足していない）
+        Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
+
+        // 上位が指定する現場でも、切れているので、画面で指定できる
+        await EnterAsync(system, W1);
+        Assert.Equal("standingIn", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
+        Assert.Equal((HttpStatusCode.OK, "designated"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
+        Assert.IsType<WorkDesignated>(StageOf(system, W1));
     }
 
     [Fact]
@@ -311,6 +340,26 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal(("upstream", "standingIn"), (works.DesignationSource, works.ScreenDesignation));
         Assert.Equal((HttpStatusCode.OK, "designated"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
         Assert.IsType<WorkDesignated>(StageOf(system, W1));
+
+        // 設定の画面では、「上位」を選べない（今の設定は「上位」のまま見せる）。「画面」には直せる
+        var configuration = ConfigurationSnapshot.From(1, system.ReadScreenConfiguration());
+        Assert.Equal(("upstream", "noHostLink"), (configuration.WorkDesignationSource, configuration.UpstreamDesignation));
+        Assert.Equal((HttpStatusCode.OK, "noHostLink"), await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }"""));
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "screen" }"""));
+        Assert.Equal(DesignationSource.Screen, system.WorkSettings.DesignationSource());
+    }
+
+    [Fact]
+    public async Task 上位とつなぐ設定では入庫の指定をするもとを上位にも画面にも変えられる()
+    {
+        await SeedSiteAsync(DesignationSource.Screen);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        Assert.Equal("selectable", ConfigurationSnapshot.From(1, system.ReadScreenConfiguration()).UpstreamDesignation);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }"""));
+        Assert.Equal(DesignationSource.Upstream, system.WorkSettings.DesignationSource());
     }
 
     [Fact]

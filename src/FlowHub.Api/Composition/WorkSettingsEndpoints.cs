@@ -29,6 +29,7 @@ namespace FlowHub.Api.Composition;
 ///   （kind は <c>notHandlingWorks</c>、<c>kindsDiffer</c>、<c>formsDisconnected</c>）。
 /// - ワークを運ぶキャリアの種類：<c>POST /configuration/work-carriers/{form}</c>（form は <c>framed</c> か <c>bare</c>。<c>{ "carrier" }</c>）。権限は、装置のワークの設定の変更。
 /// - 入庫の指定をするもと：<c>POST /configuration/work-designation-source</c>（<c>{ "source": "screen" | "upstream" }</c>）。権限は、レシピの変更。
+///   上位とつながないインテグレーテッドで <c>upstream</c> にしようとしたら <c>noHostLink</c>（何も変えていない）。
 /// - 装置のワークの設定は、レシピで使っていて外せない・つながらなくなる形には変えられないとき <c>inUse</c>。
 /// - ローダーと装置を使うワーク（いる、戻る予定、行く予定）があって、ローダーを消せない・形を変えられない、装置のワークの設定を外せない・形を変えられないとき <c>usedByWorks</c>
 ///   （受け渡しパネルと、置ける数・持てる数は変えられる）。
@@ -42,7 +43,11 @@ internal static partial class WorkSettingsEndpoints
     /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（スタンダード・コネクテッド）、断って <c>leftToHost</c> を返す（何も変えていない）。
     /// このシステムが持つ設定（サイズ、フレームの種類、装置のワークの設定、ローダー、キャリアの種類）は、どちらでも変えられる。
     /// </param>
-    public static void MapWorkSettingsEndpoints(this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool hostRoleOnScreen)
+    /// <param name="upstreamDesignation">
+    /// 入庫の指定をするもとに「上位」を選べるか。上位とつながないインテグレーテッドでは、「上位」にするのを断って <c>noHostLink</c> を返す（何も変えていない。「画面」にはできる）。
+    /// </param>
+    public static void MapWorkSettingsEndpoints(
+        this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool hostRoleOnScreen, UpstreamDesignationChoice upstreamDesignation)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
@@ -90,7 +95,9 @@ internal static partial class WorkSettingsEndpoints
 
         // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
-            !hostRoleOnScreen ? LeftToHost(logger, "入庫の指定をするもとの設定", body.Source ?? "") : RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
+            !hostRoleOnScreen ? LeftToHost(logger, "入庫の指定をするもとの設定", body.Source ?? "")
+            : (body.Source, upstreamDesignation) is ("upstream", UpstreamDesignationChoice.NoHostLink) ? Refused(logger, "入庫の指定をするもとの設定", body.Source, NoHostLink)
+            : RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
                 body.Source switch
                 {
                     "screen" => DesignationSource.Screen,
@@ -109,11 +116,17 @@ internal static partial class WorkSettingsEndpoints
             !hostRoleOnScreen ? LeftToHost(logger, "レシピの削除", id) : RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
     }
 
+    /// <summary>上位とつながないインテグレーテッドなので、入庫の指定をするもとを「上位」にするのを断ったときの結果。</summary>
+    internal const string NoHostLink = "noHostLink";
+
     /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
-    private static Task<IResult> LeftToHost(ILogger logger, string operation, string target)
+    private static Task<IResult> LeftToHost(ILogger logger, string operation, string target) => Refused(logger, operation, target, WorkEndpoints.LeftToHost);
+
+    /// <summary>業務の上で断る（何も変えていない）。結果は <c>{ "result": "…" }</c>。</summary>
+    private static Task<IResult> Refused(ILogger logger, string operation, string target, string result)
     {
-        LogDone(logger, operation, target, WorkEndpoints.LeftToHost);
-        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.LeftToHost)));
+        LogDone(logger, operation, target, result);
+        return Task.FromResult(Results.Json(new OperationResponse(result)));
     }
 
     /// <summary>画面から届いたレシピにする。工程や装置がない、名前が空なら頼みの誤り（400）。</summary>
