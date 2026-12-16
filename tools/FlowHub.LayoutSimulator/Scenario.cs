@@ -23,7 +23,7 @@ internal sealed record ScenarioVariant
 }
 
 /// <summary>
-/// 流すシナリオ（docs/development.md「構成を比べるシミュレーション」）。
+/// 流すシナリオ（tools/FlowHub.LayoutSimulator/README.md「使い方」）。
 /// </summary>
 internal sealed record Scenario
 {

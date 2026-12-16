@@ -4,7 +4,7 @@ using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.LayoutSimulator.Tests;
 
-/// <summary>構成を比べるシミュレーションの数字の数え方（docs/development.md「構成を比べるシミュレーション」）のテスト。</summary>
+/// <summary>構成を比べるシミュレーションの数字の数え方（tools/FlowHub.LayoutSimulator/README.md「数字の数え方」）のテスト。</summary>
 public sealed class RunMetricsTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

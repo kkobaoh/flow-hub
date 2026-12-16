@@ -57,7 +57,7 @@ public interface ISimulationTarget
 }
 
 /// <summary>
-/// 装置・ステーション・上位システムのシミュレーター。本物の通信ができるまで、ポートの仮の実装として使う（docs/development.md「シミュレーター」）。
+/// 装置・ステーション・上位システムのシミュレーター。本物の通信ができるまで、ポートの仮の実装として使う（src/FlowHub.Simulator/README.md）。
 /// 頼まれたら、設定の待ち時間のあとに、いつも頼んだとおりに完了を通知する。
 /// </summary>
 /// <remarks>

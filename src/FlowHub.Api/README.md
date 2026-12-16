@@ -440,6 +440,72 @@ classDiagram
 - 断ったときは、何も変えずに、結果の言葉を返します。頼みの形が正しくないとき（名前が空、個数が1未満など）は 400 です。
 - 窓口の道を足したら、Vite の設定（`frontend/vite.config.ts`）と [docs/development.md](../../docs/development.md) の図も直します。
 
+### 操作ごとの確かめ（画面からの操作）
+
+画面からの操作の共通の流れ（CSRF トークンを読み、送るたびに今の権限を確かめる）は、[docs/development.md「画面からの操作の共通の流れ」](../../docs/development.md#画面からの操作の共通の流れ) の図にあります。操作ごとの、確かめる権限と渡す先です（2026-12-16 に docs/development.md から移しました）。
+
+| 操作 | 窓口 | 確かめる権限 | 渡す先 | 補足 |
+|---|---|---|---|---|
+| 運転のスタート・停止 | `POST /system/start`、`/system/stop` | operation | 配車 | 成功は 204。未認証は 401、仮パスワードの変更待ちと権限不足は 403、トークン不正は 400。運転状態の取得（`GET /system/status`）は通常ログインだけを確かめる |
+| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す。未知の搬送番号は 404 |
+| 待たせている上位の頼みの取りやめ（ワークのコネクテッド） | `POST /transports/held/cancel`（中身は `{ "commandId" }`） | transportCancel | 上位との連携 | `canceled`・`notHeld`（もう配車へ頼んだか、終わった）・`unknownCommand` を返す。コマンド ID がないか読めなければ 400（`invalid`）。取りやめたことは、上位へ報告する。`/transports` は Vite の設定ですでに渡している（2026-12-15） |
+| ストッカー設定の保存 | `POST /devices/{deviceId}/stocker-setting`（品種別個数） | stockerSetting | 消耗品の管理 | 権限不足のときは、設定を変えない |
+| 置き場所の「確かめてください」を解く | `POST /devices/{deviceId}/plate-places/{place}/resolve-check` | stockUpdate | 消耗品の管理 | `resolved` か `notNeedingCheck` を返す。知らない装置は 404、装置にない置き場所は 400。`/devices` は Vite の設定ですでに渡している |
+| 消耗品の出庫・要確認の修正・指名・指名取消 | － | 消耗品操作権限 | 消耗品の管理・搬送計画 | － |
+| 在庫の手入力（登録・修正・削除） | － | 在庫手入力権限 | 消耗品の管理・搬送計画 | － |
+| キャリアの高さの設定・解除 | 対象パネルと高さ（解除時は null）を送る | 操作別の権限 | マップ | 公開中の版の受け渡しパネルに設定する。保存した高さ、解除結果、または変更できない理由を返す |
+| AGV 本体と種類の登録・変更・削除、登録をそろえる | － | 要求された登録操作の権限 | AGV と種類の登録管理 | 交通整理と配車で AGV の登録が食い違い、「登録をそろえる」を選んだ場合も同じ流れ |
+| 消耗品の構成の変更（加工の種類・品種・入庫の予定・装置・ステーション） | － | 構成画面の閲覧権限と、要求された作業の権限 | 消耗品の管理 | － |
+| 緊急停止 | AGV のカード | emergencyStop | 交通整理 | 確認ダイアログを挟まずに送信を始める。受付結果は、状態による拒否とパネル予約による拒否を区別する。権限不足はカードに理由を出す |
+| アラームクリア・位置リセット | AGV のカード | recovery | 交通整理 | 確認ダイアログで確定してから送信する。ほかは緊急停止と同じ |
+| コントロールステータスの切り替え | AGV のカード | 現在と切り替え先がともにオート・割り当て停止なら controlBasic、それ以外は controlAdvanced | 配車・交通整理 | 画面を開いてから AGV の状態が変わる場合があるので、サーバーは交通整理が持つ現在の状態と、指定された切り替え先を組にして判定する。権限不足はカードに理由を出す |
+| マニュアル操作（移動・単発動作・キャリア昇降） | マニュアル操作欄 | manual | 交通整理 | 操作結果、または状態による拒否を返す。権限不足はマニュアル操作欄に理由を出す |
+
+マップ編集画面で下書きを開くとき（`GET /map/draft`）は、閲覧のみのロールでも通常ログインが済んでいれば取得できます。未ログインは 401、仮パスワードの変更待ちは 403 で、通常ログイン済みなら下書きの状態・公開版番号・キャリアの高さを返します。
+
+マップの下書きは、保存・検証・公開のたびに現在の編集権限を確認します。検証後に権限が外れた場合も、公開時に拒否します。
+
+```mermaid
+sequenceDiagram
+    participant Map as マップ公開処理
+    participant Dispatch as 配車
+    participant UI as 運転操作画面
+    Map->>Dispatch: 停止を確認して公開を開始
+    UI->>Dispatch: スタート要求
+    Dispatch-->>UI: 409 mapPublishing（公開後の再操作を案内）
+    Map->>Dispatch: 公開処理が終了
+    Note over Dispatch: 停止を維持
+    UI->>Dispatch: 利用者が再度スタート
+    Dispatch-->>UI: 204
+```
+
+```mermaid
+sequenceDiagram
+    participant UI as マップ編集画面
+    participant API as 画面用 API
+    participant Store as 下書きの保存先
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: トークンと操作内容を送信（保存・公開には版番号、公開担当者は下書き本体を省略）
+    API->>API: ログイン状態・操作別の権限・トークンを確認（下書き本体の公開には編集権限も必要）
+    alt 権限不足
+        API-->>UI: 403（要求した操作の権限がないことを表示）
+    else 認証・権限・トークンが有効
+        alt 検証
+            API-->>UI: 検証で見つかった問題の一覧
+        else 保存
+            API->>Store: 版番号が一致すれば保存
+            Store-->>API: 保存結果と現在の版番号
+            API-->>UI: 保存済み、または競合
+        else 公開
+            API->>Store: 現在の版番号と保存済みの共有下書きを取得
+            API->>API: 版番号を照合し、本体省略時は共有下書きの存在を確認
+            API->>API: 運転状態と AGV の停止を確認し、対象のマップを再検証
+            API-->>UI: 公開した版番号、または公開できない理由
+        end
+    end
+```
+
 ## 画面へ送る様子
 
 画面へは、SignalR のハブ（`/hubs/screen`。`ScreenHub`）で、様子を丸ごと送ります。画面からの操作は、HTTP の窓口を通します。
@@ -502,14 +568,26 @@ classDiagram
 
 ## 設定（appsettings の項目）
 
-`FlowHubSettings.Read` が読みます。書いていないものは既定値です。
+`FlowHubSettings.Read` が読みます。書いていないものは既定値です。**設定のキーと既定値の表は、ここが1つだけのもとです**（ほかの文書は、ここを指し、キーと既定値の表を写しません）。仮の相手の待ち時間（`Simulator:…`）の既定値は、仮の値です。
 
 | 項目 | 中身 | 既定 |
 |---|---|---|
 | `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
 | `Traffic:Planning` | 全台の計画のオプション（交通整理の `TrafficPlanningOptions`） | 交通整理の既定 |
 | `Traffic:AgvEndpoints:CommandWait` | AGV がコマンドを取りに来たときに待つ時間 | 25秒 |
-| `Simulator:…` | 仮の相手の待ち時間（[FlowHub.Simulator](../FlowHub.Simulator/README.md) の表） | 表のとおり |
+| `Traffic:ContactLossAfter` | AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間（`TimeoutSetting`。`Traffic:Planning` の中の `ContactLossAfter` は、この値で上書きする） | 60秒 |
+| `Simulator:DeviceTransferDelay` | 仮の相手：装置に受け渡しの許可を出してから、完了を通知するまで | 10秒 |
+| `Simulator:StationTransferDelay` | 仮の相手：ステーションに受け渡しの許可を出してから、完了を通知するまで | 10秒 |
+| `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
+| `Simulator:ReplenishmentDelay` | 仮の相手：補充を頼んでから、入庫するまで | 60秒 |
+| `Simulator:ReplenishmentStation` | 仮の相手：補充を入庫するステーション | なし（ID の順で一番目） |
+| `Simulator:PlateAnswerDelay` | 仮の相手：プレートを頼んでから、作れるかを応えるまで | 5秒 |
+| `Simulator:PlateMakeDelay` | 仮の相手：作れると応えてから、できたと知らせるまで | 30秒 |
+| `Simulator:PlateUseDuration` | 仮の相手：装置にプレートを降ろしてから、回収を指示するまで | 5分 |
+| `Simulator:WorkProcessingDelay` | 仮の相手：ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
+| `Simulator:WorkTakeOutDelay` | 仮の相手：ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
+| `Simulator:WorkEntryInterval` | 仮の相手：ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない。ワークの搬送が上位と連携しているとき（`HostLink:WorkMode` が `Standard` か `Connected`）は、この間隔を書いてあっても入庫しない | 0（入庫しない） |
+| `Simulator:UseHost` | 上位と連携するモードと、インテグレーテッドで上位とつなぐ設定で、上位の代わりに仮の上位（Simulator の `HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
 | `InitialData:Path` | 開発用の初期データのファイル（アプリのフォルダーからの場所） | なし（入れない） |
 | `System:StartOnLaunch` | 起動したらすぐスタートにするか（開発用）。マップが公開されていなくて断られたら、停止のまま、ログと画面（スタートのパーミッション）で「マップを公開してください」と知らせる（`LaunchStart`） | `false`（停止から始める） |
 | `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか | 200 |

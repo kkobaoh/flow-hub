@@ -298,6 +298,269 @@ classDiagram
 - **セッション**：1つずつ読み書きします（トランザクションでまとめません）。もうないセッションを消す、使ったと記すのは、何もせずに済ませます。
 - イベントは公開しないので、後始末はありません。
 
+## 初回起動の設定と、ログイン・管理の流れ
+
+画面とサーバーのやり取りの流れです（2026-12-16 に docs/development.md から移しました）。ロールとパーミッションの決まりは docs/domain/system.md「ユーザーとロールの管理」、画面の中身は docs/screens.md にあります。
+
+初期設定が済んでいない環境では、API を起動する前に導入担当者が ASP.NET Core の設定 `Identity:SetupPassword`（環境変数名は `Identity__SetupPassword`）に設置先専用のパスワードを設定します。設定値はリポジトリに保存しません。
+
+画面の `/setup` を開きます（開発時は `http://localhost:5173/setup`）。初期設定 API のパスは `/identity/setup/` で始まります。本番の画面と API は HTTPS で提供します。
+
+作成した管理者は `/login` からログインします。通常ログインの API は `/identity/user/` です。初回変更で必要な文字数は `Identity:MinimumPasswordLength`（初期値8）、管理者の無操作期限は `Identity:Administrator:IdleTimeout`（初期値8時間）で設定できます。
+
+通常ログイン後、メニューの「ユーザーとロールの管理」（`/#/users`）を開くと、画面が `GET /identity/user/users` と `GET /identity/user/roles` から一覧を読みます。
+
+管理者が「ユーザーを加える」を選んだときの流れです。
+
+```mermaid
+sequenceDiagram
+    actor Admin as 管理者
+    participant UI as 管理画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    Admin->>UI: ユーザー ID を入力して追加
+    UI->>API: GET /identity/user/session
+    API-->>UI: CSRF トークン
+    UI->>API: POST /identity/user/users（ID、Cookie、CSRF トークン）
+    API->>DB: 管理者の権限、ID、デフォルトのロールを確認
+    alt 登録成功
+        API->>DB: ユーザー、ロール、仮パスワードのハッシュを保存
+        API-->>UI: 仮パスワード
+        UI-->>Admin: 仮パスワードを一度だけ表示
+        Admin->>UI: 閉じる
+        UI->>API: 一覧を再取得
+    else 登録を拒否
+        API-->>UI: エラー
+        UI-->>Admin: 追加できなかったことを表示
+    end
+```
+
+ロール欄で選択したときの流れです。同時変更はサーバーが保存する順に反映します。
+
+```mermaid
+sequenceDiagram
+    actor Admin as 管理者
+    participant UI as 管理画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    Admin->>UI: 対象ユーザーのロールを選ぶ
+    UI->>API: POST /identity/user/users/role（ユーザー ID、ロール ID、CSRF トークン）
+    API->>DB: トランザクションを開始し、固定管理者ロールの行をロック
+    API->>DB: 操作者の現在の権限、対象ユーザー、ロール、他の管理者を照合
+    alt 変更できる
+        API->>DB: ロールを更新してコミット
+        API-->>UI: 204
+    else 最後の管理者の降格
+        API-->>UI: 409
+    else 管理権限がない
+        API-->>UI: 403
+    end
+    UI->>API: 一覧と現在の権限を再取得
+```
+
+通常ログインの無操作期限は、認証 Cookie を受けたリクエストごとに現在のロールで判定します。画面は SignalR のロングポーリングを使います。更新データが届かないときもサーバーは最長15秒でポーリングを返し、クライアントが次の要求を送るため、接続維持も期限の延長に含まれます。
+
+管理者が「ロックを外す」を押したときの流れです。
+
+```mermaid
+sequenceDiagram
+    actor Admin as 管理者
+    participant UI as 管理画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    Admin->>UI: ロックを外す
+    UI->>API: POST /identity/user/users/unlock（ユーザー ID、表示したロックの識別番号、CSRF トークン）
+    API->>DB: 管理権限を確認し、識別番号が一致する有効なロックだけ解除
+    alt 解除成功、解除済み、または期限切れ
+        API-->>UI: 204
+    else 別のロックが有効
+        API-->>UI: 409
+        UI-->>Admin: 新しいロックがかかったことを表示
+    end
+    UI->>API: 一覧を再取得
+```
+
+他のユーザーの仮パスワードを再発行するときの流れです。
+
+```mermaid
+sequenceDiagram
+    actor Admin as 管理者
+    participant UI as 管理画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    participant Client as 対象ユーザーの端末
+    Admin->>UI: 対象ユーザーを選び、確認画面で再発行を確定
+    UI->>API: POST /identity/user/users/temporary-password（対象 ID、CSRF トークン）
+    API->>DB: 現在の管理権限と対象ユーザーを確認
+    alt 管理者が他のユーザーを指定
+        API->>DB: 新しいハッシュと変更必須状態を保存。失敗回数とロックは保持
+        API-->>UI: 仮パスワード
+        UI-->>Admin: 一度だけ表示
+        Client->>API: 旧 Cookie で認証が必要な操作
+        API-->>Client: 401（再ログイン）
+    else 自分自身への再発行または権限不足
+        API-->>UI: 403
+    end
+```
+
+本人がメニューからパスワードを変えるときは、通常ログインの変更画面（`/login?change-password`）を開きます。
+
+```mermaid
+sequenceDiagram
+    actor User as 本人
+    participant UI as 変更した端末
+    participant API as 認証 API
+    participant DB as Identity DB
+    participant Other as 別の端末
+    User->>UI: 現在のパスワードと新しいパスワードを入力
+    UI->>API: POST /identity/user/password（認証 Cookie、CSRF トークン）
+    API->>DB: セッションとロックを確認し、現在のパスワードを照合
+    alt ロック中または照合失敗
+        API-->>UI: ロック中なら429。照合失敗はログインと共通の回数に記録
+    else 新しい値が同じか短い
+        API-->>UI: 400（入力し直す理由）
+    else 変更成功
+        API->>DB: 新しいパスワードのハッシュを保存
+        API-->>UI: 新しい認証 Cookie
+        Other->>API: 古い Cookie で認証を必要とする操作
+        API-->>Other: 401（再ログイン）
+    end
+```
+
+ロールの追加と編集は、同じ API で保存します。
+
+```mermaid
+sequenceDiagram
+    actor A as 管理者
+    participant UI as ロール画面
+    participant API as 認証 API
+    participant DB as 認証 DB
+    A->>UI: 名前と無操作期限を入力して保存
+    UI->>API: POST /identity/user/roles/save（編集時は ID、CSRF トークン付き）
+    API->>DB: 管理者ロール行をロックし、操作者と対象を確認
+    alt 名前と期限が有効
+        API->>DB: ロールを追加または更新してコミット
+        API-->>UI: 保存成功
+        UI->>API: ロール一覧を再取得
+    else 保存できない
+        API-->>UI: エラー
+        UI-->>A: 入力を保持して理由を表示
+    end
+```
+
+管理画面は `GET /identity/user/account` の `userId` と `permissions` で、操作中のユーザーと管理権限を確認します。サーバーは要求ごとにユーザーと現在のロールを照合し、そのロールのパーミッションを返します。
+
+業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
+
+業務画面のメニューで「ログアウト」を押したときの流れです。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 認証 API
+    UI->>API: GET /identity/user/session
+    alt ログイン中
+        API-->>UI: CSRF トークン
+        UI->>API: POST /identity/user/logout（トークン付き）
+        API-->>UI: 認証 Cookie を削除
+    else セッション失効済み
+        API-->>UI: 401
+    end
+    UI->>UI: 業務画面と SignalR 接続を終了し、/login へ移動
+    Note over UI,API: 履歴から業務画面に戻っても、再度認証を確認する
+```
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 認証 API
+    Note over UI: 初回表示・画面切り替え・再接続・操作の403
+    UI->>API: GET /identity/user/account
+    alt 取得成功
+        API-->>UI: ユーザー ID、ロール名、パーミッション
+        UI->>UI: 操作ごとのボタンに反映
+    else 取得失敗
+        UI->>UI: 閲覧を継続し、操作を無効化
+        UI->>API: 「再取得」で同じ要求を送信
+    end
+```
+
+画面用ハブ `/hubs/screen` は通常のユーザー Cookie と初回パスワード変更済みの状態を要求します。接続交渉と各ポーリング要求で同じ認可ポリシーを使います。サーバーが提供する転送方式はロングポーリングです。未認証または初期設定専用の Cookie だけの場合は 401、仮パスワードの変更待ちは 403 です。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as サーバー
+    UI->>API: ログイン後に画面用ハブの接続を交渉
+    API-->>UI: 通常ログインを確認し接続を許可
+    UI->>API: ロングポーリング
+    API-->>UI: Cookie を検証し、画面の状態を返す
+    UI->>API: 業務 HTTP または SignalR の通信
+    API-->>UI: 401 未認証
+    UI->>UI: 操作を止め、再接続タイマーと SignalR 接続を終了
+    UI->>UI: /login に移動
+```
+
+パーミッション表の保存では、各チェックの変更先の値をサーバーに渡します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 管理者の画面
+    participant API as 認証 API
+    participant DB as 認証 DB
+    UI->>API: POST /identity/user/roles/permissions（変更したチェックと CSRF トークン）
+    API->>DB: 管理者ロール行をロックし、操作者・変更内容・対象ロールを確認
+    alt すべての対象が存在する
+        API->>DB: 指定されたチェックだけを更新し、一括でコミット
+        API-->>UI: 保存成功
+    else 変更対象のロールが削除済み
+        API-->>UI: 404（全件取り消し）
+        UI->>UI: 保存できなかった理由を表示
+    end
+    UI->>API: 最新の一覧を取得
+```
+
+ロール一覧から新規ユーザーのデフォルトを変更する流れです。
+
+```mermaid
+sequenceDiagram
+    participant A as 管理者Aの画面
+    participant B as 管理者Bの画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    Note over A,B: 両者が「閲覧のみ」がデフォルトの一覧を開く
+    A->>API: POST /identity/user/roles/default（運用、CSRFトークン）
+    API->>DB: 管理権限を確認し、デフォルトを「運用」に変更してコミット
+    API-->>A: 204。画面が一覧を再取得
+    B->>API: 同じ一覧から「保守」を指定
+    API->>DB: 管理権限を確認し、デフォルトを「保守」に変更してコミット
+    API-->>B: 204。画面が一覧を再取得
+    B->>API: ユーザーを追加
+    API->>DB: 現在のデフォルト「保守」で登録
+```
+
+ロールを削除するときは、確認画面を開いてから変わる可能性がある条件をサーバーでも調べます。
+
+```mermaid
+sequenceDiagram
+    actor Admin as 管理者
+    participant UI as 管理画面
+    participant API as 認証 API
+    participant DB as Identity DB
+    Admin->>UI: ロール名を確認して削除を確定
+    UI->>API: POST /identity/user/roles/delete（ロール ID、CSRF トークン）
+    API->>DB: 管理権限を確認し、ユーザー追加・ロール変更と削除を直列に処理
+    alt 未使用で、固定でもデフォルトでもない
+        API->>DB: ロールと対応するパーミッションを削除してコミット
+        API-->>UI: 204
+    else 削除条件を満たさない
+        API-->>UI: 409
+    else 対象がすでに存在しない
+        API-->>UI: 204（削除済み）
+    end
+    UI->>API: 一覧を再取得
+```
+
 ## テスト
 
 - 場所：`tests/FlowHub.Identity.Tests`

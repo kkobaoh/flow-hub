@@ -5,7 +5,7 @@
 - プロジェクト：`FlowHub.Gateway`
 - DB：持ちません。
 - 今の窓口は、**AGV**（[agv-protocol.md](../../docs/agv-protocol.md)）と、**上位システム（搬送の頼みと報告。ワークの搬送が上位と連携しているとき＝スタンダードかコネクテッド）**（[host-protocol.md](../../docs/host-protocol.md)。2026-12-14 に追加）です。上位システムの窓口は、**役割ごとに2つ** あります（2026-12-15）：搬送の頼みの窓口（`/host/works/…`・`/host/agvs`・`/host/status`。スタンダード・コネクテッド）と、**セルとしての窓口**（`/host/cell/…`。ワークのインテグレーテッドで上位とつなぐとき。入庫の指定、指定の取り消し、優先度の変更、運転のスタートと停止、問い合わせ）です。選んでいないほうの窓口は、409 と `notLinked` で断ります。装置・ステーションと、補充などの上位システムとの通信は、仕様が決まるまでシミュレーターが代わりをしています（[open-issues.md](../../docs/open-issues.md) の「外部機器とのやり取りの方式」）。
-- 参照してよい相手は、交通整理・マップ・消耗品の管理・配車・上位との連携・ワークの管理・受け渡す相手の Contracts と、`clients/FlowHub.Client` です（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。上位との連携・ワークの管理・受け渡す相手は、上位との通信の形のために、2026-12-14 に足しました）。
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図にあります（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。上位との連携・ワークの管理・受け渡す相手は、上位との通信の形のために参照します。
 - 配る DLL（`clients/FlowHub.Client`。DTO を持つ）は、置き場（`clients/`）だけを用意していて、まだ取り込んでいません。今は、AGV の JSON を `AgvMessages` で読み書きしています。
 - 全体の中での位置づけ（だれが Gateway を参照するか）は、[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。
 
@@ -532,15 +532,11 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
 
 ## 設定（appsettings の項目）
 
-設定は、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。
+設定は、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。キーと既定値の表は、[FlowHub.Api の README「設定」](../FlowHub.Api/README.md#設定appsettings-の項目) の1か所にあります。Gateway に関わるのは、次のキーです。
 
-| 項目 | 中身 | 既定 |
-|---|---|---|
-| `Traffic:AgvEndpoints:CommandWait` | コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間 | 25秒 |
-| `HostLink:ApiKey` | 上位からの窓口を守るキー（上位は、ヘッダー `X-FlowHub-Key` に付ける）。ワークか消耗品の搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐとき（`HostLink:WorkHost=Linked`）に、なければ起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401 | なし |
-| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。ワークか消耗品の搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐときに、ないか読めなければ起動を止める（仮の上位を使うときを除く） | なし |
-| `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか（`None` か `Linked`）。`Linked` のときだけ、組み立てが、セルとしての窓口を渡す（`HostCellWindow.LinkedTo`）。読むのは組み立て（[FlowHub.Api](../FlowHub.Api/README.md)） | `None` |
-| `External:CallTimeout` | 上位の返事を待つ時間（外部との通信の決まりと同じ） | 10秒 |
+- `Traffic:AgvEndpoints:CommandWait`：コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間。
+- `HostLink:ApiKey`：上位からの窓口を守るキー（ヘッダー `X-FlowHub-Key`）。`HostLink:HostUrl`：報告と確かめを送る先（`HttpHostReportSink`）。上位の返事を待つ時間は `External:CallTimeout`。
+- `HostLink:WorkHost`：`Linked` のときだけ、組み立てが、セルとしての窓口を渡す（`HostCellWindow.LinkedTo`）。
 
 ## テスト
 

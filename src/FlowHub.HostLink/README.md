@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
-- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、交通整理、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、消耗品の管理（消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベント）、受け渡す相手、配車、交通整理、マップ、BuildingBlocks です。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。搬送計画と同じ「頼み手」の層）にあります。消耗品の管理は、消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベントのために使います。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
 - 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」と「インテグレーテッドで上位と通信する（1台の装置として）」（確認の前に仮に決めて、まだ確認していないものは docs/open-issues.md の確認待ち C12・C13）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
@@ -921,16 +921,7 @@ classDiagram
 
 ## 設定
 
-| キー | 中身 | 既定 |
-|---|---|---|
-| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `Standard`・`Connected`・`Integrated`、消耗品は `Standard`・`Integrated` を選べます。 | `Integrated` |
-| `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか（組み立ての設定 `WorkHostSetting`）。`None`（つながない。このコンテキストを組み込まない）か `Linked`（つなぐ。セルとしての窓口を組み込む）。読めない値と、つなぐのに上位の URL かキーがないときは、起動を止めます。スタンダード・コネクテッドでは、読みません。 | `None` |
-| `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
-| `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
-| `HostLink:CheckInterval` | 送る報告がないあいだ、中身のない確かめを上位へ送る間隔。 | 30秒 |
-| `HostLink:PrepositionGiveUpAfter` | 加工が終わる見込みの時刻（「加工が終わった」が来たあとは、加工が終わった時刻）を過ぎてから、その装置から積む頼みが来ないまま、先回りをやめるまでの時間（コネクテッド）。0 以下か読めない値なら、既定で動きます。 | 5分 |
-| `HostLink:HoldLimit` | 装置の知らせを待たせている頼みの期限（コネクテッド。頼みを受けた時刻から数える。`HostHoldSettings`）。過ぎたら、知らせを待たずに配車へ頼みます。0 以下か読めない値なら、既定で動きます。 | 30分 |
-| `HostLink:PickupWaitRetentionDays` | 装置から取りに来るまで待った時間の記録を残す日数（コネクテッド）。1 より小さければ、起動を止めます。 | 365日 |
+キーと既定値の表は、[FlowHub.Api の README「設定」](../FlowHub.Api/README.md#設定appsettings-の項目) の1か所にあります。このコンテキストが使うのは `HostLink:…` のキーです：モード（`WorkMode`・`ConsumableMode`）、上位とつなぐか（`WorkHost`。組み立ての設定 `WorkHostSetting`。`None` ならこのコンテキストを組み込まず、`Linked` ならセルとしての窓口を組み込む）、報告の帳面（`ReportCapacity`・`ReportRetryAfter`・`CheckInterval`）、コネクテッドの先回り（`PrepositionGiveUpAfter`）・待たせる期限（`HoldLimit`。`HostHoldSettings`）・待ち時間の記録を残す日数（`PickupWaitRetentionDays`）。
 
 - 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
 - 報告を送る先の上位の URL（`HostLink:HostUrl`）と、上位からの窓口を守るキー（`HostLink:ApiKey`）は、通信の形の側（Gateway）の設定です。組み立てが確かめます。

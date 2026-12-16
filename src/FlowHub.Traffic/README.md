@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.Traffic`、公開の型 `FlowHub.Traffic.Contracts`
 - DB：スキーマ `traffic`（`agv_types`、`agvs`、`command_numbers`、`agv_travels`）。AGV の種類、AGV の登録とコントロールステータス、AGV ごとのコマンドの番号、AGV ごとの走行（位置、パネルの予約、渡した区間、状態の段階、キャリアの状態、待っているコマンド）を残します。まだ渡していない区間と行き先はメモリーにだけ持ちます。
-- 参照してよい相手：`FlowHub.BuildingBlocks`、マップ、ルーティング、全台の経路の計画（どれも Contracts だけ）。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs` です。
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図にあります（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。
 - 全体の話は、ここには書き写しません。次の文書を読みます。
   - コンテキストの間の依存、設計の観点：[AGENTS.md](../../AGENTS.md)
   - 仕様：[docs/domain/traffic.md](../../docs/domain/traffic.md)（「AGV の走行」「デッドロックの防止」「コントロールステータス」）、[docs/domain/dispatching.md](../../docs/domain/dispatching.md)（「充電しているかの見分け方」）

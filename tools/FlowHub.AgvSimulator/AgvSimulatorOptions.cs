@@ -1,7 +1,7 @@
 namespace FlowHub.AgvSimulator;
 
 /// <summary>
-/// AGV のシミュレーターの設定。既定値は仮の値で、現場の目安がわかったら合わせる（docs/development.md「AGV のシミュレーター」）。
+/// AGV のシミュレーターの設定。既定値は仮の値で、現場の目安がわかったら合わせる（tools/FlowHub.AgvSimulator/README.md「使い方」）。
 /// </summary>
 internal sealed record AgvSimulatorOptions
 {

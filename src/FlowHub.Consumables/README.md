@@ -3,7 +3,7 @@
 消耗品、在庫、所在、これまでの動き、消耗品の種類・品種・プレートの種類の構成、ストッカーの設定、不足と回収の判断、受け渡しの許可の中身（入れ先・取り出すスロット、プレートの置き場所）、プレート、段取り替えを受け持ちます。ステーションは、仕様が固まるまで、このコンテキストの中に置いています。ステーションとのやり取り（知らせ、頼み、受け渡しの許可の中身、頼んだプレートの記録）は `StationDesk` の1か所に集めてあり、仕様が決まったらそこを差し替えます（外へ出す通信は `IStationGateway`）。装置とステーションの登録（シリアルナンバー、受け渡しパネル、装置の種類）は、受け渡す相手（[FlowHub.Equipment](../FlowHub.Equipment/README.md)）が持ち、ここは消耗品の設定（ストッカー、プレートの置き場所、扱う種類など）を持ちます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Consumables`、公開の型 `FlowHub.Consumables.Contracts`
-- 参照してよい相手：BuildingBlocks、Equipment、Dispatching、Map（どれも Contracts だけ。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図にあります（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。
 - 全体の中での位置は [docs/diagrams/](../../docs/diagrams/README.md)、仕様は [docs/domain/consumables.md](../../docs/domain/consumables.md)（「消耗品」「ステーション」「装置のストッカー」「プレート」）と [docs/domain/dispatching.md](../../docs/domain/dispatching.md)（「搬送の優先度」）を見ます。ここには、このプロジェクトの中身だけを書きます。
 
 ## システム構成

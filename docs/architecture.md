@@ -173,6 +173,78 @@ flowchart TD
   - 既存のクライアントを取り込むので、**既存の決まりのまま** ビルドします。`clients/Directory.Build.props` と `clients/Directory.Packages.props` で、このリポジトリの共通の設定（警告をエラーにする、コード分析、パッケージのバージョンの一元管理）を受け継がないようにしています。
   - `clients/` は `src/` を参照しません（アーキテクチャテストで守らせます）。
 
+### コンテキストの中（配車の例）
+
+どのコンテキストも、ディレクトリの下に、本体と Contracts の2つのプロジェクトを持ち、同じフォルダ（名前空間）に分けます。配車を例にします。
+
+```
+FlowHub.Dispatching/              コンテキストのディレクトリ
+  FlowHub.Dispatching.Contracts/    Contracts のプロジェクト：ほかのコンテキストに見せる型（public）
+    TransportId.cs                    ID などの値の型
+    TransportOrder.cs                 外に渡すと決めた形
+    IDispatchingService.cs            窓口のインターフェース
+    DispatchingEvents.cs              イベント
+  FlowHub.Dispatching/              本体のプロジェクト
+    Domain/                           中の判断と計算（internal）
+      Transport.cs
+    Application/                      中の窓口とポート。ロック、後始末、決まりごと
+      DispatchingService.cs
+    Infrastructure/                   DB の実装（internal）。外に見せるのは DispatchingDatabase だけ
+      Migrations/
+```
+
+- 相手の入り口や窓口を、Contracts のインターフェースで受け取る例（本物は組み立てが作って渡す）：
+  - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
+  - 消耗品の搬送計画は、消耗品の管理を `IConsumablesPlanning` で受け取る（本物は `ConsumablesService`）。
+  - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
+  - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
+
+| 置き場 | 置くもの | 公開 | 変えるとき |
+|---|---|---|---|
+| Contracts のプロジェクト | ほかのコンテキストに見せる型：ID などの値の型、外に渡すと決めた形、窓口のインターフェース、イベント、組み立てが差すポート | public | 使う側への影響を考える（軽々しく変えない） |
+| `Domain/` | 判断と計算（副作用なし） | internal | 自由に直せる |
+| `Application/` | 窓口の実装、ロック、後始末、残す先のポート | internal（組み立てが作る窓口だけ public） | 自由に直せる |
+| `Infrastructure/` | DB や通信の実装 | internal（DB を開く入り口 `…Database` だけ public） | 自由に直せる |
+| 本体の直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
+
+配車コンテキストでは、次のように型を参照します。矢印は、参照する側から参照される側へ向かいます。
+
+```mermaid
+flowchart LR
+    Caller["ほかのコンテキスト"]
+    subgraph Dispatching["配車コンテキスト"]
+        I["Infrastructure<br/>DB への読み書き"]
+        A["Application<br/>処理の進行と保存の指示"]
+        D["Domain<br/>業務上の判断と状態遷移"]
+        C["Contracts<br/>公開窓口・ID・データ型・イベント"]
+        I -->|"保存用インターフェースを実装する"| A
+        A -->|"搬送の状態遷移を依頼する"| D
+        A -->|"公開窓口を実装する"| C
+        D -->|"搬送 ID などを使う"| C
+        I -->|"公開する型を使う"| C
+    end
+    Caller -->|"公開窓口を使う"| C
+```
+
+実行時には、Application の `DispatchingRegistry` が `IDispatchingRegistryRepository` を通して保存を依頼し、Infrastructure が DB に書き込みます。保存用インターフェースを Application が定義するため、コードの依存は図のとおり Infrastructure から Application に向かいます。
+
+- 名前空間は、プロジェクトとフォルダに合わせます（例：`FlowHub.Map.Contracts`、`FlowHub.Map.Application`）。
+- Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。本体の直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます（Routing とマップは、今は `Domain/` に置く部品がありません）。
+- アーキテクチャテストで、次を守らせます。
+  - コンテキストのディレクトリには、本体と Contracts の2つのプロジェクトだけを置く
+  - Contracts の名前空間の型は、Contracts のプロジェクトにだけ置く
+  - 参照してよいのは、相手の Contracts だけ（例外は `ContextRules.cs` に書いた相手）
+  - 本体の直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は Contracts に置く）
+  - `Infrastructure/` が公開するのは、DB を開く入り口だけ
+  - 使う側（`FlowHub.Api`、Gateway、Simulator）が使う `Infrastructure/` の型も、DB を開く入り口だけ
+  - ほかのコンテキストに見せる値の型は struct にしない（`default` で検証を通らずに作れるため）
+  - Contracts の型は、null で意味（「なし」「わからない」など）を表さない（null になりうる項目を置かず、状態ごとの型で表す）
+  - 層の間の依存の向き
+- 利用者とロール（Identity）は、管理の操作（管理者か確かめる → 重なりや最後の管理者を確かめる → 書き込む）を1つの DB のトランザクションにするため、**作業の単位のポート**（`Application/IIdentityRepository.cs` の `IIdentityWork`）を使います。
+  - Application が `BeginAdministrationAsync` で作業を始め（トランザクションを開き、管理者のロールの行を押さえる）、読んで、決まりごとで判断し、書いて、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。
+  - 利用者の書き換えは、読んだときの版を確かめて書きます。ほかで書き換わっていたら（ログインの失敗の数え直しなど）、操作をはじめからやり直します。
+  - 決まりごとは Application（`UserLoginService`、`FirstAdministratorService`）と Domain に、DB とのやり取りは Infrastructure（`DbIdentityRepository`）に置きます。
+
 ## コンテキストの間のやり取り
 
 - **頼みごとは「呼び出し」で、結果の知らせは「イベント」で** 行います。

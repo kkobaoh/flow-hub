@@ -55,7 +55,7 @@ internal sealed record WorkProcessingOverride
 }
 
 /// <summary>
-/// ワークの動き（docs/development.md「構成を比べるシミュレーション」）：ローダーへ間隔ごとに入庫し、すぐ指定する。
+/// ワークの動き（tools/FlowHub.LayoutSimulator/README.md「使い方」）：ローダーへ間隔ごとに入庫し、すぐ指定する。
 /// 装置の加工の時間と、出庫したワークを人が取り出すまでの時間。
 /// </summary>
 internal sealed record WorkDemandSettings

@@ -4,8 +4,8 @@
 
 - プロジェクト：`FlowHub.Simulator`
 - DB：持ちません（シミュレーターのデータが本番と混ざらないよう、DB の接続先は環境ごとに分けます）。
-- 参照するのは、消耗品の管理・Equipment・配車・上位との連携・ワークの管理の Contracts だけです（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。上位との連携とワークの管理は、仮の上位のために、2026-12-14 に足しました。ワークの管理は、頼みの中の値の型だけを使います）。ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）の中にあります。
-- 頼みごとの表（何を頼まれたら、何をするか）は、[docs/development.md](../../docs/development.md) の「シミュレーター（装置・ステーション・上位システム）」にもあります。
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図にあります（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。上位との連携とワークの管理は、仮の上位のために参照します（ワークの管理は、頼みの中の値の型だけを使います）。ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）の中にあります。
+- 頼みごとの表（何を頼まれたら、何をするか）は、下の「主な型と入り口」にあります（2026-12-16 に docs/development.md の表をここへまとめました）。
 
 ## システム構成
 
@@ -333,9 +333,9 @@ classDiagram
 | `ITransferGateway` | ステーションでのプレートの受け渡しの許可 | 作ったプレートの中身で完了を知らせる。降ろしたら（返したプレート）、空のプレートを1枚増やす | ステーションの受け渡し |
 | `ITransferGateway` | 入れ物の ID を添えた受け渡しの許可（消耗品のスタンダード） | 添えられた ID（`ReportContainerAs` で取り違えさせていれば、その ID）で完了を知らせる | 装置かステーションの受け渡し |
 | `IStationGateway` | 出庫 | ステーションから出たと知らせる | 出庫 |
-| `IStationGateway` | プレート | 作れるか（在庫と空のプレートがあるか）を応え、作れるなら作って知らせ、空のプレートを1枚減らす | プレートの応答、プレートを作る |
-| `IStationGateway` | 出す消耗品の ID | すぐに、指名したものと、在庫の入庫した順で選んだ ID を返す（足りなければ、あるぶんだけ） | なし |
-| `IUpstreamGateway` | 補充 | 新しい ID（`SIM-品種-連番`）で入庫の予定を登録し、ステーションで読んだと知らせる。ステーションが1つもなければ、補充できないことをわけと一緒に警告のログに残し、何も知らせない（2026-12-10 に決定） | 補充 |
+| `IStationGateway` | プレート | 作れるか（在庫と空のプレートがあるか）を応え、作れるなら、指名したものと、そのステーションの在庫の入庫した順に載せて「できた」を知らせ、空のプレートを1枚減らした枚数を知らせる | プレートの応答、プレートを作る |
+| `IStationGateway` | 出す消耗品の ID | すぐに、指名したものと、在庫の入庫した順（先入れ先出し）で選んだ ID を返す（除いてほしい ID は選ばない。足りなければ、あるぶんだけ） | なし |
+| `IUpstreamGateway` | 補充 | 頼まれた数だけ **新品** の消耗品を、新しい ID（`SIM-品種-連番`）で入庫の予定に登録し、ステーションで読んだと知らせる。ステーションが1つもなければ、補充できないことをわけと一緒に警告のログに残し、何も知らせない（2026-12-10 に決定） | 補充 |
 | `IUpstreamGateway` | 空のプレートが足りない | 人が空のプレートを1枚足したことにして知らせる | 補充 |
 | `IUpstreamGateway` | 段取り替えのエラー | ログに残すだけ | なし |
 
@@ -344,25 +344,12 @@ classDiagram
 - ステーションの在庫と空のプレートを読んで変える処理は、頼まれた順に1つずつ行います（同じ消耗品を2枚のプレートに載せないため）。
 - 空のプレートの知らせの番号は、最初が振り直しの印で、そのあと 1 から続けます。
 - 補充を入れるステーションは、設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目です。
+- 時間のばらつきや、エラー（照合のエラー、空きスロットがないなど）は、まだ起こしません。必要になったら足せる作りにします。待ち時間の既定値は仮の値で、現場の目安がわかったら合わせます。
+- 仮の上位を使っているときに、HTTP で頼みを試したいときは、キー（`HostLink:ApiKey`）を設定して、本物と同じ窓口（[docs/host-protocol.md](../../docs/host-protocol.md) の `/host/…`）へ送ります。
 
 ## 設定（appsettings の項目）
 
-`Simulator` の節を、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。時間は `"00:00:10"` の形で書きます。待ち時間の既定値は、仮の値です。
-
-| 項目 | 中身 | 既定 |
-|---|---|---|
-| `Simulator:DeviceTransferDelay` | 装置に受け渡しの許可を出してから、完了を通知するまで | 10秒 |
-| `Simulator:StationTransferDelay` | ステーションに受け渡しの許可を出してから、完了を通知するまで | 10秒 |
-| `Simulator:ShipmentDelay` | 出庫を頼んでから、「出た」を通知するまで | 10秒 |
-| `Simulator:ReplenishmentDelay` | 補充を頼んでから、入庫するまで | 60秒 |
-| `Simulator:ReplenishmentStation` | 補充を入庫するステーション | なし（ID の順で一番目） |
-| `Simulator:PlateAnswerDelay` | プレートを頼んでから、作れるかを応えるまで | 5秒 |
-| `Simulator:PlateMakeDelay` | 作れると応えてから、できたと知らせるまで | 30秒 |
-| `Simulator:PlateUseDuration` | 装置にプレートを降ろしてから、回収を指示するまで | 5分 |
-| `Simulator:WorkProcessingDelay` | ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
-| `Simulator:WorkTakeOutDelay` | ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
-| `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない。ワークの搬送が上位と連携しているとき（`HostLink:WorkMode` が `Standard` か `Connected`）は、この間隔を書いてあっても入庫しない | 0（入庫しない） |
-| `Simulator:UseHost` | 上位と連携するモードと、インテグレーテッドで上位とつなぐ設定で、上位の代わりに仮の上位（`HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
+`Simulator` の節を、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。時間は `"00:00:10"` の形で書きます。待ち時間の既定値は、仮の値です。項目（`Simulator:DeviceTransferDelay` などの待ち時間、`Simulator:ReplenishmentStation`、`Simulator:WorkEntryInterval`、`Simulator:UseHost`）と既定値の表は、[FlowHub.Api の README「設定」](../FlowHub.Api/README.md#設定appsettings-の項目) にあります。
 
 ## テスト
 

@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.ToolPlanning`、公開の型 `FlowHub.ToolPlanning.Contracts`
 - DB：持ちません。頼んだ搬送の中身はメモリーにだけ持ち、再起動したら判断し直して頼み直します。
-- 参照してよい相手：BuildingBlocks、Consumables、Equipment、Dispatching、Map（どれも Contracts だけ。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図にあります（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。
 - 全体の中での位置は [docs/diagrams/](../../docs/diagrams/README.md)、仕様は [docs/domain/dispatching.md](../../docs/domain/dispatching.md)（「搬送の考え方」「搬送の優先度」「配車」）と [docs/domain/consumables.md](../../docs/domain/consumables.md)（「必要時刻」「ステーション」）を見ます。ここには、このプロジェクトの中身だけを書きます。
 
 ## システム構成

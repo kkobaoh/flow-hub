@@ -635,19 +635,13 @@ GET /host/cell/status
 
 ## 設定（appsettings の項目）
 
-| 項目 | 中身 | 既定 |
-|---|---|---|
-| `HostLink:WorkMode` | ワークの搬送のモード。`Standard` か `Connected` で、搬送の頼みの窓口を使う（`Connected` は、装置とローダーの知らせも受けて、頼みを待たせる）。`Integrated` は、下の `HostLink:WorkHost` で、上位とつなぐかを選ぶ | `Integrated` |
-| `HostLink:ConsumableMode` | 消耗品の搬送のモード。`Standard` で、入れ物の搬送の頼みの窓口（`/host/consumables/…`）を使い、消耗品の搬送計画（ToolPlanning）は組み込まない。`Integrated` は、今までどおり。`Connected` は、まだ作っていないので、起動を止める。ワークのモードとは別に選べる | `Integrated` |
-| `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか。`None`（つながない。スタンドアロン）か `Linked`（つなぐ。セルとしての窓口を使う）。大文字と小文字は区別しない。読めない値なら、起動を止める。スタンダード・コネクテッドでは、書いてあっても読まない | `None` |
-| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。スタンダード・コネクテッドと、上位とつなぐインテグレーテッドで、ないか読めなければ、起動を止める | なし |
-| `HostLink:ApiKey` | 上位からの窓口を守るキー。スタンダード・コネクテッドと、上位とつなぐインテグレーテッドで、なければ、起動を止める。なければ、窓口はすべて 401 | なし |
-| `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔 | 10秒 |
-| `HostLink:CheckInterval` | 送る報告がないあいだ、確かめを送る間隔。0 以下か読めない値なら、既定で動き、起動したときにログと画面で知らせる | 30秒 |
-| `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数） | 10,000 |
-| `HostLink:HoldLimit` | コネクテッドで、装置の知らせを待たせる期限（頼みを受けた時刻から数える）。過ぎたら、知らせを待たずに運び、警報 `holdLimitPassed` を報告する。0 以下か読めない値なら、既定で動き、起動したときにログと画面で知らせる | 30分 |
-| `External:CallTimeout` | 上位の返事を待つ時間（外部との通信の決まりと同じ） | 10秒 |
-| `Simulator:UseHost` | 上位の代わりに、プロセスの中の仮の上位（`FlowHub.Simulator` の `HostSimulator`）へ報告を送る（開発用）。`true` なら、上位の URL は使わず、キーもなくてよい | `false` |
+キーと既定値の表は、[FlowHub.Api の README「設定」](../src/FlowHub.Api/README.md#設定appsettings-の項目) の1か所にあります。上位との通信に関わるのは、次のキーです。
+
+- どの窓口を使うか：`HostLink:WorkMode`（`Standard`・`Connected` で搬送の頼みの窓口 `/host/works/…`）、`HostLink:ConsumableMode`（`Standard` で入れ物の搬送の頼みの窓口 `/host/consumables/…`。ワークのモードとは別に選べる）、`HostLink:WorkHost`（ワークのインテグレーテッドで `Linked` ならセルとしての窓口 `/host/cell/…`）。
+- 相手とキー：`HostLink:HostUrl`（報告と確かめを送る先）、`HostLink:ApiKey`（ヘッダー `X-FlowHub-Key`。なければ窓口はすべて 401）。
+- 報告の送り方：`HostLink:ReportRetryAfter`、`HostLink:CheckInterval`、`HostLink:ReportCapacity`、上位の返事を待つ時間 `External:CallTimeout`。
+- コネクテッドの待たせる期限：`HostLink:HoldLimit`（過ぎたら、知らせを待たずに運び、警報 `holdLimitPassed` を報告する）。
+- 開発用：`Simulator:UseHost`（上位の代わりに、プロセスの中の仮の上位へ報告を送る）。
 
 ## まだ決めていないこと
 
