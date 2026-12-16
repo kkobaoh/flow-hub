@@ -86,7 +86,7 @@ internal static class HostDesignationRules
 {
     /// <summary>
     /// 入庫の指定を、受けるか断るか。確かめる順は、同じコマンド ID の覚え（同じ中身なら前の答え、違えば断る）、入庫の指定をするもと（「画面」なら断る）、
-    /// レシピがあるか、サイズがあるか、もう指定してあるか（指定の済んだワーク、入庫を待って覚えた指定のあるワーク）。
+    /// レシピがあるか、サイズがあるか、もう指定してあるか（指定の済んだワーク、入庫を待って覚えた指定のあるワーク）、仮の ID のワークか。
     /// 入庫しているワークには、その場で当てる（形と入庫のもとの確かめは、ワークの記録がする）。まだ入庫していない ID なら、覚える。
     /// </summary>
     public static HostDesignationDecision Decide(HostDesignationRequest request, HostDesignationFacts facts)
@@ -117,8 +117,16 @@ internal static class HostDesignationRules
 
         if (facts.Record is { } record)
         {
-            return record.Stage is WorkDesignated
-                ? new HostDesignationDecision.Refuse(HostDesignationRefusal.AlreadyDesignated, $"ワーク {request.Work} は、もう指定してあります。")
+            if (record.Stage is WorkDesignated)
+            {
+                return new HostDesignationDecision.Refuse(HostDesignationRefusal.AlreadyDesignated, $"ワーク {request.Work} は、もう指定してあります。");
+            }
+
+            // 仮の ID のワークは、上位からは指定しない（上位は現物を見ていないので、どの現物かを決められない。
+            // 人が ID を直してから指定する。画面からの指定は、人が現物を見るので当てる。2026-12-16 に決定）
+            return record.Origin == WorkIdOrigin.Temporary
+                ? new HostDesignationDecision.Refuse(
+                    HostDesignationRefusal.TemporaryWorkId, $"ワーク {request.Work} は仮の ID なので、上位からは指定しません（人が ID を直してから指定してください）。")
                 : new HostDesignationDecision.Apply($"ワーク {request.Work} は入庫しているので、その場で当てます。");
         }
 

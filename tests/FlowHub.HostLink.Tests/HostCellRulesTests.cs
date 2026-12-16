@@ -79,6 +79,16 @@ public sealed class HostCellRulesTests
         Assert.Equal(HostDesignationRefusal.AlreadyDesignated, RefusalOf(Request(), Facts(pendingForWork: otherPending))); // 入庫の前に覚えた、ほかのコマンド ID の指定がある
     }
 
+    [Fact]
+    public async Task 仮のIDのワークへの指定は断る()
+    {
+        var temporary = await EnteredAsync() with { Origin = WorkIdOrigin.Temporary };
+
+        Assert.Equal(HostDesignationRefusal.TemporaryWorkId, RefusalOf(Request(), Facts(record: temporary)));
+        Assert.Equal(HostDesignationRefusal.SizeNotFound, RefusalOf(Request(size: "8インチ"), Facts(record: temporary))); // サイズの確かめのあと
+        Assert.Equal(HostDesignationRefusal.AlreadyDesignated, RefusalOf(Request(), Facts(record: temporary with { Stage = Designated() }))); // もう指定してあるのが先
+    }
+
     private static HostDesignationRefusal RefusalOf(HostDesignationRequest request, HostDesignationFacts facts)
     {
         var refuse = Assert.IsType<HostDesignationDecision.Refuse>(HostDesignationRules.Decide(request, facts));

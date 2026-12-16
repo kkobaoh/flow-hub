@@ -132,6 +132,7 @@ internal static class HostCellMessages
         HostDesignationRefusal.InputFormMismatch => "inputFormMismatch",
         HostDesignationRefusal.OutputFormMismatch => "outputFormMismatch",
         HostDesignationRefusal.EntrySourceNotLoader => "entrySourceNotLoader",
+        HostDesignationRefusal.TemporaryWorkId => "temporaryWorkId",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、指定を断るわけです。"),
     };
 

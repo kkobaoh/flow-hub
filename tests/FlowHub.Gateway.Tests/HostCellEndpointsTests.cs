@@ -73,6 +73,7 @@ public sealed class HostCellEndpointsTests : IAsyncDisposable
     [InlineData(HostDesignationRefusal.InputFormMismatch, "inputFormMismatch")]
     [InlineData(HostDesignationRefusal.OutputFormMismatch, "outputFormMismatch")]
     [InlineData(HostDesignationRefusal.EntrySourceNotLoader, "entrySourceNotLoader")]
+    [InlineData(HostDesignationRefusal.TemporaryWorkId, "temporaryWorkId")]
     public async Task 断った指定は状態コード200でわけを答える(HostDesignationRefusal reason, string text)
     {
         var host = await StartAsync();

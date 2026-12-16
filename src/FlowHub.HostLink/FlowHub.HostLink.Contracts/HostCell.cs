@@ -70,6 +70,9 @@ public enum HostDesignationRefusal
 
     /// <summary>入庫のもとがローダーでない（上位が、装置の上にあると知らせたワーク）。出庫先が決まらない。</summary>
     EntrySourceNotLoader,
+
+    /// <summary>仮の ID のワーク（ID を読めなかった、同じ ID があった）。上位からは指定しない（人が ID を直してから指定する。2026-12-16）。</summary>
+    TemporaryWorkId,
 }
 
 /// <summary>指定の取り消しの結果。</summary>

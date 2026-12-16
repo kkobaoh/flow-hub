@@ -504,7 +504,9 @@ POST /host/cell/designations
 | `inputFormMismatch` | レシピの最初の工程の装置が受け取る形が、ワークの形と合わない |
 | `outputFormMismatch` | レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない |
 | `entrySourceNotLoader` | 入庫のもとがローダーでない（出庫先が決まらない） |
+| `temporaryWorkId` | 仮の ID のワーク（ID を読めなかった、同じ ID があった）。上位からは指定しない。人が ID を直すと、報告 `workRenamed` が届くので、新しい ID で指定し直す（2026-12-16） |
 
+- 断るわけを確かめる順は、上の表の `commandIdReused` から `alreadyDesignated` までの順、そのあとに `temporaryWorkId`、最後にワークの記録の確かめ（`alreadyDesignated`、`inputFormMismatch`、`outputFormMismatch`、`entrySourceNotLoader`）です。
 - 断った指定は、覚えません。原因を直してから、同じコマンド ID で指定し直せます。
 - 取り消した指定（下の C2）と、入庫のときに当てられなかった指定のコマンド ID には、同じ中身なら、前の答えを返します（もう一度は当てません）。指定し直すときは、新しいコマンド ID を使います。
 
