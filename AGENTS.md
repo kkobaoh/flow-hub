@@ -15,7 +15,7 @@
 | [docs/principles.md](docs/principles.md) | 基本の原則のくわしい中身（判断の問い、例外、根拠になる仕様） |
 | [docs/open-issues.md](docs/open-issues.md) | 未決事項（仕様が決まっていないもの） |
 | [docs/backlog.md](docs/backlog.md) | やることリスト（仕様は決まっているが、まだ実装していないもの） |
-| [docs/plan.md](docs/plan.md) | 作業計画（これから進める作業と、その状態。済んだ作業の記録は docs/plan-done.md で、ふだんは読みません） |
+| [docs/plan.md](docs/plan.md) | 作業計画（これから進める作業と、その状態） |
 | [docs/agv-protocol.md](docs/agv-protocol.md) | AGV との通信の仕様（URL、JSON の形式） |
 | [docs/host-protocol.md](docs/host-protocol.md) | 上位システムとの通信の仕様（搬送の頼みと報告の URL、JSON の形式、断るわけ、連番と重なりの扱い、認証、確かめ） |
 | [docs/screens.md](docs/screens.md) | 画面仕様（画面の一覧、権限、画面ごとの中身） |
@@ -33,7 +33,7 @@
 - 仕様が決まったら、`docs/domain/` の該当するファイルに反映し（節を足したら目次も直す）、docs/open-issues.md から該当する項目を削除します。
 - 新しい未決事項が見つかったら、docs/open-issues.md に追加します。
 - 未決事項を追加・削除したときは、**番号を連番に振り直します**。
-- 作業を始めるときは docs/plan.md で次の作業を確かめ、小ステップを終えたら状態を更新します（済んだ行は docs/plan-done.md へ移します）。
+- 作業を始めるときは docs/plan.md で次の作業を確かめ、小ステップを終えたら状態を更新します（済んだ行は plan.md から消します。経過は git の履歴に残ります）。
 - ドキュメントは日本語で書きます。
 - ユーザーへの回答も、**日本語** で書きます。
 

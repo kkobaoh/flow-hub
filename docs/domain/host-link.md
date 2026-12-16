@@ -7,7 +7,7 @@
   - 上位との通信の形（URL、JSON）：[host-protocol.md](../host-protocol.md)。画面の中身と文：docs/screens.md
   - **「推奨で決定」** と書いたものは、確認待ちだった C10・C11 を、2026-12-15 に、推奨の案で決めたものです（**覆せます**）。まだ確認していない仮の決めは、[open-issues.md](../open-issues.md) の確認待ち（C12）
   - 「インテグレーテッドで上位と通信する（1台の装置として）」と、先回りの「寄せる AGV が受け渡しパネルにもういるとき」で、確認の前に仮に決めたものは、[open-issues.md](../open-issues.md) の確認待ち（C13）
-  - まだ作っていないもの：docs/plan.md「MES との連携とスタンドアロンの切り替え」と docs/backlog.md。作った経過：docs/plan-done.md
+  - まだ作っていないもの：docs/plan.md「MES との連携とスタンドアロンの切り替え」と docs/backlog.md。作った経過：git の履歴
 
 ## 上位システムとの連携
 
