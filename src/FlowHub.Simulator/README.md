@@ -28,6 +28,7 @@ flowchart LR
     HostLink -->|"報告と確かめ（IHostReportSink）"| Host
     Host -->|"搬送の頼み、取りやめ、外へ出た知らせ<br/>（IHostWorkLink。スタンダード・コネクテッド）"| HostLink
     Host -->|"入庫の指定、指定の取り消し、優先度の変更、<br/>運転のスタートと停止<br/>（IHostCellLink。インテグレーテッドで上位とつなぐ）"| HostLink
+    Host -->|"入れ物の搬送の頼み、取りやめ、外へ出た知らせ<br/>（IHostConsumableLink。消耗品のスタンダード）"| HostLink
     Api --> Host
 
     Desk -->|"受け渡しの許可<br/>（Api の振り分けを通って届く）"| Sim
@@ -46,6 +47,8 @@ flowchart LR
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
 - 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダードかコネクテッド）か、ワークのインテグレーテッドで上位とつなぐ設定（`HostLink:WorkHost=Linked`）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（URL が書いてあっても使いません。キーがなければ、上位からの窓口はすべて 401 で断ります。docs/domain/host-link.md「上位との通信の方式」）。
 - 仮の上位が頼みを渡す先は、役割ごとの窓口の **どちらか片方だけ** です（2026-12-15）：搬送の頼みの窓口（`Attach`。スタンダード・コネクテッド）か、セルとしての窓口（`AttachCell`。インテグレーテッドで上位とつなぐ）。組み立てが、組み込んだほうをつなぎます。つないでいないほうの頼みを出したら、契約違反（`InvalidOperationException`）です。
+- 消耗品のスタンダードの窓口（`AttachConsumables`。2026-12-16）は、ワークの窓口とは別に、もう1つつなげます（`RequestContainerTransportAsync`、`CancelContainerTransportAsync`、`ReportContainerTakenOutAsync`）。
+- 仮の装置・仮のステーションは、入れ物の ID を添えた許可（消耗品のスタンダード）を受けると、待ち時間のあとに、添えられた ID で受け渡しの完了を知らせます（`ISimulationTarget.ReportContainerTransferredAsync`）。照合の食い違いを試すために、`ReportContainerAs(約束した ID, 知らせる ID)` で、知らせる ID を取り違えさせられます。
 
 ## ユースケース
 
@@ -73,7 +76,12 @@ flowchart LR
         U8(["プレートの受け渡しの許可を受け、<br/>完了を知らせる（装置とステーション）"])
         U9(["空のプレートが足りない知らせを受け、<br/>空のプレートを1枚足す"])
         U10(["時刻が来た通知を、通知し終えるまで待つ"])
+        U11(["入れ物の ID を添えた許可を受け、<br/>その ID で完了を知らせる（取り違えさせられる）"])
+        H6(["上位の代わりに、入れ物の搬送の頼み・取りやめ・<br/>外へ出た知らせを出す（消耗品のスタンダード）"])
     end
+
+    DeskA --> U11
+    Dev --> H6
 
     DeskA --> U1
     DeskA --> U2
@@ -102,7 +110,9 @@ classDiagram
         品種ごとの通し番号
         ステーションごとの空のプレートの知らせの番号
         回収したプレートを運んでいる搬送
+        取り違える入れ物の ID
         Attach(target, afterNotified)
+        ReportContainerAs(granted, reported)
         WhenIdleAsync()
     }
     class SimulatorOptions {
@@ -138,6 +148,13 @@ classDiagram
         ChangePriorityAsync(work, priority)
         StartOperationAsync()
         StopOperationAsync()
+        AttachConsumables(link, afterWork) 消耗品の窓口をつなぐ
+        RequestContainerTransportAsync(request)
+        CancelContainerTransportAsync(command)
+        ReportContainerTakenOutAsync(container)
+    }
+    class IHostConsumableLink {
+        <<interface：HostLink。入れ物の頼みを渡す先>>
     }
     class IHostReportSink {
         <<interface：HostLink>>
@@ -153,6 +170,7 @@ classDiagram
     class ISimulationTarget {
         <<interface：通知を返す先>>
         ReportTransferCompletedAsync
+        ReportContainerTransferredAsync
         ReportStoredInStockerAsync
         ReportShippedFromStationAsync
         RegisterExpectedArrival
@@ -188,6 +206,7 @@ classDiagram
     HostSimulator ..|> IHostReportSink
     HostSimulator --> IHostWorkLink : どちらか片方だけ
     HostSimulator --> IHostCellLink : どちらか片方だけ
+    HostSimulator --> IHostConsumableLink : 消耗品のスタンダードのとき
 ```
 
 - `SimulatorOptions` のワークの3つ（加工、取り出す、入庫の間隔）は、このプロジェクトでは使いません。組み立ての `WorkEquipmentSimulator` が、同じ設定から読みます。
@@ -270,6 +289,13 @@ classDiagram
     cellHost --> cellDesk : 指定を渡す（D-1：W-1 にレシピ R1）
     cellHost *-- c1 : 届いた報告
     cellHost *-- c2
+    class conPlan["予定 : 入れ物の受け渡しの完了（消耗品のスタンダード）"] {
+        搬送 = 31
+        相手 = ステーション ST0001（積む）
+        約束した入れ物 = P-1
+        知らせる入れ物 = P-9（ReportContainerAs で取り違え）
+    }
+    cellHost ..> conPlan : 別の見本（仮の装置・ステーションの予定）
 ```
 
 ## 主な型と入り口
@@ -279,7 +305,7 @@ classDiagram
 | `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
 | `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
 | `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
-| `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼み） |
+| `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼みと、入れ物の頼み） |
 
 仮の上位（`HostSimulator`）の入り口です。
 
@@ -288,6 +314,7 @@ classDiagram
 - `AttachCell(link, afterWork)`：指定を渡す先（セルとしての窓口 `IHostCellLink`。インテグレーテッドで上位とつなぐ）と、後始末をつなぎます（2026-12-15）。`Attach` とは、どちらか片方だけを、1回だけつなげます（もうつないであれば、契約違反）。
 - `RequestTransportAsync`・`CancelAsync`・`ReportTakenOutAsync`：上位の代わりに頼みを出します（窓口へそのまま渡し、答えを返します）。頼みのあとは、本物の HTTP の窓口と同じく、後始末を呼びます。搬送の頼みの窓口につないでいなければ、契約違反です。
 - `DesignateAsync`・`CancelDesignationAsync`・`ChangePriorityAsync`・`StartOperationAsync`・`StopOperationAsync`：上位の代わりに、セルとしての頼み（入庫の指定、指定の取り消し、優先度の変更、運転のスタートと停止）を出します（セルとしての窓口へそのまま渡し、答えを返して、後始末を呼びます）。セルとしての窓口につないでいなければ、契約違反です。
+- `AttachConsumables(link, afterWork)`：入れ物の頼みを渡す先（消耗品のスタンダードの窓口 `IHostConsumableLink`）と、後始末をつなぎます（2026-12-16。ワークの窓口とは別に、1回だけ）。`RequestContainerTransportAsync`・`CancelContainerTransportAsync`・`ReportContainerTakenOutAsync` で、上位の代わりに入れ物の頼みを出します。つないでいなければ、契約違反です。
 - `Received`・`Attempts`・`Checks`・`Fail`：届いた報告と回数を読み、届かない上位の代わりをさせます（テストと、開発のときの確かめ）。
 
 装置・ステーション・上位システムの代わり（`EquipmentSimulator`）の入り口は3つです。
@@ -304,6 +331,7 @@ classDiagram
 | `ITransferGateway` | ステーションの受け渡しの許可 | 完了を知らせる。回収したプレートを降ろしたら、空のプレートを1枚増やす | ステーションの受け渡し |
 | `ITransferGateway` | 装置でのプレートの受け渡しの許可 | 完了を知らせる。降ろしたら、使う時間のあとに回収を指示する。積んだら（回収）、プレートの種類を覚える | 装置の受け渡し、プレートを使う時間 |
 | `ITransferGateway` | ステーションでのプレートの受け渡しの許可 | 作ったプレートの中身で完了を知らせる。降ろしたら（返したプレート）、空のプレートを1枚増やす | ステーションの受け渡し |
+| `ITransferGateway` | 入れ物の ID を添えた受け渡しの許可（消耗品のスタンダード） | 添えられた ID（`ReportContainerAs` で取り違えさせていれば、その ID）で完了を知らせる | 装置かステーションの受け渡し |
 | `IStationGateway` | 出庫 | ステーションから出たと知らせる | 出庫 |
 | `IStationGateway` | プレート | 作れるか（在庫と空のプレートがあるか）を応え、作れるなら作って知らせ、空のプレートを1枚減らす | プレートの応答、プレートを作る |
 | `IStationGateway` | 出す消耗品の ID | すぐに、指名したものと、在庫の入庫した順で選んだ ID を返す（足りなければ、あるぶんだけ） | なし |

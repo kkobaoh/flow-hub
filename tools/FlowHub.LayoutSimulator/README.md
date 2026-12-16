@@ -671,6 +671,7 @@ dotnet test --project tests/FlowHub.LayoutSimulator.Tests
 | `ModeRunTests`、`WorkModesScenarioTests` | 見本の現場を、スタンダードとコネクテッドで、短い時間ぶん流す通し（ワークが最後まで流れる、比べる表が出る、素朴な上位のコネクテッドは積まずに待たせる、同じ種なら同じ結果）。見本のシナリオが読めること。 |
 | `WorkHostLinkRunTests` | **上位と連携するモード（ワークのスタンダードとコネクテッド）を、AGV を実際に走らせて通す確かめ** です（この道具の仕組みを借りた、システムの通しのテスト。下の「上位と連携するモードの通しのテスト」）。 |
 | `WorkCellRunTests` | **インテグレーテッドで上位とつなぐ流れ（セルとしての窓口）を、AGV を実際に走らせて通す確かめ** です（同じ仕組み。下の「上位と連携するモードの通しのテスト」）。 |
+| `ConsumableHostLinkRunTests` | **消耗品のスタンダード（入れ物を1つずつの ID で運ぶ）を、AGV を実際に走らせて通す確かめ** です（同じ仕組み。下の「上位と連携するモードの通しのテスト」）。 |
 
 #### 上位と連携するモードの通しのテスト
 
@@ -698,9 +699,18 @@ dotnet test --project tests/FlowHub.LayoutSimulator.Tests
 | 上位との通信が切れているあいだの画面からの指定 | 上位が指定する現場で、通信が切れているあいだだけ、画面で指定できて、運ぶ。つながったら、ためた報告（画面で指定したことも）が順に届き、画面からは、また指定できなくなる |
 | 運転のスタートと停止 | 人が画面で止めたら、上位は指定できるがスタートできず、AGV は動かない。人がスタートすると運び始める。上位が止めたものは、上位からスタートでき、運びかけのワークを続きから運ぶ。全体の状態の報告が、起きた順に届く |
 
+消耗品のスタンダード（2026-12-16。`ConsumableHostLinkRunTests`）は、`WorkHostLinkSite.StartConsumableAsync` で起動します（設定の `HostLink:ConsumableMode=Standard` と仮の上位。ワークはインテグレーテッド。マップはワークの現場と同じで、ローダーとワークの設定は入れず、ステーション ST0001 をパネル L に、プレートの置き場所を 2つ持つ装置 AA0001 をパネル D に置き、加工の種類、プレートの種類 BLADE、ダイシングブレードの種類、プレートを運ぶキャリアを登録する）。入れ物の頼みは、仮の上位の消耗品の口（`HostSimulator.RequestContainerTransportAsync` など）から出します。仮のステーションと仮の装置は、許可に添えた入れ物の ID で完了を知らせます（`FlowHubSystem.ReportContainerAs` で、取り違えさせられる）。
+
+| テスト（`ConsumableHostLinkRunTests`） | 通すこと |
+|---|---|
+| ステーションから装置へ運び終える | 仮の上位の頼み（知らない入れ物の ID と、搬送元のステーション）→ 記録を作る → AGV がステーションへ走って積む → 装置へ走って降ろす → 完了。報告が「所在の変化（外 → ステーション）→ 受けた → AGV を割り当てた → 積んだ → 所在の変化（→ AGV）→ 降ろした → 所在の変化（→ 装置）→ 終わった」の順に、連番どおりに届く |
+| 入れ物の ID の取り違え | ステーションが、積んだ入れ物の ID を取り違えて知らせると、約束した入れ物を所在不明にし、照合の結果と所在の変化を報告し、画面のメッセージで知らせる。装置へ降ろす許可は出さず（警報 `transferNotGranted`）、搬送は止まったまま |
+| ステーションへ向かう途中の取りやめ | AGV が通路の途中まで来たところで上位が取りやめる → 「取りやめた」が届き、AGV は止まって空きに戻る。入れ物はステーションのまま |
+
 ふだんの `dotnet test` に入っています。これだけを流すときは、次のとおりです。
 
 ```powershell
 dotnet test --project tests/FlowHub.LayoutSimulator.Tests --filter-class "*WorkHostLinkRunTests"
 dotnet test --project tests/FlowHub.LayoutSimulator.Tests --filter-class "*WorkCellRunTests"
+dotnet test --project tests/FlowHub.LayoutSimulator.Tests --filter-class "*ConsumableHostLinkRunTests"
 ```

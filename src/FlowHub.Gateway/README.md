@@ -23,6 +23,8 @@ flowchart LR
         HostEndpoints["HostSystem/HostEndpoints（搬送の頼みの窓口）<br/>POST /host/works/transports・cancellations・removals<br/>GET /host/works/transports・locations、/host/agvs、/host/status"]
         CellEndpoints["HostSystem/HostCellEndpoints（セルとしての窓口）<br/>POST /host/cell/designations・designations/cancellations・<br/>works/priority・operation/start・operation/stop<br/>GET /host/cell/works・devices・agvs・status"]
         CellMessages["HostSystem/HostCellMessages<br/>（JSON ⇔ 指定・答え・問い合わせの答え）"]
+        ConsumableEndpoints["HostSystem/HostConsumableEndpoints（消耗品のスタンダード）<br/>POST /host/consumables/transports・cancellations・removals<br/>GET /host/consumables/transports・locations"]
+        ConsumableMessages["HostSystem/HostConsumableMessages<br/>（JSON ⇔ 入れ物の頼み・答え・報告）"]
         HostKey["HostSystem/HostAccessKey<br/>（窓口を守るキー。ヘッダー X-FlowHub-Key）"]
         HostMessages["HostSystem/HostMessages<br/>（JSON ⇔ 頼み・答え・報告）"]
         HostSink["HostSystem/HttpHostReportSink<br/>（IHostReportSink の本物。<br/>報告と確かめを、上位の URL へ POST）"]
@@ -30,7 +32,7 @@ flowchart LR
     end
 
     Traffic["FlowHub.Traffic.Contracts<br/>IAgvLink"]
-    HostLink["FlowHub.HostLink.Contracts<br/>IHostWorkLink（搬送の頼みの窓口）、<br/>IHostCellLink（セルとしての窓口）、IHostReportSink（ポート）"]
+    HostLink["FlowHub.HostLink.Contracts<br/>IHostWorkLink（搬送の頼みの窓口）、<br/>IHostCellLink（セルとしての窓口）、<br/>IHostConsumableLink（消耗品のスタンダード）、IHostReportSink（ポート）"]
     Api["FlowHub.Api<br/>（窓口を開く、キーと上位の URL の設定を確かめる、<br/>GatewayAlerts でログと画面に知らせる）"]
     Clock["TimeProvider"]
     Others["FlowHub.Map.Contracts（PanelId・Heading）<br/>FlowHub.Works / Equipment の Contracts（頼みの中の値の型）<br/>FlowHub.Consumables / Dispatching の Contracts<br/>（装置・ステーションの窓口のため。今は使っていない）"]
@@ -52,8 +54,15 @@ flowchart LR
     CellMessages -->|"AGV の一覧、所在、読み方の部品を借りる"| HostMessages
     CellEndpoints -->|"入庫の指定、指定の取り消し、優先度の変更、<br/>運転のスタートと停止、問い合わせ"| HostLink
     CellEndpoints --> Alerts
+    Host -->|"HTTP（キーつき）"| ConsumableEndpoints
+    HostEndpoints -->|"/host/consumables の下に登録する"| ConsumableEndpoints
+    ConsumableEndpoints --> ConsumableMessages
+    ConsumableMessages -->|"読み方の部品、置き場所、進み具合を借りる"| HostMessages
+    ConsumableEndpoints -->|"入れ物の頼み、取りやめ、外へ出た知らせ、問い合わせ"| HostLink
+    ConsumableEndpoints --> Alerts
     HostLink -->|"報告、確かめ（報告の帳面が呼ぶ）"| HostSink
     HostSink --> HostMessages
+    HostSink -->|"入れ物の報告"| ConsumableMessages
     HostSink --> Clock
     HostSink -->|"HTTP（POST）"| Host
     Api --> Endpoints
@@ -98,7 +107,14 @@ flowchart LR
         C3(["運転のスタートと停止を頼む"])
         C4(["ワークの一覧・装置の様子・AGV の一覧・<br/>全体の状態を問い合わせる"])
         C5(["上位とつなぐインテグレーテッドでなければ、<br/>セルとしての窓口は「連携していない」と断る"])
+        K1(["入れ物の搬送を頼む・取りやめる・<br/>外へ出たと知らせる・問い合わせる<br/>（消耗品のスタンダード）"])
+        K2(["消耗品の搬送が上位と連携していなければ、<br/>「連携していない」と断る"])
     end
+
+    HostA --> K1
+    K1 -.include.-> H5
+    K1 -.extend.-> H6
+    K1 -.extend.-> K2
 
     AGVA --> U1
     AGVA --> U2
@@ -141,7 +157,7 @@ flowchart LR
 ```
 
 - 上位からの窓口は、キーを確かめてから、その役割の窓口があるか（連携しているか）を確かめ、そのあとで中身を読みます（キーが合わなければ、中身を読まずに 401）。キーの確かめは、2つの窓口で共通です（`/host` の下のすべて）。
-- 窓口は、役割ごとに分けています（2026-12-15）。搬送の頼みの窓口（H1〜H4）は、ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）だけ、セルとしての窓口（C1〜C4）は、インテグレーテッドで上位とつなぐときだけ受けます。選んでいないほうは、409 と `notLinked` です（上位とつながないインテグレーテッドのときは、両方）。
+- 窓口は、役割ごとに分けています（2026-12-15）。搬送の頼みの窓口（H1〜H4）は、ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）だけ、セルとしての窓口（C1〜C4）は、インテグレーテッドで上位とつなぐときだけ受けます。選んでいないほうは、409 と `notLinked` です（上位とつながないインテグレーテッドのときは、両方）。消耗品のスタンダードの窓口（K1。`/host/consumables/…`。2026-12-16）は、消耗品のモードがスタンダードのときだけ受けます。`/host/agvs` と `/host/status` は、ワークか消耗品のどちらかの搬送の頼みの窓口があれば答えます。
 - 上位へ送る報告と確かめは、成功の状態コード（2xx）が返れば届いた、ほかは届かなかったとして例外にします（報告の帳面が、決めた間隔で、同じ連番で送り直します）。
 - 充電残量の通知には、充電しているか（`charging`。真偽）を添えられます（2026-12-09 に追加）。省略したら「知らせていない」として渡します。真偽でない値なら、読めない通知です。
 
@@ -171,7 +187,34 @@ classDiagram
     class HostEndpoints {
         <<HTTP の窓口>>
         KeyHeader キーのヘッダーの名前（X-FlowHub-Key）
-        MapHostEndpoints(endpoints, works, cell, key, alerts)$
+        MapHostEndpoints(endpoints, works, cell, consumables, key, alerts)$
+    }
+    class HostConsumableWindow {
+        <<消耗品のスタンダードの窓口を渡す形>>
+        NotLinked 連携していない$
+        LinkedTo(IHostConsumableLink)$
+    }
+    class HostConsumableEndpoints {
+        <<HTTP の窓口。/host/consumables の下>>
+        MapConsumableEndpoints(group, consumables, alerts)$
+    }
+    class HostConsumableMessages {
+        <<JSON の読み書き>>
+        ParseTransportRequest(body)$
+        ParseRemoval(body)$
+        Answer(answer)$
+        RefusalText(reason)$
+        RemovalResult(result)$
+        Transports(transports)$
+        Locations(containers)$
+        TryWriteReport(json, content)$
+    }
+    class IHostConsumableLink {
+        <<上位との連携の公開の窓口>>
+        RequestTransportAsync
+        CancelAsync
+        ReportTakenOutAsync
+        Transports・ContainerLocations
     }
     class HostWorkWindow {
         <<搬送の頼みの窓口を渡す形>>
@@ -296,6 +339,13 @@ classDiagram
     HostCellWindow --> IHostCellLink
     HostCellMessages ..> HostMessages : 読み方の部品、AGV の一覧、所在
     HostMessages ..> HostCellMessages : 報告の中の、断るわけの名前
+    HostEndpoints --> HostConsumableWindow
+    HostEndpoints --> HostConsumableEndpoints : /host/consumables の下に登録する
+    HostConsumableEndpoints --> HostConsumableWindow
+    HostConsumableEndpoints --> HostConsumableMessages
+    HostConsumableWindow --> IHostConsumableLink
+    HostConsumableMessages ..> HostMessages : 読み方の部品、置き場所、進み具合
+    HttpHostReportSink --> HostConsumableMessages : 入れ物の報告
 ```
 
 ## オブジェクト
@@ -400,6 +450,29 @@ classDiagram
     cellReport ..> cellReportJson : HostMessages
 ```
 
+消耗品のスタンダードで、上位が入れ物 P-1 の搬送を頼み、システムが積んだことを報告した瞬間です（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+    class conPost["POST /host/consumables/transports（X-FlowHub-Key つき）"]
+    class conRequest["C-1 : HostContainerTransportRequest"] {
+        入れ物 = P-1
+        種類 = BLADE-PLATE
+        搬送先 = 装置 AA0001
+        搬送元 = ステーション ST0001
+    }
+    class conReport["5 : HostReport"] {
+        HostContainerLocationReport（P-1、ST0001 → agv）
+    }
+    class conReportJson["POST（上位の URL）"] {
+        type = containerLocation
+        containerId = P-1
+    }
+    conPost ..> conRequest : HostConsumableMessages
+    conReport ..> conReportJson : HostConsumableMessages
+```
+
 ## 主な型と入り口
 
 | ファイル | 型 | 受け持ち |
@@ -411,6 +484,8 @@ classDiagram
 | `HostSystem/HostEndpoints.cs` | `HostEndpoints`・`HostWorkWindow`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。`HostWorkWindow` は、搬送の頼みの窓口を渡す形（連携していなければ `NotLinked`） |
 | `HostSystem/HostCellEndpoints.cs` | `HostCellWindow`（`public`）・`HostCellEndpoints`（`internal`） | セルとしての窓口の HTTP の口（`MapCellEndpoints`。`MapHostEndpoints` が `/host/cell` の下に登録する）。`HostCellWindow` は、セルとしての窓口を渡す形（上位とつなぐインテグレーテッドでなければ `NotLinked`） |
 | `HostSystem/HostCellMessages.cs` | `HostCellMessages`・`HostPriorityChange`（`internal`） | セルとしての窓口の JSON と、上位との連携の公開の形との読み書き（指定、取り消し、優先度の変更、答え、結果、問い合わせの答え、断るわけの名前）。名前（ワークの ID、レシピ、サイズ）が 100 文字を超えたら、読めない頼み。副作用のない関数だけ |
+| `HostSystem/HostConsumableEndpoints.cs` | `HostConsumableWindow`（`public`）・`HostConsumableEndpoints`（`internal`） | 消耗品のスタンダードの HTTP の口（`MapConsumableEndpoints`。`MapHostEndpoints` が `/host/consumables` の下に登録する）。`HostConsumableWindow` は、消耗品の窓口を渡す形（消耗品がインテグレーテッドなら `NotLinked`） |
+| `HostSystem/HostConsumableMessages.cs` | `HostConsumableMessages`（`internal`） | 入れ物の頼み（`containerId`、`kind`、ステーションか装置の置き場所）、答え（断るわけの2つを入れ物の言葉に読み替える）、外へ出た知らせ、問い合わせの答え、入れ物の報告（`transportProgress`・`containerLocation`・`idMismatch` に入れ物の ID を添える）の読み書き。副作用のない関数だけ |
 | `HostSystem/HostAccessKey.cs` | `HostAccessKey`（`public`） | 窓口を守るキー。時間が一定の比較（`CryptographicOperations.FixedTimeEquals`。長さをそろえるため、ハッシュ同士を比べる）。文字に直しても中身を出さない |
 | `HostSystem/HostMessages.cs` | `HostMessages`（`internal`） | JSON と、上位との連携の公開の形との読み書き。外から来た値を、値の型に変換して確かめる。副作用のない関数だけ。報告の JSON（`Report`）は、セルとしての報告の種類も書く |
 | `HostSystem/HttpHostReportSink.cs` | `HttpHostReportSink`（`public`） | 上位へ報告を送るポート（`IHostReportSink`）の本物。報告と確かめを、上位の URL へ POST する |
@@ -451,6 +526,8 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
   - **問い合わせる**（`GET /host/cell/works`・`devices`・`agvs`・`status`）：ワークの一覧（入庫の前に覚えた指定 `pendingDesignations` も）、装置の様子、AGV の一覧（搬送の頼みの窓口と同じ形）、全体の状態（停止なら、だれが止めたか `stoppedBy`：`screen` か `host`）を返します。
   - 読めない頼み（400、`unreadable`）と、知らせ方は、搬送の頼みの窓口と同じです（`HostEndpoints.ReceiveAsync` を使う）。
 - **報告の種類**（`HostMessages.Report` の `type`）：搬送の頼みの窓口の報告（搬送の進み具合、所在の変化、ID の照合の結果、警報、全体の状態）に、セルとしての報告を足しました（2026-12-15）：`workEntered`（入庫した）、`workDesignated`（指定を受けた）、`designationRefused`（指定を断った）、`processStep`（工程の進み具合）、`workReadyToExit`（出庫できる）、`workTakenOut`（取り出された）、`cellTransport`（セルの中の搬送の様子）。警報の種類にも、`workNeedsCheck`（ワークが要確認になった）と `workLost`（ワークが所在不明になった）を足しました。項目の一覧は host-protocol.md です。
+- **消耗品のスタンダードの窓口**（`/host/consumables/…`。`HostConsumableEndpoints`。2026-12-16。形は [host-protocol.md](../../docs/host-protocol.md) の「消耗品の入れ物の搬送（消耗品のスタンダード）」）：ワークの搬送の頼みの窓口と同じ並び（`transports`・`cancellations`・`removals`・`locations`）で、JSON を `HostContainerTransportRequest` などに写して `IHostConsumableLink` へ渡します。消耗品の搬送が上位と連携していなければ、409 と `notLinked` です。報告の JSON は、`HostMessages.Report` が入れ物の報告を `HostConsumableMessages.TryWriteReport` に任せます。
+- **装置・ステーションとの受け渡しの形**：入れ物の ID を添えた許可と、ID を添えた完了の、本物の通信の形はありません（受け渡しの相手との通信は、今は仮の装置・仮のステーションだけ。Gateway には、まだ装置・ステーションの窓口がない）。
 - **報告と確かめ**（`HttpHostReportSink`）：`HostReport` を、連番（`sequence`）と時刻（`at`）つきの JSON にして、上位の URL へ POST します。確かめは `{ "type": "check", "at": … }`（連番なし）です。成功の状態コード（2xx）でなければ `HttpRequestException`、待つ時間のうちに返事がなければ `TimeoutException` にします（どちらも「届かなかった」）。窓口のキーは、上位へ送りません。
 
 ## 設定（appsettings の項目）
@@ -460,14 +537,14 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
 | 項目 | 中身 | 既定 |
 |---|---|---|
 | `Traffic:AgvEndpoints:CommandWait` | コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間 | 25秒 |
-| `HostLink:ApiKey` | 上位からの窓口を守るキー（上位は、ヘッダー `X-FlowHub-Key` に付ける）。ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐとき（`HostLink:WorkHost=Linked`）に、なければ起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401 | なし |
-| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐときに、ないか読めなければ起動を止める（仮の上位を使うときを除く） | なし |
+| `HostLink:ApiKey` | 上位からの窓口を守るキー（上位は、ヘッダー `X-FlowHub-Key` に付ける）。ワークか消耗品の搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐとき（`HostLink:WorkHost=Linked`）に、なければ起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401 | なし |
+| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。ワークか消耗品の搬送が上位と連携しているとき（スタンダード・コネクテッド）と、インテグレーテッドで上位とつなぐときに、ないか読めなければ起動を止める（仮の上位を使うときを除く） | なし |
 | `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか（`None` か `Linked`）。`Linked` のときだけ、組み立てが、セルとしての窓口を渡す（`HostCellWindow.LinkedTo`）。読むのは組み立て（[FlowHub.Api](../FlowHub.Api/README.md)） | `None` |
 | `External:CallTimeout` | 上位の返事を待つ時間（外部との通信の決まりと同じ） | 10秒 |
 
 ## テスト
 
-テストは `tests/FlowHub.Gateway.Tests` にあります（`AgvEndpointsTests.cs`、`AgvEndpointsWithTrafficTests.cs`、`HostEndpointsTests.cs`、`HostCellEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）。
+テストは `tests/FlowHub.Gateway.Tests` にあります（`AgvEndpointsTests.cs`、`AgvEndpointsWithTrafficTests.cs`、`HostEndpointsTests.cs`、`HostCellEndpointsTests.cs`、`HostConsumableEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）。
 
 ```
 dotnet test --project tests/FlowHub.Gateway.Tests

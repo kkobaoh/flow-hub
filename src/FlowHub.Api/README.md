@@ -17,10 +17,10 @@ flowchart TB
     subgraph api["FlowHub.Api"]
         Program["Program.cs"]
         System["FlowHubSystem<br/>（組み立て、後始末、画面へ送る様子を読む）"]
-        Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
+        Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・Container・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
         Hub["ScreenHub・ScreenFeed・ScreenTopics・ScreenAccess<br/>（様子の種類の一覧を回し、パーミッションで絞って SignalR で送る）"]
         Subs["ApiSubscriptions（登録）・Subscribers/（購読者）<br/>（イベントを文にして、ログと画面で知らせる）"]
-        Settings["FlowHubSettings・TimeoutSetting・HostLinkModeSetting・WorkHostSetting・<br/>HostConnectionSetting・PlanningParts・WorkHostLinkPart・<br/>DispatchingOperationSwitch・Databases・InitialDataSeeder"]
+        Settings["FlowHubSettings・TimeoutSetting・HostLinkModeSetting・WorkHostSetting・<br/>HostConnectionSetting・PlanningParts・WorkHostLinkPart・<br/>ConsumableHostLinkPart・HostReporting・<br/>DispatchingOperationSwitch・Databases・InitialDataSeeder"]
         Helpers["FleetCatalog・MapPublisher・HistoryPurger・<br/>GatewayAlerts・AfterWorkFailures"]
         Stand["外の相手の組（IExternalPartners）<br/>今は仮の相手の組 SimulatedPartners：<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
     end
@@ -86,7 +86,12 @@ flowchart LR
         U15(["最初の管理者を作る（初期設定）"])
         U16(["画面からの入庫の指定を、受けるか断る<br/>（入庫の指定をするもとと、上位との通信の様子で。<br/>上位とつないでいれば、指定と停止を上位との連携へ伝える）"])
         U17(["上位とつながないのに、入庫の指定をするもとが<br/>「上位」なら、起動のときに知らせる"])
+        U18(["消耗品のスタンダードなら、消耗品の搬送計画の代わりに<br/>入れ物の記録と上位との連携（消耗品）を組み込み、<br/>報告の帳面を1つ開いて分け合う"])
+        U19(["入れ物の操作を受ける（所在を直す、取り除いた）。<br/>入れ物の一覧を画面へ送る"])
     end
+
+    U1 -.extend.-> U18
+    Browser --> U19
 
     Ops --> U1
     U1 -.include.-> U2
@@ -120,6 +125,8 @@ classDiagram
         ToolPlanningPart 消耗品の搬送計画（インテグレーテッドのときだけ組み込む）
         WorkPlanningPart ワークの搬送計画（インテグレーテッドのときだけ組み込む）
         WorkHostLinkPart 上位との連携（搬送の頼みの窓口か、セルとしての窓口。上位とつながないインテグレーテッドでは組み込まない）
+        ConsumableHostLinkPart 上位との連携（消耗品のスタンダードだけ。入れ物の記録も）
+        HostReporting 報告の帳面（上位と連携するとき1つだけ開く）
         WorkSettings・WorkLedger・WorkTransfers
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings)$
@@ -162,7 +169,11 @@ classDiagram
     }
     class ScreenSources {
         運転状態・AGV・メッセージ・マップ・装置・
-        搬送・消耗品・AGV の登録・構成・ワーク
+        搬送・消耗品・AGV の登録・構成・ワーク・入れ物
+    }
+    class ContainersSnapshot {
+        <<SignalR の containers で送る>>
+        入れ物の一覧（ID・種類・所在）
     }
     class ScreenAccess {
         <<送る前に、パーミッションで絞る>>
@@ -206,7 +217,7 @@ classDiagram
     }
     class TransportSnapshot {
         番号・搬送元と搬送先・必要時刻・種類と方式・
-        段階・AGV・許可を断ったわけ・運んでいるワーク
+        段階・AGV・許可を断ったわけ・運んでいるワーク・運んでいる入れ物
     }
     class WorksSnapshot {
         <<SignalR の works で送る>>
@@ -236,6 +247,18 @@ classDiagram
         DesignateOnScreenAsync(…) 画面からの入庫の指定
         OperationHold(running) だれが止めたか
         NoticeOperationStoppedAsync(wasRunning) 画面の停止を伝える
+    }
+    class ConsumableHostLinkPart {
+        <<abstract。上位との連携（消耗品）を組み込むか>>
+        NotLinked 組み込まない（インテグレーテッド）
+        Linked 消耗品のスタンダード（入れ物の記録と窓口）
+        Window 上位からの HTTP の窓口へ渡す形
+        Containers 入れ物の記録
+    }
+    class HostReporting {
+        <<報告の帳面の持ち主>>
+        報告を送るポートを作り、帳面を1つ開いて、
+        ワークと消耗品の窓口に渡す
     }
     class WorkEntriesToldToCell {
         <<IWorkLedger の包み>>
@@ -275,6 +298,11 @@ classDiagram
     WorkHostLinkPart ..> WorkEntriesToldToCell : CellLinked が、知らせの渡し先にかぶせる
     WorkHostLinkPart ..> DispatchingOperationSwitch : セルとしての窓口が使う
     ScreenSources ..> HostLinkSnapshot
+    FlowHubSystem --> ConsumableHostLinkPart
+    FlowHubSystem --> HostReporting
+    WorkHostLinkPart ..> HostReporting : 帳面を分け合う
+    ConsumableHostLinkPart ..> HostReporting : 帳面を分け合う
+    ScreenSources ..> ContainersSnapshot
 ```
 
 ## オブジェクト
@@ -293,7 +321,7 @@ classDiagram
         外部の通信 = 10秒
         出す ID を待つ = 30秒
         受け渡しの遅れ = 5分
-        上位との連携 = ワークも消耗品もインテグレーテッド
+        上位との連携 = ワークも消耗品もインテグレーテッド（消耗品のスタンダードなら、入れ物の記録と窓口が足される）
         残すメッセージ = 200件
     }
     class feed["画面へ : ScreenFeed"] {
@@ -342,6 +370,8 @@ classDiagram
 | `Composition/PlanningParts.cs` | `ToolPlanningPart`・`WorkPlanningPart` | 搬送計画（消耗品、ワーク）を組み込むかどうか。その種類のモードが「インテグレーテッド」なら組み込み（`BuiltIn`）、上位と連携するなら組み込まない（`LeftToHost`：画面に出す中身は空、購読しない）。ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、ワークの搬送計画を組み込まない |
 | `Composition/HostConnectionSetting.cs` | `HostConnectionSetting`・`HostConnectionCheck`・`HostReportRoute`・`HostConnection` | 上位システムとの通信の設定（報告を送る先の上位の URL、上位からの窓口を守るキー）。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定（`HostConnectionCheck.Require` に、上位とつなぐか `WorkHostChoice` を渡す）なのに、URL がないか読めない、キーがない、のどれかなら、起動のときにログに残して止める（仮の上位を使うときは、どちらもなくてよい）。キーは `HostAccessKey` で持ち、文字に直しても中身が出ない |
 | `Composition/WorkHostLinkPart.cs` | `WorkHostLinkPart`・`HostConnectionState`・`WorkSignalsLeftToHost`・`WorkEntriesToldToCell` | 上位との連携（ワーク）を組み込むかどうか。形は3つ（`OpenAsync` が、ワークのモードと、上位とつなぐかから決める。下の「上位との連携の3つの形」）。ワークの搬送のモードがスタンダードかコネクテッドなら、搬送の頼みの窓口を組み込み（`Linked`：上位との連携の DB を開く、上位の頼みの搬送の受け渡しも扱う受け渡しの窓口を作る、装置とローダーの知らせを、ワークの記録へ渡さずに上位との連携へ渡す（`WorkSignalsLeftToHost`。スタンダードでは上位との連携が受けずに捨て、コネクテッドでは受けるだけ受けて覚える）、コネクテッドの見える化の読み元（`Watch`）を出す、上位の役割の画面の操作を断る、画面の運転の停止を上位との連携へ伝える。画面の搬送の取りやめは、配車のイベントで届くので、伝えない）、インテグレーテッドで上位とつなぐなら、セルとしての窓口を組み込み（`CellLinked`）、インテグレーテッドで上位とつながないなら組み込まない（`NotLinked`：DB も開かない）。上位へ報告を送るポートは、設定した上位の URL へ送る本物（Gateway の `HttpHostReportSink`）か、仮の上位（Simulator の `HostSimulator`。設定の `Simulator:UseHost`）を作って渡す（`CreateReports`）。上位からの HTTP の窓口へ渡す形（`Window`・`CellWindow`）と、画面の頭に出す上位との通信の様子（`Connection`）、上位とつないでいるか（`WorkHostLinked`）、だれが止めたか（`OperationHold`）、画面からの入庫の指定の扱い（`ScreenDesignation`・`DesignateOnScreenAsync`）も、ここから読む |
+| `Composition/ConsumableHostLinkPart.cs`・`HostReporting.cs` | `ConsumableHostLinkPart`・`HostReporting` | 上位との連携（消耗品）を組み込むかどうか（2026-12-16。M2c）。消耗品のモードがスタンダードなら（`Linked`）、入れ物の記録（`ConsumablesDatabase.OpenContainerLedgerAsync`）と、消耗品の窓口（`HostLinkDatabase.OpenConsumablesAsync`。`Window`）を開き、消耗品の搬送計画は組み込まない（`ToolPlanningPart.LeftToHost`）。インテグレーテッドなら `NotLinked`（何も開かない）。報告の帳面は、`HostReporting` が、上位と連携する種類か、セルとしての窓口があるときに1つだけ開き（`HostReportChannel`）、ワークと消耗品の窓口に渡す（連番が1つにつながる）。AGV の警報と全体の状態は、ワークの窓口が報告するときは、消耗品の窓口は報告しない（`HostSystemReporting`）。起動のときに AGV の中にあって所在不明にした入れ物は、ログと画面で知らせる |
+| `Composition/ContainerEndpoints.cs` | （窓口） | 消耗品のスタンダードの入れ物の手直し：`POST /consumables/containers/{id}/location`（`{ "kind": "station" | "device", "serialNumber" }`。所在不明か AGV の中だけ。結果 `corrected`・`notFound`・`notCorrectable`・`placeNotRegistered`）、`POST /consumables/containers/{id}/remove`（`saved`・`notFound`）。パーミッションは見るのが `viewConsumables`、操作が `consumableCorrect`。消耗品がインテグレーテッドなら、この窓口は開かない（`ConsumableHostLinkPart.Linked` だけが開く） |
 | `Composition/DispatchingOperationSwitch.cs` | `DispatchingOperationSwitch` | 上位との連携のポート（`IHostOperationSwitch`：上位からの運転のスタートと停止）を、配車の運転状態の窓口につなぐ。上位からのスタートも、画面のスタートと同じ確かめを通る。配車は、上位を知らない |
 | `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`・`HostLinkSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`：AGV の読めない通知、上位の読めない頼み、上位の窓口のキーが合わない頼み）を、ログと画面で知らせる。キーが合わない頼みは、ログには毎回残し、画面のメッセージは 1分に1回（知らせなかった件数を添える） |
@@ -414,7 +444,9 @@ classDiagram
 
 画面へは、SignalR のハブ（`/hubs/screen`。`ScreenHub`）で、様子を丸ごと送ります。画面からの操作は、HTTP の窓口を通します。
 
-- `ScreenFeed` は、様子を12種類に分けて持ちます。種類の一覧（送る名前、読み元、送る形、比べ方）は `ScreenTopics` の1か所にあり、つなぐとき、読み直すとき、今の様子を返すときは、一覧の順に回します。種類を足すときは、`ScreenTopics` の1行と、`ScreenSources` の読み元を足します。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works`・`hostLink`・`workWatch` です。
+- `ScreenFeed` は、様子を13種類に分けて持ちます。種類の一覧（送る名前、読み元、送る形、比べ方）は `ScreenTopics` の1か所にあり、つなぐとき、読み直すとき、今の様子を返すときは、一覧の順に回します。種類を足すときは、`ScreenTopics` の1行と、`ScreenSources` の読み元を足します。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works`・`hostLink`・`workWatch`・`containers` です。
+  - `containers`（`ContainersSnapshot`。2026-12-16 に追加。`Composition/Screens/ContainersView.cs`）は、消耗品のスタンダードの入れ物の一覧です：`{ "version", "containers": [{ "id", "kind", "place": { "kind", "serialNumber", "transportId", "lostReason" } }] }`。`place.kind` は `station`・`device`（`serialNumber`）、`agv`（`transportId`：積んだ搬送）、`lost`（`lostReason`：`idMismatch`・`transferInterrupted`・`restarted`）で、ほかの項目は null です。消耗品の閲覧（`viewConsumables`）があれば送ります。消耗品がインテグレーテッドなら空です。
+  - `transports` の入れ物の搬送は、`purpose` が `container` で、`container`（`{ "id", "kind" }`。記録から外した入れ物なら `kind` は null）が付きます。上位の頼みの搬送なので、`hostRequested` は true です。
   - `hostLink`（`HostLinkSnapshot`。2026-12-14 に追加）は、画面の頭に出す、上位システムとの連携の様子です：`{ "version", "workMode", "consumableMode", "hostConnection", "workHost", "stoppedBy" }`。`workMode` と `consumableMode` は `standard`（スタンダード）・`connected`（コネクテッド）・`integrated`（インテグレーテッド）、`hostConnection` は `notLinked`（上位と連携していない）・`connected`（届いている）・`disconnected`（切れている）。上位とつないでいるとき、サーバーは起動したらすぐ報告か確かめを1回送り、その結果が出るまでの「まだわからない」あいだは `connected` と同じに送ります（`HostConnectionStates.From`。様子の番号も進めない。2026-12-16）。モードは起動のときに決まり、動いているあいだは変わりません。運転状態と同じく、ログインしていれば、だれにでも送ります。
     - `workHost`（2026-12-15 に追加）は、ワークのインテグレーテッドで上位とつないでいるか（セルとしての窓口があるか）です：`none`（つないでいない。ほかのモードのときも）か `linked`。`linked` のとき、`hostConnection` は `connected` か `disconnected` です。
     - `stoppedBy`（2026-12-15 に追加）は、運転を止めたのはだれかです：`none`（スタートしている。または、上位とつなぐインテグレーテッドでないので、送らない）、`screen`（人が画面で止めた。起動のときの停止も。上位からは、スタートできない）、`host`（上位が止めた）。読み元は `WorkHostLinkPart.OperationHold`（`HostOperationHold`）で、送るのは `workHost` が `linked` のときだけです。
@@ -488,7 +520,7 @@ classDiagram
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
 | `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
 | `Consumables:ReplenishmentOverdueAfter` | 補充を頼んでから、入庫されないと知らせるまでの時間（待ちはじめから数える） | 60分 |
-| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`Standard`（スタンダード）、`Connected`（コネクテッド）、`Integrated`（インテグレーテッド）。大文字と小文字は区別しない。古い値（`NotLinked` など）は読み替えず、読めない値として扱う。読めない値と、まだ作っていないモード（消耗品の `Standard` と `Connected`）は、起動を止める。ワークの `Connected` は、スタンダードに、装置とローダーの知らせを受けて頼みを待たせることを足す | `Integrated` |
+| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`Standard`（スタンダード）、`Connected`（コネクテッド）、`Integrated`（インテグレーテッド）。大文字と小文字は区別しない。古い値（`NotLinked` など）は読み替えず、読めない値として扱う。読めない値と、まだ作っていないモード（消耗品の `Connected`）は、起動を止める。消耗品の `Standard` は、消耗品の搬送計画の代わりに、入れ物の記録と上位との連携（消耗品）を組み込む（2026-12-16）。ワークの `Connected` は、スタンダードに、装置とローダーの知らせを受けて頼みを待たせることを足す | `Integrated` |
 | `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか。`None`（つながない。スタンドアロン）か `Linked`（つなぐ。セルとしての窓口を組み込む）。大文字と小文字は区別しない。読めない値（空の文字も）は、起動を止める。`Linked` なのに、上位の URL（`HostLink:HostUrl`）かキー（`HostLink:ApiKey`）がなければ、起動を止める（仮の上位を使うときを除く）。ワークのモードがスタンダード・コネクテッドのときは、書いてあっても読まない | `None` |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせる。1 より小さければ、ワークのスタンダード・コネクテッドと、インテグレーテッドで上位とつなぐときの起動を止める | 10,000 |
 | `HostLink:ReportRetryAfter` | 上位へ届かなかった報告を、送り直すまでの間隔（上位の返事を待つ時間は `External:CallTimeout`） | 10秒 |
@@ -539,6 +571,7 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `MessageSeenEndpointsTests.cs` | どこまで見たかを読み進め、ほかの端末でも同じこと。断る頼み |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工（コネクテッドでは、降ろし終えたら加工を始める） |
 | `WorkHostSettingTests.cs` | インテグレーテッドで上位とつなぐかの設定（書いていなければつながない、大文字と小文字を区別しない、インテグレーテッドで読めない値は起動を止める、スタンダードとコネクテッドでは読まない）と、上位とつなぐときの上位の URL とキーの確かめ（なければ起動を止める、仮の上位ならなくてよい、つながなければ確かめない） |
+| `FlowHubSystemConsumableStandardTests.cs` | 消耗品のスタンダードの組み立て（消耗品の搬送計画を組み込まずに入れ物の記録と窓口を組み込む、上位の頼みで入れ物を運び画面の搬送の一覧に出す、画面の取りやめ・取り除いたを上位へ報告する、消耗品の上位の役割の構成の操作を断る、ワークもスタンダードなら報告の帳面を分け合い連番が1つにつながり AGV の警報と運転の状態を1回だけ報告する、画面のメッセージ、ワークと消耗品の窓口が互いの搬送を扱わない） |
 | `FlowHubSystemWorkCellTests.cs` | インテグレーテッドで上位とつなぐ組み立て（ワークの搬送計画を組み込んだままセルとしての窓口を組み込む、URL とキーがないときと読めない値のときは起動を止める、入庫したワークを上位へ報告して上位の指定を当てる・入庫の前の指定は入庫したら当てる、セルとしての窓口はキーで守って受け、搬送の頼みの窓口は「連携していない」と断る、上位との通信が切れているあいだだけ画面で指定できて、つながったら上位へ報告する、上位が止めたものは上位からスタートでき、人が画面で止めたものはできない）と、上位とつながない設定で入庫の指定をするもとが「上位」のときの起動の知らせ（「画面」なら知らせない） |
 | `HostLinkModeSettingTests.cs`・`HostConnectionSettingTests.cs`・`FlowHubSystemHostLinkTests.cs`・`PlanningPartTests.cs` | 上位との連携のモードと、上位との通信の設定（上位の URL、キー、確かめの間隔）を読むこと、誤っていたら起動を止めること、搬送計画を組み込むかどうか。上位の URL へ報告が届くこと、届かなければ切れていると知らせて戻ること、上位からの窓口のキーの確かめ、インテグレーテッドのときの窓口、画面が今のモードと上位との通信の様子を HTTP と SignalR で読めること |
 | `FlowHubSystemWorkStandardTests.cs` | ワークのスタンダードの組み立て（搬送計画を組み込まず上位との連携を組み込む、上位の頼みを配車へ頼む、上位の役割の操作を断る、装置とローダーの知らせを受けない、画面の取りやめと停止を上位へ報告する、AGV の一覧の問い合わせと AGV の警報、報告を捨てたことを画面で知らせる、仮の上位から頼んで運び終えるまでの報告が順に届く、HTTP の窓口からキーを付けて頼む・問い合わせる・取りやめる、所在だけの手直しと上位への報告）と、インテグレーテッドのときに、割り当て前のワークの搬送を画面で取りやめたら、ワークの搬送計画が記録を消して予約を解くこと |

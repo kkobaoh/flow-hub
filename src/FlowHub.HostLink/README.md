@@ -1,10 +1,10 @@
 # 上位との連携（FlowHub.HostLink）
 
-上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークのスタンダードの、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。**ワークのコネクテッドの「知らせを受けて待たせる」** もあります（M2d-1：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる）。**ワークのコネクテッドの「先回り」と、時間の実績** もあります（M2d-2：装置ごとの加工の時間の実績から、加工が終わる時刻を見積もり、配車へ「空の AGV を寄せておいて」と頼む。装置の待ち時間の実績）。上位との通信の形（JSON、HTTP）は、外部との窓口（[FlowHub.Gateway](../FlowHub.Gateway/README.md)）にあります（M2b。形式は [docs/host-protocol.md](../../docs/host-protocol.md)）。このコンテキストは、通信の形を知らず、窓口（`IHostWorkLink`）とポート（`IHostReportSink`）だけを見せます。消耗品の頼みは、まだありません（M2c）。モードの呼び方は、スタンダード・コネクテッド・インテグレーテッドです（2026-12-15 に決定）。**ワークのインテグレーテッドで上位と通信する口（セルとしての窓口）** もあります（docs/plan.md の M7。2026-12-15）：上位とつなぐ設定（`HostLink:WorkHost=Linked`）のときは、搬送の頼みの窓口の代わりに、セルとしての窓口（`IHostCellLink`。上位から入庫の指定を受け、1台の装置として報告する）を組み込みます。上位とつながないインテグレーテッド（既定）のときは、このコンテキストを組み込みません。セルとしての窓口の図と説明は、下の「セルとしての窓口（インテグレーテッドで上位とつなぐ）」にまとめています。2026-12-15 時点のコードから描いています。
+上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークのスタンダードの、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。**ワークのコネクテッドの「知らせを受けて待たせる」** もあります（M2d-1：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる）。**ワークのコネクテッドの「先回り」と、時間の実績** もあります（M2d-2：装置ごとの加工の時間の実績から、加工が終わる時刻を見積もり、配車へ「空の AGV を寄せておいて」と頼む。装置の待ち時間の実績）。上位との通信の形（JSON、HTTP）は、外部との窓口（[FlowHub.Gateway](../FlowHub.Gateway/README.md)）にあります（M2b。形式は [docs/host-protocol.md](../../docs/host-protocol.md)）。このコンテキストは、通信の形を知らず、窓口（`IHostWorkLink`）とポート（`IHostReportSink`）だけを見せます。**消耗品のスタンダード**（M2c。2026-12-16）もあります：上位から入れ物（プレート）の搬送の頼みを受け（`IHostConsumableLink`）、入れ物の記録（消耗品の管理の `IContainerLedger`）を使って運び、報告します。図と説明は、下の「消耗品のスタンダードの窓口」にまとめています。ワークと消耗品の窓口は、ロックの包み（`HostLinkLock`）、頼みの共通の決まり（`HostRequestRules`）、進み具合の決まり（`HostProgressRules`）、報告の帳面（`HostReportChannel`。連番を1つにつなげる）を分け合います。モードの呼び方は、スタンダード・コネクテッド・インテグレーテッドです（2026-12-15 に決定）。**ワークのインテグレーテッドで上位と通信する口（セルとしての窓口）** もあります（docs/plan.md の M7。2026-12-15）：上位とつなぐ設定（`HostLink:WorkHost=Linked`）のときは、搬送の頼みの窓口の代わりに、セルとしての窓口（`IHostCellLink`。上位から入庫の指定を受け、1台の装置として報告する）を組み込みます。上位とつながないインテグレーテッド（既定）のときは、このコンテキストを組み込みません。セルとしての窓口の図と説明は、下の「セルとしての窓口（インテグレーテッドで上位とつなぐ）」にまとめています。2026-12-15 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
-- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、交通整理、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、受け渡す相手、配車、交通整理、マップ、BuildingBlocks です。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
+- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、交通整理、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、消耗品の管理（消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベント）、受け渡す相手、配車、交通整理、マップ、BuildingBlocks です。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
 - 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」と「インテグレーテッドで上位と通信する（1台の装置として）」（確認の前に仮に決めて、まだ確認していないものは docs/open-issues.md の確認待ち C12・C13）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
@@ -771,6 +771,131 @@ classDiagram
     queue ..> sent : 連番は続きから
 ```
 
+## 消耗品のスタンダードの窓口
+
+消耗品のモードがスタンダード（`HostLink:ConsumableMode=Standard`）のときに、組み立てが組み込む窓口（`HostConsumableLinkService`。`IHostConsumableLink`）です（2026-12-16。M2c）。上位は、入れ物（プレート）を1つずつの ID で運ぶよう頼みます。仕様は docs/domain/host-link.md「消耗品のスタンダード」、通信の形は [docs/host-protocol.md](../../docs/host-protocol.md) の「消耗品の入れ物の搬送（消耗品のスタンダード）」です。仮に決めたものは、確認待ち C14 です。
+
+- ワークの窓口とは別に組み込み、ワークのモードとは独立です（ワークがスタンダードでも、インテグレーテッドでも）。同じ報告の帳面（`HostReportChannel`）に足すので、連番は1つにつながります。
+- AGV の3つの警報と全体の状態の報告は、ワークの窓口が報告するとき（ワークがスタンダードかコネクテッド）は任せ（`HostSystemReporting.LeftToWorkLink`）、そうでなければ、この窓口が報告します（`Reports`）。
+- 入れ物の記録と受け渡し（許可に ID を添える、完了で照合する）は、消耗品の管理（`ContainerLedger`）が受け持ちます。この窓口は、頼みの判断（`HostContainerTransportRules`）、配車への搬送の頼み（要求元 `hostlink-consumables`）、取りやめ、外へ出た知らせ、問い合わせ、イベントを報告にすることを受け持ちます。
+
+### システム構成（消耗品のスタンダード）
+
+```mermaid
+flowchart LR
+    Gateway["FlowHub.Gateway<br/>（/host/consumables/… を写す）"]
+    Api["FlowHub.Api<br/>（ConsumableHostLinkPart で組み込む、<br/>報告の帳面を1つ開いて分け合う）"]
+    subgraph hostlink["FlowHub.HostLink"]
+        Service["Application<br/>HostConsumableLinkService、HostConsumableSubscriptions、<br/>HostLinkLock、HostReportChannel"]
+        Rules["Domain<br/>HostContainerTransportRules、HostContainerCommand、<br/>HostRequestRules、HostProgressRules"]
+        Repo["Infrastructure<br/>DbHostContainerCommandRepository（container_commands）"]
+    end
+    Consumables["FlowHub.Consumables.Contracts<br/>（IContainerLedger、入れ物のイベント）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（搬送を頼む・取りやめる、搬送のイベント）"]
+    Traffic["FlowHub.Traffic.Contracts<br/>（AGV の警報、IAgvDirectory）"]
+    Sink["IHostReportSink<br/>（Gateway の HttpHostReportSink か、仮の上位）"]
+
+    Gateway -->|"IHostConsumableLink"| Service
+    Api --> Service
+    Service --> Rules
+    Service --> Repo
+    Service -->|"記録を作る・取り除く・読む"| Consumables
+    Service -->|"搬送を頼む・取りやめる"| Dispatching
+    Service --> Traffic
+    Service -->|"報告を送る"| Sink
+    Consumables -.イベント（所在が変わった、取り除いた、照合の食い違い、許可の断り）.-> Service
+    Dispatching -.イベント（割り当て、積んだ、終わった、取りやめた、中断した）.-> Service
+```
+
+### ユースケース（消耗品のスタンダード）
+
+```mermaid
+flowchart LR
+    Host["上位システム"]
+    Screen["画面（組み立て）"]
+    DispatchingA["配車（イベント）"]
+    ConsumablesA["入れ物の記録（イベント）"]
+    subgraph hostlink["FlowHub.HostLink（消耗品のスタンダード）"]
+        C1(["入れ物の搬送を頼む<br/>（受けるか断るか。知らない ID は搬送元に記録する）"])
+        C2(["頼みを取りやめる"])
+        C3(["入れ物が外へ出たと知らせる"])
+        C4(["今ある搬送と入れ物の所在を問い合わせる"])
+        C5(["進み具合・所在の変化・照合の結果・警報を報告する"])
+        C6(["画面の取りやめ・取り除いたを報告にする"])
+    end
+    Host --> C1
+    Host --> C2
+    Host --> C3
+    Host --> C4
+    Screen --> C6
+    DispatchingA --> C5
+    ConsumablesA --> C5
+```
+
+### ドメインモデル（消耗品のスタンダード）
+
+```mermaid
+classDiagram
+    direction LR
+    class HostConsumableLinkService {
+        <<Application>>
+        RequestTransportAsync()
+        CancelAsync()
+        ReportTakenOutAsync()
+        Transports()
+        ContainerLocations()
+    }
+    class HostContainerTransportRules {
+        <<Domain>>
+        Decide(頼み, 今の様子) Replay・Refuse・Carry
+    }
+    class HostContainerCommand {
+        <<Domain>>
+        Request
+        Source
+        Transport
+        Answer
+        Progress
+        Advance()
+        AssignAgv()
+    }
+    class HostReportChannel {
+        <<Application>>
+        報告の帳面を、ワークの窓口と分け合う
+    }
+    class IContainerLedger {
+        <<Consumables.Contracts>>
+    }
+    HostConsumableLinkService ..> HostContainerTransportRules : 判断させる
+    HostConsumableLinkService --> HostContainerCommand : コマンド ID ごとに覚える
+    HostConsumableLinkService --> HostReportChannel : 報告を足す
+    HostConsumableLinkService --> IContainerLedger
+```
+
+### オブジェクト（消耗品のスタンダード）
+
+上位の頼み C-1（入れ物 P-1 を ST0001 から AA0001 へ）を受けて、AGV が ST0001 で積み終えた瞬間です（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+    class c1["C-1 : HostContainerCommand"] {
+        入れ物 = P-1（BLADE-PLATE）
+        搬送元 = ステーション ST0001
+        搬送先 = 装置 AA0001
+        搬送 = #31
+        進み具合 = loaded
+    }
+    class r1["連番 4 : 報告"] {
+        transportProgress（C-1、P-1、loaded）
+    }
+    class r2["連番 5 : 報告"] {
+        containerLocation（P-1、ST0001 → agv）
+    }
+    c1 ..> r1
+    c1 ..> r2
+```
+
 ## DB のテーブル
 
 | テーブル | 中身 |
@@ -779,12 +904,15 @@ classDiagram
 | `reports` | 上位へ届く前の報告（連番ごと）。時刻、中身の種類と、種類ごとの項目。届いたら消します。セルとしての報告のために、列 `Recipe`（レシピの名前。「指定を受けた」だけ）、`Step`（何番めの工程か。工程の進み具合だけ）、`TransportId`（このシステムの搬送の番号。セルの中の搬送の様子だけ）を足しました（2026-12-15。ほかの報告では空）。 |
 | `designations` | 上位から受けた入庫の指定（コマンド ID ごと。セルとしての窓口。2026-12-15 に追加）。ワークの ID、レシピ、サイズ、優先度（順位なしなら空）、受けたときに返した答え（`Answered`）、今の様子（`Status`：入庫を待っている、当てた、取り消した、入庫のときに当てられなかった）、受けた時刻。入庫を待って覚えている指定も、使い終えた指定も残します（同じコマンド ID の指定に、前の答えを返すため）。断った指定は、残しません。 |
 | `report_counters` | 最後に付けた報告の連番（1行）。報告がすべて届いて消えても、続きから付けるため。 |
+| `container_commands` | 受けた入れ物の頼み（コマンド ID ごと。消耗品のスタンダード。2026-12-16 に追加）。入れ物の ID、種類、搬送先、添えた搬送元・優先度・必要時刻、搬送元、配車の搬送、返した答え、進み具合、待っているわけ、終わったか、受けた時刻。入れ物の報告は `reports` に、ワークの報告と同じ列（ワークの ID の列に入れ物の ID）で残し、種類（`containerProgress`・`containerLocation`・`containerIdMismatch`）で分けます。 |
 | `heard_equipment` | 知らせを受けたことのある相手（装置かローダー。種類とシリアルナンバーごと。コネクテッド）。まだ使っていない「受け入れできる」の知らせを受けた時刻（なければ空）と、受けたことのある知らせの種類（`HeardSignals`：`acceptance`・`work`・`both`。2026-12-15 に追加）。行がなければ、知らせをまだ一度も受けていません。 |
 | `signaled_works` | 相手が知らせてきたワーク（装置は「加工が終わった」、ローダーは「入庫した」。コネクテッド）。相手、ワークの ID、知らせの順。運び出したら（ローダーは、取り出されても）消します。 |
 | `process_runs` | 装置の加工の時間の実績（装置のシリアルナンバーと、古いほうからの順。コネクテッド）。始まり（AGV が降ろし終えた時刻）と終わり（「加工が終わった」を受けた時刻）。装置ごとに、直近 5回だけを残します（足すたびに、その装置のぶんを丸ごと入れ替える）。 |
 | `pickup_waits` | 装置から取りに来るまで待った実績（コネクテッド）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
-- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`、`HostLinkStage2`、`HostLinkPreposition`、`HostLinkHeardSignals`、`HostLinkCell`）。SQLite は、今のモデルからテーブルを作ります。
+- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`、`HostLinkStage2`、`HostLinkPreposition`、`HostLinkHeardSignals`、`HostLinkCell`、`HostLinkContainerCommands`）。SQLite は、今のモデルからテーブルを作ります。
+  - `HostLinkContainerCommands`（2026-12-16）は、テーブル `container_commands` を作ります。
+- 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`（DB を使わないときは `InMemoryHostLink.CreateReportsAsync`）で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません（`SharesReports`）。
   - `HostLinkCell`（2026-12-15）は、テーブル `designations` を作り、`reports` に `Recipe`・`Step`・`TransportId` の列を足します（今ある行は、どれも空）。
   - `HostLinkHeardSignals`（2026-12-15）は、`heard_equipment` に `HeardSignals` の列を足します。今ある行は、覚えている知らせから決めます：「受け入れできる」だけを覚えていれば `acceptance`、知らせてきたワークだけを覚えていれば `work`、両方を覚えているときと、どちらも覚えていない（決められない）ときは `both`（今までどおり、どちらの知らせも待つ）。
 - スタンダードで開いたときは、`heard_equipment`・`signaled_works`・`process_runs`・`pickup_waits` を読みません（コネクテッドで残した覚えがあっても、待たせず、先回りもしません）。
@@ -795,7 +923,7 @@ classDiagram
 
 | キー | 中身 | 既定 |
 |---|---|---|
-| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `Standard`・`Connected`・`Integrated`、消耗品は `Integrated` だけを選べます。 | `Integrated` |
+| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `Standard`・`Connected`・`Integrated`、消耗品は `Standard`・`Integrated` を選べます。 | `Integrated` |
 | `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか（組み立ての設定 `WorkHostSetting`）。`None`（つながない。このコンテキストを組み込まない）か `Linked`（つなぐ。セルとしての窓口を組み込む）。読めない値と、つなぐのに上位の URL かキーがないときは、起動を止めます。スタンダード・コネクテッドでは、読みません。 | `None` |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
@@ -824,5 +952,8 @@ classDiagram
   - `HostLinkDatabaseTests.cs`：受けた頼み（配車へ頼んでいないものも）と報告、装置とローダーの知らせの覚え、時間の実績、上位から受けた指定（入庫を待っているものも、使い終えたものも）、セルとしての報告を DB（SQLite）に残して読み直す
   - `HostCellRulesTests.cs`：セルとしての窓口の判断の表（指定を受けるか断るかと確かめる順、同じコマンド ID、ワークの記録の断りを通信の言葉にする、指定の取り消し、画面から指定できるか、だれが止めたか、所在の変化を報告にする決まり、ワークの様子、作れない報告）
   - `HostCellLinkServiceTests.cs`：セルとしての窓口（入庫のあとの指定と入庫の前の指定、再起動しても残る、入庫のときに当てられなかった指定、同じコマンド ID、画面で指定する現場、切れているあいだだけの画面からの指定、指定の取り消し、優先度の変更、工程を順に加工して取り出されるまでの報告の順、報告しない搬送と重なった知らせ、警報、スタートと停止とだれが止めたか、問い合わせ。ワークの管理は本物、運転状態のポートと交通整理と上位は代わり。現場は `HostCellSite.cs`、ワークの動かし方は `HostCellTestWorks.cs`）
+  - `HostContainerTransportRulesTests.cs`：消耗品のスタンダードの、入れ物の頼みを受けるか断るかの判断の表（確かめる順、知らない ID の記録、種類、搬送先が受けられるか、キャリア、同じコマンド ID）
+  - `HostConsumableLinkServiceTests.cs`：消耗品のスタンダードの窓口（頼みから運び終えるまでの報告の順、照合の食い違い、取りやめ、外へ出た知らせと画面の取り除いた、問い合わせ、AGV の警報と運転の状態をワークの側に任せる、再起動。入れ物の記録は本物、配車と交通整理と上位は代わり。現場は `HostConsumableSite.cs`）
+  - `HostConsumableDatabaseTests.cs`：受けた入れ物の頼みと入れ物の報告を DB（SQLite）に残して読み直す、ワークと報告の帳面を分け合う
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
 - 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`HostConnectionSettingTests.cs`、`WorkHostSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStandardTests.cs`、`FlowHubSystemWorkConnectedTests.cs`、`FlowHubSystemWorkPrepositionTests.cs`、`FlowHubSystemWorkCellTests.cs`）にあります。通信の形のテストは `tests/FlowHub.Gateway.Tests`（`HostEndpointsTests.cs`、`HostCellEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）、仮の上位のテストは `tests/FlowHub.Simulator.Tests/HostSimulatorTests.cs` です。AGV を実際に走らせて通す確かめは `tests/FlowHub.LayoutSimulator.Tests`（`WorkHostLinkRunTests.cs`、`WorkCellRunTests.cs`）、PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

@@ -13,8 +13,10 @@ flowchart LR
     ToolPlanning["FlowHub.ToolPlanning<br/>（不足と回収を聞く、予約を付ける、<br/>ステーションに出す ID とプレートを頼む）"]
     Api["FlowHub.Api<br/>（画面の操作、構成の編集、画面への様子、<br/>これまでの動きを消すタイマー、<br/>シミュレーターの知らせを渡す）"]
     Simulator["FlowHub.Simulator<br/>（ステーション・上位システムの代わり）"]
+    HostLink["FlowHub.HostLink<br/>（消耗品のスタンダード：入れ物の搬送の頼み、<br/>所在の報告）"]
 
     subgraph consumables["FlowHub.Consumables"]
+        Containers["Application（消耗品のスタンダード）<br/>ContainerLedger（入れ物の記録と受け渡し）、<br/>ContainerSubscriptions。Domain：ContainerBook、ContainerSites"]
         Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning、IStationGateway、IUpstreamGateway、<br/>IConsumablesStore、所在、ID、受け渡しの中身、イベント"]
         Service["Application<br/>ConsumablesService（入り口）、ConsumablesState（状態とロック）、<br/>役割ごとのクラス（StationDesk ほか）、ConsumablesSubscriptions"]
         Domain["Domain<br/>ConsumableLedger、ConsumablesCatalog、DeviceEvaluator、<br/>StockerEvaluator、SlotPlanner、ReplenishmentBook、<br/>PlateRequestBook、PlatePlaceBook、StationPlateStock、<br/>PlateMaking、PlateNeedFinder"]
@@ -42,6 +44,11 @@ flowchart LR
     Equipment -.イベント（受け渡しの完了 TransferReported）.-> Service
     Contracts -.イベント（在庫が変わった）.-> ToolPlanning
     Contracts -.イベント（食い違い、待っている、詰まり、登録のずれ など）.-> Api
+    HostLink -->|"IContainerLedger"| Contracts
+    Containers -.実装.-> Contracts
+    Containers -->|"許可に入れ物の ID を添える"| Equipment
+    Containers --> Repo
+    Contracts -.イベント（入れ物の所在が変わった、取り除いた、照合の食い違い）.-> HostLink
 ```
 
 - 装置・ステーション・上位システムとのやり取りは、すべてポートを通します。
@@ -88,7 +95,15 @@ flowchart LR
         U19(["受け渡しの途中で取りやめた搬送のものを所在不明にする"])
         U20(["プレートの応答がなければ知らせる"])
         U21(["古いこれまでの動きを消す"])
+        U22(["入れ物の記録を作る・取り除く・所在を直す<br/>（消耗品のスタンダード）"])
+        U23(["入れ物の ID を添えて許可を出し、<br/>完了で照合して所在を変える（スタンダード）"])
     end
+
+    HostLinkA["上位との連携（スタンダード）"]
+    HostLinkA --> U22
+    Operator --> U22
+    DispatchingA --> U23
+    EquipmentA --> U23
 
     Operator --> U1
     Operator --> U2
@@ -237,6 +252,49 @@ classDiagram
 - `DeviceSerialNumber`・`StationSerialNumber` と装置の種類（`DeviceKind`）は、`FlowHub.Equipment.Contracts` の型です。ID は、どれも値の型です（`ConsumableId`、`VarietyId`、`ProcessTypeId`、`PlateTypeId`、`PlateRequestId`、`SlotRef`）。
 - 配車に渡す文字の参照は、型の中に閉じ込めています。受け渡しの相手は Equipment の `TransferPartnerReference`（ここでは `Endpoints` が包む）、プレートの荷は `PlateCargo`（`plate:番号`）と `PlacedPlateCargo`（`placed-plate:置き場所:装置`）です。
 
+消耗品のスタンダードの入れ物の記録（2026-12-16。下の「消耗品のスタンダードの入れ物の記録」）は、上の消耗品の記録とは別の集約です。
+
+```mermaid
+classDiagram
+    direction LR
+    class ContainerLedger {
+        <<Application>>
+        Containers()
+        RegisterFoundAsync()
+        RemoveAsync()
+        CorrectPlaceAsync()
+        OnTransferPermissionRequestedAsync()
+        OnTransferReportedAsync()
+        OnTransportCanceledAsync()
+    }
+    class ContainerBook {
+        <<Domain・集約>>
+        Restore() 再起動で AGV の中を所在不明に
+        Register() Remove() Move()
+        CheckTransfer() Grant() Decide() Complete() Abandon()
+    }
+    class ContainerSites {
+        <<Domain>>
+        Setup(構成, プレートを運ぶキャリア)
+    }
+    class ContainerRecord {
+        <<Contracts>>
+        ContainerId Id
+        PlateTypeId Kind
+        ContainerLocation Location
+    }
+    class ContainerLocation {
+        <<Contracts>>
+        ContainerAt(ContainerPlace) ステーションか装置
+        ContainerInAgv(TransportId)
+        ContainerLost(わけ)
+    }
+    ContainerLedger --> ContainerBook
+    ContainerLedger ..> ContainerSites
+    ContainerBook "1" o-- "*" ContainerRecord
+    ContainerRecord --> ContainerLocation
+```
+
 ## オブジェクト
 
 AA0001（スロット6）に DR-5 を3個置く設定で、1個足りず、ST0001 の T-0101 を届ける予約を付けた瞬間です（値は例）。
@@ -286,6 +344,31 @@ classDiagram
     c3 ..> dev1
     c1 ..> st1
     needs ..> dev1
+```
+
+消耗品のスタンダードで、上位の頼み C-1（入れ物 P-1 を ST0001 から AA0001 へ）の搬送 #31 が、ST0001 で積み終えた瞬間です（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+    class p1["P-1 : ContainerRecord"] {
+        種類 = BLADE-PLATE
+        所在 = ContainerInAgv(#31)
+    }
+    class p3["P-3 : ContainerRecord"] {
+        種類 = BLADE-PLATE
+        所在 = ContainerLost(idMismatch)
+    }
+    class grant["#31 の降ろす許可 : 覚え"] {
+        入れ物 = P-1
+        相手 = 装置 AA0001
+    }
+    class site["AA0001 : ContainerSite"] {
+        受け渡しパネル = D1
+        受ける種類 = BLADE-PLATE
+    }
+    grant ..> p1
+    grant ..> site
 ```
 
 ## 主な型と入り口
@@ -409,6 +492,8 @@ classDiagram
 | `ReplenishmentOverdue` | 補充を頼んでから、決まった時間たっても入庫されない（品種ごとに、待ちはじめから1回） |
 | `ConsumableTransportWaiting`、`PlateTransportWaiting`、`PlateShortageNoticed`、`StockerJammed` | 搬送を頼めずに待っている、作れない、詰まっている（基本の原則5） |
 | `DeviceRegistrationDiverged`、`StationRegistrationDiverged` | 登録と消耗品の設定が、ずれたまま残った |
+| `ContainerLocationChanged`、`ContainerRemoved` | 消耗品のスタンダード：入れ物の所在が変わった、記録から外した（`Containers.cs`） |
+| `ContainerTransferMismatched`、`ContainerTransferNotGranted`、`ContainerTransferGrantFailed` | 消耗品のスタンダード：完了の ID が約束と違った、許可を出さなかった、許可を送れなかった |
 
 ## DB のテーブル
 
@@ -417,6 +502,7 @@ classDiagram
 - 構成：`devices`・`stations`（シリアルナンバーだけ。受け渡しパネルと装置の種類は、スキーマ `equipment` から読む）、`device_stockers`、`device_slot_ranks`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
 - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
+- 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）
 
 マイグレーションは `Infrastructure/Migrations` にあります（PostgreSQL 用だけ）。
 
@@ -437,6 +523,17 @@ classDiagram
 - 残さないもの：届ける・回収する予約、許可を出して完了を待つ受け渡し、断った許可、段取り替えのエラー、知らせたことの覚え。搬送が残らないので、スタートしたら搬送計画が判断し直します。
 - 記録で AGV の中にあった消耗品は、どこにあるか決まらないので、所在不明にして人の確認を待ちます（基本の原則2）。
 - 届ける搬送を頼んでいたプレートの頼みは、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直し、積んでいたら（載っているものが AGV の中）頼みを終えます（D9）。終えた頼みは `PlatesLostOnRestart` で返し、組み立てがログと画面で知らせます。終えた頼みの届け先の置き場所は「確かめてください」にし（DB にも残す）、人が装置の画面で解く（`ResolvePlaceCheckAsync`）まで、プレートを頼みません（RX-21）。
+
+## 消耗品のスタンダードの入れ物の記録（2026-12-16）
+
+消耗品のスタンダード（docs/domain/host-link.md「消耗品のスタンダード」）では、上位が入れ物（プレート）を1つずつの ID で運ぶよう頼みます。このときだけ使う、消耗品の記録とは別の集約です（組み立てが `ConsumablesDatabase.OpenContainerLedgerAsync` か `InMemoryContainers.CreateAsync` で開きます。インテグレーテッドでは開きません）。
+
+- **持つもの**：入れ物の ID・種類（プレートの種類）・所在（ステーションか装置、AGV の中、所在不明とわけ）だけ。載っている消耗品は知りません。
+- **入り口**（`IContainerLedger`。使うのは上位との連携と、組み立ての画面の窓口）：`Containers`、`Setup`（運ぶために要る構成の写し：受けられる種類、受け渡しパネル、プレートを運ぶキャリア。決め方は `ContainerSites`）、`RegisterFoundAsync`（知らない ID を、添えた搬送元に記録する）、`RemoveAsync`（取り除いた・外へ出た）、`CorrectPlaceAsync`（所在不明か AGV の中の入れ物の所在を直す）。
+- **受け渡し**：配車の `TransferPermissionRequested` で、上位の頼みの搬送（要求元 `hostlink-consumables`）なら、記録と合うかを確かめて、入れ物の ID を添えた許可（`ContainerTransferContents`）を窓口から出します。合わなければ出さずに `ContainerTransferNotGranted`、送れなければ `ContainerTransferGrantFailed`。完了（`TransferReported` の `ContainerTransferred`）で、知らせた ID を照合し、合えば所在を変え（積んだら AGV の中、降ろしたら相手）、違えば約束した入れ物を所在不明にして `ContainerTransferMismatched` を公開します。受け渡しの途中で取りやめた入れ物は所在不明にします。
+- **ロック** は `ContainerLedger` の中の1つで、消耗品の記録のロックとは別です（構成の写しを読むときだけ、消耗品の管理のロックを取ります。順番は、入れ物 → 消耗品の管理）。保存してからメモリーを変え、ロックを外してからイベントを公開し、許可を送ります。
+- **再起動**：AGV の中にあった入れ物は、所在不明（`restarted`）にして残し直し、組み立てがログと画面で知らせます（`LostOnRestart`）。
+- テスト：`ContainerBookTests`、`ContainerSitesTests`、`ContainerLedgerTests`、`ContainerSubscriptionsTests`、`ContainerStoreTests`。
 
 ## 置き場所の「確かめてください」（RX-21）
 

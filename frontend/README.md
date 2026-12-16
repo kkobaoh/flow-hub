@@ -61,7 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
-  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークの中身は送らず、上位の役割の操作は `leftToHost` で断る。中断した上位の頼みの搬送 #21 があり、やり直しは `leftToHost` で断って、取りやめは受ける）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み（行の「取りやめ」で取りやめられる）。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
+  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークの中身は送らず、上位の役割の操作は `leftToHost` で断る。中断した上位の頼みの搬送 #21 があり、やり直しは `leftToHost` で断って、取りやめは受ける）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=consumableStandard` を付けると、消耗品の搬送がスタンダードの現場です（入れ物 3つ：ステーション、AGV の中、所在不明。入れ物の搬送 #31。様子 `containers`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み（行の「取りやめ」で取りやめられる）。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -160,6 +160,7 @@ flowchart LR
 | `configuration` | 消耗品の構成と、ワークの設定 | `tool/api/configurationSnapshot.ts` | 消耗品の構成 |
 | `works` | ワークの一覧と、指定や手直しで選べるもの | `work/api/worksSnapshot.ts` | ワーク |
 | `workWatch` | ワークのコネクテッドの見える化（装置とローダーの様子、待たせている上位の頼み、先回りで寄せている AGV、装置の待ち時間の実績）。コネクテッドでなければ、どれも空 | `work/api/workWatch.ts` | ワーク、搬送の一覧、マップ |
+| `containers` | 消耗品のスタンダードの入れ物の一覧（ID・種類・所在）。インテグレーテッドなら空 | `tool/api/containers.ts` | 消耗品の検索と手入力（消耗品のスタンダードのとき） |
 
 届いてから画面に出るまでの流れです。
 
@@ -196,7 +197,7 @@ flowchart LR
 
 | ファイル | 受け持つこと |
 | --- | --- |
-| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、インテグレーテッド・スタンダード・スタンダードで通信が切れている・コネクテッド、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
+| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、インテグレーテッド・スタンダード・スタンダードで通信が切れている・コネクテッド・消耗品のスタンダード、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワーク、入れ物を持ちます。 |
 | `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。送るときは、本物と同じ `deliverSnapshot` で、種類ごとの `parse…` に通します。 |
 | `mockSnapshots.ts` | 世界から、**サーバーと同じ形の様子の JSON** を作る関数（`snapshotsOf`。項目の名前はサーバーと同じ `serialNumber` など、日時は文字列）。 |
 | `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |
@@ -246,6 +247,7 @@ flowchart LR
         U10(["消耗品を出庫する・要確認を直す・<br/>指名する・指名を取り消す・<br/>補充の待ちを 0 に戻す"])
         U11(["入庫したワークに指定する・優先度を変える<br/>（ワークが上位と連携していれば、出さない）"])
         U12(["ワークを手直しする（仮の ID を直す、所在を直す、<br/>取り除いた、加工のリクエストを出し直す。<br/>上位と連携していれば、出し直しは出さない）"])
+        U21(["入れ物の一覧を見て、所在を直す・取り除く<br/>（消耗品のスタンダード）"])
         U13(["AGV をオートと割り当て停止に切り替える"])
         U14(["AGV を操作する（マニュアル・ロック・切り離し、<br/>アラームクリア、位置リセット、マニュアル操作）"])
         U15(["在庫を手入力で登録する・直す・消す、<br/>置き場所の確かめてくださいを解く"])
@@ -268,6 +270,7 @@ flowchart LR
     Operator --> U10
     Operator --> U11
     Operator --> U12
+    Operator --> U21
     Operator --> U13
     Maintainer --> U14
     Maintainer --> U15
@@ -300,7 +303,7 @@ flowchart LR
     - `App` は、今のモード（`workLeftToHost`）に加えて、届いた様子が「上位に任せている」（`works` の `contentsLeftToHost`、`configuration` の `workDesignationSource` の `leftToHost`）なら、出さない側にそろえます（モードの様子と入れ違いに届いたときに、上位の役割の操作を出さないため）。
     - 見本（`mockSnapshots.ts`）も、上位と連携している見本では、サーバーと同じ形にして送ります（世界の持ち方は変えず、送る形にするときに中身を落とす）。
   - **中断した上位の頼みの搬送**（サーバーが送る搬送の `hostRequested`）は、やり直せない中断（`TransportStatus` の `retry: 'leftToHost'`。`transportsSnapshot.ts` の `statusOf`）にします。搬送の一覧（`DispatchPage`）は、その行に「やり直す」を出さず（`transports.ts` の `leftToHost`）、取りやめだけを出して、上位システムの次の頼みを待つ旨を出します。サーバーがやり直しを断った結果（`leftToHost`）は、`interruptedNotice` が文にします。
-  - 消耗品の画面の出し分けは、まだありません（消耗品のスタンダードを作るとき）。
+  - **消耗品のスタンダード**（`hostLink` の `consumableMode` が `standard`。判定は `consumableLeftToHost`。2026-12-16。文は docs/screens.md）：消耗品の検索と手入力の画面（キー `consumables`）は、消耗品の記録の代わりに、入れ物の一覧（`pages/ContainersPage.tsx`。様子 `containers`、読み方と送り方は `features/tool/api/containers.ts`）を出します。所在不明か AGV の中の入れ物の所在を直す（ステーションか装置を選ぶ）、取り除いた、を `ServerLink` の `operateContainers` で送ります（`POST /consumables/containers/{id}/location`・`remove`。パーミッションは `consumableCorrect`）。装置とストッカー・ステーションの在庫の画面は、上位が受け持つことだけを出します。消耗品の構成の画面は、品種のタブを出しません（`ToolSettingsPage` の `consumableLeftToHost`、`shownTabs`）。モードが届くまでは、消耗品の検索と手入力の画面は「読み込んでいます」のままです。搬送の一覧は、入れ物の搬送（`purpose: 'container'`）を「入れ物」の種類で、運ぶもの「入れ物 P-1（種類）」で出します（`transportsSnapshot.ts`）。見本は `?host=consumableStandard`。
 - **ワークのコネクテッドの見える化**（docs/domain/host-link.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
   - `workWatchOf` は、届く前も、空のものとして返します。どの画面も、中身がなければ何も足しません（スタンダード・インテグレーテッドの見た目を変えない）。
   - ワークの画面（`WorksPage` の `watch`）は、一覧の上に「装置とローダーの様子」の欄（`features/work/DeviceWatch.tsx` の `DeviceWatchSection`）を出します。装置のカードのあとに、ローダーのカード（`LoaderWatchSummary`：出庫を受け入れできるか、入庫して運ばれるのを待っているワーク、知らせをまだ受けていないこと。様子の札は `loaderConditions`）を並べます（2026-12-15。ローダーは、マップに描いていないので、地図には出しません）。1台ぶんの中身（`DeviceWatchSummary`：様子の札（`deviceConditions`。知らせをまだ受けていないことは、装置の `acceptSignals`・`finishSignals` から、知らせの種類ごとに出す。説明の文は `neverHeardNotes`）、加工中と取り待ちのワーク、加工が終わる見込み、先回りの AGV、待ち時間の実績）は、地図の装置のカード（`EquipmentCard` の `work`）でも同じものを使います。一覧の所在は、装置が「加工が終わった」と知らせたワークだけ、装置の知らせに合わせます（`watchedLocation`。ほかは、場所だけ）。
@@ -337,7 +340,7 @@ classDiagram
         connect(handlers)
         startSystem・stopSystem
         operateAgv・operateConsumables・
-        operateConfiguration・operateWorks・
+        operateConfiguration・operateWorks・operateContainers・
         operateAgvTypes・operateAgvRegistrations
         cancelTransport・retryTransport・
         cancelInterruptedTransport・retryTransferPermission・
@@ -351,13 +354,14 @@ classDiagram
         onConnection
         onSystemStatus・onHostLink・onAgvs・onMessages・onMap・
         onEquipment・onTransports・onConsumables・
-        onFleet・onConfiguration・onWorks
+        onFleet・onConfiguration・onWorks・
+        onWorkWatch・onContainers
         onUnreadable
     }
     class ServerView {
         <<useServer が持つ様子>>
         ConnectionState つながり
-        SnapshotView 種類ごとの様子（12 種類）
+        SnapshotView 種類ごとの様子（13 種類）
         SnapshotKind[] 最新ではない種類
     }
     class SnapshotView {
@@ -421,6 +425,16 @@ classDiagram
         ローダー・レシピ・ワークを運ぶキャリア・
         指定するのはだれか
     }
+    class ContainersSnapshot {
+        <<features/tool/api/containers>>
+        version 番号
+        ContainerData[] 入れ物（id・kind・place）
+        place：station・device・agv（搬送）・lost（わけ）
+    }
+    class ContainerCommand {
+        <<kind で分ける>>
+        place（ステーションか装置）・remove
+    }
     class Account {
         userId・roleName
         Permissions パーミッションの集まり
@@ -441,6 +455,8 @@ classDiagram
     WorksSnapshot "1" *-- "*" WorkView
     WorkCommand ..> ServerLink : operateWorks
     SnapshotView ..> HostLinkSnapshot : parseHostLink
+    SnapshotView ..> ContainersSnapshot : parseContainers
+    ContainerCommand ..> ServerLink : operateContainers
     Route ..> Account : 開けるかを pagePermission で確かめる
 ```
 
@@ -520,3 +536,31 @@ classDiagram
 - W-0103 の行には「優先度を変える」「所在を直す」「加工のリクエストを出し直す」「取り除いた」が出ます（要確認なので、所在を直せる）。
 - W-0104 の行には「優先度を変える」「所在を直す」「取り除いた」が出ます（AGV の中のワークも、異常のワークとして所在を直せる）。
 - TMP-000001 の行には「指定する」「ID を直す」「取り除いた」が出ます。
+
+消耗品のスタンダードの現場（`?host=consumableStandard`）で、保守の人が「消耗品の検索と手入力」の画面を開いた瞬間です（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+    class host["上位との連携 : HostLinkSnapshot"] {
+        consumableMode = standard
+    }
+    class list["入れ物の一覧 : ContainersSnapshot"] {
+        版 = 3
+    }
+    class p1["P-0001 : ContainerData"] {
+        所在 = ステーション ST0001
+    }
+    class p3["P-0003 : ContainerData"] {
+        所在 = 所在不明（ID の照合が合わなかった）
+    }
+    class t31["#31 : Transport"] {
+        種類 = 入れ物
+        運ぶもの = 入れ物 P-0002（BLADE-PLATE）
+    }
+    host ..> list : standard なので入れ物の一覧を出す
+    list *-- p1
+    list *-- p3
+```
+
+- P-0001 の行には「取り除いた」、P-0003 の行には「所在を直す」「取り除いた」が出ます。
