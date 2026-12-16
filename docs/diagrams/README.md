@@ -5,13 +5,10 @@
 | ファイル | 中身 |
 |---|---|
 | [domain-rules.md](domain-rules.md) | ドメインの決まりの図（登場するもの、消耗品の分け方と運び方、搬送の考え方と優先度、所在、届ける・回収するの判断、プレートの置き場所の移り変わり、プレート搬送のやり取り、ステーションの中、AGV の選び方、段取り替え、ID の照合）。domain.md（目次）と `domain/` のファイルを図にしたもの |
-| [usecase.md](usecase.md) | ユースケース図（ロールごとの人のアクターと、AGV・装置・ステーション・上位システム） |
-| [domain-model.md](domain-model.md) | ドメインモデル図（全体の概要。コンテキストの間のつながり） |
-| [object.md](object.md) | オブジェクト図（初期データで起動し、消耗品を届けている瞬間） |
-| [system-architecture.md](system-architecture.md) | システム構成図（利用者・現場・サーバー・DB と、サーバーの中のプロジェクトとスキーマ） |
+| [system-architecture.md](system-architecture.md) | システム構成図（利用者・現場・サーバー・DB と、サーバーの中のプロジェクトとスキーマ、つなぎが写す先） |
 
-
-- コンテキストの間の依存の向きは docs/architecture.md の図、開発のときのつながり（Vite、E2E、統合テスト）は docs/development.md の図にあります。
+- コンテキストの間の依存の向きは [docs/architecture.md](../architecture.md) の図、開発のときのつながり（Vite、E2E、統合テスト）は docs/development.md の図にあります。
+- ユースケース、ドメインモデル、オブジェクトの図は、プロジェクトごとの README に置きます（下の表。全体の図は 2026-12-16 にやめました）。
 
 ## プロジェクトごとの図
 
@@ -34,7 +31,7 @@
 | `FlowHub.ToolPlanning` | 消耗品の搬送計画（コンテキスト） | [src/FlowHub.ToolPlanning](../../src/FlowHub.ToolPlanning/README.md) |
 | `FlowHub.Works` | ワークの管理（コンテキスト） | [src/FlowHub.Works](../../src/FlowHub.Works/README.md) |
 | `FlowHub.WorkPlanning` | ワークの搬送計画（コンテキスト） | [src/FlowHub.WorkPlanning](../../src/FlowHub.WorkPlanning/README.md) |
-| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークのスタンダードと、コネクテッドのサーバー側） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md) |
+| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークのスタンダードとコネクテッド、インテグレーテッドで上位とつなぐセルとしての窓口、消耗品のスタンダード） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md) |
 | `FlowHub.Identity` | 利用者とロール（コンテキスト） | [src/FlowHub.Identity](../../src/FlowHub.Identity/README.md) |
 | `FlowHub.Notifications` | 画面のメッセージ（コンテキスト） | [src/FlowHub.Notifications](../../src/FlowHub.Notifications/README.md) |
 | `FlowHub.BuildingBlocks` | コンテキストの間のやり取りの部品 | [src/FlowHub.BuildingBlocks](../../src/FlowHub.BuildingBlocks/README.md) |

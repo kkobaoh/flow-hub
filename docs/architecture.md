@@ -51,6 +51,7 @@ flowchart TD
     Api --> Simulator
     Api --> Gateway
     Gateway --> Traffic
+    Gateway --> Map
     Gateway --> Consumables
     Gateway --> Dispatching
     Gateway -->|"DTO だけを使う"| Client
@@ -106,7 +107,7 @@ flowchart TD
 
 - Routing と PathPlanning 以外のコンテキストは、**`FlowHub.BuildingBlocks`** を参照してかまいません。**ルーティングと PathPlanning は BuildingBlocks にも依存しません。**
   - BuildingBlocks に入れるのは、**コンテキストの間のやり取りに使う技術的な部品だけ** です（`IIntegrationEvent`、`IEventSubscriber<T>`、`IEventPublisher`、イベントのメタデータ）。DDD の「設計の構成要素（Building Blocks）」とは別の意味です。
-  - **ドメインの概念は入れません。** ID の型（`AgvId`、`PanelId` など）も、その概念を持つコンテキストの `Contracts` に置きます（例：`AgvId` は交通整理、`PanelId` はマップ）。
+  - **ドメインの概念は入れません。** ID の型も、その概念を持つコンテキストの `Contracts` に置きます（`PanelId` はマップ、`AgvSerialNumber` は交通整理、`TransportId` は配車、`DeviceSerialNumber`・`StationSerialNumber`・`LoaderSerialNumber` は Equipment、`ConsumableId` は消耗品の管理、`WorkId` はワークの管理）。コンテキストの間では、この ID だけで指し合い、相手の内部の型は持ちません。
   - BuildingBlocks は、どのコンテキストも参照しません。
 
 - **全台の経路の計画（PathPlanning）も、ほかのコンテキストに依存しません**（BuildingBlocks にも、ルーティングにも依存しません）。ルーティングと同じく、状態を持たない計算に限り、自分専用の入力の形（ノードと辺のグラフ、AGV の姿勢など）を持ちます。ルーティングを既存システムのルート計算に差し替えても、影響を受けないようにするためです。
