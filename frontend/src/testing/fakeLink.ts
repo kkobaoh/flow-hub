@@ -13,6 +13,7 @@ import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResul
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
 import type { WorkCommand, WorkResult } from '../features/work/api/worksSnapshot';
+import type { ContainerCommand, ContainerResult } from '../features/tool/api/containers';
 
 type Command = 'start' | 'stop';
 
@@ -55,6 +56,10 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
   readonly workCommands: readonly WorkCommand[];
   /** ワークの操作の結果を決める（既定は saved）。 */
   respondToWorks(result: WorkResult): void;
+  /** 入れ物へ送られた操作（消耗品のスタンダード）。 */
+  readonly containerCommands: readonly ContainerCommand[];
+  /** 入れ物の操作の結果を決める（既定は、受け付けたときの結果）。 */
+  respondToContainers(result: ContainerResult): void;
   /** 形の正しくない様子が届いたことにする。 */
   emitUnreadable(kind: SnapshotKind): void;
   /** 消耗品の構成へ送られた操作。 */
@@ -174,6 +179,8 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   let mapPublish: MapPublishOutcome = { result: 'published', version: 2, agvs: [] };
   let configurationResult: ConfigurationResult = 'saved';
   let workResult: WorkResult = 'saved';
+  const containerCommands: ContainerCommand[] = [];
+  let containerResult: ContainerResult | null = null;
 
   const emitters = Object.fromEntries(
     snapshotKinds.map((kind) => [emitterName(kind), (snapshot: never) => handlers && snapshotHandler(handlers, kind)(snapshot)]),
@@ -324,6 +331,14 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
         return Promise.resolve(answer);
       }
       return new Promise((resolve) => held.push(() => resolve(answer)));
+    },
+    containerCommands,
+    respondToContainers(next) {
+      containerResult = next;
+    },
+    operateContainers(command) {
+      containerCommands.push(command);
+      return Promise.resolve(containerResult ?? (command.kind === 'place' ? 'corrected' : 'saved'));
     },
     operateConfiguration(command) {
       configurationCommands.push(command);

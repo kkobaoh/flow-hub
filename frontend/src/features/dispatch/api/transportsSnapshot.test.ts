@@ -158,6 +158,17 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     expect(toTransports([{ ...parsed, work: { ...work, recipe: 'R1', completedSteps: 1, totalSteps: 3 } }])[0]?.cargo).toBe('ワーク W-1');
   });
 
+  it('消耗品の入れ物の搬送（消耗品のスタンダード）は、運ぶものに入れ物の ID と種類を出す（種類がわからなければ ID だけ）', () => {
+    const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'container', method: null, cargo: [{ variety: null, count: 1 }], hostRequested: true, container: { id: 'P-1', kind: 'BLADE' } }] })
+      .transports[0]!;
+
+    expect(parsed.container).toEqual({ id: 'P-1', kind: 'BLADE' });
+    expect(toTransports([parsed])[0]).toMatchObject({ kind: '入れ物', cargo: '入れ物 P-1（BLADE）' });
+    expect(toTransports([{ ...parsed, container: { id: 'P-1', kind: null } }])[0]?.cargo).toBe('入れ物 P-1');
+    expect(parseTransports({ version: 1, transports: [wire] }).transports[0]?.container).toBeUndefined();
+    expect(() => parseTransports({ version: 1, transports: [{ ...wire, purpose: 'container', container: { id: '' } }] })).toThrow(TypeError);
+  });
+
   it('ワークの、中身を上位が持つ印がなければ（インテグレーテッド。項目のない古いサーバー）、false とみなす。真偽でなければ例外', () => {
     const work = { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 };
     const read = (w: unknown) => parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: w }] }).transports[0]?.work;

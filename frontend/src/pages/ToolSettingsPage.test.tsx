@@ -266,6 +266,13 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
     expect(tabLabels(container)).toContain('レシピ');
     expect(container.textContent).not.toContain('上位システムが受け持ちます');
   });
+
+  it('消耗品のスタンダードのときは、品種のタブを出さず、上位システムが受け持つことを出す（レシピのタブは、ワークのモードで決める）', () => {
+    const { container } = setup({ consumableLeftToHost: true });
+
+    expect(tabLabels(container)).toEqual(['加工の種類', '消耗品の種類', 'プレートの種類', '装置', 'ステーション', '装置のワーク', 'ローダー', 'レシピ', 'ワークのサイズ', 'フレームの種類']);
+    expect(container.textContent).toContain('この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。');
+  });
 });
 
 describe('ToolSettingsPage（レシピ）', () => {

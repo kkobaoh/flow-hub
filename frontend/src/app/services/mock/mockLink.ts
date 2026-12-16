@@ -1,5 +1,6 @@
 import { isAbnormal, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
+import { correctable, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
@@ -148,6 +149,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     operateAgvRegistrations: (command) => change(() => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateConfiguration: (command) => change(() => operateConfiguration(world, command), (r) => r === 'saved'),
     operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'),
+    operateContainers: (command) => change(() => operateContainers(world, command), (r) => r === 'saved' || r === 'corrected'),
     // 見本では、これまでの動きを記録しない
     loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
     // 見本では、どこまで見たかを、画面を開いているあいだだけ覚える（サーバーと同じく、戻さない）
@@ -418,6 +420,35 @@ function operateAgvRegistrations(world: MockWorld, command: AgvRegistrationComma
 }
 
 /** ワークの操作（見本なので、形の確かめはしない）。 */
+/**
+ * 入れ物の現場の操作（消耗品のスタンダード）。サーバーと同じく、所在を直せるのは所在不明か AGV の中の入れ物だけで、
+ * 直す先は登録にあるステーションか装置だけ。取り除いたら、記録から外す。
+ */
+function operateContainers(world: MockWorld, command: ContainerCommand): ContainerResult {
+  const target = world.containers.find((c) => c.id === command.container);
+  if (target === undefined) {
+    return 'notFound';
+  }
+  switch (command.kind) {
+    case 'remove':
+      world.containers = world.containers.filter((c) => c !== target);
+      return 'saved';
+    case 'place': {
+      if (!correctable(target.place)) {
+        return 'notCorrectable';
+      }
+      const known = command.place.kind === 'station' ? world.stations.some((s) => s.id === command.place.serialNumber) : world.devices.some((d) => d.id === command.place.serialNumber);
+      if (!known) {
+        return 'placeNotRegistered';
+      }
+      world.containers = world.containers.map((c) => (c === target ? { ...c, place: { ...command.place } } : c));
+      return 'corrected';
+    }
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+  }
+}
+
 function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
   const work = world.works.find((w) => w.id === command.work);
   if (work === undefined) {

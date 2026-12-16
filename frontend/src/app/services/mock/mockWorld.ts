@@ -9,6 +9,7 @@ import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ServerMessage } from '../../../features/alarm/api/messages';
+import type { ContainerData } from '../../../features/tool/api/containers';
 import type { MapDraft } from '../../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../../features/routing/api/mapDraft';
 import { sampleEquipment, sampleLayout } from '../../demo/sampleLayout';
@@ -63,6 +64,8 @@ export interface MockWorld {
   transports: TransportData[];
   messages: ServerMessage[];
   nextMessage: number;
+  /** 消耗品の入れ物（消耗品のスタンダード）。スタンダードでなければ、空。 */
+  containers: ContainerData[];
 }
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
@@ -74,12 +77,13 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
  *   中断した上位の頼みの搬送（#21）があり、やり直せず、取りやめだけできる。
  * - standardDisconnected：スタンダードで、上位との通信が切れている。
  * - connected：ワークの搬送がコネクテッド。スタンダードに、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を加える。
+ * - consumableStandard：消耗品の搬送がスタンダード（ワークはインテグレーテッド）。入れ物（プレート）の ID と種類と所在だけを持つ。
  */
-export type MockHost = 'integrated' | 'standard' | 'standardDisconnected' | 'connected';
+export type MockHost = 'integrated' | 'standard' | 'standardDisconnected' | 'connected' | 'consumableStandard';
 
 /** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、インテグレーテッド。 */
 export function mockHostOf(value: string | null): MockHost {
-  return value === 'standard' || value === 'standardDisconnected' || value === 'connected' ? value : 'integrated';
+  return value === 'standard' || value === 'standardDisconnected' || value === 'connected' || value === 'consumableStandard' ? value : 'integrated';
 }
 
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
@@ -90,6 +94,9 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
   }
   if (host === 'connected') {
     return createConnectedWorld(world);
+  }
+  if (host === 'consumableStandard') {
+    return createConsumableStandardWorld(world);
   }
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
   return {
@@ -122,6 +129,50 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
         hostRequested: true,
         work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true },
       },
+    ],
+  };
+}
+
+/**
+ * 消耗品の搬送がスタンダードの現場：上位が入れ物（プレート）の搬送を頼む。このシステムは、入れ物の ID と種類と所在だけを持つ
+ * （消耗品の記録と、このシステムが頼む消耗品の搬送はない）。
+ * - P-0001：ステーション ST0001 にある。P-0002：AA0001 へ運んでいる途中（AG0001 の中。搬送 31）。P-0003：受け渡しで ID が食い違い、所在不明。
+ */
+function createConsumableStandardWorld(world: MockWorld): MockWorld {
+  const plate = 'BLADE-PLATE';
+  return {
+    ...world,
+    hostLink: { workMode: 'integrated', consumableMode: 'standard', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' },
+    kinds: world.kinds.map((k) => (k.id === 'dicingBlade' ? { ...k, setup: { carriage: 'plate', processKind: 'drill', plate } } : k)),
+    plateTypes: [{ id: plate, capacity: 4 }],
+    plateCarrier: 'plate-carrier',
+    varieties: [],
+    devices: world.devices.map((d) => ({ ...d, slots: [], setting: {}, platePlaces: 2 })),
+    stations: world.stations.map((s) => ({ ...s, kinds: ['dicingBlade'] })),
+    consumables: [],
+    arrivedAt: {},
+    transports: [
+      {
+        id: 31,
+        source: 'ST0001',
+        destination: 'AA0001',
+        neededBy: at(-15),
+        purpose: 'container',
+        method: null,
+        cargo: [],
+        stage: 'movingToDestination',
+        agv: 'AG0001',
+        paused: false,
+        notReady: null,
+        plate: null,
+        hostRequested: true,
+        container: { id: 'P-0002', kind: plate },
+      },
+    ],
+    containers: [
+      { id: 'P-0001', kind: plate, place: { kind: 'station', serialNumber: 'ST0001' } },
+      { id: 'P-0002', kind: plate, place: { kind: 'agv', transportId: 31 } },
+      { id: 'P-0003', kind: plate, place: { kind: 'lost', lostReason: 'idMismatch' } },
     ],
   };
 }
@@ -303,6 +354,7 @@ function createIntegratedWorld(): MockWorld {
       { sequence: 1, at: at(5), title: 'サーバーなしで動かしています', detail: '表示と操作は、画面の中だけの見本のデータです。読み込み直すと元に戻ります。' },
     ],
     nextMessage: 2,
+    containers: [],
   };
 
   function base(id: string, variety: string | null): ConsumableData {

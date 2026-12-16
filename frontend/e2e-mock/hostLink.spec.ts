@@ -71,6 +71,40 @@ test('ワークがスタンダードのとき、頭に今のモードを出し�
   expect(errors).toEqual([]);
 });
 
+test('消耗品がスタンダードのとき、入れ物の ID・種類・所在を出して所在を手直しでき、上位の役割の画面は出さない', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?host=consumableStandard#/consumables');
+
+  await expect(hostLink(page)).toContainText('消耗品：スタンダード');
+  // 消耗品の検索の画面：消耗品の記録の代わりに、入れ物の一覧
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader', { name: '種類' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /P-0001/ })).toContainText('ステーション ST0001');
+  await expect(page.getByRole('row', { name: /P-0002/ })).toContainText('AGV の中（搬送 #31）');
+  const lost = page.getByRole('row', { name: /P-0003/ });
+  await expect(lost).toContainText('所在不明（受け渡しで、約束と違う入れ物の ID が届きました）');
+  await lost.getByRole('button', { name: '所在を直す' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: '所在の種類' }).selectOption('装置');
+  await dialog.getByRole('combobox', { name: '装置' }).selectOption('BB0001');
+  await dialog.getByRole('button', { name: '所在を保存する' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(lost).toContainText('装置 BB0001');
+  await expect(lost.getByRole('button', { name: '所在を直す' })).toHaveCount(0);
+
+  // 搬送の一覧：入れ物の搬送は、運ぶものに入れ物の ID と種類を出す
+  await page.goto('/?host=consumableStandard#/transports');
+  await expect(page.getByRole('row', { name: /#31/ })).toContainText('入れ物 P-0002（BLADE-PLATE）');
+
+  // 装置とストッカーの画面は、上位システムが受け持つことだけを出す。設定の画面は、品種のタブを出さない
+  await page.goto('/?host=consumableStandard#/devices');
+  await expect(page.getByRole('main')).toContainText('装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます');
+  await page.goto('/?host=consumableStandard#/consumableConfig');
+  await expect(page.getByRole('tab', { name: 'プレートの種類' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '品種' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('上位との通信が切れているあいだは、頭にそのことを出す。インテグレーテッドのときは、頭に何も足さない', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/?host=standardDisconnected');

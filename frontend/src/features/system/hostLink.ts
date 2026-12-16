@@ -159,3 +159,11 @@ export function stoppedByText(indicator: HostLinkIndicator, run: 'running' | 'st
 export function workLeftToHost(indicator: HostLinkIndicator): boolean | null {
   return indicator.kind === 'unknown' ? null : indicator.work !== 'integrated';
 }
+
+/**
+ * 消耗品の、上位の役割の画面と操作（品種と入庫の予定、ストッカーの設定、ステーションの在庫、ステーションの選び方）を、上位に任せて出さないか
+ * （消耗品のスタンダード。docs/domain/host-link.md「消耗品のスタンダード」）。届くまでは、わからない（null）。
+ */
+export function consumableLeftToHost(indicator: HostLinkIndicator): boolean | null {
+  return indicator.kind === 'unknown' ? null : indicator.consumable !== 'integrated';
+}

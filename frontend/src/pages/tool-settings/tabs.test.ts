@@ -27,6 +27,11 @@ describe('shownTabs（画面に出すタブ）', () => {
     expect(shownTabs(false)).toEqual(TABS);
     expect(shownTabs(true).map(([key]) => key)).toEqual(TABS.map(([key]) => key).filter((key) => key !== 'recipe'));
   });
+
+  it('消耗品の上位の役割を上位に任せていれば（消耗品のスタンダード）、品種のタブを外す。ワークと消耗品の両方なら、両方を外す', () => {
+    expect(shownTabs(false, true).map(([key]) => key)).toEqual(TABS.map(([key]) => key).filter((key) => key !== 'variety'));
+    expect(shownTabs(true, true).map(([key]) => key)).toEqual(TABS.map(([key]) => key).filter((key) => key !== 'variety' && key !== 'recipe'));
+  });
 });
 
 describe('tabActions（タブで、加える・変える・消すができるか）', () => {

@@ -6,6 +6,7 @@ import { deliverSnapshot, snapshotKinds } from './snapshotKinds';
 import { sendAgvCommand } from '../../features/fleet/api/agvCommands';
 import { sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
 import { sendWorkCommand } from '../../features/work/api/worksSnapshot';
+import { sendContainerCommand } from '../../features/tool/api/containers';
 import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validateMapDraft } from '../../features/routing/api/mapDraft';
 import { sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
 import { sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
@@ -34,6 +35,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     operateAgvRegistrations: (command) => sendAgvRegistrationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateConfiguration: (command) => sendConfigurationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateWorks: (command) => sendWorkCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
+    operateContainers: (command) => sendContainerCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     loadMapDraft: () => loadMapDraft(baseUrl, COMMAND_TIMEOUT_MS),
     saveMapDraft: (revision, draft) => saveMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     validateMapDraft: (draft) => validateMapDraft(baseUrl, draft, COMMAND_TIMEOUT_MS),

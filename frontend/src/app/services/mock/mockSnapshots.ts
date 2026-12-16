@@ -5,6 +5,7 @@ import type { ConsumableLocation } from '../../../features/tool/consumables';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import type { Preposition, WorkWatch } from '../../../features/work/api/workWatch';
+import type { ContainerData } from '../../../features/tool/api/containers';
 import type { SnapshotKind } from '../../realtime/snapshotKinds';
 import type { MockWorld } from './mockWorld';
 
@@ -44,6 +45,22 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
       contentsLeftToHost,
     },
     workWatch: workWatchJson(world.workWatch, version),
+    containers: { version, containers: world.containers.map(containerJson) },
+  };
+}
+
+/** 入れ物（サーバーの ContainerSnapshot と同じ形。所在は、種類に要らない項目を null で送る）。 */
+function containerJson(c: ContainerData) {
+  const place = c.place;
+  return {
+    id: c.id,
+    kind: c.kind,
+    place: {
+      kind: place.kind,
+      serialNumber: place.kind === 'station' || place.kind === 'device' ? place.serialNumber : null,
+      transportId: place.kind === 'agv' ? place.transportId : null,
+      lostReason: place.kind === 'lost' ? place.lostReason : null,
+    },
   };
 }
 
@@ -239,6 +256,7 @@ function transportJson(t: TransportData, running: boolean, contentsLeftToHost: b
     plate: t.plate === null ? null : { plateType: t.plate.plateType, deviceSerialNumber: t.plate.device, place: t.plate.place },
     refusal: t.refusal == null ? null : { reason: t.refusal.reason, consumables: [...t.refusal.consumables], retry: !running ? 'systemStopped' : t.paused ? 'paused' : 'ready' },
     work,
+    container: t.container === undefined ? null : { ...t.container },
     hostRequested: t.hostRequested,
   };
 }

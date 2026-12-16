@@ -9,6 +9,7 @@ import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, Agv
 import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
 import type { WorkCommand, WorkResult } from '../../features/work/api/worksSnapshot';
+import type { ContainerCommand, ContainerResult } from '../../features/tool/api/containers';
 import type { SnapshotReceiver } from './snapshotKinds';
 
 /**
@@ -63,6 +64,8 @@ export interface ServerLink {
   operateConfiguration(command: ConfigurationCommand): Promise<ConfigurationResult>;
   /** ワークに指定し、優先度を変え、手直しする（応答がなければ、あきらめて failed。やり直さない）。 */
   operateWorks(command: WorkCommand): Promise<WorkResult>;
+  /** 消耗品の入れ物の所在を直し、取り除いたにする（消耗品のスタンダード。応答がなければ、あきらめて failed。やり直さない）。 */
+  operateContainers(command: ContainerCommand): Promise<ContainerResult>;
   /** マップの下書きを読む（なければ公開中の版の写し。応答がなければ failed。やり直さない）。 */
   loadMapDraft(): Promise<MapDraftLoad | 'failed'>;
   /** マップの下書きを保存する（読んだときの番号を渡す。応答がなければ failed。やり直さない）。 */

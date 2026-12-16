@@ -12,8 +12,8 @@ afterEach(() => {
 });
 
 describe('SNAPSHOT_KINDS（様子の種類の表）', () => {
-  it('サーバーが送る12種類の名前を、届く順に持つ', () => {
-    expect(snapshotKinds).toEqual(['systemStatus', 'hostLink', 'agvs', 'messages', 'map', 'equipment', 'transports', 'consumables', 'fleet', 'configuration', 'works', 'workWatch']);
+  it('サーバーが送る13種類の名前を、届く順に持つ', () => {
+    expect(snapshotKinds).toEqual(['systemStatus', 'hostLink', 'agvs', 'messages', 'map', 'equipment', 'transports', 'consumables', 'fleet', 'configuration', 'works', 'workWatch', 'containers']);
   });
 
   it('種類ごとに、画面に出す名前を持つ', () => {
@@ -30,6 +30,7 @@ describe('SNAPSHOT_KINDS（様子の種類の表）', () => {
       '消耗品の構成',
       'ワーク',
       'ワークの見える化',
+      '入れ物',
     ]);
   });
 

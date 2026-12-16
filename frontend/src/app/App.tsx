@@ -19,7 +19,7 @@ import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
-import { hostLinkIndicator, workHostLinked, workLeftToHost } from '../features/system/hostLink';
+import { consumableLeftToHost, hostLinkIndicator, workHostLinked, workLeftToHost } from '../features/system/hostLink';
 import { workWatchOf } from '../features/work/api/workWatch';
 import { withPrepositions } from '../features/fleet/agvPlacement';
 import { useServer } from './realtime/useServer';
@@ -34,12 +34,17 @@ import { configurationNotice, type ConfigurationCommand } from '../features/tool
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
 import { cancelNotice, heldCancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
-import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
+import { ConsumablesPage, ContainersPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
+import { containerNotice } from '../features/tool/api/containers';
 
 const noPermissions: Permissions = new Set();
 
 /** マップが届くまで、またはまだ公開されていないときのマップ（パネルがない）。 */
 const EMPTY_LAYOUT: MapLayout = { panelSizeMm: 1000, panels: [], connections: [] };
+
+/** 消耗品のスタンダードのときに、装置とストッカー、ステーションの在庫の画面に出す文（上位の役割の画面なので、中身は出さない）。 */
+const CONSUMABLE_STANDARD_NOTE =
+  'この現場では、装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます（消耗品のスタンダード）。入れ物の所在は「消耗品の検索と手入力」の画面で見られます。';
 
 /** メニューに出す、公開中のマップの版。 */
 function mapVersionLabel(map: MapSnapshot | null): string {
@@ -122,6 +127,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
   // ワークの、上位の役割の画面と操作を、上位に任せて出さないか（届くまでは null：わからない）
   const leftToHost = workLeftToHost(hostLink);
+  // 消耗品のスタンダード（消耗品の上位の役割を上位に任せ、入れ物の ID と種類と所在だけを持つ）か。届くまでは null：わからない
+  const consumableStandard = consumableLeftToHost(hostLink);
   // ワークのコネクテッドの見える化（装置の様子、待たせている上位の頼み、先回りの AGV）。コネクテッドでなければ（届くまでも）、何もない
   const workWatch = useMemo(() => workWatchOf(server.workWatch), [server.workWatch]);
   const [sending, setSending] = useState(false);
@@ -326,6 +333,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'devices':
+        if (consumableStandard === true) {
+          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+        }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
         ) : (
@@ -344,6 +354,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'station':
+        if (consumableStandard === true) {
+          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+        }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
         ) : (
@@ -364,6 +377,24 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'consumables':
+        // 今のモードが届くまでは、消耗品の記録を出すか、入れ物の一覧を出すかが決まらないので、出さない
+        if (consumableStandard === null) {
+          return <Loading what="消耗品の記録" />;
+        }
+        if (consumableStandard) {
+          return server.containers.kind === 'waiting' || server.configuration.kind === 'waiting' ? (
+            <Loading what="入れ物の一覧" />
+          ) : (
+            <ContainersPage
+              containers={server.containers.snapshot.containers}
+              stations={server.configuration.snapshot.stations.map((s) => s.id)}
+              devices={server.configuration.snapshot.devices.map((d) => d.id)}
+              permissions={permissions}
+              offline={offline}
+              onOperate={async (command) => containerNotice(await link.operateContainers(command))}
+            />
+          );
+        }
         return server.consumables.kind === 'waiting' || equipmentStatus === null ? (
           <Loading what="消耗品の記録" />
         ) : (
@@ -432,6 +463,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             offline={offline}
             // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
             workLeftToHost={leftToHost || server.configuration.snapshot.workDesignationSource === 'leftToHost'}
+            consumableLeftToHost={consumableStandard === true}
             workSizes={server.configuration.snapshot.workSizes}
             frameTypes={server.configuration.snapshot.frameTypes}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}

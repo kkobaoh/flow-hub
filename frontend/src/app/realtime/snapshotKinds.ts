@@ -10,6 +10,7 @@ import { parseWorkWatch, type WorkWatchSnapshot } from '../../features/work/api/
 import { parseMessages, type MessagesSnapshot } from '../../features/alarm/api/messages';
 import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/system/systemStatus';
 import { parseHostLink, type HostLinkSnapshot } from '../../features/system/hostLink';
+import { parseContainers, type ContainersSnapshot } from '../../features/tool/api/containers';
 
 /**
  * サーバーから届く様子の種類と、その画面の型。
@@ -28,6 +29,7 @@ export interface SnapshotTypes {
   readonly configuration: ConfigurationSnapshot;
   readonly works: WorksSnapshot;
   readonly workWatch: WorkWatchSnapshot;
+  readonly containers: ContainersSnapshot;
 }
 
 /** サーバーから届く様子の種類。 */
@@ -61,6 +63,7 @@ export const SNAPSHOT_KINDS: { readonly [K in SnapshotKind]: SnapshotKindEntry<S
   configuration: { parse: parseConfiguration, label: '消耗品の構成', description: '消耗品の構成' },
   works: { parse: parseWorks, label: 'ワーク', description: 'ワークの一覧' },
   workWatch: { parse: parseWorkWatch, label: 'ワークの見える化', description: 'ワークの見える化の様子' },
+  containers: { parse: parseContainers, label: '入れ物', description: '入れ物の一覧' },
 };
 
 /** 様子の種類の並び（表の順）。 */

@@ -22,6 +22,7 @@ function connect(world = createMockWorld()) {
     onConfiguration: vi.fn(),
     onWorks: vi.fn(),
     onWorkWatch: vi.fn(),
+    onContainers: vi.fn(),
     onUnreadable: vi.fn(),
   } satisfies ServerHandlers;
   link.connect(handlers);
@@ -41,6 +42,32 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
     expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
     expect(last('onConfiguration').kinds.find((k) => k.id === 'grinderWheel')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
+  });
+
+  it('消耗品のスタンダードの見本は、入れ物の一覧と入れ物の搬送を送り、所在の手直しと取り除いたを受ける', async () => {
+    const { link, last } = connect(createMockWorld(mockHostOf('consumableStandard')));
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'standard', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
+    expect(last('onContainers').containers.map((c) => [c.id, c.kind, c.place.kind])).toEqual([
+      ['P-0001', 'BLADE-PLATE', 'station'],
+      ['P-0002', 'BLADE-PLATE', 'agv'],
+      ['P-0003', 'BLADE-PLATE', 'lost'],
+    ]);
+    expect(last('onTransports').transports.map((t) => [t.purpose, t.container])).toEqual([['container', { id: 'P-0002', kind: 'BLADE-PLATE' }]]);
+
+    expect(await link.operateContainers({ kind: 'place', container: 'P-0001', place: { kind: 'device', serialNumber: 'AA0001' } })).toBe('notCorrectable');
+    expect(await link.operateContainers({ kind: 'place', container: 'P-0003', place: { kind: 'device', serialNumber: 'XX9999' } })).toBe('placeNotRegistered');
+    expect(await link.operateContainers({ kind: 'place', container: 'P-0003', place: { kind: 'device', serialNumber: 'AA0001' } })).toBe('corrected');
+    expect(last('onContainers').containers.find((c) => c.id === 'P-0003')?.place).toEqual({ kind: 'device', serialNumber: 'AA0001' });
+
+    expect(await link.operateContainers({ kind: 'remove', container: 'P-0001' })).toBe('saved');
+    expect(await link.operateContainers({ kind: 'remove', container: 'P-0001' })).toBe('notFound');
+    expect(last('onContainers').containers.map((c) => c.id)).toEqual(['P-0002', 'P-0003']);
+  });
+
+  it('消耗品のスタンダードでない見本は、入れ物を持たない', () => {
+    const { last } = connect();
+
+    expect(last('onContainers').containers).toEqual([]);
   });
 
   it('ワークの加工のリクエストの出し直しと、所在を直したことは、ワークの一覧に出る', async () => {

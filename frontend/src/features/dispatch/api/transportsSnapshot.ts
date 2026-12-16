@@ -3,8 +3,14 @@ import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapsh
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
 
-/** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work。 */
-export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work';
+/** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work、消耗品の入れ物の搬送（消耗品のスタンダード）は container。 */
+export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work' | 'container';
+
+/** 搬送で運んでいる、消耗品の入れ物（消耗品のスタンダード。種類は、記録から外した入れ物ならわからない）。 */
+export interface TransportContainer {
+  readonly id: string;
+  readonly kind: string | null;
+}
 
 /** 搬送で運んでいるワーク（レシピは、指定を待っているワークなら null）。 */
 export interface TransportWork {
@@ -93,6 +99,8 @@ export interface TransportData {
   readonly refusal?: TransferRefusal | null;
   /** ワークの搬送なら、運んでいるワーク（ワークの搬送でなければ、項目を置かない）。 */
   readonly work?: TransportWork;
+  /** 消耗品の入れ物の搬送なら、運んでいる入れ物（でなければ、項目を置かない）。 */
+  readonly container?: TransportContainer;
 }
 
 /** プレートごと運ぶ搬送のプレート。 */
@@ -107,7 +115,7 @@ export interface TransportsSnapshot extends Versioned {
   readonly transports: readonly TransportData[];
 }
 
-const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work'];
+const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work', 'container'];
 const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
 const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
 
@@ -174,6 +182,7 @@ function parseTransport(value: unknown): TransportData {
     plate: parsePlate(value.plate, what),
     hostRequested: parseHostRequested(value.hostRequested, what),
     ...workOf(parseWork(value.work, what)),
+    ...containerOf(parseContainer(value.container, what)),
     // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
     ...refusalOf(parseRefusal(value.refusal, what)),
   };
@@ -182,6 +191,19 @@ function parseTransport(value: unknown): TransportData {
 const refusalOf = (refusal: TransferRefusal | null) => (refusal === null ? {} : { refusal });
 
 const workOf = (work: TransportWork | null) => (work === null ? {} : { work });
+
+const containerOf = (container: TransportContainer | null) => (container === null ? {} : { container });
+
+/** 入れ物の項目がなければ（消耗品のスタンダードでない。項目を足す前のサーバー）、入れ物の搬送でないものとみなす。 */
+function parseContainer(value: unknown, what: string): TransportContainer | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}入れ物の形が正しくありません。`);
+  }
+  return { id: text(value.id, `${what}入れ物`), kind: value.kind === null || value.kind === undefined ? null : text(value.kind, `${what}入れ物の種類`) };
+}
 
 /** 断ったわけの項目がなければ（頼み直しを扱う前のサーバー）、断っていないものとみなす。 */
 function parseRefusal(value: unknown, what: string): TransferRefusal | null {
@@ -257,6 +279,7 @@ const KIND_LABELS: Record<TransportPurpose, string> = {
   deliveryFromAgv: '届ける（AGV から）',
   returnFromAgv: '返す（AGV から）',
   work: 'ワーク',
+  container: '入れ物',
 };
 
 const METHOD_LABELS: Record<TransportMethodWire, string> = {
@@ -281,6 +304,10 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostR
 
 /** 運ぶものの文。目的がわからない（頼んだ側から聞けなかった）ものは、数だけ。 */
 function cargoText(t: TransportData): string {
+  // 入れ物は、ID と種類だけ（載っている消耗品は、このシステムは知らない）
+  if (t.container !== undefined) {
+    return t.container.kind === null ? `入れ物 ${t.container.id}` : `入れ物 ${t.container.id}（${t.container.kind}）`;
+  }
   if (t.work !== undefined) {
     const w = t.work;
     // 中身を上位が持つワークは、ID だけ（レシピや工程にあたる言葉を出さない）。レシピを指定していないワークも、ID だけ

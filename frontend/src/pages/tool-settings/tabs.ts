@@ -18,12 +18,18 @@ export const TABS: readonly (readonly [Tab, string])[] = [
   ['frameType', 'フレームの種類'],
 ];
 
-/** 上位の役割の設定のタブ（ワークの搬送が上位と連携しているときは、出さない。レシピのタブは、レシピと、入庫の指定をするもとの設定）。 */
-const HOST_ROLE_TABS: ReadonlySet<Tab> = new Set(['recipe']);
+/** ワークの上位の役割の設定のタブ（ワークの搬送が上位と連携しているときは、出さない。レシピのタブは、レシピと、入庫の指定をするもとの設定）。 */
+const WORK_HOST_ROLE_TABS: ReadonlySet<Tab> = new Set(['recipe']);
 
-/** 画面に出すタブ。ワークの上位の役割を上位に任せていれば、上位の役割の設定のタブを外す（docs/domain/host-link.md「上位と連携するときの画面」）。 */
-export function shownTabs(workLeftToHost: boolean): readonly (readonly [Tab, string])[] {
-  return workLeftToHost ? TABS.filter(([key]) => !HOST_ROLE_TABS.has(key)) : TABS;
+/** 消耗品の上位の役割の設定のタブ（消耗品のスタンダードのときは、出さない。品種のタブは、品種と入庫の予定）。 */
+const CONSUMABLE_HOST_ROLE_TABS: ReadonlySet<Tab> = new Set(['variety']);
+
+/**
+ * 画面に出すタブ。ワークか消耗品の上位の役割を上位に任せていれば、その上位の役割の設定のタブを外す
+ * （docs/domain/host-link.md「上位と連携するときの画面」「消耗品のスタンダード」）。
+ */
+export function shownTabs(workLeftToHost: boolean, consumableLeftToHost = false): readonly (readonly [Tab, string])[] {
+  return TABS.filter(([key]) => !(workLeftToHost && WORK_HOST_ROLE_TABS.has(key)) && !(consumableLeftToHost && CONSUMABLE_HOST_ROLE_TABS.has(key)));
 }
 
 /** タブごとの、加える・変える・消すの権限（ない操作は null）。 */

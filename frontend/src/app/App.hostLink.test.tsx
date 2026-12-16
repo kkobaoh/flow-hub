@@ -7,6 +7,7 @@ import { createFakeLink } from '../testing/fakeLink';
 import type { HostLinkSnapshot } from '../features/system/hostLink';
 import type { WorksSnapshot } from '../features/work/api/worksSnapshot';
 import type { ConfigurationSnapshot } from '../features/tool/api/configurationSnapshot';
+import type { ContainersSnapshot } from '../features/tool/api/containers';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
@@ -20,6 +21,7 @@ vi.mock('./lazyPages', async () => ({
   DispatchPage: (await import('../pages/DispatchPage')).DispatchPage,
   UserDirectoryPage: (await import('../pages/UserDirectoryPage')).UserDirectoryPage,
   WorksPage: (await import('../pages/WorksPage')).WorksPage,
+  ContainersPage: (await import('../pages/ContainersPage')).ContainersPage,
 }));
 
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
@@ -303,6 +305,51 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
     window.location.hash = '#/consumableConfig';
     const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, configuration })} />);
 
+    expect(tabs(container)).toContain('レシピ');
+  });
+});
+
+describe('App（消耗品のスタンダード。入れ物の一覧と、上位の役割の画面）', () => {
+  const consumableStandard: HostLinkSnapshot = { ...integrated, consumableMode: 'standard', hostConnection: 'connected' };
+  const containers: ContainersSnapshot = {
+    version: 1,
+    containers: [
+      { id: 'P-1', kind: 'BLADE', place: { kind: 'station', serialNumber: 'ST0001' } },
+      { id: 'P-2', kind: 'BLADE', place: { kind: 'lost', lostReason: 'idMismatch' } },
+    ],
+  };
+
+  it('消耗品の検索の画面に、消耗品の記録の代わりに、入れ物の ID・種類・所在を出し、取り除いたを送る', async () => {
+    window.location.hash = '#/consumables';
+    const link = createFakeLink({ connection: 'connected', hostLink: consumableStandard, containers, configuration });
+    const { container } = render(<App link={link} />);
+
+    expect([...container.querySelectorAll('main th')].map((h) => h.textContent)).toEqual(['ID', '種類', '所在', '']);
+    expect(container.querySelector('main tbody')?.textContent).toContain('所在不明（受け渡しで、約束と違う入れ物の ID が届きました）');
+    expect(buttons(container)).toEqual(['取り除いた', '所在を直す', '取り除いた']);
+
+    click(container.querySelector('main tbody tr button')!);
+    await act(async () => {
+      click([...container.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === '取り除いたにする')!);
+      await Promise.resolve();
+    });
+    expect(link.containerCommands).toEqual([{ kind: 'remove', container: 'P-1' }]);
+  });
+
+  it('装置とストッカー、ステーションの在庫の画面は、上位システムが受け持つことを出す', () => {
+    window.location.hash = '#/devices';
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: consumableStandard })} />);
+
+    expect(container.querySelector('main')?.textContent).toContain(
+      'この現場では、装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます（消耗品のスタンダード）。入れ物の所在は「消耗品の検索と手入力」の画面で見られます。',
+    );
+  });
+
+  it('消耗品の構成の画面は、品種のタブを出さない', () => {
+    window.location.hash = '#/consumableConfig';
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: consumableStandard, configuration })} />);
+
+    expect(tabs(container)).not.toContain('品種');
     expect(tabs(container)).toContain('レシピ');
   });
 });
