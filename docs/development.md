@@ -574,6 +574,9 @@ flowchart LR
 | シナリオのファイル（1つ以上） | 下の表の JSON。コメント（`//`）を書ける |
 | `--out <フォルダ>` | 報告を書くフォルダ。書かなければ今のフォルダ。同じ名前のファイルは上書きする |
 | `--verbose` | システムのログ（情報より上）をコンソールに出す |
+| `--seed <種>`、`--warm-up <分>`、`--measure <分>` | 乱数の種、ならしの時間、数える時間（シナリオの `seed`・`warmUpMinutes`・`measureMinutes` の代わりに使う。2026-12-16） |
+| `--work-mode <モード>` | ワークの搬送のモード（2026-12-16）。`integrated`（既定。今までどおり）、`standard`、`connected`、`compare`（スタンダードとコネクテッドを続けて流して、比べる表 `mode-comparison.md`・`mode-comparison.csv` を出す）。`standard`・`connected`・`compare` では、道具の中の「上位の役」が搬送を頼みます。上位の役の決まり、数える項目、見本の現場で比べた結果は、[tools/FlowHub.LayoutSimulator/README.md](../tools/FlowHub.LayoutSimulator/README.md)「ワークの搬送のモードを比べる（スタンダードとコネクテッド）」 |
+| `--host-delay <秒,秒,…>`、`--host <naive\|smart\|both>` | 上位の役の、反応の遅れ（既定 `0,5,30`）と、運ぶ先の装置が空いているかを見てから頼むか（既定 `both`）。書いた組み合わせを、すべて流す（`--work-mode` が `standard`・`connected`・`compare` のとき） |
 
 終わりの値は、0（すべて流せた）、1（引数やシナリオが正しくない、止めた）、2（失敗した案がある。報告は書く）です。どれか1つのシナリオに書き間違いがあれば、1つも流しません。
 
