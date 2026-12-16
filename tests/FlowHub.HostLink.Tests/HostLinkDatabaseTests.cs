@@ -75,6 +75,7 @@ public sealed class HostLinkDatabaseTests : IDisposable
             new HostProcessStepReport(W1, 2, Fr1, HostStepState.Finished),
             new HostWorkReadyToExitReport(W1, Ld1),
             new HostWorkTakenOutReport(W1),
+            new HostWorkRenamedReport(new WorkId("TMP-000001"), W1),
             new HostCellTransportReport(12, W1, HostTransportProgress.Interrupted),
             new HostAlarmReport(HostAlarm.WorkNeedsCheck, "要確認"),
             new HostAlarmReport(HostAlarm.WorkLost, "所在不明"),

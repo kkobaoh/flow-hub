@@ -141,6 +141,9 @@ internal abstract record LedgerNotice
     /// <summary>ワークを記録から外した（外す前の記録）。待っているワークが変わったことも知らせる。</summary>
     internal sealed record Removed(WorkRecord Work, WorkRemovalCause Cause) : LedgerNotice;
 
+    /// <summary>仮の ID を、本当の ID に直した（上位へ報告するもと。2026-12-16）。</summary>
+    internal sealed record Renamed(WorkNumber Number, WorkId Temporary, WorkId Actual) : LedgerNotice;
+
     /// <summary>「取り出された」が、そのローダーの上にないワークについて届いた。</summary>
     internal sealed record TakenOutMismatch(LoaderSerialNumber Loader, WorkId Work) : LedgerNotice;
 

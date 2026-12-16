@@ -962,6 +962,17 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         }
     }
 
+    /// <summary>人が、仮の ID を本当の ID に直した。直す前と直したあとの ID を報告する（同じ知らせが重なっても、1回だけ。2026-12-16）。</summary>
+    internal Task OnWorkTemporaryIdReplacedAsync(WorkTemporaryIdReplaced replaced, CancellationToken cancellationToken) =>
+        OnEventAsync(
+            replaced.Metadata,
+            reports =>
+            {
+                reports.Add(new HostWorkRenamedReport(replaced.Temporary, replaced.Actual));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
     internal Task OnWorkTransferMismatchedAsync(WorkTransferMismatched mismatched, CancellationToken cancellationToken) =>
         OnEventAsync(
             mismatched.Metadata,

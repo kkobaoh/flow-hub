@@ -362,6 +362,9 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 await PublishAsync(new WorkRemoved(EventMetadata.Start($"work:{removed.Id}", timeProvider), removed.Id, removed.Number, removed.Location, cause)).ConfigureAwait(false);
                 await PublishAsync(new WorkWaitingChanged(EventMetadata.Start($"work:{removed.Id}", timeProvider))).ConfigureAwait(false);
                 break;
+            case LedgerNotice.Renamed { Number: var number, Temporary: var previous, Actual: var actual }:
+                await PublishAsync(new WorkTemporaryIdReplaced(EventMetadata.Start($"work:{actual}", timeProvider), number, previous, actual)).ConfigureAwait(false);
+                break;
             case LedgerNotice.TakenOutMismatch { Loader: var loader, Work: var work }:
                 await PublishAsync(new TakenOutMismatched(EventMetadata.Start($"loader:{loader}", timeProvider), loader, work)).ConfigureAwait(false);
                 break;

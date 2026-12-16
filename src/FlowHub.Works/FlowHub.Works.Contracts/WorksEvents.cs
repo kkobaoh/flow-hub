@@ -26,6 +26,15 @@ public enum LoaderDivergence
 /// <summary>入庫したワークに、仮の ID を付けた（読めない、同じ ID がある）。画面とログで知らせ、人が本当の ID に直す。</summary>
 public sealed record WorkGivenTemporaryId(EventMetadata Metadata, WorkId Work, LoaderSerialNumber Loader, TemporaryIdReason Reason) : IIntegrationEvent;
 
+/// <summary>
+/// 人が、仮の ID を本当の ID に直した（保存してから出す）。上位との連携は、上位へ報告し、上位とつなぐインテグレーテッドなら、
+/// 入庫の前に覚えた新しい ID の指定を当てる（2026-12-16）。
+/// </summary>
+/// <param name="Number">ワークの、変わらない内部の番号。</param>
+/// <param name="Temporary">直す前の仮の ID。</param>
+/// <param name="Actual">直したあとの本当の ID。</param>
+public sealed record WorkTemporaryIdReplaced(EventMetadata Metadata, WorkNumber Number, WorkId Temporary, WorkId Actual) : IIntegrationEvent;
+
 /// <summary>ワークの所在がわからなくなった（運ばない。画面で知らせ、人が確かめて直すか取り除く。基本の原則2・5）。</summary>
 public sealed record WorkLost(EventMetadata Metadata, WorkId Work, WorkLostReason Reason) : IIntegrationEvent;
 

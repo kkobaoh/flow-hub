@@ -413,25 +413,23 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                 }
 
                 var request = pending.Request;
-                var result = await _ledger.DesignateAsUpstreamAsync(work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
-                switch (result)
+                switch (await ApplyRememberedAsync(pending, work, cancellationToken).ConfigureAwait(false))
                 {
-                    case DesignationResult.Designated:
-                        await SaveAsync(pending with { Status = HostDesignationStatus.Applied }, cancellationToken).ConfigureAwait(false);
+                    case RememberedApplied:
                         reports.Add(new HostWorkEnteredReport(work, loader, HostEntryDesignation.Designated));
                         reports.Add(new HostWorkDesignatedReport(work, request.Recipe, HostDesignator.Host));
                         why = $"入庫したので、覚えていた指定（コマンド {request.Command}、レシピ {request.Recipe.Value}）を当てました。";
                         break;
-                    case DesignationResult.WorkNotFound:
+                    case RememberedKept:
                         why = $"入庫したワークが、もう記録にないので、覚えていた指定（コマンド {request.Command}）は、そのまま覚えておきます。";
                         break;
-                    default:
-                        var refusal = HostDesignationRules.RefusalOf(result);
-                        await SaveAsync(pending with { Status = HostDesignationStatus.RefusedAtEntry }, cancellationToken).ConfigureAwait(false);
+                    case RememberedRefused { Refusal: var refusal }:
                         reports.Add(new HostWorkEnteredReport(work, loader, HostEntryDesignation.AwaitingDesignation));
                         reports.Add(new HostDesignationRefusedReport(request.Command, work, refusal));
                         why = $"入庫したが、覚えていた指定（コマンド {request.Command}、レシピ {request.Recipe.Value}）を当てられませんでした（{refusal}）。ワークは、指定を待っています。";
                         break;
+                    case var unknown:
+                        throw new InvalidOperationException($"知らない、覚えた指定を当てた結果です（{unknown}）。");
                 }
             },
             cancellationToken).ConfigureAwait(false);
@@ -440,6 +438,84 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
             await NoticeAsync(HostCellDecisionKind.DesignationAtEntry, $"ワーク {work}", why).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// 人が、仮の ID を本当の ID に直した（ワークの記録の知らせ）。直したことを報告し、入庫の前に覚えた新しい ID の指定があれば当てる
+    /// （入庫したときと同じ扱い：当てたら「指定を受けた」、当てられなければ「指定を断った」と報告し、覚えた指定は使い終わり。2026-12-16）。
+    /// 同じ知らせが重なっても、1回だけ扱う。
+    /// </summary>
+    internal async Task OnWorkTemporaryIdReplacedAsync(WorkTemporaryIdReplaced replaced, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(replaced);
+        string? why = null;
+        await OnEventAsync(
+            replaced.Metadata,
+            async reports =>
+            {
+                reports.Add(new HostWorkRenamedReport(replaced.Temporary, replaced.Actual));
+                if (PendingFor(replaced.Actual) is not { } pending)
+                {
+                    return;
+                }
+
+                var request = pending.Request;
+                switch (await ApplyRememberedAsync(pending, replaced.Actual, cancellationToken).ConfigureAwait(false))
+                {
+                    case RememberedApplied:
+                        reports.Add(new HostWorkDesignatedReport(replaced.Actual, request.Recipe, HostDesignator.Host));
+                        why = $"仮の ID {replaced.Temporary} を {replaced.Actual} に直したので、覚えていた指定（コマンド {request.Command}、レシピ {request.Recipe.Value}）を当てました。";
+                        break;
+                    case RememberedKept:
+                        why = $"ID を直したワークが、もう記録にないので、覚えていた指定（コマンド {request.Command}）は、そのまま覚えておきます。";
+                        break;
+                    case RememberedRefused { Refusal: var refusal }:
+                        reports.Add(new HostDesignationRefusedReport(request.Command, replaced.Actual, refusal));
+                        why = $"仮の ID {replaced.Temporary} を {replaced.Actual} に直したが、覚えていた指定（コマンド {request.Command}、レシピ {request.Recipe.Value}）を当てられませんでした（{refusal}）。ワークは、指定を待っています。";
+                        break;
+                    case var unknown:
+                        throw new InvalidOperationException($"知らない、覚えた指定を当てた結果です（{unknown}）。");
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (why is not null)
+        {
+            await NoticeAsync(HostCellDecisionKind.DesignationAtEntry, $"ワーク {replaced.Actual}", why).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 入庫の前に覚えた指定を、ワークに当てる（ロックの中で）。当てたら「当てた」にし、当てられなければ「入庫のときに断った」にして使い終わりにする。
+    /// ワークがもう記録になければ、そのまま覚えておく。
+    /// </summary>
+    private async Task<RememberedOutcome> ApplyRememberedAsync(HostDesignation pending, WorkId work, CancellationToken cancellationToken)
+    {
+        var request = pending.Request;
+        var result = await _ledger.DesignateAsUpstreamAsync(work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
+        switch (result)
+        {
+            case DesignationResult.Designated:
+                await SaveAsync(pending with { Status = HostDesignationStatus.Applied }, cancellationToken).ConfigureAwait(false);
+                return new RememberedApplied();
+            case DesignationResult.WorkNotFound:
+                return new RememberedKept();
+            default:
+                var refusal = HostDesignationRules.RefusalOf(result);
+                await SaveAsync(pending with { Status = HostDesignationStatus.RefusedAtEntry }, cancellationToken).ConfigureAwait(false);
+                return new RememberedRefused(refusal);
+        }
+    }
+
+    /// <summary>覚えた指定を当てた結果。</summary>
+    private abstract record RememberedOutcome;
+
+    /// <summary>当てた。</summary>
+    private sealed record RememberedApplied : RememberedOutcome;
+
+    /// <summary>ワークが記録にないので、そのまま覚えておく。</summary>
+    private sealed record RememberedKept : RememberedOutcome;
+
+    /// <summary>当てられなかった（使い終わりにした）。</summary>
+    private sealed record RememberedRefused(HostDesignationRefusal Refusal) : RememberedOutcome;
 
     // ---- 配車のイベント（ワークの搬送計画が頼んだ搬送だけ） ----
 

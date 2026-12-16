@@ -453,7 +453,7 @@ public class WorkLedgerRulesTests
         Assert.Equal(WorkIdOrigin.Read, record.Origin);
         Assert.Equal([new WorkReservation(W1, WorkAcceptor.Device(Fr1))], renamed.Next.Reservations);
         Assert.Equal([new LedgerWrite.RenameWork(temporary, record)], renamed.Writes);
-        Assert.Equal([new LedgerNotice.WaitingChanged("work:W-1")], renamed.Notices);
+        Assert.Equal([new LedgerNotice.Renamed(record.Number, temporary, W1), new LedgerNotice.WaitingChanged("work:W-1")], renamed.Notices); // ID を直したことも知らせる（上位への報告のもと）
         Assert.Equal(WorkChangeResult.AlreadyRegistered, WorkDesignations.ReplaceTemporaryId(current, temporary, W2).Result);
         Assert.Equal(WorkChangeResult.NotTemporary, WorkDesignations.ReplaceTemporaryId(current, W2, W1).Result);
         Assert.Equal(WorkChangeResult.NotFound, WorkDesignations.ReplaceTemporaryId(current, new WorkId("TMP-000009"), W1).Result);

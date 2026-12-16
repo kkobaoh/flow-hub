@@ -318,6 +318,24 @@ public class HostWorkLinkServiceTests
         Assert.Single(site.Delivered, Progress(C1, HostTransportProgress.Canceled));
     }
 
+    [Theory]
+    [InlineData(HostLinkMode.Standard)]
+    [InlineData(HostLinkMode.Connected)]
+    public async Task 人が仮のIDを直したら直す前と直したあとのIDを報告し同じ知らせが重なっても報告を重ねない(HostLinkMode mode)
+    {
+        using var site = await HostLinkSite.CreateAsync(Token, mode: mode);
+        await site.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        var temporary = Assert.Single(site.Ledger.Works()).Id;
+        await site.SettleAsync(Token);
+
+        await site.Ledger.ReplaceTemporaryIdAsync(temporary, W1, Token);
+        await site.SettleAsync(Token);
+        var replaced = site.Bus.Published.OfType<WorkTemporaryIdReplaced>().Single();
+        await site.PublishAsync(replaced, Token); // 届け直し（同じ EventId）
+
+        Assert.Single(site.Delivered, new HostWorkRenamedReport(temporary, W1));
+    }
+
     [Fact]
     public async Task 同じイベントがもう一度届いても報告を重ねない()
     {

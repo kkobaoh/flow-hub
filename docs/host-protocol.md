@@ -312,6 +312,7 @@ POST {HostLink:HostUrl}
 | `transportProgress` | `commandId`、`progress`、`waiting`（`progress` が `waiting` のときだけ） | 搬送の進み具合 |
 | `workLocation` | `workId`、`before`、`after` | 所在の変化（前の所在と、今の所在。形は「物の所在の一覧」の `place` と同じ） |
 | `idMismatch` | `commandId`、`expectedWorkId`、`reportedWorkId` | ID の照合の結果：受け渡しで、約束と違う ID が届いた（約束したワークは、所在不明にした） |
+| `workRenamed` | `previousWorkId`、`workId` | 人が、ワークの仮の ID（`TMP-…`。ID を読めなかった、同じ ID があった）を、本当の ID に直した（2026-12-16）。上位は、`previousWorkId` で受けた報告を、`workId` に読み替える。同じ報告は、セルとしての窓口（下の「セルとしての窓口」）でも送る |
 | `alarm` | `alarm`、`detail` | 警報（画面で警告しているもの）。`detail` は、人が読む文 |
 | `operation` | `state`（`started` か `stopped`） | 全体の状態（運転のスタートと停止） |
 
@@ -623,7 +624,8 @@ GET /host/cell/status
 |---|---|---|
 | `workEntered` | `workId`、`loader`、`designation`（`awaitingDesignation` か `designated`） | 入庫した。`designated` は、入庫の前に覚えた指定を当てたとき。仮の ID を付けたワークは、仮の ID で報告する |
 | `workDesignated` | `workId`、`recipe`、`by`（`host` か `screen`） | 指定を受けた（ワークに当てた）。`screen` は、画面で人が指定した（画面で指定する現場。または、上位との通信が切れているあいだ） |
-| `designationRefused` | `commandId`、`workId`、`reason` | 指定を断った：入庫の前に覚えた指定を、入庫したときに当てられなかった（`reason` は、C1 の断るわけ）。ワークは、指定を待っている |
+| `designationRefused` | `commandId`、`workId`、`reason` | 指定を断った：入庫の前に覚えた指定を、入庫したとき（仮の ID を直したときも）に当てられなかった（`reason` は、C1 の断るわけ）。ワークは、指定を待っている |
+| `workRenamed` | `previousWorkId`、`workId` | 人が、仮の ID を本当の ID に直した（搬送の頼みの窓口と同じ形。2026-12-16）。入庫の前に覚えた指定が、直したあとの ID にあれば、続けて当てて `workDesignated` を送る（当てられなければ `designationRefused`） |
 | `processStep` | `workId`、`step`（何番めの工程か。1 から）、`device`、`state`（`started` か `finished`） | 工程の進み具合。始まったのは、AGV が装置に降ろし終えたとき。終わったのは、装置が「加工が終わった」と知らせたとき |
 | `workReadyToExit` | `workId`、`loader` | 出庫できる：すべての工程が終わって、入庫したローダーへ戻した |
 | `workTakenOut` | `workId` | 取り出された：ローダーから取り出された・人が画面で取り除いた（システムの外へ出た）。直前に、`workLocation`（今の所在が `outside`）も届く |

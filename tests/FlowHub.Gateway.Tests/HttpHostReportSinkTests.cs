@@ -56,6 +56,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
         "stepFinished" => new HostProcessStepReport(W1, 2, new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001"), HostStepState.Finished),
         "readyToExit" => new HostWorkReadyToExitReport(W1, new FlowHub.Equipment.Contracts.LoaderSerialNumber("LD0001")),
         "takenOut" => new HostWorkTakenOutReport(W1),
+        "renamed" => new HostWorkRenamedReport(new WorkId("TMP-000001"), W1),
         "cellTransport" => new HostCellTransportReport(12, W1, HostTransportProgress.Unloaded),
         "needsCheck" => new HostAlarmReport(HostAlarm.WorkNeedsCheck, "ワーク W-1 が、要確認になりました。"),
         "lost" => new HostAlarmReport(HostAlarm.WorkLost, "ワーク W-1 が、所在不明になりました。"),
@@ -92,6 +93,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
     [InlineData("stepFinished", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "processStep", "workId": "W-1", "step": 2, "device": "DC0001", "state": "finished" }""")]
     [InlineData("readyToExit", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workReadyToExit", "workId": "W-1", "loader": "LD0001" }""")]
     [InlineData("takenOut", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workTakenOut", "workId": "W-1" }""")]
+    [InlineData("renamed", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workRenamed", "previousWorkId": "TMP-000001", "workId": "W-1" }""")]
     [InlineData("cellTransport", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "cellTransport", "transportId": 12, "workId": "W-1", "progress": "unloaded" }""")]
     [InlineData("needsCheck", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "workNeedsCheck", "detail": "ワーク W-1 が、要確認になりました。" }""")]
     [InlineData("lost", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "workLost", "detail": "ワーク W-1 が、所在不明になりました。" }""")]

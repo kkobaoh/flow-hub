@@ -129,6 +129,48 @@ public sealed class HostCellLinkServiceTests
     }
 
     [Fact]
+    public async Task 人が仮のIDを直したら報告し入庫の前に覚えた新しいIDの指定を当てる()
+    {
+        using var site = await HostCellSite.CreateAsync(Token);
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token));
+        var entered = await site.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        await site.Link.OnWorkEnteredAsync(Ld1, entered, Token);
+        await site.SettleAsync(Token);
+        var temporary = Assert.Single(site.Ledger.Works()).Id;
+
+        await site.Ledger.ReplaceTemporaryIdAsync(temporary, W1, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(
+            [
+                new HostWorkEnteredReport(temporary, Ld1, HostEntryDesignation.AwaitingDesignation),
+                new HostWorkRenamedReport(temporary, W1),
+                new HostWorkDesignatedReport(W1, R1, HostDesignator.Host),
+            ],
+            site.Delivered);
+        Assert.IsType<WorkDesignated>(Assert.Single(site.Ledger.Works()).Stage);
+        Assert.Empty(site.Link.PendingDesignations());
+        Assert.Equal(HostDesignationStatus.Applied, site.Designations.Saved[D1].Status);
+    }
+
+    [Fact]
+    public async Task 仮のIDを直したあとに覚えた指定を当てられなければ断ったと報告する()
+    {
+        using var site = await HostCellSite.CreateAsync(Token);
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1, R2), Token)); // R2 は、そのままのワークには形が合わない
+        var entered = await site.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        await site.Link.OnWorkEnteredAsync(Ld1, entered, Token);
+        var temporary = Assert.Single(site.Ledger.Works()).Id;
+
+        await site.Ledger.ReplaceTemporaryIdAsync(temporary, W1, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostDesignationRefusedReport(D1, W1, HostDesignationRefusal.InputFormMismatch), site.Delivered[^1]);
+        Assert.IsType<AwaitingDesignation>(Assert.Single(site.Ledger.Works()).Stage);
+        Assert.Equal(HostDesignationStatus.RefusedAtEntry, site.Designations.Saved[D1].Status);
+    }
+
+    [Fact]
     public async Task 同じコマンドIDの指定には前の答えを返し2度は当てず中身が違えば断る()
     {
         using var site = await HostCellSite.CreateAsync(Token);

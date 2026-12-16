@@ -179,7 +179,7 @@ internal static class WorkDesignations
         return new LedgerDecision<WorkChangeResult>(WorkChangeResult.Saved, next.Sorted())
         {
             Writes = [new LedgerWrite.RenameWork(temporary, renamed)],
-            Notices = [new LedgerNotice.WaitingChanged($"work:{actual}")],
+            Notices = [new LedgerNotice.Renamed(record.Number, temporary, actual), new LedgerNotice.WaitingChanged($"work:{actual}")],
         };
     }
 

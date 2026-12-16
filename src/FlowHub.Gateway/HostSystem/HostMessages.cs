@@ -187,6 +187,11 @@ internal static class HostMessages
                 json["type"] = "workTakenOut";
                 json["workId"] = takenOut.Work.Value;
                 break;
+            case HostWorkRenamedReport renamed:
+                json["type"] = "workRenamed";
+                json["previousWorkId"] = renamed.Previous.Value;
+                json["workId"] = renamed.Work.Value;
+                break;
             case HostCellTransportReport trip:
                 json["type"] = "cellTransport";
                 json["transportId"] = trip.Transport;

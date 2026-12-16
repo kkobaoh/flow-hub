@@ -545,6 +545,7 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
     private const string ReadyToExit = "readyToExit";
     private const string TakenOut = "takenOut";
     private const string CellTransport = "cellTransport";
+    private const string Renamed = "renamed";
     private const string ContainerProgress = "containerProgress";
     private const string ContainerLocation = "containerLocation";
     private const string ContainerIdMismatch = "containerIdMismatch";
@@ -666,6 +667,12 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
                 row.Kind = TakenOut;
                 row.WorkId = takenOut.Work.Value;
                 break;
+            case HostWorkRenamedReport renamed:
+                // 直したあとの ID は運ぶものの ID の列に、直す前の ID は届いた ID の列に残す
+                row.Kind = Renamed;
+                row.WorkId = renamed.Work.Value;
+                row.ReportedWorkId = renamed.Previous.Value;
+                break;
             case HostCellTransportReport trip:
                 row.Kind = CellTransport;
                 row.TransportId = trip.Transport;
@@ -720,6 +727,7 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
             Parse<HostStepState>(row.Code)),
         ReadyToExit => new HostWorkReadyToExitReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial))),
         TakenOut => new HostWorkTakenOutReport(new WorkId(Required(row.WorkId))),
+        Renamed => new HostWorkRenamedReport(new WorkId(Required(row.ReportedWorkId)), new WorkId(Required(row.WorkId))),
         CellTransport => new HostCellTransportReport(
             row.TransportId ?? throw new InvalidOperationException("DB の報告に、搬送の番号がありません。"),
             new WorkId(Required(row.WorkId)),

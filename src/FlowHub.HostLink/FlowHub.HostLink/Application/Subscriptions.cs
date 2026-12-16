@@ -39,6 +39,7 @@ public static class HostLinkSubscriptions
         // ワークの管理から（所在の変化、ID の照合の結果、警報）
         subscriptions.Subscribe(() => new HostWorkLocationChangedSubscriber(service));
         subscriptions.Subscribe(() => new HostWorkRemovedSubscriber(service));
+        subscriptions.Subscribe(() => new HostWorkTemporaryIdReplacedSubscriber(service));
         subscriptions.Subscribe(() => new HostWorkTransferMismatchedSubscriber(service));
         subscriptions.Subscribe(() => new HostWorkTransferNotGrantedSubscriber(service));
         subscriptions.Subscribe(() => new HostWorkTransferGrantFailedSubscriber(service));
@@ -129,6 +130,12 @@ internal sealed class HostWorkRemovedSubscriber(HostWorkLinkService service) : I
         service.OnWorkRemovedAsync(integrationEvent, cancellationToken);
 }
 
+internal sealed class HostWorkTemporaryIdReplacedSubscriber(HostWorkLinkService service) : IEventSubscriber<WorkTemporaryIdReplaced>
+{
+    public Task HandleAsync(WorkTemporaryIdReplaced integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkTemporaryIdReplacedAsync(integrationEvent, cancellationToken);
+}
+
 internal sealed class HostWorkTransferMismatchedSubscriber(HostWorkLinkService service) : IEventSubscriber<WorkTransferMismatched>
 {
     public Task HandleAsync(WorkTransferMismatched integrationEvent, CancellationToken cancellationToken) =>
@@ -176,6 +183,7 @@ public static class HostCellSubscriptions
         // ワークの管理から（所在と加工の段階の変化、記録から外した、警報）
         subscriptions.Subscribe(() => new HostCellWorkLocationChangedSubscriber(service));
         subscriptions.Subscribe(() => new HostCellWorkRemovedSubscriber(service));
+        subscriptions.Subscribe(() => new HostCellWorkTemporaryIdReplacedSubscriber(service));
         subscriptions.Subscribe(() => new HostCellWorkTransferNotGrantedSubscriber(service));
         subscriptions.Subscribe(() => new HostCellWorkTransferGrantFailedSubscriber(service));
     }
@@ -239,6 +247,12 @@ internal sealed class HostCellWorkRemovedSubscriber(HostCellLinkService service)
 {
     public Task HandleAsync(WorkRemoved integrationEvent, CancellationToken cancellationToken) =>
         service.OnWorkRemovedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostCellWorkTemporaryIdReplacedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkTemporaryIdReplaced>
+{
+    public Task HandleAsync(WorkTemporaryIdReplaced integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkTemporaryIdReplacedAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class HostCellWorkTransferNotGrantedSubscriber(HostCellLinkService service) : IEventSubscriber<WorkTransferNotGranted>

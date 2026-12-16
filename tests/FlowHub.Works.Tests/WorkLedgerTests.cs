@@ -236,6 +236,20 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 仮のIDを直したら直す前と直したあとのIDを知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        var number = Assert.Single(f.Ledger.Works()).Number;
+
+        await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
+
+        var replaced = Assert.Single(f.Events.Published.OfType<WorkTemporaryIdReplaced>());
+        Assert.Equal((number, new WorkId("TMP-000001"), new WorkId("W-2")), (replaced.Number, replaced.Temporary, replaced.Actual));
+        Assert.Equal("work:W-2", replaced.Metadata.CorrelationId);
+    }
+
+    [Fact]
     public async Task IDを直す前のIDで届いた取り出されたも同じワークの知らせとして受ける()
     {
         var f = await SetupAsync();
