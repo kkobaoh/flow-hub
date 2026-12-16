@@ -27,7 +27,7 @@ internal sealed partial class LoaderRegistrationDivergedNotifier(ILogger<LoaderR
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, loader, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumableConfig), cancellationToken);
+        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ローダー {Loader} の登録とワークの設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]

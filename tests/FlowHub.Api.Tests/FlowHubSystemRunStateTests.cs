@@ -71,7 +71,7 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
         Assert.False(system.Dispatching.IsRunning);
         var notice = Assert.Single(system.Notices.Recent, n => n.Title == "マップを公開してください");
         Assert.Equal("起動したときにスタートする設定ですが、マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。", notice.Detail);
-        Assert.Equal(NoticeAudience.WithPermission(PermissionName.SystemStart), notice.Audience);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewMap), notice.Audience); // 起きた物（マップ）の閲覧の人へ（2026-12-16）
         Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("マップがまだ公開されていない", StringComparison.Ordinal));
     }
 

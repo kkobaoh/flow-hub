@@ -37,7 +37,7 @@ internal static partial class AfterWorkFailures
                 await notices.PostAsync(
                     "知らせを受けた処理に失敗しました",
                     $"流れ「{failure.CorrelationId}」で、知らせ（{failure.EventName}）を受けた処理（{failure.HandlerName}）に失敗しました。自動ではやり直しません。搬送の一覧と、消耗品やワークの所在を確かめて、直してください。くわしくはログを見てください。",
-                    NoticeAudience.WithPermission(PermissionName.ViewTransports),
+                    NoticeAudience.Administrators,
                     CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -47,7 +47,7 @@ internal static partial class AfterWorkFailures
             await notices.PostAsync(
                 "操作のあとの処理に失敗しました",
                 "操作や知らせは受け付けましたが、そのあとの処理（搬送を頼む、画面を新しくする、など）の途中で失敗しました。搬送の一覧と画面の様子を確かめてください。くわしくはログを見てください。",
-                NoticeAudience.WithPermission(PermissionName.ViewTransports),
+                NoticeAudience.Administrators,
                 CancellationToken.None).ConfigureAwait(false);
         }
     }
@@ -68,7 +68,7 @@ internal static partial class AfterWorkFailures
         await notices.PostAsync(
             "タイマーの処理に失敗しました",
             $"時間で動く処理（{work}）に失敗しました。自動ではやり直しません。搬送の一覧と、AGV の様子を確かめて、直してください。くわしくはログを見てください。",
-            NoticeAudience.WithPermission(PermissionName.ViewTransports),
+            NoticeAudience.Administrators,
             CancellationToken.None).ConfigureAwait(false);
     }
 

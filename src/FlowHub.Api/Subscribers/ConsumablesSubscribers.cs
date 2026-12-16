@@ -100,7 +100,7 @@ internal sealed partial class TransferPermissionRefusedNotifier(ILogger<Transfer
         return notices.PostAsync(
             "受け渡しの許可を出せません",
             $"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because}ので許可を出していません（{ids}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。",
-            NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken); // 物（消耗品）の閲覧の人へ（ワークの許可を出さなかったときと同じ。2026-12-16）
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の装置 {Device} での受け渡しは、{Because}ので許可を出していません：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]

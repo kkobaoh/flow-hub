@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;
@@ -111,7 +112,7 @@ public class HistoryPurgerTests
     }
 
     [Fact]
-    public async Task 古い記録を消せなかったら管理者に画面で知らせて次の回にまた試す()
+    public async Task 古い記録を消せなかったら消耗品の閲覧の人に画面で知らせて次の回にまた試す()
     {
         var clock = new FakeTimeProvider(Start);
         var history = new MemoryHistory();
@@ -126,7 +127,7 @@ public class HistoryPurgerTests
 
         var notice = Assert.Single(notices.Recent);
         Assert.Equal("古い記録を消せませんでした", notice.Title);
-        Assert.Equal(NoticeAudience.Administrators, notice.Audience);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewConsumables), notice.Audience); // 消耗品のこれまでの動きなので、消耗品の閲覧の人へ（2026-12-16）
         Assert.Equal(1, afterWork); // 画面へ送る
     }
 }

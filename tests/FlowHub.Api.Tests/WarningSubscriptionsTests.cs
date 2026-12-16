@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
@@ -224,6 +225,7 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("ローダーの登録とワークの設定がずれています", notice.Title);
         Assert.Contains("ローダー LD0001 は、設定のないローダーとして残っています", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewWorks), notice.Audience); // 起きた物（ワークの設定）の閲覧の人へ（2026-12-16）
     }
 
     [Fact]
@@ -575,6 +577,7 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
         Assert.Equal("受け渡しの許可を出せません", notice.Title);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewConsumables), notice.Audience); // 物（消耗品）の閲覧の人へ。ワークと同じ（2026-12-16）
         Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
         Assert.Contains(because, notice.Detail, StringComparison.Ordinal);
         Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);

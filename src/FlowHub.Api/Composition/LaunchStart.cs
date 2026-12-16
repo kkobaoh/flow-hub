@@ -26,7 +26,7 @@ internal static partial class LaunchStart
                 await notices.PostAsync(
                     "マップを公開してください",
                     "起動したときにスタートする設定ですが、マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。",
-                    NoticeAudience.WithPermission(PermissionName.SystemStart), cancellationToken).ConfigureAwait(false);
+                    NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken).ConfigureAwait(false);
                 break;
             case OperationStartResult.MapPublishing:
                 throw new InvalidOperationException("起動の途中に、マップの公開が始まっています。");

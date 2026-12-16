@@ -1,3 +1,4 @@
+using FlowHub.Notifications.Contracts;
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;
 using FlowHub.Notifications;
@@ -22,6 +23,7 @@ public class AfterWorkFailuresTests
 
         var notice = Assert.Single(notices.Recent);
         Assert.Equal("操作のあとの処理に失敗しました", notice.Title);
+        Assert.Equal(NoticeAudience.Administrators, notice.Audience); // 物を決められないシステムの故障は、管理者へ（2026-12-16）
         Assert.Contains(logs.Entries, e => e.Level == LogLevel.Error);
     }
 
@@ -41,6 +43,7 @@ public class AfterWorkFailuresTests
 
         Assert.Equal(2, notices.Recent.Count);
         Assert.All(notices.Recent, n => Assert.Equal("知らせを受けた処理に失敗しました", n.Title));
+        Assert.All(notices.Recent, n => Assert.Equal(NoticeAudience.Administrators, n.Audience));
         Assert.Contains(notices.Recent, n => n.Detail.Contains("transport:3", StringComparison.Ordinal) && n.Detail.Contains("ConsumablesTransportSubscriber", StringComparison.Ordinal));
         Assert.Contains(notices.Recent, n => n.Detail.Contains("自動ではやり直しません", StringComparison.Ordinal));
         Assert.Equal(2, logs.Entries.Count(e => e.Level == LogLevel.Error));
@@ -57,6 +60,7 @@ public class AfterWorkFailuresTests
 
         var notice = Assert.Single(notices.Recent);
         Assert.Equal("タイマーの処理に失敗しました", notice.Title);
+        Assert.Equal(NoticeAudience.Administrators, notice.Audience);
         Assert.Contains("受け渡しが終わらないかの確かめ（transport:3）", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("自動ではやり直しません", notice.Detail, StringComparison.Ordinal);
         Assert.Single(logs.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("transport:3", StringComparison.Ordinal));
