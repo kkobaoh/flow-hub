@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Traffic\FlowHub.Traffic.Contracts\FlowHub.Traffic.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
   </ItemGroup>

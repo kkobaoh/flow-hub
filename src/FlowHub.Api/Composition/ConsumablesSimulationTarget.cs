@@ -23,6 +23,13 @@ internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables
         await deliverEvents(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>入れ物の受け渡しの完了（消耗品のスタンダード）は、受け渡しの窓口へ渡す（許可を出した入れ物の記録へ届く）。</summary>
+    public async Task ReportContainerTransferredAsync(TransportId transport, TransferSide side, ContainerId container, CancellationToken cancellationToken)
+    {
+        await transfers.ReportTransferCompletedAsync(transport, side, new ContainerTransferred(container), cancellationToken).ConfigureAwait(false);
+        await deliverEvents(cancellationToken).ConfigureAwait(false);
+    }
+
     public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
         consumables.ReportStoredInStockerAsync(device, id, slot, cancellationToken);
 

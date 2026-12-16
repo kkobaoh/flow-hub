@@ -21,8 +21,8 @@ internal interface IHostProcessRepository
     Task AddWaitAsync(HostPickupWait wait, DateTimeOffset purgeBefore, CancellationToken cancellationToken);
 }
 
-/// <summary>上位との連携の窓口の保存先の組（受けた頼み、報告の帳面、装置とローダーの知らせの覚え、時間の実績）。</summary>
-internal sealed record HostLinkStores(IHostCommandRepository Commands, IHostReportRepository Reports, IHostEquipmentRepository Heard, IHostProcessRepository Processes);
+/// <summary>上位との連携の窓口（ワーク）の保存先の組（受けた頼み、装置とローダーの知らせの覚え、時間の実績。報告の帳面は、窓口で分け合うので、ここには入れない）。</summary>
+internal sealed record HostLinkStores(IHostCommandRepository Commands, IHostEquipmentRepository Heard, IHostProcessRepository Processes);
 
 /// <summary>残してあった実績。</summary>
 internal sealed record HostProcessRecords(IReadOnlyList<HostProcessRun> Runs, IReadOnlyList<HostPickupWait> Waits)

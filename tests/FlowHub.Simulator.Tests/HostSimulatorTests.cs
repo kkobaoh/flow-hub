@@ -122,6 +122,68 @@ public sealed class HostSimulatorTests
         Assert.Equal(3, afterWork); // 頼みのたびに、組み立ての後始末（イベントを届ける）をする
     }
 
+    /// <summary>上位との連携の窓口（消耗品）の代わり：渡された頼みを覚える。</summary>
+    private sealed class RecordingConsumableLink : IHostConsumableLink
+    {
+        public List<string> Calls { get; } = [];
+
+        public Task<HostRequestAnswer> RequestTransportAsync(HostContainerTransportRequest request, CancellationToken cancellationToken)
+        {
+            Calls.Add($"request {request.Command} {request.Container}");
+            return Task.FromResult<HostRequestAnswer>(new HostRequestRefused(HostRequestRefusal.UnknownKind));
+        }
+
+        public Task<HostCancelResult> CancelAsync(HostCommandId command, CancellationToken cancellationToken)
+        {
+            Calls.Add($"cancel {command}");
+            return Task.FromResult(HostCancelResult.Canceled);
+        }
+
+        public Task<HostTakenOutResult> ReportTakenOutAsync(Consumables.Contracts.ContainerId container, CancellationToken cancellationToken)
+        {
+            Calls.Add($"takenOut {container}");
+            return Task.FromResult(HostTakenOutResult.Removed);
+        }
+
+        public IReadOnlyList<HostContainerTransportStatus> Transports() => [];
+
+        public IReadOnlyList<HostContainerLocation> ContainerLocations() => [];
+
+        public IReadOnlyList<HostAgvStatus> Agvs() => [];
+
+        public HostSystemStatus SystemStatus() => new(HostOperationState.Stopped);
+    }
+
+    [Fact]
+    public async Task 入れ物の頼みは消耗品の窓口へ渡しワークの窓口とは別につなぐ()
+    {
+        var host = new HostSimulator();
+        var works = new RecordingLink();
+        var consumables = new RecordingConsumableLink();
+        var afterWork = 0;
+        host.Attach(works, _ => Task.CompletedTask);
+        host.AttachConsumables(consumables, _ =>
+        {
+            afterWork++;
+            return Task.CompletedTask;
+        });
+        var p1 = new Consumables.Contracts.ContainerId("P-1");
+
+        var answer = await host.RequestContainerTransportAsync(
+            new HostContainerTransportRequest(C1, p1, new Consumables.Contracts.PlateTypeId("BLADE"), Consumables.Contracts.ContainerPlace.Device(new DeviceSerialNumber("AA0001"))), Token);
+        var canceled = await host.CancelContainerTransportAsync(C1, Token);
+        var takenOut = await host.ReportContainerTakenOutAsync(p1, Token);
+
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.UnknownKind), answer);
+        Assert.Equal(HostCancelResult.Canceled, canceled);
+        Assert.Equal(HostTakenOutResult.Removed, takenOut);
+        Assert.Equal(["request C-1 P-1", "cancel C-1", "takenOut P-1"], consumables.Calls);
+        Assert.Empty(works.Calls);
+        Assert.Equal(3, afterWork);
+        Assert.Throws<InvalidOperationException>(() => host.AttachConsumables(consumables, _ => Task.CompletedTask));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new HostSimulator().CancelContainerTransportAsync(C1, Token));
+    }
+
     [Fact]
     public async Task 窓口をつなぐ前の頼みは契約違反()
     {

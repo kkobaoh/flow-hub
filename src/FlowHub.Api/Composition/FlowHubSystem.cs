@@ -83,6 +83,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanningPart toolPlanning,
         WorkPlanningPart workPlanning,
         WorkHostLinkPart workHostLink,
+        ConsumableHostLinkPart consumableHostLink,
         IWorkSettings workSettings,
         IWorkLedger workLedger,
         INoticeBoard notices,
@@ -103,6 +104,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanning = toolPlanning;
         WorkPlanning = workPlanning;
         WorkHostLink = workHostLink;
+        ConsumableHostLink = consumableHostLink;
         WorkSettings = workSettings;
         WorkLedger = workLedger;
         Notices = notices;
@@ -137,6 +139,12 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>上位との連携（ワーク。ワークの搬送が上位と連携しているとき＝モードがスタンダードかコネクテッドのときだけ組み込む）。</summary>
     internal WorkHostLinkPart WorkHostLink { get; }
+
+    /// <summary>消耗品のスタンダード（入れ物の記録と、上位との連携の消耗品の窓口。消耗品の搬送のモードがスタンダードのときだけ組み込む）。</summary>
+    internal ConsumableHostLinkPart ConsumableHostLink { get; }
+
+    /// <summary>上位への報告の送り先と帳面（上位とつなぐ窓口があるときだけ開く。窓口で分け合い、ここが閉じる）。</summary>
+    private HostReporting? _hostReporting;
 
     /// <summary>ワークの受け渡し（組み立てのときに付ける）。</summary>
     public WorkTransferService? WorkTransfers { get; private set; }
@@ -252,16 +260,45 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
+        // 上位への報告の送り先と帳面は、上位とつなぐ窓口（ワークの搬送の頼みかセルとして、消耗品の搬送の頼み）があるときだけ、1つだけ開いて分け合う
+        // （上位の URL は1つなので、どの窓口の報告も、1つにつながった連番で送る）
+        HostReporting? hostReporting = null;
+        if (hostConnection.Reports is not HostReportRoute.NoReports)
+        {
+            var sink = HostReporting.CreateSink(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider);
+            hostReporting = new HostReporting(sink, await HostLinkDatabase.OpenReportsAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, events, timeProvider, settings.HostReports, cancellationToken).ConfigureAwait(false));
+        }
+
+        HostReporting Reporting() => hostReporting ?? throw new InvalidOperationException("上位への報告の送り先を開いていません（上位とつなぐ窓口がないはずです）。");
+
         // 上位との連携（ワーク）は、ワークの搬送が上位と連携しているとき（モードがスタンダードかコネクテッドのとき）だけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
         // インテグレーテッドで上位とつなぐときは、セルとしての窓口を組み込む（上位から入庫の指定を受け、1台の装置として報告する。何を運ぶかは、このシステムが決めるまま）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             workHost,
-            () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
-            sink => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
+            Reporting,
+            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
-        if (workHostLink is WorkHostLinkPart.Linked or WorkHostLinkPart.CellLinked)
+
+        // 消耗品のスタンダードは、入れ物の記録と、上位との連携（消耗品）を組み込む（上位の頼みで、入れ物を1つずつの ID で運ぶ）。AGV の警報と運転の状態は、ワークの窓口があれば、ワークの窓口が報告する
+        var consumableHostLink = await ConsumableHostLinkPart.OpenAsync(
+            hostLink.Consumable,
+            Reporting,
+            () => ConsumablesDatabase.OpenContainerLedgerAsync(
+                b => Configure(b, ConsumablesDatabase.Schema), Initialize, consumables, dispatching, transferDesk, events, timeProvider, HostLinkTransports.ConsumableRequester, settings.ExternalCallTimeout.Timeout, cancellationToken),
+            (channel, ledger) => HostLinkDatabase.OpenConsumablesAsync(
+                b => Configure(b, HostLinkDatabase.Schema),
+                Initialize,
+                channel,
+                ledger,
+                dispatching,
+                traffic,
+                timeProvider,
+                workHostLink.ReportsSystemEvents ? HostSystemReporting.LeftToWorkLink : HostSystemReporting.Reports,
+                cancellationToken)).ConfigureAwait(false);
+        await WarnContainersLostOnRestartAsync(consumableHostLink.LostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
+        if (hostReporting is not null)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
             await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
@@ -282,6 +319,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         toolPlanning.Subscribe(subscriptions);
         workPlanning.Subscribe(subscriptions);
         workHostLink.Subscribe(subscriptions);
+        consumableHostLink.Subscribe(subscriptions);
         WorksSubscriptions.Register(subscriptions, workTransfers);
         EquipmentSubscriptions.Register(subscriptions, transferDesk);
         var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
@@ -290,9 +328,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+        var system = new FlowHubSystem(
+            events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, consumableHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
+        system._hostReporting = hostReporting;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
         system._partners = partners;
@@ -313,11 +353,13 @@ internal sealed partial class FlowHubSystem : IDisposable
         consumables.AttachAfterBackgroundWork(system.AfterWorkAsync);
 
         // 上位への報告を裏で送り終えたあとも同じ（送れなくなったことなどの知らせを届ける）
+        hostReporting?.Channel.AttachAfterBackgroundWork(system.AfterWorkAsync);
         workHostLink.AttachAfterBackgroundWork(system.AfterWorkAsync);
 
         // 仮の上位を使うなら、上位の代わりに頼みを出す入り口を、上位との連携の窓口につなぐ（頼みのあとも、後始末をする）
         (workHostLink as WorkHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
         (workHostLink as WorkHostLinkPart.CellLinked)?.AttachSimulatedHost(system.AfterWorkAsync);
+        (consumableHostLink as ConsumableHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
 
         // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
@@ -388,7 +430,13 @@ internal sealed partial class FlowHubSystem : IDisposable
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
         var works = WorkLedger.Works().ToDictionary(w => w.Number);
         var removedWorks = WorkLedger.RemovedWorks();
-        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t)))];
+        var containers = ConsumableHostLink.Containers().ToDictionary(c => c.Id);
+        return [.. Dispatching.ListTransports().Select(t =>
+            TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t), ContainerOf(t)))];
+
+        // 消耗品の入れ物の搬送（消耗品のスタンダード）なら、運んでいる入れ物（ID と種類。中身は知らない）
+        TransportContainerView? ContainerOf(TransportListing listing) =>
+            listing.Requester == HostLinkTransports.ConsumableRequester && listing.CargoRefs is [var cargo] ? TransportContainerView.OfCargo(cargo, containers) : null;
 
         // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す。記録から外したワークは、外したときの ID で）。
         // ワークの中身を上位が持つとき（上位と連携している）は、ID だけを出す
@@ -502,11 +550,14 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 画面の頭に出す、上位システムとの連携の様子を読む：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか
     /// （上位との連携を組み込んでいなければ「連携していない」）。
     /// </summary>
-    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection)
+    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection != HostConnectionState.NotLinked ? WorkHostLink.Connection : ConsumableHostLink.Connection)
     {
         WorkHostLinked = WorkHostLink.WorkHostLinked,
         Hold = WorkHostLink.OperationHold(Dispatching.IsRunning),
     };
+
+    /// <summary>画面へ送る、消耗品の入れ物の一覧（消耗品のスタンダード。ID の順）。組み込んでいなければ、ない。</summary>
+    internal IReadOnlyList<ContainerSnapshot> ReadContainers() => [.. ConsumableHostLink.Containers().Select(ContainerSnapshot.From)];
 
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
@@ -570,6 +621,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             HostLink = ReadHostLink,
             WorkWatch = WorkHostLink.Watch,
+            Containers = ReadContainers,
         });
         _screen = screen;
 
@@ -598,16 +650,21 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, gatewayAlerts);
         // 上位からの窓口（搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）。設定したキーで守る。ワークの搬送が上位と連携していなければ、「連携していない」と断る
         // インテグレーテッドで上位とつないでいれば、セルとしての窓口（/host/cell/…）を開く。選んでいないほうの窓口は、「連携していない」と断る
-        app.MapHostEndpoints(WorkHostLink.Window, WorkHostLink.CellWindow, _hostKey, gatewayAlerts);
-        app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync, ReadHostLink);
+        // 消耗品のスタンダードなら、入れ物の搬送の頼みの窓口（/host/consumables/…）も開く
+        app.MapHostEndpoints(WorkHostLink.Window, WorkHostLink.CellWindow, ConsumableHostLink.Window, _hostKey, gatewayAlerts);
+        app.MapSystemEndpoints(Dispatching, NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));
+        // 消耗品の画面の操作の出し分け：インテグレーテッドは、搬送計画を通る窓口（ストッカーの設定、出庫、指名、手入力など）。
+        // スタンダードは、入れ物の現場の操作（所在を直す、取り除いた）の窓口（上位の役割の操作は、上位が持つので開かない）
         ToolPlanning.MapEndpoints(app, Consumables, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
+        ConsumableHostLink.MapEndpoints(app, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ContainerOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
-        app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
+        app.MapConfigurationEndpoints(
+            Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), consumableHostRoleOnScreen: _hostLinkModes.Consumable == HostLinkMode.Integrated);
         app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
@@ -622,6 +679,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanning.Dispose();
         WorkPlanning.Dispose();
         WorkHostLink.Dispose();
+        ConsumableHostLink.Dispose();
+        _hostReporting?.Dispose(); // 窓口を閉じたあとで、報告を送るのを止める
         WorkTransfers?.Dispose();
         _transferDesk?.Dispose();
         Consumables.Dispose();
@@ -677,6 +736,32 @@ internal sealed partial class FlowHubSystem : IDisposable
             "AGV の登録が食い違っています",
             $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
             NoticeAudience.WithPermission(PermissionName.ViewAgvs), cancellationToken);
+
+    /// <summary>運転状態を、画面で停止にした（配車は知らせてこないので、上位とつなぐ窓口へ伝える。上位へ報告するのは、AGV の警報と同じく1つの窓口だけ）。</summary>
+    private async Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken)
+    {
+        await WorkHostLink.NoticeOperationStoppedAsync(wasRunning, cancellationToken).ConfigureAwait(false);
+        await ConsumableHostLink.NoticeOperationStoppedAsync(wasRunning, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>再起動したときに、記録で AGV の中にあったので所在不明にした入れ物（消耗品のスタンダード）を、ログと画面で知らせる（基本の原則5）。</summary>
+    private static async Task WarnContainersLostOnRestartAsync(IReadOnlyList<ContainerRecord> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        if (lost.Count == 0)
+        {
+            return;
+        }
+
+        var ids = string.Join("、", lost.Select(c => c.Id.Value));
+        LogContainersLostOnRestart(logger, ids);
+        await notices.PostAsync(
+            "再起動したので、AGV の中にあった入れ物を所在不明にしました",
+            $"{ids} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。現物を確かめて、消耗品の検索と手入力の画面の入れ物の一覧で、所在を直してください。",
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV の中にあった入れ物 {Ids} を所在不明にしました（積んだ搬送が残らないため）。")]
+    private static partial void LogContainersLostOnRestart(ILogger logger, string ids);
 
     /// <summary>再起動したときに、記録で AGV の中にあったので所在不明にした消耗品を、ログと画面で知らせる（基本の原則5）。</summary>
     private static async Task WarnLostOnRestartAsync(IReadOnlyList<ConsumableId> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)

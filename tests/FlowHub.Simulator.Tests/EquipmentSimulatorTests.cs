@@ -43,6 +43,9 @@ public class EquipmentSimulatorTests
         public Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
             Record($"完了 {transport.Value} {string.Join(",", transferred)}");
 
+        public Task ReportContainerTransferredAsync(TransportId transport, TransferSide side, ContainerId container, CancellationToken cancellationToken) =>
+            Record($"入れ物の完了 {transport.Value} {side} {container}");
+
         public Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"出庫 {station} {id}");
 
@@ -220,6 +223,27 @@ public class EquipmentSimulatorTests
         Assert.Equal(0, before);
         // 降ろしたものは、完了のあと、指示された入れ先のスロットに入れたと知らせる
         Assert.Equal(["完了 7 C-1,C-2", "入れた AA0001 C-1 1-1", "入れた AA0001 C-2 1-2"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 入れ物の受け渡しの許可は相手の待ち時間のあとに許可の入れ物のIDで完了を通知し取り違えるように頼まれた入れ物はほかのIDで通知する()
+    {
+        var (simulator, target, clock, _) = Setup(new SimulatorOptions { StationTransferDelay = TimeSpan.FromSeconds(10), DeviceTransferDelay = TimeSpan.FromSeconds(20) });
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new ContainerTransferContents(new ContainerId("P-1")), Token);
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await simulator.WhenIdleAsync();
+        Assert.Equal(["入れ物の完了 7 Load P-1"], target.Calls);
+
+        // 照合の確かめのため、仮の相手に、取り違えた入れ物を知らせさせる
+        simulator.ReportContainerAs(new ContainerId("P-1"), new ContainerId("P-9"));
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Unload, new ContainerTransferContents(new ContainerId("P-1")), Token);
+        clock.Advance(TimeSpan.FromSeconds(19));
+        await simulator.WhenIdleAsync();
+        Assert.Single(target.Calls);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await simulator.WhenIdleAsync();
+        Assert.Equal("入れ物の完了 7 Unload P-9", target.Calls[^1]);
     }
 
     [Fact]

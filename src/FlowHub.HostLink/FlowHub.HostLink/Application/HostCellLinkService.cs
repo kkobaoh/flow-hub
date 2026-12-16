@@ -41,9 +41,6 @@ internal interface IHostDesignationRepository
 /// </remarks>
 public sealed class HostCellLinkService : IHostCellLink, IDisposable
 {
-    /// <summary>扱ったイベントを、新しいほうから覚えておく件数（同じイベントが2回届いても、報告を重ねない）。</summary>
-    private const int HandledEventsKept = 1000;
-
     private readonly IHostDesignationRepository _repository;
     private readonly HostReportBook _reports;
     private readonly IWorkLedger _ledger;
@@ -52,16 +49,15 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     private readonly IAgvDirectory _agvs;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>ロックの包み（ロックを取る入り口は、すべてここを通す。上位との連携の窓口で共通）。</summary>
+    private readonly HostLinkLock _lock;
 
     /// <summary>受けた指定（使い終えたものも。同じコマンド ID の指定に、前の答えを返すため）。</summary>
     private readonly Dictionary<HostCommandId, HostDesignation> _designations = [];
 
     /// <summary>積んだと報告した搬送と、運んでいるワーク（終わった・中断した・取りやめたを、同じ搬送の番号とワークの ID で報告するため。メモリーにだけ持つ）。</summary>
     private readonly Dictionary<TransportId, WorkId> _trips = [];
-
-    private readonly HashSet<Guid> _handled = [];
-    private readonly Queue<Guid> _handledOrder = new();
 
     /// <summary>入庫を待って覚えている指定の写し（問い合わせは、ロックを取らずにこれを読む）。受けた順。</summary>
     private volatile IReadOnlyList<HostDesignation> _pendingSnapshot = [];
@@ -96,7 +92,13 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         _agvs = agvs;
         _publisher = publisher;
         _timeProvider = timeProvider;
+        _lock = new HostLinkLock(reports);
     }
+
+    /// <summary>
+    /// 報告の帳面を、ほかの窓口（消耗品の搬送の頼みの窓口）と分け合っているか（分け合っていれば、帳面を読むのも閉じるのも、持ち主の組み立てが行う）。
+    /// </summary>
+    internal bool SharesReports { get; init; }
 
     /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
     public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
@@ -113,14 +115,22 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     public void Dispose()
     {
-        _reports.Dispose();
-        _gate.Dispose();
+        if (!SharesReports)
+        {
+            _reports.Dispose();
+        }
+
+        _lock.Dispose();
     }
 
     /// <summary>残してある指定と報告を読む（起動のとき）。入庫を待って覚えた指定は、そのまま待つ。</summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
-        await _reports.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (!SharesReports)
+        {
+            await _reports.LoadAsync(cancellationToken).ConfigureAwait(false); // 分け合う帳面は、持ち主が先に読んである
+        }
+
         await LockedAsync(
             async _ =>
             {
@@ -580,23 +590,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     /// <summary>イベントを扱う。同じイベント（同じ EventId）がもう一度届いたら、何もしない。</summary>
     private Task OnEventAsync(EventMetadata metadata, Func<List<HostReportContent>, Task> handle, CancellationToken cancellationToken) =>
-        LockedAsync(
-            reports =>
-            {
-                if (!_handled.Add(metadata.EventId))
-                {
-                    return Task.CompletedTask;
-                }
-
-                _handledOrder.Enqueue(metadata.EventId);
-                if (_handledOrder.Count > HandledEventsKept)
-                {
-                    _handled.Remove(_handledOrder.Dequeue());
-                }
-
-                return handle(reports);
-            },
-            cancellationToken);
+        _lock.OnEventAsync(metadata, handle, cancellationToken);
 
     /// <summary>停止にしたことを覚える（ロックの中で）。スタートから停止に変わったのなら、全体の状態として報告する。</summary>
     private HostOperationHold NoteStopped(HostOperationHold before, HostStopper by, List<HostReportContent> reports)
@@ -660,28 +654,6 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     private Task NoticeAsync(HostCellDecisionKind kind, string subject, string why) =>
         _publisher.PublishAsync(new HostCellDecided(EventMetadata.Start("host-cell", _timeProvider), kind, subject, why), CancellationToken.None);
 
-    /// <summary>
-    /// ロックを取る、ただ1つの包み。中で決めた報告を、ロックを持ったまま帳面に足す（起きた順のまま残すため）。
-    /// 途中で失敗しても、そこまでに決めた報告は足す（起きたことは、報告する）。上位へ送るのは、帳面が裏で行う。
-    /// </summary>
-    private async Task LockedAsync(Func<List<HostReportContent>, Task> action, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            List<HostReportContent> reports = [];
-            try
-            {
-                await action(reports).ConfigureAwait(false);
-            }
-            finally
-            {
-                await _reports.AppendAsync(reports, CancellationToken.None).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    /// <summary>ロックを取る、ただ1つの包み（<see cref="HostLinkLock"/>。中で決めた報告を、ロックを持ったまま帳面に足す）。</summary>
+    private Task LockedAsync(Func<List<HostReportContent>, Task> action, CancellationToken cancellationToken) => _lock.LockedAsync(action, cancellationToken);
 }

@@ -127,8 +127,10 @@ public sealed class ContainerBookTests
         Assert.Equal(P1, parsed);
         Assert.False(ContainerId.TryParseCargoRef("work:1", out _));
         Assert.False(ContainerId.TryParseCargoRef("container: ", out _));
-        Assert.Equal(St1, ContainerPlace.FromEndpoint("station:ST0001"));
-        Assert.Equal(Aa1, ContainerPlace.FromEndpoint(Aa1.Endpoint));
-        Assert.Null(ContainerPlace.FromEndpoint("loader:LD0001"));
+        Assert.True(ContainerPlace.TryFromEndpoint("station:ST0001", out var station));
+        Assert.Equal(St1, station);
+        Assert.True(ContainerPlace.TryFromEndpoint(Aa1.Endpoint, out var device));
+        Assert.Equal(Aa1, device);
+        Assert.False(ContainerPlace.TryFromEndpoint("loader:LD0001", out _));
     }
 }

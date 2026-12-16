@@ -34,7 +34,17 @@ namespace FlowHub.Api.Composition;
 internal static partial class ConfigurationEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
-    public static void MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
+    public static void MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger) =>
+        endpoints.MapConfigurationEndpoints(consumables, transferPanels, logger, consumableHostRoleOnScreen: true);
+
+    /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
+    /// <param name="consumableHostRoleOnScreen">
+    /// 消耗品の上位の役割の構成（品種、入庫の予定、ステーションの選び方）を、画面から変えさせるか。消耗品のスタンダードでは、上位が持つので、断って <c>leftToHost</c> を返す
+    /// （何も変えていない。docs/domain/host-link.md「消耗品のスタンダード」の 10）。入れ物を運ぶのに要る構成（加工の種類、消耗品の種類、プレートの種類、
+    /// プレートを運ぶキャリアの種類、装置、ステーション）は、どのモードでも変えられる。
+    /// </param>
+    public static void MapConfigurationEndpoints(
+        this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool consumableHostRoleOnScreen)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(consumables);
@@ -42,7 +52,7 @@ internal static partial class ConfigurationEndpoints
         ArgumentNullException.ThrowIfNull(logger);
 
         var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig);
-        MapEquipmentEndpoints(commands, consumables, transferPanels, logger);
+        MapEquipmentEndpoints(commands, consumables, transferPanels, logger, consumableHostRoleOnScreen);
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ProcessTypeAdd).MapPost("/process-types", (ProcessTypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工の種類の追加", body.Id ?? "", () =>
@@ -73,27 +83,39 @@ internal static partial class ConfigurationEndpoints
                 consumables.DeletePlateTypeAsync(new PlateTypeId(Required(id, "プレートの種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyAdd).MapPost("/varieties", (VarietyBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "品種の追加", body.Id ?? "", () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の追加", body.Id ?? "", () =>
                 consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyEdit).MapPost("/varieties/{id}/edit", (string id, VarietyBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "品種の変更", id, () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の変更", id, () =>
                 consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyDelete).MapPost("/varieties/{id}/delete", (string id, CancellationToken cancellationToken) =>
-            RunAsync(logger, "品種の削除", id, () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の削除", id, () =>
                 consumables.DeleteVarietyAsync(new VarietyId(Required(id, "品種")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ArrivalAdd).MapPost("/varieties/{id}/expected-arrivals", (string id, ExpectedArrivalBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "入庫の予定の追加", body.Consumable ?? "", () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "入庫の予定の追加", body.Consumable ?? "", () =>
                 consumables.AddExpectedArrivalAsync(new ConsumableId(Required(body.Consumable, "消耗品の ID")), new VarietyId(Required(id, "品種")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ArrivalRemove).MapPost("/expected-arrivals/{consumableId}/delete", (string consumableId, CancellationToken cancellationToken) =>
-            RunAsync(logger, "入庫の予定の削除", consumableId, () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "入庫の予定の削除", consumableId, () =>
                 consumables.RemoveExpectedArrivalAsync(new ConsumableId(Required(consumableId, "消耗品の ID")), cancellationToken)));
     }
 
-    private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
+    /// <summary>消耗品の上位の役割の構成の操作。消耗品のスタンダードなら、頼みの中身を見ずに断る（<c>leftToHost</c>。何も変えていない）。</summary>
+    private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action)
+    {
+        if (hostRoleOnScreen)
+        {
+            return RunAsync(logger, operation, target, action);
+        }
+
+        LogDone(logger, operation, target, WorkEndpoints.LeftToHost);
+        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.LeftToHost)));
+    }
+
+    private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool consumableHostRoleOnScreen)
     {
         commands.MapGroup("").RequireScreenCommand(PermissionName.EquipmentAdd).MapPost("/devices", (DeviceBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の追加", body.SerialNumber ?? "", () => string.IsNullOrWhiteSpace(body.Kind)
@@ -118,7 +140,7 @@ internal static partial class ConfigurationEndpoints
                 consumables.UpdateStationAsync(ToStation(id, body), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.StationSelection).MapPost("/station-selection", (StationSelectionBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ステーションの選び方の設定", body.Rule ?? "", () =>
+            RunHostRoleAsync(consumableHostRoleOnScreen, logger, "ステーションの選び方の設定", body.Rule ?? "", () =>
                 consumables.SetStationSelectionAsync(ToSelection(body.Rule), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.StationDelete).MapPost("/stations/{id}/delete", (string id, CancellationToken cancellationToken) =>

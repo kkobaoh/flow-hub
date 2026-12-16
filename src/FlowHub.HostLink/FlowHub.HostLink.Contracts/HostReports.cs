@@ -26,11 +26,7 @@ public sealed record HostTransportProgressReport : HostReportContent
     public HostTransportProgressReport(HostCommandId command, HostTransportProgress progress, HostWaitingReason waiting)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if ((progress == HostTransportProgress.Waiting) != (waiting != HostWaitingReason.NotWaiting))
-        {
-            throw new ArgumentException("待っているわけは、進み具合が「待っている」のときだけ添えます。", nameof(waiting));
-        }
-
+        RequireWaitingMatches(progress, waiting);
         Command = command;
         Progress = progress;
         Waiting = waiting;
@@ -47,6 +43,16 @@ public sealed record HostTransportProgressReport : HostReportContent
     public HostTransportProgress Progress { get; }
 
     public HostWaitingReason Waiting { get; }
+
+    /// <summary>待っているわけは、進み具合が「待っている」のときだけ添える（ワークと入れ物の進み具合の報告で共通の決まり）。</summary>
+    /// <exception cref="ArgumentException">合わないとき。</exception>
+    internal static void RequireWaitingMatches(HostTransportProgress progress, HostWaitingReason waiting)
+    {
+        if ((progress == HostTransportProgress.Waiting) != (waiting != HostWaitingReason.NotWaiting))
+        {
+            throw new ArgumentException("待っているわけは、進み具合が「待っている」のときだけ添えます。", nameof(waiting));
+        }
+    }
 }
 
 /// <summary>所在の変化（物の ID と、前の所在・今の所在）。</summary>

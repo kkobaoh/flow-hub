@@ -45,7 +45,8 @@ public sealed class ContainerSitesTests
                 new ContainerSite(ContainerPlace.Device(Bb1), new PanelId("B"), []), // 置き場所がない
             ],
             setup.Sites);
-        Assert.Equal(new PanelId("A"), setup.SiteOf(ContainerPlace.Device(Aa1))?.Panel);
-        Assert.Null(setup.SiteOf(ContainerPlace.Device(new DeviceSerialNumber("ZZ0001"))));
+        Assert.True(setup.TryFindSite(ContainerPlace.Device(Aa1), out var site));
+        Assert.Equal(new PanelId("A"), site.Panel);
+        Assert.False(setup.TryFindSite(ContainerPlace.Device(new DeviceSerialNumber("ZZ0001")), out _));
     }
 }

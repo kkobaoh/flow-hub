@@ -37,12 +37,16 @@ internal sealed class HostEndpointHost : IAsyncDisposable
     public static Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostAccessKey key, IGatewayAlerts alerts) =>
         StartAsync(works, HostCellWindow.NotLinked, key, alerts);
 
-    public static async Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostCellWindow cell, HostAccessKey key, IGatewayAlerts alerts)
+    /// <summary>搬送の頼みの窓口とセルとしての窓口を渡して始める（消耗品の搬送の頼みの窓口は、ない）。</summary>
+    public static Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostCellWindow cell, HostAccessKey key, IGatewayAlerts alerts) =>
+        StartAsync(works, cell, HostConsumableWindow.NotLinked, key, alerts);
+
+    public static async Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostCellWindow cell, HostConsumableWindow consumables, HostAccessKey key, IGatewayAlerts alerts)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
-        app.MapHostEndpoints(works, cell, key, alerts);
+        app.MapHostEndpoints(works, cell, consumables, key, alerts);
         await app.StartAsync(None);
 
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();

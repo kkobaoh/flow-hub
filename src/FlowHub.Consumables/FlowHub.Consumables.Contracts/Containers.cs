@@ -72,13 +72,14 @@ public abstract record ContainerPlace
     /// <summary>画面とログに出す名前（シリアルナンバー）。</summary>
     public abstract string Name { get; }
 
-    /// <summary>受け渡しの相手の参照から読む（ステーションか装置でなければ null）。</summary>
-    public static ContainerPlace? FromEndpoint(string endpoint)
+    /// <summary>受け渡しの相手の参照から読む。ステーションか装置でなければ false。</summary>
+    public static bool TryFromEndpoint(string endpoint, [NotNullWhen(true)] out ContainerPlace? place)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        return TransferPartnerReference.TryParseStation(endpoint, out var station) ? Station(station)
+        place = TransferPartnerReference.TryParseStation(endpoint, out var station) ? Station(station)
             : TransferPartnerReference.TryParseDevice(endpoint, out var device) ? Device(device)
             : null;
+        return place is not null;
     }
 }
 
@@ -172,8 +173,12 @@ public sealed record ContainerSite(ContainerPlace Place, PanelId Panel, IReadOnl
 /// <param name="Sites">受け渡す場所（ステーション、装置の順。それぞれ ID の順）。</param>
 public sealed record ContainerSetup(IReadOnlyList<PlateTypeId> Kinds, PlateCarrier Carrier, IReadOnlyList<ContainerSite> Sites)
 {
-    /// <summary>その場所の登録（なければ null）。</summary>
-    public ContainerSite? SiteOf(ContainerPlace place) => Sites.FirstOrDefault(s => s.Place == place);
+    /// <summary>その場所の登録を探す。登録になければ false。</summary>
+    public bool TryFindSite(ContainerPlace place, [NotNullWhen(true)] out ContainerSite? site)
+    {
+        site = Sites.FirstOrDefault(s => s.Place == place);
+        return site is not null;
+    }
 
     public bool Equals(ContainerSetup? other) => other is not null && Kinds.SequenceEqual(other.Kinds) && Carrier == other.Carrier && Sites.SequenceEqual(other.Sites);
 

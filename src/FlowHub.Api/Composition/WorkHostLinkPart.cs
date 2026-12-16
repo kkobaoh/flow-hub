@@ -21,30 +21,23 @@ namespace FlowHub.Api.Composition;
 internal abstract class WorkHostLinkPart : IDisposable
 {
     /// <summary>
-    /// ワークの搬送のモードがスタンダードかコネクテッドのときだけ、上位との連携の窓口を開いて組み込む。
-    /// </summary>
-    /// <param name="createReports">上位へ報告を送るポートを作る（組み込むときだけ呼ぶ。設定した上位の URL へ送る本物か、仮の上位）。</param>
-    /// <param name="open">上位へ報告を送るポートを受け取って、上位との連携の窓口を、そのモードで開く（組み込むときだけ呼ぶ）。</param>
-    /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードのとき。</exception>
-    public static Task<WorkHostLinkPart> OpenAsync(HostLinkMode workMode, Func<IHostReportSink> createReports, Func<IHostReportSink, Task<HostWorkLinkService>> open) =>
-        OpenAsync(workMode, WorkHostChoice.None, createReports, open, _ => throw new InvalidOperationException("セルとしての窓口を開く口を、渡していません。"));
-
-    /// <summary>
     /// ワークの搬送のモードと、インテグレーテッドで上位とつなぐかから、組み込むものを決めて開く：スタンダード・コネクテッドは、搬送の頼みの窓口。
     /// インテグレーテッドで上位とつなぐなら、セルとしての窓口（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
     /// インテグレーテッドで上位とつながなければ（スタンドアロン）、何も組み込まない。
     /// </summary>
     /// <param name="workHost">インテグレーテッドで、上位とつなぐか（ほかのモードでは、使わない）。</param>
-    /// <param name="openCell">上位へ報告を送るポートを受け取って、セルとしての窓口を開く（インテグレーテッドで上位とつなぐときだけ呼ぶ）。</param>
+    /// <param name="reports">上位への報告の送り先と帳面（組み込むときだけ呼ぶ。消耗品の窓口と分け合う。持ち主は組み立て）。</param>
+    /// <param name="open">報告の帳面を受け取って、搬送の頼みの窓口を、そのモードで開く（スタンダード・コネクテッドのときだけ呼ぶ）。</param>
+    /// <param name="openCell">報告の帳面を受け取って、セルとしての窓口を開く（インテグレーテッドで上位とつなぐときだけ呼ぶ）。</param>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードか、上位とつなぐかのとき。</exception>
     public static async Task<WorkHostLinkPart> OpenAsync(
         HostLinkMode workMode,
         WorkHostChoice workHost,
-        Func<IHostReportSink> createReports,
-        Func<IHostReportSink, Task<HostWorkLinkService>> open,
-        Func<IHostReportSink, Task<HostCellLinkService>> openCell)
+        Func<HostReporting> reports,
+        Func<HostReportChannel, Task<HostWorkLinkService>> open,
+        Func<HostReportChannel, Task<HostCellLinkService>> openCell)
     {
-        ArgumentNullException.ThrowIfNull(createReports);
+        ArgumentNullException.ThrowIfNull(reports);
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(openCell);
         switch (workMode, workHost)
@@ -52,27 +45,21 @@ internal abstract class WorkHostLinkPart : IDisposable
             case (HostLinkMode.Integrated, WorkHostChoice.None):
                 return new NotLinked();
             case (HostLinkMode.Integrated, WorkHostChoice.Linked):
-                var cellReports = createReports();
-                return new CellLinked(await openCell(cellReports).ConfigureAwait(false), cellReports);
+                var cellReports = reports();
+                return new CellLinked(await openCell(cellReports.Channel).ConfigureAwait(false), cellReports);
             case (HostLinkMode.Standard or HostLinkMode.Connected, WorkHostChoice.None or WorkHostChoice.Linked):
-                var reports = createReports();
-                return new Linked(await open(reports).ConfigureAwait(false), reports);
+                var linkReports = reports();
+                return new Linked(await open(linkReports.Channel).ConfigureAwait(false), linkReports);
             default:
                 throw new ArgumentOutOfRangeException(nameof(workMode), (workMode, workHost), "決めていない値のモードか、上位とつなぐかです。");
         }
     }
 
     /// <summary>
-    /// 上位へ報告を送るポートを作る：設定した上位の URL へ HTTP で送る本物か、プロセスの中の仮の上位。
+    /// ワークの窓口（搬送の頼みの窓口か、セルとしての窓口）を組み込むか。組み込むなら、AGV の警報と運転の状態は、ワークの窓口が報告する
+    /// （消耗品の窓口と報告の帳面を分け合うとき、同じ報告を重ねないため）。
     /// </summary>
-    /// <param name="callTimeout">上位の返事を待つ時間（外部との通信の決まりと同じ）。</param>
-    /// <exception cref="ArgumentOutOfRangeException">報告を送らない（インテグレーテッド）とき。組み込まないので、ここには来ない。</exception>
-    public static IHostReportSink CreateReports(HostReportRoute route, TimeSpan callTimeout, TimeProvider timeProvider) => route switch
-    {
-        HostReportRoute.Http { Url: var url } => new HttpHostReportSink(url, callTimeout, timeProvider),
-        HostReportRoute.Simulated => new HostSimulator(),
-        _ => throw new ArgumentOutOfRangeException(nameof(route), route, "上位へ報告を送る先がありません。"),
-    };
+    public bool ReportsSystemEvents => this is Linked or CellLinked;
 
     /// <summary>
     /// ローダーと装置を「ワークが使っている」の数え方を、ワークの搬送のモードから決める（ワークの管理は、モードを知らない。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
@@ -260,13 +247,13 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// 画面の操作は、インテグレーテッドの今までどおり（入庫の指定だけ、入庫の指定をするもとと、上位との通信の様子で決まる）。
     /// </summary>
     /// <param name="service">セルとしての窓口。</param>
-    /// <param name="reports">上位へ報告を送るポート（設定した上位の URL へ送る本物か、仮の上位）。</param>
+    /// <param name="reports">上位への報告の送り先と帳面（消耗品の窓口と分け合う。持ち主は組み立て）。</param>
     public sealed class CellLinked : WorkHostLinkPart
     {
         private readonly HostCellLinkService _service;
-        private readonly IHostReportSink _reports;
+        private readonly HostReporting _reports;
 
-        public CellLinked(HostCellLinkService service, IHostReportSink reports)
+        public CellLinked(HostCellLinkService service, HostReporting reports)
         {
             ArgumentNullException.ThrowIfNull(service);
             ArgumentNullException.ThrowIfNull(reports);
@@ -279,7 +266,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         /// <summary>仮の上位（届いた報告を覚え、上位の代わりに指定を出せる）。</summary>
         /// <exception cref="InvalidOperationException">仮の上位を使っていない（設定した上位の URL へ送っている）とき。</exception>
-        public HostSimulator SimulatedHost => _reports as HostSimulator ?? throw new InvalidOperationException("仮の上位を使っていません（設定の Simulator:UseHost）。");
+        public HostSimulator SimulatedHost => _reports.SimulatedHost;
 
         /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenReportsIdleAsync() => _service.WhenReportsIdleAsync();
@@ -287,9 +274,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         /// <summary>仮の上位を使っているなら、指定を渡す先と、頼みのあとの後始末をつなぐ。</summary>
         public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
         {
-            if (_reports is HostSimulator simulator)
+            if (_reports.Simulated)
             {
-                simulator.AttachCell(_service, afterWork);
+                _reports.SimulatedHost.AttachCell(_service, afterWork);
             }
         }
 
@@ -341,11 +328,8 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => _service.NoticeStoppedOnScreenAsync(wasRunning, cancellationToken);
 
-        public override void Dispose()
-        {
-            _service.Dispose(); // 先に、報告を送るのを止める
-            (_reports as IDisposable)?.Dispose();
-        }
+        /// <summary>窓口だけを閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
+        public override void Dispose() => _service.Dispose();
     }
 
     /// <summary>
@@ -353,13 +337,13 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// （コネクテッドでは、上位との連携の窓口が、受けるだけ受けて覚える）。
     /// </summary>
     /// <param name="service">上位との連携の窓口。</param>
-    /// <param name="reports">上位へ報告を送るポート（設定した上位の URL へ送る本物か、仮の上位）。</param>
+    /// <param name="reports">上位への報告の送り先と帳面（消耗品の窓口と分け合う。持ち主は組み立て）。</param>
     public sealed class Linked : WorkHostLinkPart
     {
         private readonly HostWorkLinkService _service;
-        private readonly IHostReportSink _reports;
+        private readonly HostReporting _reports;
 
-        public Linked(HostWorkLinkService service, IHostReportSink reports)
+        public Linked(HostWorkLinkService service, HostReporting reports)
         {
             ArgumentNullException.ThrowIfNull(service);
             ArgumentNullException.ThrowIfNull(reports);
@@ -372,7 +356,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         /// <summary>仮の上位（届いた報告を覚え、上位の代わりに頼みを出せる）。</summary>
         /// <exception cref="InvalidOperationException">仮の上位を使っていない（設定した上位の URL へ送っている）とき。</exception>
-        public HostSimulator SimulatedHost => _reports as HostSimulator ?? throw new InvalidOperationException("仮の上位を使っていません（設定の Simulator:UseHost）。");
+        public HostSimulator SimulatedHost => _reports.SimulatedHost;
 
         /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenReportsIdleAsync() => _service.WhenReportsIdleAsync();
@@ -380,9 +364,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         /// <summary>仮の上位を使っているなら、頼みを渡す先と、頼みのあとの後始末をつなぐ。</summary>
         public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
         {
-            if (_reports is HostSimulator simulator)
+            if (_reports.Simulated)
             {
-                simulator.Attach(_service, afterWork);
+                _reports.SimulatedHost.Attach(_service, afterWork);
             }
         }
 
@@ -424,11 +408,8 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) =>
             wasRunning ? _service.NoticeOperationStoppedAsync(cancellationToken) : Task.CompletedTask; // もう停止だったなら、何も変わらないので、報告しない
 
-        public override void Dispose()
-        {
-            _service.Dispose(); // 先に、報告を送るのを止める
-            (_reports as IDisposable)?.Dispose();
-        }
+        /// <summary>窓口だけを閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
+        public override void Dispose() => _service.Dispose();
     }
 }
 

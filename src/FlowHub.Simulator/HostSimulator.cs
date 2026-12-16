@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Contracts;
 using FlowHub.HostLink.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -22,6 +23,9 @@ public sealed class HostSimulator : IHostReportSink
     private int _attempts;
     private int _checks;
     private Attached? _attached;
+
+    /// <summary>消耗品の入れ物の頼みを渡す先（消耗品のスタンダード。ワークの窓口とは別につなぐ）と、頼みのあとの後始末。</summary>
+    private ConsumablesAttached? _consumables;
 
     /// <summary>届かないことにするか。</summary>
     public bool Fail { get; set; }
@@ -69,6 +73,57 @@ public sealed class HostSimulator : IHostReportSink
             throw new InvalidOperationException("仮の上位は、もう上位との連携の窓口につないであります。");
         }
     }
+
+    /// <summary>
+    /// 消耗品の入れ物の頼みを渡す先（上位との連携の窓口：消耗品のスタンダード）と、頼みのあとの後始末をつなぐ。ワークの窓口（搬送の頼みかセルとして）とは別につなぐ
+    /// （報告の帳面は分け合うので、仮の上位は1つ）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">もうつないであるとき。</exception>
+    public void AttachConsumables(IHostConsumableLink link, Func<CancellationToken, Task> afterWork)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(afterWork);
+        if (Interlocked.CompareExchange(ref _consumables, new ConsumablesAttached(link, afterWork), null) is not null)
+        {
+            throw new InvalidOperationException("仮の上位は、もう消耗品の窓口につないであります。");
+        }
+    }
+
+    /// <summary>上位の代わりに、消耗品の入れ物の搬送を頼む。</summary>
+    /// <exception cref="InvalidOperationException">まだ消耗品の窓口につないでいないとき。</exception>
+    public Task<HostRequestAnswer> RequestContainerTransportAsync(HostContainerTransportRequest request, CancellationToken cancellationToken) =>
+        AskConsumablesAsync(link => link.RequestTransportAsync(request, cancellationToken));
+
+    /// <summary>上位の代わりに、入れ物の搬送の取りやめを頼む。</summary>
+    /// <exception cref="InvalidOperationException">まだ消耗品の窓口につないでいないとき。</exception>
+    public Task<HostCancelResult> CancelContainerTransportAsync(HostCommandId command, CancellationToken cancellationToken) =>
+        AskConsumablesAsync(link => link.CancelAsync(command, cancellationToken));
+
+    /// <summary>上位の代わりに、入れ物がシステムの外へ出たと知らせる。</summary>
+    /// <exception cref="InvalidOperationException">まだ消耗品の窓口につないでいないとき。</exception>
+    public Task<HostTakenOutResult> ReportContainerTakenOutAsync(ContainerId container, CancellationToken cancellationToken) =>
+        AskConsumablesAsync(link => link.ReportTakenOutAsync(container, cancellationToken));
+
+    private async Task<T> AskConsumablesAsync<T>(Func<IHostConsumableLink, Task<T>> ask)
+    {
+        if (Volatile.Read(ref _consumables) is not { Link: var link, AfterWork: var afterWork })
+        {
+            throw new InvalidOperationException("仮の上位を、まだ消耗品の窓口につないでいません。");
+        }
+
+        try
+        {
+            return await ask(link).ConfigureAwait(false);
+        }
+        finally
+        {
+            // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
+            await afterWork(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>つないだ消耗品の窓口と、頼みのあとの後始末。</summary>
+    private sealed record ConsumablesAttached(IHostConsumableLink Link, Func<CancellationToken, Task> AfterWork);
 
     public Task SendAsync(HostReport report, CancellationToken cancellationToken)
     {

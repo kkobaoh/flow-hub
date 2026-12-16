@@ -29,6 +29,7 @@ internal static class ScreenTopics
             new ScreenTopic<WorksScreenState>(ScreenFeed.WorksMethod, sources.Works, WorksSnapshot.From, EqualityComparer<WorksScreenState>.Default),
             new ScreenTopic<HostLinkScreenState>(ScreenFeed.HostLinkMethod, sources.HostLink, (version, state) => state.ToSnapshot(version), EqualityComparer<HostLinkScreenState>.Default),
             new ScreenTopic<HostWorkWatchState>(ScreenFeed.WorkWatchMethod, sources.WorkWatch, (version, state) => state.ToSnapshot(version), EqualityComparer<HostWorkWatchState>.Default),
+            new ScreenTopic<IReadOnlyList<ContainerSnapshot>>(ScreenFeed.ContainersMethod, sources.Containers, (version, list) => new ContainersSnapshot(version, list), ListComparer<ContainerSnapshot>.Instance),
         ];
     }
 

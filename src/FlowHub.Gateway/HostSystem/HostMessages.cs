@@ -193,6 +193,10 @@ internal static class HostMessages
                 json["workId"] = trip.Work.Value;
                 json["progress"] = ProgressText(trip.Progress);
                 break;
+
+            // ---- 消耗品の入れ物の報告（消耗品のスタンダード。ワークと同じ形で、入れ物の ID を添える） ----
+            case var content when HostConsumableMessages.TryWriteReport(json, content):
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(report), report.Content, "知らない報告です。");
         }
@@ -248,7 +252,7 @@ internal static class HostMessages
     }
 
     /// <summary>添えなくてよい時刻を読む。ないか JSON の null なら、添えていない。あるのに読めなければ false。</summary>
-    private static bool OptionalTime(JsonElement json, string name, out DateTimeOffset? value)
+    internal static bool OptionalTime(JsonElement json, string name, out DateTimeOffset? value)
     {
         value = null;
         if (!json.TryGetProperty(name, out var element) || element.ValueKind == JsonValueKind.Null)
@@ -296,7 +300,7 @@ internal static class HostMessages
 
     private static string TimeText(DateTimeOffset time) => time.ToString("O", CultureInfo.InvariantCulture);
 
-    private static void AddProgress(JsonObject json, HostTransportProgress progress, HostWaitingReason waiting)
+    internal static void AddProgress(JsonObject json, HostTransportProgress progress, HostWaitingReason waiting)
     {
         json["progress"] = ProgressText(progress);
         if (waiting != HostWaitingReason.NotWaiting)
@@ -313,13 +317,14 @@ internal static class HostMessages
             {
                 HostWorkPlaceKind.Loader => Loader,
                 HostWorkPlaceKind.Device => Device,
+                HostWorkPlaceKind.Station => "station",
                 HostWorkPlaceKind.Agv => "agv",
                 HostWorkPlaceKind.Unknown => "unknown",
                 HostWorkPlaceKind.Outside => "outside",
                 _ => throw new ArgumentOutOfRangeException(nameof(place), place.Kind, "知らない、いるところの種類です。"),
             },
         };
-        if (place.Kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device)
+        if (place.Kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device or HostWorkPlaceKind.Station)
         {
             json["serialNumber"] = place.SerialNumber;
         }
@@ -384,7 +389,7 @@ internal static class HostMessages
         return json;
     }
 
-    private static string RefusalText(HostRequestRefusal reason) => reason switch
+    internal static string RefusalText(HostRequestRefusal reason) => reason switch
     {
         HostRequestRefusal.Unreadable => "unreadable",
         HostRequestRefusal.NotLinked => "notLinked",
@@ -398,10 +403,12 @@ internal static class HostMessages
         HostRequestRefusal.TooManyOrMixed => "tooManyOrMixed",
         HostRequestRefusal.SourceNotRegistered => "sourceNotRegistered",
         HostRequestRefusal.CarrierNotDecided => "carrierNotDecided",
+        HostRequestRefusal.UnknownKind => "unknownKind",
+        HostRequestRefusal.KindMismatch => "kindMismatch",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、断るわけです。"),
     };
 
-    private static string WaitingText(HostWaitingReason waiting) => waiting switch
+    internal static string WaitingText(HostWaitingReason waiting) => waiting switch
     {
         HostWaitingReason.OperationStopped => "operationStopped",
         HostWaitingReason.NoAgvForCarrier => "noAgvForCarrier",
@@ -412,7 +419,7 @@ internal static class HostMessages
         _ => throw new ArgumentOutOfRangeException(nameof(waiting), waiting, "知らない、待っているわけです。"),
     };
 
-    private static string ProgressText(HostTransportProgress progress) => progress switch
+    internal static string ProgressText(HostTransportProgress progress) => progress switch
     {
         HostTransportProgress.Accepted => "accepted",
         HostTransportProgress.AgvAssigned => "agvAssigned",

@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -8,6 +9,9 @@ public static class HostLinkTransports
 {
     /// <summary>ワークの搬送の要求元（ワークの受け渡しは、ワークの管理が、この要求元の搬送も扱う）。</summary>
     public const string WorkRequester = "hostlink-works";
+
+    /// <summary>消耗品の入れ物の搬送の要求元（入れ物の受け渡しは、消耗品の管理の入れ物の記録が、この要求元の搬送を扱う）。</summary>
+    public const string ConsumableRequester = "hostlink-consumables";
 }
 
 /// <summary>
@@ -171,8 +175,14 @@ public enum HostRequestRefusal
     /// <summary>搬送元が登録にない（受け渡しパネルか、ワークの設定がないので、ワークの形がわからない）。</summary>
     SourceNotRegistered,
 
-    /// <summary>そのワークの形を運ぶキャリアの種類を、まだ決めていない。</summary>
+    /// <summary>そのワークの形を運ぶキャリアの種類を、まだ決めていない（消耗品の入れ物では、プレートを運ぶキャリアの種類）。</summary>
     CarrierNotDecided,
+
+    /// <summary>消耗品の入れ物だけ：知らない入れ物の種類（プレートの種類が登録にない）。</summary>
+    UnknownKind,
+
+    /// <summary>消耗品の入れ物だけ：頼みに添えた入れ物の種類が、記録の種類と違う。</summary>
+    KindMismatch,
 }
 
 /// <summary>搬送が待っているわけ。</summary>
@@ -285,12 +295,15 @@ public enum HostOperationState
     Stopped,
 }
 
-/// <summary>ワークのいるところの種類（上位に答える形）。</summary>
+/// <summary>物（ワーク、消耗品の入れ物）のいるところの種類（上位に答える形）。</summary>
 public enum HostWorkPlaceKind
 {
     Loader,
 
     Device,
+
+    /// <summary>ステーション（消耗品の入れ物だけ）。</summary>
+    Station,
 
     /// <summary>AGV の中。</summary>
     Agv,
@@ -302,7 +315,10 @@ public enum HostWorkPlaceKind
     Outside,
 }
 
-/// <summary>ワークのいるところ（上位に答える形）。</summary>
+/// <summary>
+/// 物のいるところ（上位に答える形）。ワークの所在にも、消耗品の入れ物の所在にも使う（報告と問い合わせで、同じ形にするため。
+/// docs/domain/host-link.md「消耗品のスタンダード」の 9）。
+/// </summary>
 public sealed record HostWorkPlace
 {
     private HostWorkPlace(HostWorkPlaceKind kind, string serialNumber)
@@ -313,7 +329,7 @@ public sealed record HostWorkPlace
 
     public HostWorkPlaceKind Kind { get; }
 
-    /// <summary>ローダーか装置のシリアルナンバー（ほかの種類では空）。</summary>
+    /// <summary>ローダーか装置かステーションのシリアルナンバー（ほかの種類では空）。</summary>
     public string SerialNumber { get; }
 
     public static HostWorkPlace Agv { get; } = new(HostWorkPlaceKind.Agv, string.Empty);
@@ -323,7 +339,7 @@ public sealed record HostWorkPlace
     public static HostWorkPlace Outside { get; } = new(HostWorkPlaceKind.Outside, string.Empty);
 
     /// <summary>種類とシリアルナンバーから作る（DB から戻すときにも使う）。</summary>
-    /// <exception cref="ArgumentException">ローダーか装置なのにシリアルナンバーが空、ほかの種類なのにシリアルナンバーがあるとき。</exception>
+    /// <exception cref="ArgumentException">ローダーか装置かステーションなのにシリアルナンバーが空、ほかの種類なのにシリアルナンバーがあるとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値の種類のとき。</exception>
     public static HostWorkPlace Of(HostWorkPlaceKind kind, string serialNumber)
     {
@@ -333,14 +349,33 @@ public sealed record HostWorkPlace
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "決めていない値の、いるところの種類です。");
         }
 
-        var named = kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device;
+        var named = kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device or HostWorkPlaceKind.Station;
         if (named == string.IsNullOrWhiteSpace(serialNumber))
         {
-            throw new ArgumentException("シリアルナンバーは、ローダーか装置のときだけ付けます。", nameof(serialNumber));
+            throw new ArgumentException("シリアルナンバーは、ローダーか装置かステーションのときだけ付けます。", nameof(serialNumber));
         }
 
         return new(kind, serialNumber.Trim());
     }
+
+    /// <summary>消耗品の入れ物の所在から。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない所在のとき。</exception>
+    public static HostWorkPlace Of(ContainerLocation location) => location switch
+    {
+        ContainerAt { Place: var place } => Of(place),
+        ContainerInAgv => Agv,
+        ContainerLost => Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らない、入れ物の所在です。"),
+    };
+
+    /// <summary>入れ物を受け渡す場所（ステーションか装置）から。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない場所のとき。</exception>
+    public static HostWorkPlace Of(ContainerPlace place) => place switch
+    {
+        StationContainerPlace { SerialNumber: var station } => new(HostWorkPlaceKind.Station, station.Value),
+        DeviceContainerPlace { SerialNumber: var device } => new(HostWorkPlaceKind.Device, device.Value),
+        _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、入れ物を受け渡す場所です。"),
+    };
 
     /// <summary>ワークの所在から。</summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない所在のとき。</exception>

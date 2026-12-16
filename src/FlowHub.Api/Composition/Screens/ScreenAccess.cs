@@ -18,6 +18,7 @@ internal static class ScreenAccess
             case HostLinkSnapshot hostLink: return hostLink; // 画面の頭に出す（今のモードと、上位との通信が切れているか）。ログインしていれば、だれにでも送る
             case TransportsSnapshot transports when Can(PermissionName.ViewTransports): return transports;
             case ConsumablesSnapshot consumables when Can(PermissionName.ViewConsumables): return consumables;
+            case ContainersSnapshot containers when Can(PermissionName.ViewConsumables): return containers;
             case FleetSnapshot fleet when Can(PermissionName.ViewAgvs): return fleet;
             case WorksSnapshot works when Can(PermissionName.ViewWorks): return works;
             case WorkWatchSnapshot watch when Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) || Can(PermissionName.ViewTransports):

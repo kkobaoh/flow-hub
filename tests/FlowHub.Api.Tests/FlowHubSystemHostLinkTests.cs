@@ -22,7 +22,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     [Theory]
-    [InlineData("HostLink:ConsumableMode", null, "Standard")]
+    [InlineData("HostLink:ConsumableMode", null, "connected")]
     [InlineData("HostLink:ConsumableMode", "Integrated", "Connected")]
     public async Task まだ作っていないモードを選ぶと起動を止めてわけを知らせる(string key, string? work, string? consumable)
     {

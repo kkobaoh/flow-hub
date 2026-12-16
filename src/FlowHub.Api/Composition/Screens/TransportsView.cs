@@ -97,7 +97,16 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// <param name="refusal">受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null。</param>
     /// <param name="running">運転状態がスタートか（許可を頼み直せるかに使う）。</param>
     /// <param name="work">ワークの搬送なら、運んでいるワーク（目的は <c>work</c>、運ぶものは1個）。ワークの搬送でなければ null。</param>
-    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null, bool running = true, TransportWorkView? work = null)
+    /// <param name="container">消耗品の入れ物の搬送（消耗品のスタンダード）なら、運んでいる入れ物（目的は <c>container</c>）。でなければ null。</param>
+    public static TransportSnapshot From(
+        TransportListing listing,
+        TransportDescription? description,
+        Func<string, string> endpointName,
+        Func<string, string?>? notReadyOf = null,
+        RefusedTransfer? refusal = null,
+        bool running = true,
+        TransportWorkView? work = null,
+        TransportContainerView? container = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -110,7 +119,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         IReadOnlyList<CargoCountView> cargo = description is null
             ? [new CargoCountView(null, listing.CargoRefs.Count)]
             : [.. description.Cargo.Select(c => new CargoCountView((c.Variety as KnownVariety)?.Variety.Value, c.Count))];
-        var purpose = work is not null ? "work" : description is null ? null : PurposeText(description.Purpose);
+        var purpose = work is not null ? "work" : container is not null ? "container" : description is null ? null : PurposeText(description.Purpose);
         return new TransportSnapshot(
             listing.Transport.Value,
             TransportTexts.SourceName(listing.Source, endpointName),
@@ -127,9 +136,13 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             Plate = description is null ? null : TransportPlateView.From(description.Plate),
             Refusal = refusal is null ? null : TransportRefusalView.From(refusal, TransferReadinessRule.Of(running, listing.Progress)),
             Work = work,
+            Container = container,
             HostRequested = HostRequestedTransports.Includes(listing.Requester),
         };
     }
+
+    /// <summary>消耗品の入れ物の搬送（消耗品のスタンダード）なら、運んでいる入れ物。でなければ null。</summary>
+    public TransportContainerView? Container { get; init; }
 
     /// <summary>
     /// 上位の頼みの搬送か（要求元が、上位との連携）。上位の頼みの搬送は、中断しても、画面から「やり直す」を出さない（取りやめだけ。
@@ -162,6 +175,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Plate == other.Plate
         && Equals(Refusal, other.Refusal)
         && Work == other.Work
+        && Container == other.Container
         && HostRequested == other.HostRequested;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, AgvSerialNumber, Paused);
@@ -190,8 +204,9 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
 /// </summary>
 internal static class HostRequestedTransports
 {
-    /// <summary>その要求元の搬送は、上位の頼みの搬送か。</summary>
-    public static bool Includes(string requester) => requester == FlowHub.HostLink.Contracts.HostLinkTransports.WorkRequester;
+    /// <summary>その要求元の搬送は、上位の頼みの搬送か（ワークの頼みも、消耗品の入れ物の頼みも）。</summary>
+    public static bool Includes(string requester) =>
+        requester is FlowHub.HostLink.Contracts.HostLinkTransports.WorkRequester or FlowHub.HostLink.Contracts.HostLinkTransports.ConsumableRequester;
 
     /// <summary>その搬送は、上位の頼みの搬送か（配車の一覧にない搬送は、上位の頼みの搬送として扱わない）。</summary>
     public static bool Includes(TransportId transport, IEnumerable<TransportListing> transports)

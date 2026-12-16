@@ -84,6 +84,7 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty)),
                 new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(1, "integrated", "integrated", "notLinked")),
                 new ScreenMessage(ScreenFeed.WorkWatchMethod, HostWorkWatchState.Nothing.ToSnapshot(1)),
+                new ScreenMessage(ScreenFeed.ContainersMethod, new ContainersSnapshot(1, [])),
             ],
             _feed.Current(),
             MessageComparer.Instance);

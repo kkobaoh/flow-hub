@@ -29,8 +29,8 @@ internal abstract record HostLinkModeSetting(string Key)
     /// <summary>ワークの搬送で、もう作ってあって選べるモード（コネクテッドまで）。</summary>
     private static readonly IReadOnlyList<HostLinkMode> BuiltForWork = [HostLinkMode.Integrated, HostLinkMode.Standard, HostLinkMode.Connected];
 
-    /// <summary>消耗品の搬送で、もう作ってあって選べるモード。スタンダードとコネクテッドは、まだ作っていない。</summary>
-    private static readonly IReadOnlyList<HostLinkMode> BuiltForConsumable = [HostLinkMode.Integrated];
+    /// <summary>消耗品の搬送で、もう作ってあって選べるモード（スタンダードまで。M2c）。コネクテッドは、まだ作っていない。</summary>
+    private static readonly IReadOnlyList<HostLinkMode> BuiltForConsumable = [HostLinkMode.Integrated, HostLinkMode.Standard];
 
     /// <summary>ワークの搬送のモード。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
@@ -115,9 +115,9 @@ internal static partial class HostLinkModeCheck
         _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "誤りのない設定です。"),
     };
 
-    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送はどれも、消耗品の搬送は「インテグレーテッド」だけ）。</summary>
+    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送はどれも、消耗品の搬送は「スタンダード」と「インテグレーテッド」）。</summary>
     private static string SelectableText(string key) =>
-        key == HostLinkModeSetting.WorkKey ? Choices : "Integrated（インテグレーテッド）だけ";
+        key == HostLinkModeSetting.WorkKey ? Choices : "Standard（スタンダード）、Integrated（インテグレーテッド）";
 
     [LoggerMessage(Level = LogLevel.Error, Message = "上位システムとの連携のモードの設定が誤っているので、起動を中止します。{Problem}")]
     private static partial void LogStopped(ILogger logger, string problem);

@@ -45,16 +45,21 @@ public static class HostEndpoints
     private const string JsonContentType = "application/json";
 
     /// <summary>
-    /// 上位との通信の窓口を登録する。窓口は、役割ごとに2つ：搬送の頼みの窓口（<c>/host/works/…</c>、<c>/host/agvs</c>、<c>/host/status</c>。スタンダード・コネクテッド）と、
-    /// セルとしての窓口（<c>/host/cell/…</c>。上位とつなぐインテグレーテッド）。選んでいないほうの窓口は、「連携していない」と断る（409）。
+    /// 上位との通信の窓口を登録する。窓口は、役割ごとに：ワークの搬送の頼みの窓口（<c>/host/works/…</c>。スタンダード・コネクテッド）、
+    /// セルとしての窓口（<c>/host/cell/…</c>。上位とつなぐインテグレーテッド）、消耗品の入れ物の搬送の頼みの窓口（<c>/host/consumables/…</c>。消耗品のスタンダード）。
+    /// 選んでいない窓口は、「連携していない」と断る（409）。AGV の一覧と全体の状態（<c>/host/agvs</c>、<c>/host/status</c>）は、ワークか消耗品の搬送の頼みの窓口が
+    /// あれば答える（ワークの窓口を先に使う。どちらの窓口も、同じ様子を答える）。
     /// </summary>
-    /// <param name="works">搬送の頼みの窓口。</param>
+    /// <param name="works">ワークの搬送の頼みの窓口。</param>
     /// <param name="cell">セルとしての窓口。</param>
-    public static RouteGroupBuilder MapHostEndpoints(this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostCellWindow cell, HostAccessKey key, IGatewayAlerts alerts)
+    /// <param name="consumables">消耗品の入れ物の搬送の頼みの窓口。</param>
+    public static RouteGroupBuilder MapHostEndpoints(
+        this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostCellWindow cell, HostConsumableWindow consumables, HostAccessKey key, IGatewayAlerts alerts)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
         ArgumentNullException.ThrowIfNull(cell);
+        ArgumentNullException.ThrowIfNull(consumables);
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(alerts);
 
@@ -80,7 +85,24 @@ public static class HostEndpoints
                 : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
         cells.MapCellEndpoints(cell, alerts);
 
-        // 搬送の頼みの窓口：ワークの搬送が上位と連携していなければ、中身を読まずに断る
+        // 消耗品の入れ物の搬送の頼みの窓口：消耗品の搬送が上位と連携していなければ、中身を読まずに断る
+        var containers = host.MapGroup("/consumables");
+        containers.AddEndpointFilter(async (context, next) =>
+            consumables is HostConsumableWindow.LinkedWindow
+                ? await next(context).ConfigureAwait(false)
+                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        containers.MapConsumableEndpoints(consumables, alerts);
+
+        // AGV の一覧と全体の状態：ワークか消耗品の搬送の頼みの窓口があれば答える
+        var shared = host.MapGroup("");
+        shared.AddEndpointFilter(async (context, next) =>
+            works is HostWorkWindow.LinkedWindow || consumables is HostConsumableWindow.LinkedWindow
+                ? await next(context).ConfigureAwait(false)
+                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        shared.MapGet("/agvs", () => Json(HostMessages.Agvs(SharedAgvs(works, consumables)), StatusCodes.Status200OK));
+        shared.MapGet("/status", () => Json(HostMessages.SystemStatus(SharedStatus(works, consumables)), StatusCodes.Status200OK));
+
+        // ワークの搬送の頼みの窓口：ワークの搬送が上位と連携していなければ、中身を読まずに断る
         var group = host.MapGroup("");
         group.AddEndpointFilter(async (context, next) =>
             works is HostWorkWindow.LinkedWindow
@@ -95,10 +117,24 @@ public static class HostEndpoints
             ReceiveAsync(request, alerts, HostMessages.ParseRemoval, async (work, token) => HostMessages.RemovalResult(await Link(works).ReportTakenOutAsync(work, token).ConfigureAwait(false)), cancellationToken));
         group.MapGet("/works/transports", () => Json(HostMessages.Transports(Link(works).Transports()), StatusCodes.Status200OK));
         group.MapGet("/works/locations", () => Json(HostMessages.WorkLocations(Link(works).WorkLocations()), StatusCodes.Status200OK));
-        group.MapGet("/agvs", () => Json(HostMessages.Agvs(Link(works).Agvs()), StatusCodes.Status200OK));
-        group.MapGet("/status", () => Json(HostMessages.SystemStatus(Link(works).SystemStatus()), StatusCodes.Status200OK));
         return host;
     }
+
+    /// <summary>AGV の一覧（ワークの窓口を先に使う。どちらもなければ、手前のフィルターで断っているので、ここには来ない）。</summary>
+    private static IReadOnlyList<HostAgvStatus> SharedAgvs(HostWorkWindow works, HostConsumableWindow consumables) => (works, consumables) switch
+    {
+        (HostWorkWindow.LinkedWindow { Link: var link }, _) => link.Agvs(),
+        (_, HostConsumableWindow.LinkedWindow { Link: var link }) => link.Agvs(),
+        _ => throw new InvalidOperationException("ワークの搬送も消耗品の搬送も、上位と連携していません。"),
+    };
+
+    /// <summary>全体の状態（ワークの窓口を先に使う）。</summary>
+    private static HostSystemStatus SharedStatus(HostWorkWindow works, HostConsumableWindow consumables) => (works, consumables) switch
+    {
+        (HostWorkWindow.LinkedWindow { Link: var link }, _) => link.SystemStatus(),
+        (_, HostConsumableWindow.LinkedWindow { Link: var link }) => link.SystemStatus(),
+        _ => throw new InvalidOperationException("ワークの搬送も消耗品の搬送も、上位と連携していません。"),
+    };
 
     /// <summary>
     /// 頼みか知らせが届いた。形式が読めなければ、渡さずに「読めない頼み」で断って知らせる（400）。読めたら、上位との連携の窓口へ渡して、答えを返す。

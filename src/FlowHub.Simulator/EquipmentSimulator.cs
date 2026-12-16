@@ -20,6 +20,9 @@ public interface ISimulationTarget
     /// <summary>受け渡しを終えた（積んだか降ろしたかと、出し入れした消耗品）。</summary>
     Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
+    /// <summary>入れ物の受け渡しを終えた（積んだか降ろしたかと、受け渡した入れ物の ID。消耗品のスタンダード）。</summary>
+    Task ReportContainerTransferredAsync(TransportId transport, TransferSide side, ContainerId container, CancellationToken cancellationToken);
+
     /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
     Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
 
@@ -76,6 +79,9 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
     /// <summary>装置から回収したプレートを運んでいる搬送と、そのプレートの種類（ステーションで降ろしたら、空のプレートが1枚増える）。</summary>
     private readonly Dictionary<TransportId, PlateTypeId> _recoveredPlates = [];
+
+    /// <summary>取り違えて知らせる入れ物（許可の入れ物の ID → 知らせる ID。照合の確かめのため）。</summary>
+    private readonly Dictionary<ContainerId, ContainerId> _containerSwaps = [];
     private ISimulationTarget? _target;
     private Func<CancellationToken, Task> _afterNotified = _ => Task.CompletedTask;
 
@@ -114,16 +120,46 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    /// <summary>受け渡しの許可（Equipment の受け渡しの窓口から）。中身で、装置のストッカー、ステーション、プレートの受け渡しに分ける。</summary>
+    /// <summary>
+    /// 照合の確かめのため、この入れ物の受け渡しの完了を、ほかの ID で知らせる（取り違えた入れ物を受け渡したことにする）。1回知らせたら、もとに戻る。
+    /// </summary>
+    public void ReportContainerAs(ContainerId granted, ContainerId reported)
+    {
+        ArgumentNullException.ThrowIfNull(granted);
+        ArgumentNullException.ThrowIfNull(reported);
+        lock (_lock)
+        {
+            _containerSwaps[granted] = reported;
+        }
+    }
+
+    /// <summary>受け渡しの許可（Equipment の受け渡しの窓口から）。中身で、装置のストッカー、ステーション、プレート、入れ物の受け渡しに分ける。</summary>
     /// <exception cref="ArgumentException">消耗品の受け渡しでない中身のとき。</exception>
     public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => (partner, contents) switch
     {
+        (StationTransferPartner, ContainerTransferContents { Container: var container }) => GrantContainerTransferAsync(options.StationTransferDelay, transport, side, container),
+        (DeviceTransferPartner, ContainerTransferContents { Container: var container }) => GrantContainerTransferAsync(options.DeviceTransferDelay, transport, side, container),
         (DeviceTransferPartner { SerialNumber: var device }, StockerTransferContents { Cargo: var cargo }) => GrantStockerTransferAsync(device, transport, side, cargo),
         (StationTransferPartner { SerialNumber: var station }, StationTransferContents { Cargo: var cargo }) => GrantStationTransferAsync(station, transport, side, cargo),
         (DeviceTransferPartner { SerialNumber: var device }, DevicePlateTransferContents { Place: var place, Cargo: var cargo }) => GrantDevicePlateTransferAsync(device, transport, side, place, cargo),
         (StationTransferPartner { SerialNumber: var station }, StationPlateTransferContents { Request: var request }) => GrantStationPlateTransferAsync(station, transport, side, request),
         _ => throw new ArgumentException($"消耗品のシミュレーターで扱えない受け渡しです（{partner}、{contents}）。", nameof(contents)),
     };
+
+    /// <summary>
+    /// 入れ物の受け渡し（消耗品のスタンダード）。相手（ステーションか装置）の待ち時間のあとに、許可の入れ物の ID で完了を知らせる
+    /// （取り違えるように頼まれていれば、ほかの ID で）。ステーションと装置は、受け渡しのやり取りだけをする。
+    /// </summary>
+    private Task GrantContainerTransferAsync(TimeSpan delay, TransportId transport, TransferSide side, ContainerId container)
+    {
+        ContainerId reported;
+        lock (_lock)
+        {
+            reported = _containerSwaps.Remove(container, out var swapped) ? swapped : container;
+        }
+
+        return Later(delay, (target, token) => target.ReportContainerTransferredAsync(transport, side, reported, token));
+    }
 
     private Task GrantStockerTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo)
     {

@@ -34,12 +34,20 @@ public sealed class HostLinkModeSettingTests
     }
 
     [Theory]
-    [InlineData("Standard", HostLinkMode.Standard)]
+    [InlineData("Connected", HostLinkMode.Connected)]
     [InlineData("connected", HostLinkMode.Connected)]
     public void まだ作っていないモードは選べない(string written, HostLinkMode mode)
     {
-        // ワークの搬送は、コネクテッドまで作ってある（M2a、M2d-1）。消耗品の搬送は、まだどちらのモードも作っていない
+        // ワークの搬送は、コネクテッドまで作ってある（M2a、M2d-1）。消耗品の搬送は、スタンダードまで（M2c）。コネクテッドは、まだ作っていない
         Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.ConsumableKey, written, mode), HostLinkModeSetting.Consumable(written));
+    }
+
+    [Theory]
+    [InlineData("Standard")]
+    [InlineData("standard")]
+    public void 消耗品の搬送はスタンダードを選べる(string written)
+    {
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.ConsumableKey, HostLinkMode.Standard), HostLinkModeSetting.Consumable(written));
     }
 
     [Theory]

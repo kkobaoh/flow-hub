@@ -59,8 +59,28 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
         "cellTransport" => new HostCellTransportReport(12, W1, HostTransportProgress.Unloaded),
         "needsCheck" => new HostAlarmReport(HostAlarm.WorkNeedsCheck, "ワーク W-1 が、要確認になりました。"),
         "lost" => new HostAlarmReport(HostAlarm.WorkLost, "ワーク W-1 が、所在不明になりました。"),
+        "containerAccepted" => new HostContainerProgressReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostTransportProgress.Accepted),
+        "containerWaiting" => new HostContainerProgressReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
+        "containerLocation" => new HostContainerLocationReport(
+            new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostWorkPlace.Of(HostWorkPlaceKind.Station, "ST0001"), HostWorkPlace.Of(HostWorkPlaceKind.Device, "AA0001")),
+        "containerMismatch" => new HostContainerIdMismatchReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), new FlowHub.Consumables.Contracts.ContainerId("P-9")),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らない報告です。"),
     };
+
+    [Theory]
+    [InlineData("containerAccepted", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "transportProgress", "commandId": "C-1", "containerId": "P-1", "progress": "accepted" }""")]
+    [InlineData("containerWaiting", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "transportProgress", "commandId": "C-1", "containerId": "P-1", "progress": "waiting", "waiting": "operationStopped" }""")]
+    [InlineData("containerLocation", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "containerLocation", "containerId": "P-1", "before": { "kind": "station", "serialNumber": "ST0001" }, "after": { "kind": "device", "serialNumber": "AA0001" } }""")]
+    [InlineData("containerMismatch", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "idMismatch", "commandId": "C-1", "expectedContainerId": "P-1", "reportedContainerId": "P-9" }""")]
+    public async Task 消耗品の入れ物の報告もワークと同じ形で入れ物のIDを添えてPOSTする(string kind, string expected)
+    {
+        var (receiver, sink) = await StartAsync();
+        using var disposing = sink;
+
+        await sink.SendAsync(new HostReport(7, At, ContentOf(kind)), Token);
+
+        AssertJson(expected, Assert.Single(receiver.Received).Body);
+    }
 
     [Theory]
     [InlineData("entered", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workEntered", "workId": "W-1", "loader": "LD0001", "designation": "awaitingDesignation" }""")]

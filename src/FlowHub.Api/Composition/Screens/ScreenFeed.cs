@@ -36,6 +36,9 @@ internal sealed record ScreenSources(
 
     /// <summary>ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）。つながなければ、何もない。</summary>
     public Func<HostWorkWatchState> WorkWatch { get; init; } = () => HostWorkWatchState.Nothing;
+
+    /// <summary>消耗品の入れ物の一覧（消耗品のスタンダード。ID の順）。つながなければ、ない。</summary>
+    public Func<IReadOnlyList<ContainerSnapshot>> Containers { get; init; } = () => [];
 }
 
 /// <summary>画面へ送るもの（受け取る名前と、中身）。</summary>
@@ -90,6 +93,9 @@ internal sealed partial class ScreenFeed(IScreenBroadcast broadcast, TimeProvide
 
     /// <summary>ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）を送るときの名前（画面の側も、この名前で受け取る）。</summary>
     public const string WorkWatchMethod = "workWatch";
+
+    /// <summary>消耗品の入れ物の一覧（消耗品のスタンダード）を送るときの名前（画面の側も、この名前で受け取る）。</summary>
+    public const string ContainersMethod = "containers";
 
     /// <summary>送るのを待つ長さ。</summary>
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.HostLink.Contracts;
 using FlowHub.Traffic.Contracts;
@@ -69,6 +70,22 @@ internal static class HostEventReports
     {
         (not InAgv, InAgv { LoadedBy: var transport }) => (transport, HostTransportProgress.Loaded),
         (InAgv { LoadedBy: var transport }, OnLoader or OnDevice) => (transport, HostTransportProgress.Unloaded),
+        _ => null,
+    };
+
+    /// <summary>入れ物の所在の変化の報告（決まりはワークと同じ）。上位に答える形で変わっていなければ、報告しない（null）。</summary>
+    public static HostContainerLocationReport? LocationChange(ContainerId container, ContainerLocation before, ContainerLocation after)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        var (from, to) = (HostWorkPlace.Of(before), HostWorkPlace.Of(after));
+        return from == to ? null : new HostContainerLocationReport(container, from, to);
+    }
+
+    /// <summary>入れ物の所在の変化から読める、搬送の進み具合（決まりはワークと同じ：AGV の中になったら「積んだ」、AGV の中から出たら「降ろした」）。</summary>
+    public static (TransportId Transport, HostTransportProgress Progress)? ProgressOf(ContainerLocation before, ContainerLocation after) => (before, after) switch
+    {
+        (not ContainerInAgv, ContainerInAgv { LoadedBy: var transport }) => (transport, HostTransportProgress.Loaded),
+        (ContainerInAgv { LoadedBy: var transport }, ContainerAt) => (transport, HostTransportProgress.Unloaded),
         _ => null,
     };
 

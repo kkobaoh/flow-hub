@@ -47,36 +47,27 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
     /// 進み具合を進める。もう終わった頼みと、同じ進み具合（待っているなら、同じわけ）は、変えずにこの記録をそのまま返す
     /// （同じ知らせが重なって届いても、遅れて届いても、結果が変わらない）。終わった・取りやめたで、終わりにする。
     /// </summary>
-    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting)
-    {
-        if (Ended || (Progress == progress && Waiting == waiting))
-        {
-            return this;
-        }
-
-        var ended = progress is HostTransportProgress.Completed or HostTransportProgress.Canceled;
-        return this with
-        {
-            Progress = progress,
-            Waiting = waiting,
-            Ended = ended,
-
-            // 待たせたまま終わった頼みは、配車へ頼まないまま終わった
-            Dispatch = ended && Dispatch is HostDispatch.Held ? HostDispatch.NotRequested : Dispatch,
-        };
-    }
+    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting) =>
+        With(HostProgressRules.Advance(new HostProgress(Progress, Waiting, Ended), progress, waiting));
 
     /// <summary>
     /// AGV を割り当てた。まだ積んでいない頼み（受けた、待っている）だけを進める。もう「AGV を割り当てた」より先へ進んだ頼み（積んだ、降ろした、中断した、終わった）と、
     /// 付け替えのあとに割り当て直された頼み（進み具合は「AGV を割り当てた」のまま）は、変えずにこの記録をそのまま返す（遅れて届いた知らせで、進み具合を戻さない）。
     /// </summary>
-    public HostCommand AssignAgv() => Progress switch
-    {
-        HostTransportProgress.Accepted or HostTransportProgress.Waiting => Advance(HostTransportProgress.AgvAssigned, HostWaitingReason.NotWaiting),
-        HostTransportProgress.AgvAssigned or HostTransportProgress.Loaded or HostTransportProgress.Unloaded
-            or HostTransportProgress.Interrupted or HostTransportProgress.Completed or HostTransportProgress.Canceled => this,
-        _ => throw new InvalidOperationException($"知らない進み具合です（{Progress}）。"),
-    };
+    public HostCommand AssignAgv() => With(HostProgressRules.AssignAgv(new HostProgress(Progress, Waiting, Ended)));
+
+    /// <summary>決めた進み具合にする（変わらなければ、この記録をそのまま返す）。</summary>
+    private HostCommand With(HostProgress? next) => next is null
+        ? this
+        : this with
+        {
+            Progress = next.Progress,
+            Waiting = next.Waiting,
+            Ended = next.Ended,
+
+            // 待たせたまま終わった頼みは、配車へ頼まないまま終わった
+            Dispatch = next.Ended && Dispatch is HostDispatch.Held ? HostDispatch.NotRequested : Dispatch,
+        };
 }
 
 /// <summary>
@@ -175,7 +166,12 @@ internal static class HostTransportRules
         // 同じコマンド ID：中身が同じなら前の答え、違えば断る（今の様子では判断し直さない）
         if (facts.Remembered is { } remembered)
         {
-            return remembered.Request == request ? new HostTransportDecision.Replay(remembered.Answer) : new HostTransportDecision.Refuse(HostRequestRefusal.CommandIdReused);
+            return HostRequestRules.Remembered(remembered.Request, remembered.Answer, request) switch
+            {
+                HostRequestAccepted previous => new HostTransportDecision.Replay(previous),
+                HostRequestRefused { Reason: var reason } => new HostTransportDecision.Refuse(reason),
+                var unknown => throw new InvalidOperationException($"知らない答えです（{unknown}）。"),
+            };
         }
 
         if (facts.WorkInTransport)
@@ -245,9 +241,9 @@ internal static class HostTransportRules
             to,
             form,
             carrier,
-            PriorityOf(request.Priority),
-            NeededByOf(request.NeededBy, facts.Now),
-            facts.Running ? HostWaitingReason.NotWaiting : HostWaitingReason.OperationStopped));
+            HostRequestRules.PriorityOf(request.Priority),
+            HostRequestRules.NeededByOf(request.NeededBy, facts.Now),
+            HostRequestRules.WaitingOf(facts.Running)));
     }
 
     /// <summary>そこから出るワークの形（装置は出す形、ローダーは入庫する形）。ワークの設定がなければ null。</summary>
@@ -264,21 +260,5 @@ internal static class HostTransportRules
         DeviceAcceptor { SerialNumber: var device } => facts.Devices.TryGetValue(device, out var setting) ? setting.Input : null,
         LoaderAcceptor { SerialNumber: var loader } => facts.Loaders.TryGetValue(loader, out var setting) ? setting.Output : null,
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
-    };
-
-    /// <summary>このシステムが決める搬送と同じ物差しの優先度（1 が一番先。省いたら順位なし）。</summary>
-    private static TransportPriority PriorityOf(WorkPriority priority) => priority switch
-    {
-        RankedPriority { Order: var rank } => TransportPriority.Rank(rank),
-        UnrankedPriority => TransportPriority.Unranked,
-        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-    };
-
-    /// <summary>必要時刻（省いたら、頼みを受けた時刻）。</summary>
-    private static DateTimeOffset NeededByOf(HostNeededBy neededBy, DateTimeOffset now) => neededBy switch
-    {
-        NeededByGiven { Time: var at } => at,
-        NeededByNotGiven => now,
-        _ => throw new ArgumentOutOfRangeException(nameof(neededBy), neededBy, "知らない必要時刻です。"),
     };
 }

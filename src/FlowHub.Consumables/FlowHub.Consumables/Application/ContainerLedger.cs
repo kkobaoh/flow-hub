@@ -175,7 +175,7 @@ public sealed class ContainerLedger : IContainerLedger, IDisposable
                         throw new InvalidOperationException($"知らない、入れ物の所在です（{unknown}）。");
                 }
 
-                if (_setup().SiteOf(place) is null)
+                if (!_setup().TryFindSite(place, out _))
                 {
                     return ContainerCorrectionResult.PlaceNotRegistered;
                 }
@@ -205,7 +205,7 @@ public sealed class ContainerLedger : IContainerLedger, IDisposable
         }
 
         var cargo = string.Join(",", requested.CargoRefs);
-        if (requested.CargoRefs is not [var only] || !ContainerId.TryParseCargoRef(only, out var container) || ContainerPlace.FromEndpoint(requested.Endpoint) is not { } partner)
+        if (requested.CargoRefs is not [var only] || !ContainerId.TryParseCargoRef(only, out var container) || !ContainerPlace.TryFromEndpoint(requested.Endpoint, out var partner))
         {
             await PublishAsync(new ContainerTransferNotGranted(Metadata(requested.Transport), requested.Transport, cargo, requested.Endpoint, ContainerTransferRefusal.RequestUnreadable)).ConfigureAwait(false);
             return;

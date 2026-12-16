@@ -193,6 +193,53 @@ internal sealed class HostPickupWaitRow
     public long LoadedAtUtcTicks { get; set; }
 }
 
+/// <summary>受けた入れ物の頼み（コマンド ID ごと。消耗品のスタンダード）。ワークの頼み（<see cref="HostCommandRow"/>）とは、別の表に残す。</summary>
+internal sealed class HostContainerCommandRow
+{
+    public string CommandId { get; set; } = string.Empty;
+
+    public string ContainerId { get; set; } = string.Empty;
+
+    /// <summary>入れ物の種類（プレートの種類）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>搬送先の種類（station、device）。</summary>
+    public string DestinationKind { get; set; } = string.Empty;
+
+    public string DestinationSerial { get; set; } = string.Empty;
+
+    /// <summary>頼みに添えた搬送元の種類（添えていなければ null）。</summary>
+    public string? RequestedSourceKind { get; set; }
+
+    public string? RequestedSourceSerial { get; set; }
+
+    /// <summary>頼みに添えた優先度（添えていなければ null＝順位なし）。</summary>
+    public int? Priority { get; set; }
+
+    /// <summary>頼みに添えた必要時刻（添えていなければ null）。</summary>
+    public DateTimeOffset? NeededBy { get; set; }
+
+    /// <summary>搬送元の種類（頼みを受けたときの所在から決めたもの）。</summary>
+    public string SourceKind { get; set; } = string.Empty;
+
+    public string SourceSerial { get; set; } = string.Empty;
+
+    /// <summary>配車に頼んだ搬送。</summary>
+    public long TransportId { get; set; }
+
+    /// <summary>返した答えの、待っているわけ。</summary>
+    public string AnswerWaiting { get; set; } = string.Empty;
+
+    public string Progress { get; set; } = string.Empty;
+
+    public string Waiting { get; set; } = string.Empty;
+
+    public bool Ended { get; set; }
+
+    /// <summary>受けた時刻（UTC）。</summary>
+    public DateTimeOffset AcceptedAt { get; set; }
+}
+
 /// <summary>
 /// 上位との連携の DB。スキーマは <see cref="HostLinkDatabase.Schema"/>。
 /// </summary>
@@ -222,9 +269,29 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
 
     public DbSet<HostDesignationRow> Designations => Set<HostDesignationRow>();
 
+    public DbSet<HostContainerCommandRow> ContainerCommands => Set<HostContainerCommandRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(HostLinkDatabase.Schema);
+
+        modelBuilder.Entity<HostContainerCommandRow>(entity =>
+        {
+            entity.ToTable("container_commands");
+            entity.HasKey(c => c.CommandId);
+            entity.Property(c => c.CommandId).HasMaxLength(HostCommandId.MaxLength);
+            entity.Property(c => c.ContainerId).HasMaxLength(NameLength);
+            entity.Property(c => c.Kind).HasMaxLength(NameLength);
+            entity.Property(c => c.DestinationKind).HasMaxLength(CodeLength);
+            entity.Property(c => c.DestinationSerial).HasMaxLength(NameLength);
+            entity.Property(c => c.RequestedSourceKind).HasMaxLength(CodeLength);
+            entity.Property(c => c.RequestedSourceSerial).HasMaxLength(NameLength);
+            entity.Property(c => c.SourceKind).HasMaxLength(CodeLength);
+            entity.Property(c => c.SourceSerial).HasMaxLength(NameLength);
+            entity.Property(c => c.AnswerWaiting).HasMaxLength(CodeLength);
+            entity.Property(c => c.Progress).HasMaxLength(CodeLength);
+            entity.Property(c => c.Waiting).HasMaxLength(CodeLength);
+        });
 
         modelBuilder.Entity<HostDesignationRow>(entity =>
         {

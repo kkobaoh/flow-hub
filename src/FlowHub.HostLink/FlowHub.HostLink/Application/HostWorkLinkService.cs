@@ -50,9 +50,6 @@ internal interface IHostEquipmentRepository
 /// </remarks>
 public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, IDisposable
 {
-    /// <summary>扱ったイベントを、新しいほうから覚えておく件数（同じイベントが2回届いても、報告を重ねない）。</summary>
-    private const int HandledEventsKept = 1000;
-
     private readonly IHostCommandRepository _repository;
     private readonly IHostEquipmentRepository _equipmentRepository;
     private readonly HostReportBook _reports;
@@ -63,7 +60,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private readonly IAgvDirectory _agvs;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>ロックの包み（ロックを取る入り口は、すべてここを通す。上位との連携の窓口で共通）。</summary>
+    private readonly HostLinkLock _lock;
 
     /// <summary>装置とローダーの知らせを受けて覚えるか（コネクテッド）。スタンダードでは、受けずに捨て、どの頼みも待たせない。</summary>
     private readonly bool _watching;
@@ -76,9 +75,6 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     /// <summary>まだ終わっていない、待たせている頼み（まだ配車へ頼んでいない。コネクテッド）。</summary>
     private readonly HashSet<HostCommandId> _held = [];
-
-    private readonly HashSet<Guid> _handled = [];
-    private readonly Queue<Guid> _handledOrder = new();
 
     /// <summary>まだ終わっていない頼みの写し（問い合わせは、ロックを取らずにこれを読む）。受けた順。</summary>
     private volatile IReadOnlyList<HostCommand> _activeSnapshot = [];
@@ -143,7 +139,16 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             HostLinkMode.Connected => true,
             _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "上位との連携の窓口を開けるのは、ワークの搬送のモードがスタンダードかコネクテッドのときだけです。"),
         };
+
+        // コネクテッドでは、ロックを取る入り口のたびに、先回りの予定を見直す
+        _lock = new HostLinkLock(reports, _watching ? ReviewPrepositionAsync : null);
     }
+
+    /// <summary>
+    /// 報告の帳面を、ほかの窓口（消耗品の搬送の頼みの窓口など）と分け合っているか（分け合っていれば、帳面を読むのも閉じるのも、持ち主の組み立てが行う。
+    /// 連番は、帳面で1つにつながる）。
+    /// </summary>
+    internal bool SharesReports { get; init; }
 
     /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
     public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
@@ -202,8 +207,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             _prepositionTimer = null;
         }
 
-        _reports.Dispose();
-        _gate.Dispose();
+        if (!SharesReports)
+        {
+            _reports.Dispose();
+        }
+
+        _lock.Dispose();
     }
 
     /// <summary>
@@ -212,7 +221,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// </summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
-        await _reports.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (!SharesReports)
+        {
+            await _reports.LoadAsync(cancellationToken).ConfigureAwait(false); // 分け合う帳面は、持ち主が先に読んである
+        }
+
         await LockedAsync(
             async reports =>
             {
@@ -1013,23 +1026,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     /// <summary>イベントを扱う。同じイベント（同じ EventId）がもう一度届いたら、何もしない。</summary>
     private Task OnEventAsync(EventMetadata metadata, Func<List<HostReportContent>, Task> handle, CancellationToken cancellationToken) =>
-        LockedAsync(
-            reports =>
-            {
-                if (!_handled.Add(metadata.EventId))
-                {
-                    return Task.CompletedTask;
-                }
-
-                _handledOrder.Enqueue(metadata.EventId);
-                if (_handledOrder.Count > HandledEventsKept)
-                {
-                    _handled.Remove(_handledOrder.Dequeue());
-                }
-
-                return handle(reports);
-            },
-            cancellationToken);
+        _lock.OnEventAsync(metadata, handle, cancellationToken);
 
     private Task AdvanceAsync(TransportId transport, HostTransportProgress progress, HostWaitingReason waiting, CancellationToken cancellationToken) =>
         LockedAsync(reports => AdvanceLockedAsync(transport, progress, waiting, reports, cancellationToken), cancellationToken);
@@ -1117,36 +1114,17 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _activeSnapshot = [.. _active.Values.Concat(_held).Select(active => _commands[active]).OrderBy(c => c.AcceptedAt).ThenBy(c => c.Request.Command.Value, StringComparer.Ordinal)];
     }
 
+    /// <summary>ロックを取る、ただ1つの包み（<see cref="HostLinkLock"/>。中で決めた報告を、ロックを持ったまま帳面に足す）。</summary>
+    private Task LockedAsync(Func<List<HostReportContent>, Task> action, CancellationToken cancellationToken) => _lock.LockedAsync(action, cancellationToken);
+
     /// <summary>
-    /// ロックを取る、ただ1つの包み。中で決めた報告を、ロックを持ったまま帳面に足す（進み具合と所在の変化の順番を、起きた順のまま残すため）。
-    /// 途中で失敗しても、そこまでに決めた報告は足す（起きたことは、報告する）。上位へ送るのは、帳面が裏で行う。
+    /// 先回りの予定を、変わったことに合わせて見直す（コネクテッド。ロックを取る入り口は、すべてここを通る。ロックの中で）。
+    /// タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける。
     /// </summary>
-    private async Task LockedAsync(Func<List<HostReportContent>, Task> action, CancellationToken cancellationToken)
+    private async Task ReviewPrepositionAsync()
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            List<HostReportContent> reports = [];
-            try
-            {
-                await action(reports).ConfigureAwait(false);
-                if (_watching)
-                {
-                    // 先回りの予定を、変わったことに合わせて見直す（ロックを取る入り口は、すべてここを通る）。
-                    // タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける
-                    var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
-                    SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _timeProvider.GetUtcNow())));
-                }
-            }
-            finally
-            {
-                await _reports.AppendAsync(reports, CancellationToken.None).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
+        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _timeProvider.GetUtcNow())));
     }
 
     /// <summary>2つの時刻の早いほう（片方がなければ、もう片方。どちらもなければ null）。</summary>
