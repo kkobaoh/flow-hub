@@ -137,7 +137,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal(2, system.WorkLedger.Acceptances().Count); // 装置とローダーの知らせは、今までどおり、ワークの記録が受ける
         Assert.True(system.WorkHostLink.HostRoleOnScreen); // レシピの登録などの画面の操作は、今までどおり
         Assert.Equal(
-            new HostLinkStatus("integrated", "integrated", "connected") { WorkHost = "linked", StoppedBy = "screen" }, // 起動のときの停止は、人が止めたものとして扱う
+            new HostLinkStatus("integrated", "integrated", "connected") { WorkHost = "linked", StoppedBy = "screen", WorkCellLinked = true, SendsReports = true }, // 起動のときの停止は、人が止めたものとして扱う
             system.ReadHostLink().ToStatus());
     }
 

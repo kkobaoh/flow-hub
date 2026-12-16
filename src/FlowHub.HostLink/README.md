@@ -26,7 +26,7 @@ flowchart LR
     Partners["装置とローダー<br/>（今は、仮の相手 WorkEquipmentSimulator）"]
 
     subgraph hostlink["FlowHub.HostLink"]
-        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、イベント"]
+        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes・HostLinkProfile、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、イベント"]
         Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions"]
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
@@ -388,7 +388,7 @@ classDiagram
 - 終わった頼み（`Ended`）は、今ある搬送に数えませんが、覚えは残します（同じコマンド ID の頼みに、前の答えを返すため）。
 - 報告の連番は、届いても、捨てても、戻しません。
 - 名前の補い（2026-12-15 に、ドメイン仕様から移しました）
-  - 上位との連携は `HostLink`、モードは `HostLinkMode`（スタンダード `Standard`、コネクテッド `Connected`、インテグレーテッド `Integrated`）、種類ごとのモードの組は `HostLinkModes`（ワーク `Work`、消耗品 `Consumable`）。「上位の搬送の頼みを受ける口が、今ない」ことを表す名前（断るわけ `HostRequestRefusal.NotLinked`、上位との通信の様子 `HostConnectionState.NotLinked` など。通信と画面の値は `notLinked`）は、モードの名前とは別で、「連携していない」のままです。
+  - 上位との連携は `HostLink`、モードは `HostLinkMode`（スタンダード `Standard`、コネクテッド `Connected`、インテグレーテッド `Integrated`）、種類ごとのモードの組は `HostLinkModes`（ワーク `Work`、消耗品 `Consumable`）。モードの組と、ワークのインテグレーテッドで上位とつなぐかから決まる判定は、`HostLinkProfile` に1か所でまとめます（2026-12-16。B7）：上位と連携しているか（`WorkLinked`・`ConsumableLinked`。スタンダードかコネクテッド）、ワークのインテグレーテッドで上位とつないでいるか（`WorkCellLinked`）、スタンドアロンか（`WorkStandalone`）、ワークのコネクテッドか（`WorkConnected`）、上位へ報告を送るか（`SendsReports`）。1つのモードだけを判定するときは `HostLinkProfile.IsLinked`・`IsConnected`。組み立てと画面は、モードを自分で比べずに、これに聞きます。「上位の搬送の頼みを受ける口が、今ない」ことを表す名前（断るわけ `HostRequestRefusal.NotLinked`、上位との通信の様子 `HostConnectionState.NotLinked` など。通信と画面の値は `notLinked`）は、モードの名前とは別で、「連携していない」のままです。
     - **窓口は、役割ごとに分けています**（2026-12-15）：搬送の頼みの窓口（`IHostWorkLink`。スタンダード・コネクテッド）と、セルとしての窓口（`IHostCellLink`。上位とつなぐインテグレーテッド）です。`NotLinked` は「その役割の窓口が、今ない」ことで、選んでいないほうの窓口への頼みを、Gateway が断るときに使います（スタンダード・コネクテッドのときのセルとしての窓口、インテグレーテッドのときの搬送の頼みの窓口。上位とつながないインテグレーテッドのときは、両方）。読めない指定と、セルとしての窓口がないことも、Gateway が、どちらの窓口でも同じ `HostRequestRefusal.Unreadable`・`NotLinked` で断ります（通信の値は `unreadable`・`notLinked`。入庫の指定を断るわけ `HostDesignationRefusal` には、この2つを持たせていません）。上位とつなぐインテグレーテッドでは、搬送の頼みの窓口はなくても、上位との通信の様子は `Connected` か `Disconnected` です（`NotLinked` にはなりません）。
   - 取りやめの結果は `HostCancelResult`（取りやめた、受け渡しを終えてから止める `StoppingAfterTransfer`、最後まで終えて完了にする `CompletingTransport`、取りやめられない、知らない頼み）、物が外へ出た知らせの結果は `HostTakenOutResult`。
   - 上位の頼みの搬送の要求元は `hostlink-works`（`HostLinkTransports.WorkRequester`）。画面の頭に出す様子は `HostLinkScreenState`（今のモードと、上位との通信の様子 `HostConnectionState`）。

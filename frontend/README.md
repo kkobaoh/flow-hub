@@ -149,7 +149,7 @@ flowchart LR
 | 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
 | --- | --- | --- | --- |
 | `systemStatus` | 運転状態 | `system/systemStatus.ts` | 上の帯、運転の切り替え |
-| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか、ワークのインテグレーテッドで上位とつないでいるか `workHost`、だれが運転を止めたか `stoppedBy`） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
+| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか、ワークのインテグレーテッドで上位とつないでいるか `workHost`、だれが運転を止めたか `stoppedBy`、サーバーが決めた連携の判定 `workLinked`・`consumableLinked`・`workCellLinked`・`sendsReports`） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
 | `agvs` | AGV の位置、状態、充電しているか、搬送、待っているわけ | `fleet/api/agvSnapshots.ts` | マップ |
 | `messages` | 画面のメッセージ | `alarm/api/messages.ts` | メッセージの列 |
 | `map` | 公開中のマップと、装置・ステーションの外形 | `routing/api/mapSnapshot.ts` | マップ |
@@ -290,6 +290,7 @@ flowchart LR
   - `byHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
   - 読み方は `worksSnapshot.ts` の `parseWorks` です。項目がない（項目を足す前のサーバー）ときは、`designationSource` から今までどおりに決め（`standingIn` にはしません）、`designationSource` と食い違う値は、読めない様子（例外）にします。
 - **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
+  - 上位と連携しているか・上位とつないでいるか・頭にモードを出すかは、**サーバーが送る判定**（`workLinked`・`consumableLinked`・`workCellLinked`・`sendsReports`。サーバーの `HostLinkProfile`）だけで決めます。画面は、モードの言葉（`workMode`・`consumableMode`）を比べません（モードは、頭に出す名前のためだけに使う。2026-12-16。B7）。判定が届かない・真偽でない様子は、読めない様子（例外）にします。見本（`mockSnapshots.ts`）は、サーバーの代わりに、同じ決め方で判定を作って送ります。
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
   - **ワークのインテグレーテッドで上位とつないでいるとき**（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。`hostLink` に増えた `workHost` が `linked`。判定は `workHostLinked`）は、上の帯に「ワーク：インテグレーテッド（上位とつないでいる）」（`hostLinkWorkText`）と消耗品のモードを出します。運転状態が停止中なら、運転状態のとなりに、だれが止めたか（`hostLink` に増えた `stoppedBy`。`stoppedByText`）を「画面で停止（上位システムからは、スタートできません）」「上位システムが停止」と出します。`workHost` と `stoppedBy` の項目がない（項目を足す前のサーバー）ときは、`none` とみなします（今までの見た目のまま）。見本（`mockWorld.ts`）は、どれも `workHost: none`・`stoppedBy: none` です。
   - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workHostRole`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `hostRole`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workHostRole`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
@@ -418,6 +419,8 @@ classDiagram
         workHost 上位とつないでいるか（none・linked）
         stoppedBy だれが運転を止めたか
         （none・screen・host）
+        連携の判定（workLinked・consumableLinked・
+        workCellLinked・sendsReports）
     }
     class ConfigurationSnapshot {
         加工の種類・消耗品の種類・プレートの種類・

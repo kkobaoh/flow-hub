@@ -143,7 +143,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
         Assert.All(receiver.Reports, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
         Assert.Contains("AG0001", receiver.Reports[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected"), _system.ReadHostLink().ToStatus());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected") { WorkLinked = true, SendsReports = true }, _system.ReadHostLink().ToStatus());
     }
 
     [Fact]
@@ -254,17 +254,17 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await using var screen = await ConnectHostLinkAsync(client, received);
 
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, notSignedIn.StatusCode); // ログインしていなければ読めない（運転状態と同じ）
-        Assert.Equal("""{"workMode":"standard","consumableMode":"integrated","hostConnection":"connected","workHost":"none","stoppedBy":"none"}""", status.ToJsonString());
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(1, "standard", "integrated", "connected"), await received.NextAsync());
+        Assert.Equal("""{"workMode":"standard","consumableMode":"integrated","hostConnection":"connected","workHost":"none","stoppedBy":"none","workLinked":true,"consumableLinked":false,"workCellLinked":false,"sendsReports":true}""", status.ToJsonString());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(1, "standard", "integrated", "connected") { WorkLinked = true, SendsReports = true }, await received.NextAsync());
 
         // 仮の上位に届かなくすると、画面に「切れている」が届く。戻すと、「届いている」が届く
         host.Fail = true;
         await system.Events.PublishAsync(Faulted("AG0001"), Token);
         await system.AfterWorkAsync(Token);
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(2, "standard", "integrated", "disconnected"), await received.NextAsync());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(2, "standard", "integrated", "disconnected") { WorkLinked = true, SendsReports = true }, await received.NextAsync());
 
         host.Fail = false;
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(3, "standard", "integrated", "connected"), await received.NextAsync());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(3, "standard", "integrated", "connected") { WorkLinked = true, SendsReports = true }, await received.NextAsync());
     }
 
     /// <summary>画面のハブにつなぎ、上位システムとの連携の様子（<c>hostLink</c>）を受け取る。</summary>

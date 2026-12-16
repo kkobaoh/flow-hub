@@ -122,8 +122,8 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
           {(
             [
-              ['ワーク', hostLinkWorkText(hostLink), hostLink.work !== 'integrated' || workHostLinked(hostLink)],
-              ['消耗品', hostLinkModeText(hostLink.consumable), hostLink.consumable !== 'integrated'],
+              ['ワーク', hostLinkWorkText(hostLink), hostLink.workLinked || hostLink.workCellLinked],
+              ['消耗品', hostLinkModeText(hostLink.consumable), hostLink.consumableLinked],
             ] as const
           ).map(([what, text, withHost]) => (
             <span key={what} className={`rounded-full border px-2.5 py-1 ${withHost ? 'border-white text-white' : 'border-header-border text-header-muted'}`}>

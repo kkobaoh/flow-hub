@@ -82,8 +82,7 @@ internal static partial class HostConnectionCheck
         ArgumentNullException.ThrowIfNull(logger);
 
         // 上位と連携する種類がなく、インテグレーテッドで上位とつなぐのでもなければ、報告は送らない。窓口は、キーがあれば開く（頼みには「連携していない」と答える）
-        var cellLinked = modes.Work == HostLinkMode.Integrated && workHost == WorkHostChoice.Linked;
-        if (modes.Work == HostLinkMode.Integrated && modes.Consumable == HostLinkMode.Integrated && !cellLinked)
+        if (!new HostLinkProfile(modes, workHost == WorkHostChoice.Linked).SendsReports)
         {
             return new HostConnection(new HostReportRoute.NoReports(), setting.Key);
         }

@@ -120,8 +120,8 @@ public sealed class ScreenFeedTests : IDisposable
 
         Assert.Equal(
             [
-                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(2, "standard", "integrated", "disconnected")),
-                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(3, "standard", "integrated", "connected")),
+                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(2, "standard", "integrated", "disconnected") { WorkLinked = true, SendsReports = true }),
+                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(3, "standard", "integrated", "connected") { WorkLinked = true, SendsReports = true }),
             ],
             _broadcast.Sent.Select(s => new ScreenMessage(s.Method, s.Payload)));
     }

@@ -27,10 +27,10 @@ vi.mock('./lazyPages', async () => ({
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
 
-const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' };
-const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' };
+const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true };
+const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none', workLinked: false, consumableLinked: false, workCellLinked: false, sendsReports: false };
 /** ワークのインテグレーテッドで、上位とつないでいる（1台の装置として、上位と通信する）。 */
-const linked: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'linked', stoppedBy: 'none' };
+const linked: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'linked', stoppedBy: 'none', workLinked: false, consumableLinked: false, workCellLinked: true, sendsReports: true };
 const entered = new Date('2026-12-14T09:00:00Z');
 
 /** 上位と連携しているときのワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
@@ -310,7 +310,7 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
 });
 
 describe('App（消耗品のスタンダード。入れ物の一覧と、上位の役割の画面）', () => {
-  const consumableStandard: HostLinkSnapshot = { ...integrated, consumableMode: 'standard', hostConnection: 'connected' };
+  const consumableStandard: HostLinkSnapshot = { ...integrated, consumableMode: 'standard', hostConnection: 'connected', consumableLinked: true, sendsReports: true };
   const containers: ContainersSnapshot = {
     version: 1,
     containers: [

@@ -24,12 +24,7 @@ internal abstract class ToolPlanningPart : IDisposable
     public static ToolPlanningPart For(HostLinkMode consumableMode, Func<ToolPlanningService> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return consumableMode switch
-        {
-            HostLinkMode.Integrated => new BuiltIn(create()),
-            HostLinkMode.Standard or HostLinkMode.Connected => new LeftToHost(),
-            _ => throw new ArgumentOutOfRangeException(nameof(consumableMode), consumableMode, "決めていない値のモードです。"),
-        };
+        return HostLinkProfile.IsLinked(consumableMode) ? new LeftToHost() : new BuiltIn(create());
     }
 
     /// <summary>頼んだ搬送の中身（画面の搬送の一覧と、消耗品の一覧に出す）。</summary>
@@ -93,12 +88,7 @@ internal abstract class WorkPlanningPart : IDisposable
     public static WorkPlanningPart For(HostLinkMode workMode, Func<WorkPlanningService> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return workMode switch
-        {
-            HostLinkMode.Integrated => new BuiltIn(create()),
-            HostLinkMode.Standard or HostLinkMode.Connected => new LeftToHost(),
-            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードです。"),
-        };
+        return HostLinkProfile.IsLinked(workMode) ? new LeftToHost() : new BuiltIn(create());
     }
 
     /// <summary>頼んだ搬送と、運んでいるワーク（変わらない内部の番号。画面の AGV の一覧に出す）。</summary>

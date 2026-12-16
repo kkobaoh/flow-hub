@@ -57,23 +57,13 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     /// 間隔ごとの「入庫した」を出す現場か（このシステムが入庫を受ける、インテグレーテッドだけ）。上位と連携しているときは、出さない
     /// （スタンダードでは捨てられ、コネクテッドでは、だれも運ばないワークの覚えがたまり続けるため。ワークの記録を作るのは、上位の頼み）。
     /// </summary>
-    private bool EntersWorks => WorkMode switch
-    {
-        HostLinkMode.Integrated => true,
-        HostLinkMode.Standard or HostLinkMode.Connected => false,
-        _ => throw new InvalidOperationException($"決めていない値のモードです（{WorkMode}）。"),
-    };
+    private bool EntersWorks => !HostLinkProfile.IsLinked(WorkMode);
 
     /// <summary>
     /// 上位が加工を頼み、装置の知らせをこのシステムも受ける現場か（ワークのコネクテッド。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
     /// 上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる（仮の上位は、装置に加工を頼まないので、仮の装置が代わりをする）。
     /// </summary>
-    private bool HostDirectsProcessing => WorkMode switch
-    {
-        HostLinkMode.Connected => true,
-        HostLinkMode.Integrated or HostLinkMode.Standard => false,
-        _ => throw new InvalidOperationException($"決めていない値のモードです（{WorkMode}）。"),
-    };
+    private bool HostDirectsProcessing => HostLinkProfile.IsConnected(WorkMode);
 
     /// <summary>知らせる先と、知らせたあとの後始末をつなぐ（受け渡しの窓口は、この相手を受け取って作るので、あとからつなぐ）。</summary>
     public void Attach(ITransferDesk transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)

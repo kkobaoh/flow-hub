@@ -271,7 +271,9 @@ classDiagram
     class HostLinkSnapshot {
         <<SignalR の hostLink で送る>>
         workMode・consumableMode・hostConnection・
-        workHost・stoppedBy
+        workHost・stoppedBy・
+        連携の判定（workLinked・consumableLinked・
+        workCellLinked・sendsReports）
     }
 
     FlowHubSystem --> FlowHubSettings
@@ -433,7 +435,7 @@ classDiagram
 
 - AGV との通信の窓口（`/agv/{id}/…`）は、[FlowHub.Gateway](../FlowHub.Gateway/README.md) にあります。`MapEndpoints` が、交通整理の入り口（`AgvLink`）と `GatewayAlerts` を渡して開きます。
 - 上位システムからの窓口（`/host/…`。[docs/host-protocol.md](../../docs/host-protocol.md)）も、Gateway にあります。窓口は、役割ごとに2つです：搬送の頼みの窓口（`/host/works/…`・`/host/agvs`・`/host/status`。搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）と、セルとしての窓口（`/host/cell/…`。入庫の指定、指定の取り消し、優先度の変更、運転のスタートと停止、問い合わせ）。`MapEndpoints` が、2つの窓口を渡す形（`WorkHostLinkPart.Window` と `CellWindow`。選んでいないほうは「連携していない」）と、窓口を守るキー（`HostAccessKey`）と `GatewayAlerts` を渡して開きます。画面のログインは使わず、キーで守ります（画面からは呼びません。Vite の設定に、この道はありません）。
-- 上位システムとの連携の様子は、`GET /system/host-link` で読めます（`{ "workMode": "standard" | "connected" | "integrated", "consumableMode": 同じ, "hostConnection": "notLinked" | "connected" | "disconnected", "workHost": "none" | "linked", "stoppedBy": "none" | "screen" | "host" }`）。運転状態（`GET /system/status`）と同じく、ログインしていれば読めます。変わったときは、SignalR の `hostLink` で届きます（下の「画面へ送る様子」）。
+- 上位システムとの連携の様子は、`GET /system/host-link` で読めます（`{ "workMode": "standard" | "connected" | "integrated", "consumableMode": 同じ, "hostConnection": "notLinked" | "connected" | "disconnected", "workHost": "none" | "linked", "stoppedBy": "none" | "screen" | "host", "workLinked": 真偽, "consumableLinked": 真偽, "workCellLinked": 真偽, "sendsReports": 真偽 }`。判定の4つは、下の「画面へ送る様子」の `hostLink`）。運転状態（`GET /system/status`）と同じく、ログインしていれば読めます。変わったときは、SignalR の `hostLink` で届きます（下の「画面へ送る様子」）。
 - **画面の運転の停止**（`POST /system/stop`）は、停止にしたあと、停止にする前にスタートしていたか（`wasRunning`）を添えて、上位との連携へ伝えます（`WorkHostLinkPart.NoticeOperationStoppedAsync`。配車が、停止をイベントで出さないため）。もう停止だったときも伝えます（2026-12-15）：搬送の頼みの窓口（`Linked`）は、スタートから停止に変わったときだけ上位へ報告します。セルとしての窓口（`CellLinked`）は、スタートから停止に変わったときに報告し、もう停止だったときも、人が止めたものとして覚えます（上位が止めたあとに人が停止を押したら、上位からはスタートできなくなる）。
 - **ワークの入庫の指定**（`POST /works/{id}/designate`）は、ワークの記録を直に呼ばず、組み立てが渡す口（`WorkHostLinkPart.DesignateOnScreenAsync`）を通します（2026-12-15）。画面からの指定の扱い（`HostScreenDesignation`）が、画面で指定する（`OnScreen`）なら `IWorkLedger.DesignateAsync`、上位の代わりに指定する（`StandingIn`：上位とつながない設定で、もとが「上位」。上位とつないでいて、通信が切れているあいだ）なら `IWorkLedger.DesignateAsUpstreamAsync`、上位が指定する（`ByHost`）なら、何も変えずに断ります（結果は、今までの「上位システムが指定する」と同じ `DesignatedByUpstream`。画面へは、上位の役割の操作の断りと同じ `hostRole` で返します）。セルとしての窓口があれば、指定したことを上位へ報告します。
 - パーミッションの確かめは、`UserLoginEndpoints` の2つの拡張メソッドで付けます。`RequirePage("view…")` は、画面を見るパーミッションを確かめます。`RequireScreenCommand("…")` は、操作ごとのパーミッションと CSRF トークンを確かめます。
@@ -516,6 +518,7 @@ sequenceDiagram
   - `hostLink`（`HostLinkSnapshot`。2026-12-14 に追加）は、画面の頭に出す、上位システムとの連携の様子です：`{ "version", "workMode", "consumableMode", "hostConnection", "workHost", "stoppedBy" }`。`workMode` と `consumableMode` は `standard`（スタンダード）・`connected`（コネクテッド）・`integrated`（インテグレーテッド）、`hostConnection` は `notLinked`（上位と連携していない）・`connected`（届いている）・`disconnected`（切れている）。上位とつないでいるとき、サーバーは起動したらすぐ報告か確かめを1回送り、その結果が出るまでの「まだわからない」あいだは `connected` と同じに送ります（`HostConnectionStates.From`。様子の番号も進めない。2026-12-16）。モードは起動のときに決まり、動いているあいだは変わりません。運転状態と同じく、ログインしていれば、だれにでも送ります。
     - `workHost`（2026-12-15 に追加）は、ワークのインテグレーテッドで上位とつないでいるか（セルとしての窓口があるか）です：`none`（つないでいない。ほかのモードのときも）か `linked`。`linked` のとき、`hostConnection` は `connected` か `disconnected` です。
     - `stoppedBy`（2026-12-15 に追加）は、運転を止めたのはだれかです：`none`（スタートしている。または、上位とつなぐインテグレーテッドでないので、送らない）、`screen`（人が画面で止めた。起動のときの停止も。上位からは、スタートできない）、`host`（上位が止めた）。読み元は `WorkHostLinkPart.OperationHold`（`HostOperationHold`）で、送るのは `workHost` が `linked` のときだけです。
+    - 連携の判定（2026-12-16 に追加。B7）：`workLinked`（ワークの搬送が上位と連携している：スタンダードかコネクテッド。画面は、ワークの上位の役割の画面と操作を出さない）、`consumableLinked`（消耗品の搬送が上位と連携している）、`workCellLinked`（ワークのインテグレーテッドで上位とつないでいる。`workHost` の `linked` と同じ）、`sendsReports`（上位へ報告を送る：どれかが連携しているか、つないでいる。画面は、頭に今のモードを出す）。決めるのは HostLink の Contracts の `HostLinkProfile`（`HostLinkScreenState` が、モードと `workHost` から作る）で、画面はモードを自分で比べず、この判定を使います。組み立ての判定（搬送計画を組み込むか、報告を送るか、コネクテッドの設定を確かめるか、スタンドアロンの設定の誤りを知らせるか、消耗品の上位の役割の操作を断るか、仮のワークの装置の動き）も、`HostLinkProfile` に聞きます。
   - `workWatch`（`WorkWatchSnapshot`。2026-12-14 に追加。`Composition/Screens/WorkWatchView.cs`）は、ワークのコネクテッドの見える化です（画面は、2026-12-15 から使っています。M2d-3。出し方は docs/screens.md）：`{ "version", "devices": [{ "serialNumber", "acceptSignals", "finishSignals", "accepting", "processing": [ワークの ID], "finished": [ワークの ID] }], "loaders": [{ "serialNumber", "signals", "accepting", "entered": [ワークの ID] }], "waiting": [{ "commandId", "workId", "source": { "kind", "serialNumber" }, "destination": { "kind", "serialNumber" }, "reason" }] }`。
     - 装置の `acceptSignals`（「受け入れできる」の知らせ）と `finishSignals`（「加工が終わった」の知らせ）は、それぞれ `neverHeard`（その種類の知らせを、まだ一度も受けていない。その種類の知らせは待たない）か `heard`（2026-12-15 に、知らせの種類ごとに分けました。前は `signals` の1つ）。どちらも `neverHeard` なら、知らせをまだ一度も受けていない装置で、ほかの項目は空です。ローダーの `signals` は、`neverHeard` か `heard` の1つのままです（ローダーは搬送を待たせないため）。`accepting` は、まだ使っていない「受け入れできる」の知らせがあるか（運ぶ途中の搬送が押さえているものも含む）。`processing` は加工中、`finished` は加工が終わって取りに来るのを待っているワークです。持てる数が 2 以上の装置では、同時に成り立ちます。`acceptSignals` が `heard` で、どれもなければ、空で、まだ「受け入れできる」と知らせていません。
     - `waiting` は、上位の頼みのうち、配車へ頼まずに待たせているものです（配車の搬送がないので、`transports` にはありません）。`reason` は `destinationNotAccepting`（搬送先の装置が受け入れできない）か `sourceNotFinished`（搬送元の装置の加工が終わっていない）、`kind` は `loader` か `device` です。配車へ頼んだあとの待ち（運転が停止、運べる AGV がいない）は、今までどおり `transports` に出ます。

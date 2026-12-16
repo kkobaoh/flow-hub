@@ -29,32 +29,32 @@ describe('AppHeader（上位との連携）', () => {
   /** 上位とつないでいない（今までの）様子。 */
   const none = { workHost: 'none', stoppedBy: 'none' } as const;
   /** ワークのインテグレーテッドで、上位とつないでいる現場の様子。 */
-  const linked = { kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'connected', workHost: 'linked', stoppedBy: 'none' } as const;
+  const linked = { kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'connected', workHost: 'linked', stoppedBy: 'none', workLinked: false, consumableLinked: false, workCellLinked: true, sendsReports: true } as const;
 
   it('届くまでと、ワークも消耗品もインテグレーテッドのときは、モードを出さない（今までと同じ見た目）', () => {
     const { container, rerender } = render(<AppHeader {...base} />);
     expect(hostLink(container)).toBeNull();
 
-    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'notLinked', ...none }} />);
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'notLinked', ...none, workLinked: false, consumableLinked: false, workCellLinked: false, sendsReports: false }} />);
     expect(hostLink(container)).toBeNull();
     expect(alert(container)).toBeNull();
   });
 
   it('上位と連携していれば、ワークと消耗品それぞれの、今のモードを出す', () => {
-    const { container } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected', ...none }} />);
+    const { container } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected', ...none, workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true }} />);
 
     expect([...hostLink(container)!.children].map((e) => e.textContent)).toEqual(['ワーク：スタンダード', '消耗品：インテグレーテッド']);
     expect(alert(container)).toBeNull();
   });
 
   it('上位との通信が切れているあいだは、そのことを帯のすぐ下に目立つ形で出す', () => {
-    const { container, rerender } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected', ...none }} />);
+    const { container, rerender } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected', ...none, workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true }} />);
 
     expect(alert(container)?.textContent).toBe(
       '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。',
     );
 
-    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected', ...none }} />);
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected', ...none, workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true }} />);
     expect(alert(container)).toBeNull(); // 戻ったら消す
   });
 
@@ -88,7 +88,7 @@ describe('AppHeader（上位との連携）', () => {
     const { container, rerender } = render(<AppHeader {...base} run="running" hostLink={{ ...linked, stoppedBy: 'screen' }} />);
     expect(stoppedBy(container)).toBeNull();
 
-    rerender(<AppHeader {...base} run="stopped" hostLink={{ kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'notLinked', ...none }} />);
+    rerender(<AppHeader {...base} run="stopped" hostLink={{ kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'notLinked', ...none, workLinked: false, consumableLinked: false, workCellLinked: false, sendsReports: false }} />);
     expect(stoppedBy(container)).toBeNull();
 
     rerender(<AppHeader {...base} run="stopped" />);

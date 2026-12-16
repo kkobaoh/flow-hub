@@ -149,7 +149,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         Assert.IsType<WorkPlanningPart.LeftToHost>(system.WorkPlanning);
         Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、インテグレーテッドのまま（2つの設定は独立）
         Assert.False(system.WorkHostLink.HostRoleOnScreen); // 画面の出し分けは、スタンダードと同じ
-        Assert.Equal(new HostLinkStatus("connected", "integrated", "connected"), system.ReadHostLink().ToStatus());
+        Assert.Equal(new HostLinkStatus("connected", "integrated", "connected") { WorkLinked = true, SendsReports = true }, system.ReadHostLink().ToStatus());
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
 
         // 仮の装置とローダーの、起動したときの「受け入れできる」は、ワークの記録へは渡さず、上位との連携が覚える

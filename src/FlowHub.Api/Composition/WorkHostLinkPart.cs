@@ -71,12 +71,7 @@ internal abstract class WorkHostLinkPart : IDisposable
     public static WorkUsageCounting UsageCountingFor(HostLinkMode workMode, Func<IReadOnlyCollection<WorkAcceptor>> onTheWayTo)
     {
         ArgumentNullException.ThrowIfNull(onTheWayTo);
-        return workMode switch
-        {
-            HostLinkMode.Integrated => WorkUsageCounting.PresentAndPlanned,
-            HostLinkMode.Standard or HostLinkMode.Connected => WorkUsageCounting.PresentAndOnTheWay(onTheWayTo),
-            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードです。"),
-        };
+        return HostLinkProfile.IsLinked(workMode) ? WorkUsageCounting.PresentAndOnTheWay(onTheWayTo) : WorkUsageCounting.PresentAndPlanned;
     }
 
     /// <summary>

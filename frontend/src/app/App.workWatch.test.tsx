@@ -27,7 +27,7 @@ vi.mock('./lazyPages', async () => ({
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
 
-const connected: HostLinkSnapshot = { version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' };
+const connected: HostLinkSnapshot = { version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true };
 const standard: HostLinkSnapshot = { ...connected, workMode: 'standard' };
 const entered = new Date('2026-12-15T00:00:00Z');
 const soon = () => new Date(Date.now() + 10 * 60_000);

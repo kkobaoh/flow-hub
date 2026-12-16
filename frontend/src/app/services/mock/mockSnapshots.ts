@@ -19,7 +19,7 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
   const contentsHeldByHost = world.hostLink.workMode !== 'integrated';
   return {
     systemStatus: { version, state: world.running ? 'started' : 'stopped' },
-    hostLink: { version, ...world.hostLink },
+    hostLink: { version, ...world.hostLink, ...hostLinkJudgementsOf(world) },
     agvs: { version, agvs: world.agvs.map(agvJson) },
     messages: {
       version,
@@ -65,6 +65,16 @@ function containerJson(c: ContainerData) {
 }
 
 /** コネクテッドの見える化（サーバーの WorkWatchSnapshot と同じ形）。 */
+/**
+ * 連携の判定（サーバーの HostLinkProfile と同じ決め方。見本は、サーバーの代わりなので、モードから決めて送る。画面の部品は、モードを比べない）。
+ */
+function hostLinkJudgementsOf(world: MockWorld) {
+  const workLinked = world.hostLink.workMode !== 'integrated';
+  const consumableLinked = world.hostLink.consumableMode !== 'integrated';
+  const workCellLinked = !workLinked && world.hostLink.workHost === 'linked';
+  return { workLinked, consumableLinked, workCellLinked, sendsReports: workLinked || consumableLinked || workCellLinked };
+}
+
 /** 入庫の指定をするもとに「上位」を選べるか（サーバーと同じく、上位とつながないインテグレーテッドでは選べない）。 */
 export function upstreamDesignationOf(world: MockWorld): 'selectable' | 'noHostLink' {
   return world.hostLink.workMode === 'integrated' && world.hostLink.workHost === 'none' ? 'noHostLink' : 'selectable';

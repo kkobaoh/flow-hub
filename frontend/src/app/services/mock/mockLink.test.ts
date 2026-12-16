@@ -36,7 +36,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' }); // 見本は、インテグレーテッド（上位とつないでいない）
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none', workLinked: false, consumableLinked: false, workCellLinked: false, sendsReports: false }); // 見本は、インテグレーテッド（上位とつないでいない）
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
@@ -46,7 +46,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('消耗品のスタンダードの見本は、入れ物の一覧と入れ物の搬送を送り、所在の手直しと取り除いたを受ける', async () => {
     const { link, last } = connect(createMockWorld(mockHostOf('consumableStandard')));
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'standard', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'standard', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', workLinked: false, consumableLinked: true, workCellLinked: false, sendsReports: true });
     expect(last('onContainers').containers.map((c) => [c.id, c.kind, c.place.kind])).toEqual([
       ['P-0001', 'BLADE-PLATE', 'station'],
       ['P-0002', 'BLADE-PLATE', 'agv'],
@@ -82,7 +82,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('スタンダードの見本（ワークの搬送が上位と連携している）は、上位の役割の操作を断り、所在だけの手直しは受ける', async () => {
     const { link, last } = connect(createMockWorld('standard'));
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true });
     // スタンダードのワークは、レシピを持たない
     expect(last('onWorks').works.map((w) => [w.id, w.designation])).toEqual([
       ['W-0201', null],
@@ -131,7 +131,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('コネクテッドの見本は、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を送る', async () => {
     const { link, last } = connect(createMockWorld('connected'));
 
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none' });
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true });
     const watch = last('onWorkWatch');
     // 加工中で見込みのある装置と、加工が終わって取りに来るのを待っている装置。どちらにも、待ち時間の実績がある
     expect(watch.devices.map((d) => [d.serialNumber, d.acceptSignals, d.finishSignals, d.processing, d.finished])).toEqual([

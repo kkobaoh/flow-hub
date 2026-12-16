@@ -99,7 +99,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.IsType<WorkHostLinkPart.NotLinked>(system.WorkHostLink);
         Assert.IsType<ConsumableHostLinkPart.Linked>(system.ConsumableHostLink);
         Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db")));
-        Assert.Equal(new HostLinkStatus("integrated", "standard", "connected"), system.ReadHostLink().ToStatus());
+        Assert.Equal(new HostLinkStatus("integrated", "standard", "connected") { ConsumableLinked = true, SendsReports = true }, system.ReadHostLink().ToStatus());
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
     }
 
@@ -187,7 +187,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         var reports = await DeliveredAsync(system, 4);
         Assert.Equal(Enumerable.Range(1, reports.Count).Select(i => (long)i), reports.Select(r => r.Sequence));
         Assert.Single(reports, r => r.Content is HostAlarmReport { Alarm: HostAlarm.AgvError });
-        Assert.Equal(new HostLinkStatus("standard", "standard", "connected"), system.ReadHostLink().ToStatus());
+        Assert.Equal(new HostLinkStatus("standard", "standard", "connected") { WorkLinked = true, ConsumableLinked = true, SendsReports = true }, system.ReadHostLink().ToStatus());
     }
 
     [Fact]

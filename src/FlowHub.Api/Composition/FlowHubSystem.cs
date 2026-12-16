@@ -72,8 +72,8 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>上位からの HTTP の窓口を守るキー（設定していなければ、窓口はすべて断る）。</summary>
     private HostAccessKey _hostKey = HostAccessKey.NotConfigured;
 
-    /// <summary>種類ごとの、上位システムとの連携のモード（起動のときの設定で決まる）。</summary>
-    private HostLinkModes _hostLinkModes = new(HostLinkMode.Integrated, HostLinkMode.Integrated);
+    /// <summary>上位システムとの連携の判定（種類ごとのモードと、ワークのインテグレーテッドで上位とつなぐか。起動のときの設定で決まる）。</summary>
+    private HostLinkProfile _hostLinkProfile = new(new HostLinkModes(HostLinkMode.Integrated, HostLinkMode.Integrated), integratedWorkLinked: false);
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -199,6 +199,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var hostLink = HostLinkModeCheck.Require(settings.WorkHostLink, settings.ConsumableHostLink, logger);
         // インテグレーテッドで、上位とつなぐか（読めない値なら、同じく止める。スタンダード・コネクテッドでは、読まない）
         var workHost = WorkHostCheck.Require(hostLink, settings.WorkHost, logger);
+        // 連携の判定（上位と連携しているか、上位とつないでいるか、報告を送るか）は、この型に聞く（モードを、あちこちで比べない）
+        var profile = new HostLinkProfile(hostLink, workHost == WorkHostChoice.Linked);
         // 上位と連携するのに（インテグレーテッドで上位とつなぐときも）、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
         var hostConnection = HostConnectionCheck.Require(hostLink, workHost, settings.HostConnection, settings.Simulator.UseHost, logger);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
@@ -310,7 +312,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
             await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
-            if (hostLink.Work == HostLinkMode.Connected)
+            if (profile.WorkConnected)
             {
                 await WarnRejectedSettingAsync(settings.HostPrepositionGiveUp, notices, logger, cancellationToken).ConfigureAwait(false);
                 await WarnRejectedSettingAsync(settings.HostHoldLimit, notices, logger, cancellationToken).ConfigureAwait(false);
@@ -318,7 +320,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         }
 
         // 上位とつながないインテグレーテッド（スタンドアロン）なのに、入庫の指定をするもとが「上位」：だれも指定できなくなるので、設定の誤りとして知らせ、画面で指定できるようにして動かす
-        await WarnDesignationSourceWithoutHostAsync(hostLink.Work, workHostLink, workSettings.DesignationSource(), notices, logger, cancellationToken).ConfigureAwait(false);
+        await WarnDesignationSourceWithoutHostAsync(profile, workHostLink, workSettings.DesignationSource(), notices, logger, cancellationToken).ConfigureAwait(false);
 
         var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
@@ -345,7 +347,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._transferDesk = transferDesk;
         system._partners = partners;
         system._hostKey = hostConnection.Key;
-        system._hostLinkModes = hostLink;
+        system._hostLinkProfile = profile;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -558,7 +560,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 画面の頭に出す、上位システムとの連携の様子を読む：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか
     /// （上位との連携を組み込んでいなければ「連携していない」）。
     /// </summary>
-    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection != HostConnectionState.NotLinked ? WorkHostLink.Connection : ConsumableHostLink.Connection)
+    internal HostLinkScreenState ReadHostLink() => new(_hostLinkProfile.Modes, WorkHostLink.Connection != HostConnectionState.NotLinked ? WorkHostLink.Connection : ConsumableHostLink.Connection)
     {
         WorkHostLinked = WorkHostLink.WorkHostLinked,
         Hold = WorkHostLink.OperationHold(Dispatching.IsRunning),
@@ -678,7 +680,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ConsumableHostLink.MapEndpoints(app, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ContainerOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(
-            Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), consumableHostRoleOnScreen: _hostLinkModes.Consumable == HostLinkMode.Integrated);
+            Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), consumableHostRoleOnScreen: !_hostLinkProfile.ConsumableLinked);
         app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
@@ -859,9 +861,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// （起動は止めない。画面で指定できるようにして動かす。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
     /// </summary>
     private static async Task WarnDesignationSourceWithoutHostAsync(
-        HostLinkMode workMode, WorkHostLinkPart workHostLink, DesignationSource source, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+        HostLinkProfile profile, WorkHostLinkPart workHostLink, DesignationSource source, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
     {
-        if (workMode != HostLinkMode.Integrated || workHostLink.WorkHostLinked || workHostLink.ScreenDesignation(source) != HostScreenDesignation.StandingIn)
+        if (!profile.WorkStandalone || workHostLink.ScreenDesignation(source) != HostScreenDesignation.StandingIn)
         {
             return;
         }
