@@ -63,11 +63,11 @@ public sealed record AgvCommandNumbersRecounted(EventMetadata Metadata, AgvSeria
 /// AGV からの通知を、受け付けずに無視した。ログに残す（理由が意味のわからない通知か予期しない通知なら、画面でも警告する）。
 /// </summary>
 /// <param name="Report">無視した通知の種類。</param>
-/// <param name="Number">通知に載っていたコマンドの番号。</param>
+/// <param name="Number">通知に載っていたコマンドの番号（エラーと充電残量は、番号がないので、通知の連番）。</param>
 /// <param name="Reason">無視した理由。</param>
 public sealed record AgvReportIgnored(EventMetadata Metadata, AgvSerialNumber Agv, AgvReportKind Report, long Number, IgnoredReportReason Reason) : IIntegrationEvent;
 
-/// <summary>AGV からの、コマンドの番号の載った完了の通知の種類。</summary>
+/// <summary>AGV からの通知のうち、無視したことを知らせる種類（コマンドの番号の載った完了の通知と、連番で捨てたエラー・充電残量）。</summary>
 public enum AgvReportKind
 {
     /// <summary>移動の完了。</summary>
@@ -90,6 +90,12 @@ public enum AgvReportKind
 
     /// <summary>位置リセットの完了。</summary>
     PositionResetCompleted,
+
+    /// <summary>エラー（連番で、古い・重なったとして捨てたとき。番号の代わりに連番を添える。2026-12-16）。</summary>
+    Error,
+
+    /// <summary>充電残量（連番で、古い・重なったとして捨てたとき。番号の代わりに連番を添える。2026-12-16）。</summary>
+    Battery,
 }
 
 /// <summary>AGV からの通知を無視した理由。</summary>

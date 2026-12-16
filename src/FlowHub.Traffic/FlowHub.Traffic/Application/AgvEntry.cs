@@ -32,6 +32,11 @@ internal sealed class AgvEntry(AgvTravel travel, MotionProfile motion) : AgvOper
     /// <summary>通信が切れているおそれを見張るタイマー（来るたびにかけ直さず、たったときに最後に来た時刻から数え直す）。</summary>
     public ITimer? ContactTimer { get; set; }
 
+    /// <summary>
+    /// 通知の連番の覚え（古い・同じエラーと充電残量を捨てるため）。メモリーにだけ持つ（再起動したら、まだ受けていないところから数える）。
+    /// </summary>
+    public AgvReportSequences ReportSequences { get; set; } = AgvReportSequences.None;
+
     /// <summary>処理の中で起きたこと。処理の終わりにイベントとして公開する。</summary>
     public List<Func<EventMetadata, IIntegrationEvent>> PendingEvents { get; } = [];
 

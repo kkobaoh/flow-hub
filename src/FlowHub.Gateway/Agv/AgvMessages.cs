@@ -98,13 +98,31 @@ internal static class AgvMessages
 
     private static AgvReport? ParseNotification(JsonElement json)
     {
+        // 連番は、どの通知にも添えられる（添えていなければ、連番なし。添えてあって読めなければ、通知ごと読めない）
+        if (SequenceOf(json) is not { } sequence)
+        {
+            return null;
+        }
+
         var type = String(json, "type");
-        return type switch
+        AgvReport? report = type switch
         {
             "error" => String(json, "kind") is { } kind && ErrorKinds.TryGetValue(kind, out var errorKind) ? new AgvErrorReport(errorKind) : null,
             "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 && ChargingOf(json) is { } charging ? new AgvBatteryReport(percent) { Charging = charging } : null,
             _ => Long(json, "number") is { } number ? ParseCompletion(json, type, number) : null,
         };
+        return report is null ? null : report with { Sequence = sequence };
+    }
+
+    /// <summary>通知の連番（<c>sequence</c>。1 以上の整数）。なければ連番なし、添えてあって読めなければ null。</summary>
+    private static AgvReportSequence? SequenceOf(JsonElement json)
+    {
+        if (!json.TryGetProperty("sequence", out var value))
+        {
+            return AgvReportSequence.NotNumbered;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number >= 1 ? AgvReportSequence.Of(number) : null;
     }
 
     private static AgvReport? ParseCompletion(JsonElement json, string? type, long number) => type switch

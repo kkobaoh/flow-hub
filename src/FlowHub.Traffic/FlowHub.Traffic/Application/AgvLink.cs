@@ -44,7 +44,10 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
             ? new AgvLinkPositionAnswer.Known(new AgvLinkPosition(new PanelId(pose.NodeId), new Heading(pose.Heading)))
             : AgvLinkPositionAnswer.Unknown;
 
-    /// <summary>AGV からの通知を受け付ける。</summary>
+    /// <summary>
+    /// AGV からの通知を受け付ける。通知の連番は、番号のない通知（エラー、充電残量）の古いもの・同じものを捨てるのと、
+    /// エラーを解いた通知（アラームクリア・位置リセットの完了）の覚えに使う（ほかの完了の通知は、今までどおりコマンドの番号で照らし合わせる）。
+    /// </summary>
     public Task ReportAsync(AgvSerialNumber id, AgvReport report, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -56,10 +59,10 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
             AgvCarrierLoweredReport r => traffic.HandleCarrierLoweredAsync(id, r.Number, cancellationToken),
             AgvCarrierRaisedReport r => traffic.HandleCarrierRaisedAsync(id, r.Number, cancellationToken),
             AgvCarrierHeightMeasuredReport r => traffic.HandleCarrierHeightMeasuredAsync(id, r.Number, r.HeightMm, cancellationToken),
-            AgvAlarmClearedReport r => traffic.HandleAlarmClearedAsync(id, r.Number, cancellationToken),
-            AgvPositionResetCompletedReport r => traffic.HandlePositionResetCompletedAsync(id, r.Number, cancellationToken),
-            AgvErrorReport r => traffic.HandleAgvErrorAsync(id, ToDomain(r.Kind), cancellationToken),
-            AgvBatteryReport r => traffic.HandleBatteryChangedAsync(id, r.Percent, r.Charging, cancellationToken),
+            AgvAlarmClearedReport r => traffic.HandleAlarmClearedAsync(id, r.Number, r.Sequence, cancellationToken),
+            AgvPositionResetCompletedReport r => traffic.HandlePositionResetCompletedAsync(id, r.Number, r.Sequence, cancellationToken),
+            AgvErrorReport r => traffic.HandleAgvErrorAsync(id, ToDomain(r.Kind), r.Sequence, cancellationToken),
+            AgvBatteryReport r => traffic.HandleBatteryChangedAsync(id, r.Percent, r.Charging, r.Sequence, cancellationToken),
             _ => throw new ArgumentException($"知らない通知です：{report.GetType().Name}", nameof(report)),
         };
     }

@@ -181,6 +181,82 @@ public class TrafficServiceTests
             e => Assert.Equal(Agv, Assert.IsType<AgvResumed>(e).Agv));
     }
 
+    // ---- 通知の連番（docs/agv-protocol.md「通知の連番」。2026-12-16） ----
+
+    [Fact]
+    public async Task アラームクリアの完了より古い連番のエラーは捨てて緊急停止にしない()
+    {
+        var (service, events, _) = await ReadyAt(new Pose("A", 0));
+        var link = new AgvLink(service);
+        await service.EmergencyStopAsync(Agv, CancellationToken.None);
+        await link.ReportAsync(Agv, new AgvErrorReport(AgvReportedError.ServerRequestedStop) { Sequence = AgvReportSequence.Of(5) }, CancellationToken.None);
+        await service.ClearAlarmAsync(Agv, CancellationToken.None);
+        await link.ReportAsync(Agv, new AgvAlarmClearedReport(3) { Sequence = AgvReportSequence.Of(7) }, CancellationToken.None);
+        events.Clear();
+
+        // アラームクリアの前に送られて、遅れて届いたエラー
+        await link.ReportAsync(Agv, new AgvErrorReport(AgvReportedError.BumperPressed) { Sequence = AgvReportSequence.Of(6) }, CancellationToken.None);
+
+        Assert.NotEqual(AgvState.EmergencyStopped, service.GetAgv(Agv).State);
+        var ignored = Assert.IsType<AgvReportIgnored>(Assert.Single(events.Published));
+        Assert.Equal((AgvReportKind.Error, 6L, IgnoredReportReason.Stale), (ignored.Report, ignored.Number, ignored.Reason));
+    }
+
+    [Fact]
+    public async Task 同じ連番のエラーと古い連番の充電残量は捨てる()
+    {
+        var (service, events, _) = await ReadyAt(new Pose("A", 0));
+        var link = new AgvLink(service);
+        await link.ReportAsync(Agv, new AgvBatteryReport(57) { Sequence = AgvReportSequence.Of(10) }, CancellationToken.None);
+        await link.ReportAsync(Agv, new AgvBatteryReport(60) { Sequence = AgvReportSequence.Of(9) }, CancellationToken.None); // 古い
+        await link.ReportAsync(Agv, new AgvErrorReport(AgvReportedError.CrossMissed) { Sequence = AgvReportSequence.Of(11) }, CancellationToken.None);
+        events.Clear();
+
+        await link.ReportAsync(Agv, new AgvErrorReport(AgvReportedError.CrossMissed) { Sequence = AgvReportSequence.Of(11) }, CancellationToken.None); // 送り直し
+
+        Assert.Equal(BatteryLevel.Of(57), service.GetAgv(Agv).Battery);
+        var ignored = Assert.IsType<AgvReportIgnored>(Assert.Single(events.Published));
+        Assert.Equal((AgvReportKind.Error, IgnoredReportReason.Duplicate), (ignored.Report, ignored.Reason));
+    }
+
+    [Fact]
+    public async Task 連番が1に戻ったらAGVが数え直したとして受けそこから数える()
+    {
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var link = new AgvLink(service);
+        await link.ReportAsync(Agv, new AgvBatteryReport(57) { Sequence = AgvReportSequence.Of(300) }, CancellationToken.None);
+
+        await link.ReportAsync(Agv, new AgvBatteryReport(90) { Sequence = AgvReportSequence.Of(1) }, CancellationToken.None); // AGV を再起動した
+        await link.ReportAsync(Agv, new AgvBatteryReport(91) { Sequence = AgvReportSequence.Of(2) }, CancellationToken.None);
+
+        Assert.Equal(BatteryLevel.Of(91), service.GetAgv(Agv).Battery);
+    }
+
+    [Fact]
+    public async Task 前回受け取った番号なしでコマンドを取りに来たらAGVが再起動したとして連番を数え直す()
+    {
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var link = new AgvLink(service);
+        await link.ReportAsync(Agv, new AgvBatteryReport(57) { Sequence = AgvReportSequence.Of(300) }, CancellationToken.None);
+
+        await link.TakeCommandsAsync(Agv, -1, CancellationToken.None);
+        await link.ReportAsync(Agv, new AgvBatteryReport(90) { Sequence = AgvReportSequence.Of(5) }, CancellationToken.None);
+
+        Assert.Equal(BatteryLevel.Of(90), service.GetAgv(Agv).Battery);
+    }
+
+    [Fact]
+    public async Task 連番のない通知は今までどおりいつも受ける()
+    {
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var link = new AgvLink(service);
+        await link.ReportAsync(Agv, new AgvBatteryReport(57) { Sequence = AgvReportSequence.Of(10) }, CancellationToken.None);
+
+        await link.ReportAsync(Agv, new AgvBatteryReport(40), CancellationToken.None);
+
+        Assert.Equal(BatteryLevel.Of(40), service.GetAgv(Agv).Battery);
+    }
+
     [Fact]
     public async Task 位置がずれた可能性のあるエラーでは異常になったことを知らせる()
     {

@@ -110,7 +110,17 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
                 LogInformation(logger, agv, report, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
             case IgnoredReportReason.Stale:
-                LogInformation(logger, agv, report, integrationEvent.Number, "古い通知（位置リセットで捨てた指示への通知）", m.EventId, m.CorrelationId, m.CausationId);
+                LogInformation(
+                    logger,
+                    agv,
+                    report,
+                    integrationEvent.Number,
+                    integrationEvent.Report is AgvReportKind.Error or AgvReportKind.Battery
+                        ? "古い通知（連番が、すでに受けた通知より古い。エラーは、アラームクリア・位置リセットの完了より前に送られたもの）"
+                        : "古い通知（位置リセットで捨てた指示への通知）",
+                    m.EventId,
+                    m.CorrelationId,
+                    m.CausationId);
                 return Task.CompletedTask;
             case IgnoredReportReason.InError:
                 LogInformation(logger, agv, report, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
@@ -129,6 +139,8 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
         AgvReportKind.CarrierHeightMeasured => "キャリアの高さの測定",
         AgvReportKind.AlarmCleared => "アラームクリアの完了",
         AgvReportKind.PositionResetCompleted => "位置リセットの完了",
+        AgvReportKind.Error => "エラー（番号は通知の連番）",
+        AgvReportKind.Battery => "充電残量（番号は通知の連番）",
         _ => throw new InvalidOperationException($"想定していない通知の種類です：{report}"),
     };
 

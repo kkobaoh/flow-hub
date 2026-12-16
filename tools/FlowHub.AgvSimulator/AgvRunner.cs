@@ -109,12 +109,14 @@ internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSi
         }
     }
 
-    /// <summary>通知を、出した順に1つずつ送る。</summary>
+    /// <summary>通知を、出した順に1つずつ、1 から1つずつ増える連番を添えて送る（送り直すときは、同じ連番）。</summary>
     private async Task SendAsync(CancellationToken cancellationToken)
     {
+        var sequence = 0L;
         await foreach (var notification in _outbox.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
-            var result = await RetryAsync(token => server.NotifyAsync(notification, token), cancellationToken).ConfigureAwait(false);
+            var numbered = ++sequence;
+            var result = await RetryAsync(token => server.NotifyAsync(notification, numbered, token), cancellationToken).ConfigureAwait(false);
             switch (result)
             {
                 case NotifyResult.Accepted:

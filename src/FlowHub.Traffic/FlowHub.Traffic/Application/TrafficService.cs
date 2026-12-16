@@ -939,6 +939,12 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 return [];
             }
 
+            if (lastReceived == -1)
+            {
+                // 前回受け取った番号なしで取りに来た：AGV を再起動したので、通知の連番は、1 から数え直す（docs/agv-protocol.md「通知の連番」）
+                entry.ReportSequences = AgvReportSequences.None;
+            }
+
             var request = entry.Travel.HandleCommandRequest(lastReceived);
             switch (request.Recount)
             {
@@ -986,9 +992,17 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         }, cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id)))), cancellationToken, fromAgv: true);
+        HandleAlarmClearedAsync(id, number, AgvReportSequence.NotNumbered, cancellationToken);
+
+    /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
+    internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
+        RunAsync(id, null, entry => Cleared(entry, sequence, Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id))))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
+        HandlePositionResetCompletedAsync(id, number, AgvReportSequence.NotNumbered, cancellationToken);
+
+    /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
+    internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             var outcome = entry.Travel.OnPositionResetCompleted(number);
@@ -999,15 +1013,41 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 entry.PendingControl = null;
             }
 
-            return Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id))));
+            return Cleared(entry, sequence, Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)))));
         }, cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.Travel.OnAgvError(kind), cancellationToken, fromAgv: true);
+        HandleAgvErrorAsync(id, kind, AgvReportSequence.NotNumbered, cancellationToken);
 
-    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, CancellationToken cancellationToken) =>
+    /// <param name="sequence">通知の連番（同じエラーの送り直しと、エラーを解いた通知より前に送られたエラーは、捨てる）。</param>
+    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, AgvReportSequence sequence, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
+            var (verdict, next) = entry.ReportSequences.JudgeError(sequence);
+            if (verdict != SequenceVerdict.Accepted)
+            {
+                return IgnoredBySequence(entry, AgvReportKind.Error, sequence, verdict);
+            }
+
+            entry.ReportSequences = next;
+            return entry.Travel.OnAgvError(kind);
+        }, cancellationToken, fromAgv: true);
+
+    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, CancellationToken cancellationToken) =>
+        HandleBatteryChangedAsync(id, percent, charging, AgvReportSequence.NotNumbered, cancellationToken);
+
+    /// <param name="sequence">通知の連番（同じか、受けた充電残量より古い連番なら、捨てる）。</param>
+    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, AgvReportSequence sequence, CancellationToken cancellationToken) =>
+        RunAsync(id, null, entry =>
+        {
+            var (verdict, next) = entry.ReportSequences.JudgeBattery(sequence);
+            if (verdict != SequenceVerdict.Accepted)
+            {
+                IgnoredBySequence(entry, AgvReportKind.Battery, sequence, verdict);
+                return false;
+            }
+
+            entry.ReportSequences = next;
             entry.BatteryPercent = percent;
             entry.ChargingReport = charging;
             entry.PendingEvents.Add(metadata => new AgvBatteryChanged(metadata, id, percent));
@@ -1394,6 +1434,30 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             var agv = entry.Travel.Id;
             entry.PendingEvents.Add(metadata => new AgvReportIgnored(metadata, agv, report, number, reason));
+        }
+
+        return outcome;
+    }
+
+    /// <summary>連番で捨てた通知（重なった、古い）を知らせる（ログに残すのは、購読する側。画面では警告しない）。</summary>
+    private static NotificationOutcome IgnoredBySequence(AgvEntry entry, AgvReportKind report, AgvReportSequence sequence, SequenceVerdict verdict)
+    {
+        var outcome = verdict switch
+        {
+            SequenceVerdict.Duplicate => NotificationOutcome.IgnoredDuplicate,
+            SequenceVerdict.Stale => NotificationOutcome.IgnoredStale,
+            _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "捨てる扱いではありません。"),
+        };
+        var number = sequence is AgvReportSequence.Numbered { Value: var value } ? value : throw new ArgumentException("連番のない通知は、捨てません。", nameof(sequence));
+        return Judge(entry, report, number, outcome);
+    }
+
+    /// <summary>エラーを解いた通知（アラームクリア・位置リセットの完了）を受けたら、その連番を覚える（これより前に送られたエラーを捨てるため）。</summary>
+    private static NotificationOutcome Cleared(AgvEntry entry, AgvReportSequence sequence, NotificationOutcome outcome)
+    {
+        if (outcome == NotificationOutcome.Accepted)
+        {
+            entry.ReportSequences = entry.ReportSequences.Cleared(sequence);
         }
 
         return outcome;

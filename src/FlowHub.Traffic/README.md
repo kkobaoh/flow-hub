@@ -438,6 +438,7 @@ classDiagram
 - `AgvTravel` の状態（`AgvTravelStatus`）は、位置、異常、緊急停止、位置リセット待ち、区間の有無から決めます（優先はこの順）。
 - 区間は、自分の番（`ITurnGate`）で、区間のパネルを **すべて予約できたとき** だけ渡します（`TryDispatchNext`）。マニュアルの1つずつの動作と、逃がしている AGV は、通る順番を待たず、予約だけで守ります。
 - AGV からの通知の照合の結果は `NotificationOutcome` です。無視したわけ（`IgnoredReportReason`）への読み替えは `ReportJudgement` にあります。
+- **通知の連番**（2026-12-16。docs/agv-protocol.md「通知の連番」）：`AgvReport.Sequence`（`AgvReportSequence`：連番なし `Unnumbered`・連番 `Numbered`）。判断は Domain の `AgvReportSequences`（AGV ごとの覚え。受けた充電残量・エラー・エラーを解いた通知の連番）で、`AgvEntry.ReportSequences` にメモリーだけで持ちます。エラーと充電残量の、同じ連番・古い連番を捨て（`AgvReportIgnored`。種類は `AgvReportKind.Error`・`Battery`、番号の代わりに連番）、アラームクリア・位置リセットの完了を受けたら、その連番を覚えます（それより前に送られたエラーを捨てる）。連番 1 の通知と、`lastReceived=-1` でコマンドを取りに来たら、覚えを捨てて数え直します。連番のない通知は、今までどおり受けます。
 - 充電しているか（`ChargingJudge`）：AGV が知らせていなければ「わからない」、充電していると知らせたら「充電している」です。充電していないと知らせ、充電ピンのあるパネルに決まった時間以上止まっていて、残量が 100 % 未満なら「充電できていない」、ほかは「充電していない」です。
 
 ## オブジェクト

@@ -323,6 +323,12 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         { """{ "type": "battery", "percent": 0 }""", new AgvBatteryReport(0) },
         { """{ "type": "battery", "percent": 100 }""", new AgvBatteryReport(100) },
         { """{ "type": "error", "kind": "bumperPressed" }""", new AgvErrorReport(AgvReportedError.BumperPressed) },
+
+        // 通知の連番（2026-12-16）：どの通知にも添えられる。添えていなければ、連番なし
+        { """{ "type": "error", "kind": "bumperPressed", "sequence": 7 }""", new AgvErrorReport(AgvReportedError.BumperPressed) { Sequence = AgvReportSequence.Of(7) } },
+        { """{ "type": "battery", "percent": 57, "sequence": 8 }""", new AgvBatteryReport(57) { Sequence = AgvReportSequence.Of(8) } },
+        { """{ "type": "alarmCleared", "number": 3, "sequence": 9 }""", new AgvAlarmClearedReport(3) { Sequence = AgvReportSequence.Of(9) } },
+        { """{ "type": "moved", "number": 2, "direction": "forward", "panel": "B", "sequence": 10 }""", new AgvMovedReport(2, AgvMoveDirection.Forward, new PanelId("B")) { Sequence = AgvReportSequence.Of(10) } },
     };
 
     [Theory]
@@ -403,6 +409,10 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [InlineData("""{ "type": "battery", "percent": 101 }""")]
     [InlineData("""{ "type": "battery", "percent": "57" }""")]
     [InlineData("""{ "type": "battery", "percent": 57, "charging": "yes" }""")]
+    [InlineData("""{ "type": "battery", "percent": 57, "sequence": 0 }""")]
+    [InlineData("""{ "type": "battery", "percent": 57, "sequence": -1 }""")]
+    [InlineData("""{ "type": "error", "kind": "bumperPressed", "sequence": "7" }""")]
+    [InlineData("""{ "type": "motionReceived", "number": 2, "sequence": 1.5 }""")]
     public async Task 形式が読めない通知には400を返す(string json)
     {
         var host = await StartAsync();

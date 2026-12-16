@@ -176,6 +176,25 @@ public sealed class AgvRunnerTests
         }
     }
 
+    [Fact]
+    public async Task 通知に1から1つずつ増える連番を添え送り直すときは同じ連番で送る()
+    {
+        var (server, clock, run, cancel) = StartRunner(position: null, failFirstNotifications: 1);
+        try
+        {
+            await server.WaitForAsync(1, clock);
+            server.Push(new CommandBatch([new PositionResetCommand(1, "A", 0)], 1, []));
+            await server.WaitForAsync(3, clock);
+
+            // 1件めは、つながらずに送り直した（同じ連番 1 で）
+            Assert.Equal([1L, 2L, 3L], server.Sequences);
+        }
+        finally
+        {
+            await StopAsync(run, cancel);
+        }
+    }
+
     // ---- 準備と偽物 ----
 
     /// <summary>合図を待つ上限（実時間）。ふつうは合図ですぐ進む。来ないときに、テストを止めずに失敗させるためだけに使う。</summary>
@@ -311,6 +330,7 @@ public sealed class AgvRunnerTests
         private readonly Lock _lock = new();
         private readonly List<AgvNotification> _attempted = [];
         private readonly List<AgvNotification> _notified = [];
+        private readonly List<long> _sequences = [];
         private readonly List<long> _polled = [];
         private readonly List<(Func<bool> Reached, TaskCompletionSource Signal)> _waiters = [];
         private int _notifyFailures = failFirstNotifications;
@@ -325,6 +345,18 @@ public sealed class AgvRunnerTests
                 lock (_lock)
                 {
                     return [.. _notified];
+                }
+            }
+        }
+
+        /// <summary>受け付けた通知の連番（届いた順）。</summary>
+        public IReadOnlyList<long> Sequences
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return [.. _sequences];
                 }
             }
         }
@@ -380,7 +412,7 @@ public sealed class AgvRunnerTests
 
         public Task<AgvPosition?> GetPositionAsync(CancellationToken cancellationToken) => Task.FromResult(position);
 
-        public Task<NotifyResult> NotifyAsync(AgvNotification notification, CancellationToken cancellationToken)
+        public Task<NotifyResult> NotifyAsync(AgvNotification notification, long sequence, CancellationToken cancellationToken)
         {
             lock (_lock)
             {
@@ -398,6 +430,7 @@ public sealed class AgvRunnerTests
                 }
 
                 _notified.Add(notification);
+                _sequences.Add(sequence);
                 SignalReached();
                 return Task.FromResult(NotifyResult.Accepted);
             }

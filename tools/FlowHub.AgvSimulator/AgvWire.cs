@@ -54,6 +54,14 @@ internal static class AgvWire
 
     public static string Write(AgvNotification notification) => JsonSerializer.Serialize(notification, Json);
 
+    /// <summary>通知に、連番（<c>sequence</c>）を添えて書く（docs/agv-protocol.md「通知の連番」）。</summary>
+    public static string Write(AgvNotification notification, long sequence)
+    {
+        var json = JsonSerializer.SerializeToNode(notification, Json)!.AsObject();
+        json["sequence"] = sequence;
+        return json.ToJsonString(Json);
+    }
+
     private static AgvCommand? ToCommand(CommandDto dto) => dto.Type switch
     {
         "motion" when dto.Steps is { } steps && steps.Select(ToStep).ToArray() is var read && read.All(s => s is not null) =>
