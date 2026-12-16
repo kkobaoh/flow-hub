@@ -294,7 +294,7 @@ public class ToolPlanningCancelTests
     public async Task キャリアの種類を決めていない種類のものを積んだままでもそのAGVで返す先を決める()
     {
         // ダイシングブレードはプレートで運ぶ種類で、キャリアの種類の設定がない。前は「運ぶキャリアがわからない」として、積んだまま待っていた。
-        // 運ぶのは積んでいる AGV なので、キャリアの種類を推し量らずに、返す先を決める（docs/domain.md「画面で知らせること」）
+        // 運ぶのは積んでいる AGV なので、キャリアの種類を推し量らずに、返す先を決める（docs/domain/dispatching.md「搬送の流れ」の、返すステーション）
         var f = Setup();
         var dicingBladeStation = new StationSerialNumber("S2");
         var plate = new PlateTypeId("PL");

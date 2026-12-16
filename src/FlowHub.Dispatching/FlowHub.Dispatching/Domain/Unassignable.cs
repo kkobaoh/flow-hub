@@ -47,7 +47,7 @@ internal abstract record WaitingFor
 }
 
 /// <summary>
-/// 割り当て待ちの搬送に、運べる AGV がいるかを決める（docs/domain.md「配車」。基本の原則5）。副作用のない計算。
+/// 割り当て待ちの搬送に、運べる AGV がいるかを決める（docs/domain/dispatching.md「AGV の割り当て」。基本の原則5）。副作用のない計算。
 /// </summary>
 internal static class Unassignable
 {

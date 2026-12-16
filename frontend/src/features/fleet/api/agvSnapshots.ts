@@ -82,7 +82,7 @@ export interface AgvWire {
   readonly manual: ManualActivity;
   /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
   readonly waiting?: AgvWaitingWire;
-  /** 充電しているか（届いていなければ、わからない。docs/screens.md「充電しているか」）。 */
+  /** 充電しているか（届いていなければ、わからない。docs/screens.md「AGV の様子」）。 */
   readonly charging?: AgvChargingWire;
   /** 通信が切れているおそれがあるか（届いていなければ、おそれはない）。 */
   readonly contactMaybeLost?: boolean;

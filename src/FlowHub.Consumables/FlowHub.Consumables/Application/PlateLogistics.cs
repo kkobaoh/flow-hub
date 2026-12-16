@@ -103,7 +103,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         return record is not null;
     }
 
-    /// <summary>積んだまま止まっているプレートの、届け先にできる置き場所（docs/domain.md「配車」）。</summary>
+    /// <summary>積んだまま止まっているプレートの、届け先にできる置き場所（docs/domain/dispatching.md「搬送の流れ」）。</summary>
     public IReadOnlyList<PlateDestination> PlateDestinationsFor(PlateRequestId request) => state.Locked(() =>
         state.PlateRequests.Find(request) is { } record
             ? PlateNeedFinder.DestinationsFor(state.Catalog, state.PlateRequests, state.PlatePlaces, record, LoadedVarieties(record), state.Time.GetUtcNow())

@@ -179,7 +179,7 @@ flowchart TD
 どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（4つ）（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をします。ロックを外してから、`TrafficTimers` が、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
 
 - タイマーの処理は、だれも待たずに走ります（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理か（`Start` に渡した名前）を添えて渡します。組み立ては、ログと画面で知らせます（イベントを受けた処理の失敗と同じ扱い。自動ではやり直しません）。状態は、処理の中で変えたところまでのままです。口をつないでいなければ、例外はタイマーの処理のタスクに残ります。
-- 失敗を知らせたあと、`TrafficTimers` は、組み立てがつないだ後始末を呼び、それまでにためたイベントを届けます（ロックの中の後始末 `CompleteChangeAsync` が途中で失敗したときも同じ。docs/domain.md「タイマーの処理に失敗したとき」。FX-11）。
+- 失敗を知らせたあと、`TrafficTimers` は、組み立てがつないだ後始末を呼び、それまでにためたイベントを届けます（ロックの中の後始末 `CompleteChangeAsync` が途中で失敗したときも同じ。docs/domain/system.md「時間で動く処理」。FX-11）。
 - `Start` には、失敗したときにロックの中で行う処理（`afterFailure`）を渡せます。`RunTimerWorkAsync` は、処理か後始末が失敗したら、ロックの中でそれを行ってから、例外をそのまま投げます。待ちの輪の見張りは、これで「見張りが止まったら、`WaitCycleDelay` のあとにもう一度確かめる」をします（下の「待ちの輪の見張りの段階」）。
 - 走っているタイマーの処理は `TrafficTimers` が覚えていて、`WhenTimersIdleAsync` で、すべて終わるまで待てます（テストや、時刻を手で進めるシミュレーションのため）。
 

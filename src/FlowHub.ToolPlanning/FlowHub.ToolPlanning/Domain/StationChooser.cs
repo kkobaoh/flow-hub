@@ -4,7 +4,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
-/// <summary>選んだステーションと、選んだわけ（ログに出す文。AGENTS.md「判断の理由と用語」）。</summary>
+/// <summary>選んだステーションと、選んだわけ（ログに出す文。docs/design-checklist.md「判断の理由と用語」）。</summary>
 internal sealed record StationChoice(StationSerialNumber Station, string Reason);
 
 /// <summary>
@@ -117,7 +117,7 @@ internal static class StationChooser
     }
 
     /// <summary>
-    /// 積んだまま止まった AGV のものを返すステーション（docs/domain.md「取りやめ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
+    /// 積んだまま止まった AGV のものを返すステーション（docs/domain/dispatching.md「搬送の流れ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
     /// 候補のうち、積んでいるものをいちばん多く出したステーションを選ぶ。同じ数なら AGV から近いほう（同じなら ID の順）。
     /// 出したステーションがどれも候補にないか、わからなければ、AGV から一番近い候補。どこへも行けなければ、返さない（null）。
     /// </summary>

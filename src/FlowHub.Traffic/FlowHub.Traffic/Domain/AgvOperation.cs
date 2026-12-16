@@ -6,7 +6,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Traffic.Domain;
 
 /// <summary>
-/// 登録した AGV ごとの、交通整理での扱い（docs/domain.md「AGV の操作の状態」「交通整理」）。走行（<see cref="AgvTravel"/>）に、
+/// 登録した AGV ごとの、交通整理での扱い（docs/domain/traffic.md「コントロールステータス」）。走行（<see cref="AgvTravel"/>）に、
 /// コントロールステータス、頼まれた行き先、全台の計画での扱い（障害物にするか、逃がしているか）を合わせて持ち、
 /// 「だれが動かすか」「計画でどう扱うか」の決まりを答える。
 /// </summary>

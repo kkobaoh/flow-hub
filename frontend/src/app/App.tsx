@@ -76,7 +76,7 @@ const commandForbidden = {
   stop: { title: '運転を停止する権限がありません', detail: '停止していません。権限は、管理者に確かめてください。' },
 } as const;
 
-/** スタートを、わけを付けて断られたときの知らせ（docs/screens.md「運転状態の切り替え」）。 */
+/** スタートを、わけを付けて断られたときの知らせ（docs/screens.md「画面とサーバーの通信」）。 */
 const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; readonly detail: string }>> = {
   mapPublishing: { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' },
   mapNeedsRepublish: { title: '公開中のマップが、今の決まりに合いません。', detail: 'マップの編集で直して、公開し直してからスタートしてください。' },

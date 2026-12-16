@@ -208,7 +208,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>
     /// 消耗品の記録を変えて、その場で DB に残す（ロックの中で呼ぶ）。残せなかったら（変える途中で失敗しても）、
     /// <paramref name="touched"/> の台帳の中身を変える前に戻して、例外をそのまま返す。これまでの動きは、残せたときだけ書く
-    /// （受け渡しの完了を残せなかったとき。docs/domain.md。2026-12-10 に決定）。
+    /// （docs/domain/system.md「受け渡しの完了を DB に残せなかったとき」。2026-12-10 に決定）。
     /// </summary>
     /// <param name="touched">変えるかもしれない消耗品（戻す範囲）。</param>
     /// <param name="change">台帳だけを変える処理（ほかの状態や外への通信は変えない）。</param>
@@ -395,7 +395,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     /// <summary>
     /// ステーションに在庫が増えた（入庫、読み取り、降ろした完了、要確認を直した、手入力）。プレートを作れないと応答していたら、
-    /// また頼めるようにして残す（docs/domain.md「在庫が増えるまで」。ロックの中で呼ぶ）。
+    /// また頼めるようにして残す（在庫が増えるまで。docs/domain/consumables.md「ステーション」。ロックの中で呼ぶ）。
     /// </summary>
     public void NoteStockArrived(StationSerialNumber station)
     {

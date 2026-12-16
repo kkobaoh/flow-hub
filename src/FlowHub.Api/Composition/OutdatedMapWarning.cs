@@ -7,7 +7,7 @@ namespace FlowHub.Api.Composition;
 
 /// <summary>
 /// 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせる（基本の原則5）。
-/// 合わないあいだ、配車は運転をスタートさせない。マップの編集で直して公開し直すと、スタートできる（docs/domain/traffic.md「マップの版」。2026-12-09 に決定）。
+/// 合わないあいだ、配車は運転をスタートさせない。マップの編集で直して公開し直すと、スタートできる（docs/domain/traffic.md「パネルとマップ」。2026-12-09 に決定）。
 /// </summary>
 internal static partial class OutdatedMapWarning
 {

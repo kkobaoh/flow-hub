@@ -3,7 +3,7 @@ using FlowHub.Map.Contracts;
 
 namespace FlowHub.Api.Tests;
 
-/// <summary>マップを公開するときの、受け渡す相手の受け渡しパネルの確かめ（docs/domain/traffic.md「マップの版」）のテスト。</summary>
+/// <summary>マップを公開するときの、受け渡す相手の受け渡しパネルの確かめ（docs/domain/traffic.md「パネルとマップ」）のテスト。</summary>
 public class MapPublishRulesTests
 {
     private static MapSnapshot Map() => MapSnapshot.Create(

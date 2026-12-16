@@ -31,7 +31,7 @@ internal enum AgvEntryOperationResult
 /// AGV の登録（加える・変える・そろえる・消す）。交通整理と配車の両方の DB と、動かす AGV に効かせる。
 /// </summary>
 /// <remarks>
-/// 交通整理に先に書き、配車に書けなければ、交通整理を元に戻す（種類と同じ扱い。docs/domain.md）。
+/// 交通整理に先に書き、配車に書けなければ、交通整理を元に戻す（種類と同じ扱い。docs/domain/system.md「システムの構成による違い」）。
 /// 加えた AGV、種類を入れた AGV、そろえた AGV は、切り離しから始める。
 /// </remarks>
 internal sealed partial class FleetCatalog

@@ -58,7 +58,7 @@ public sealed class MapSnapshot
 
     /// <summary>
     /// 公開済みの版を、残してあるとおりに読み直す（公開したときに確かめてあるので、今の検証に合わなくても作る）。
-    /// 今の検証に合わないところは、一緒に返す（あとから検証の決まりが足されたとき。docs/domain/traffic.md「マップの版」）。
+    /// 今の検証に合わないところは、一緒に返す（あとから検証の決まりが足されたとき。docs/domain/traffic.md「パネルとマップ」）。
     /// </summary>
     internal static (MapSnapshot Snapshot, IReadOnlyList<MapValidationError> Problems) Restore(
         IEnumerable<Panel> panels, IEnumerable<Connection> connections, MapValidationOptions options, MapDrawing drawing)

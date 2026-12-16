@@ -64,7 +64,7 @@ internal sealed record PlateRecoveryTrip(DeviceSerialNumber Device, int Place, P
 internal sealed record TripCancellation(IReadOnlyList<ConsumableId> Released, PlateRequestId? PlateToRedeliver, PlateRecoveryTrip? PlateRecoveryToRetry);
 
 /// <summary>
-/// 出した搬送の要求の台帳（docs/domain.md「配車」）。まだ完了していない要求（届ける・回収する、プレートを届ける、AGV 自身を搬送元にしたもの）と、
+/// 出した搬送の要求の台帳（docs/domain/consumables.md「頼んだ搬送の中身」）。まだ完了していない要求（届ける・回収する、プレートを届ける、AGV 自身を搬送元にしたもの）と、
 /// 積み込んだあとに取りやめて、ものを AGV に積んだまま止まっている搬送を持つ。
 /// </summary>
 internal sealed class TripBook

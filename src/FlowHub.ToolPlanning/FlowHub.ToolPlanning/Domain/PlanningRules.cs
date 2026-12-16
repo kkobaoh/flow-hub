@@ -147,7 +147,7 @@ internal static class PlateRequestOrder
             .ThenBy(n => n.Place)];
 }
 
-/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain.md「配車」）。</summary>
+/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain/dispatching.md「搬送の流れ」）。</summary>
 internal static class PlateDestinationOrder
 {
     /// <summary>届け先にできる置き場所を、プレートを頼む順と同じ順（優先度、要るようになった時刻、装置の ID、置き場所の番号）に並べる。</summary>
@@ -177,7 +177,7 @@ internal abstract record CarriedDecision
 }
 
 /// <summary>
-/// 積んだまま止まっている AGV のものの行き先の決め方（docs/domain.md「配車」）。副作用のない計算。
+/// 積んだまま止まっている AGV のものの行き先の決め方（docs/domain/dispatching.md「搬送の流れ」）。副作用のない計算。
 /// </summary>
 internal static class CarriedPlanner
 {

@@ -9,7 +9,7 @@ export interface ConfirmDialogProps {
   readonly tone: 'primary' | 'danger' | 'neutral';
   /**
    * 今の様子では実行できない理由（開いたあとに、つながりが切れた、パーミッションを失った、相手の様子が変わった など）。
-   * あるあいだは実行するボタンを押せなくし、理由を出す（docs/screens.md「つながるまで押せなくする」）。「やめる」はいつでも押せる。
+   * あるあいだは実行するボタンを押せなくし、理由を出す（docs/screens.md「画面とサーバーの通信」）。「やめる」はいつでも押せる。
    */
   readonly blocked?: string | null;
   readonly onConfirm: () => void;

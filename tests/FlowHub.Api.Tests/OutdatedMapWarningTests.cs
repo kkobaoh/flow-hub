@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせるテスト（docs/domain/traffic.md「マップの版」）。
+/// 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせるテスト（docs/domain/traffic.md「パネルとマップ」）。
 /// </summary>
 public class OutdatedMapWarningTests
 {

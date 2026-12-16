@@ -578,7 +578,7 @@ public sealed class ToolPlanningService(
             if (canceled.CargoLost)
             {
                 // 受け渡しの途中で中断した：判断し直す前に、その受け渡しのものを所在不明にしてもらう（消耗品の管理の購読と、どちらが先に届いても同じ結果にするため）。
-                // システムからは、また届けにも回収にも行かない（docs/domain.md「システムからは回収に行かない」。装置の指示か人の確認を待つ）
+                // システムからは、また届けにも回収にも行かない（docs/domain/consumables.md「ステーション」の、回収の途中で中断したとき。装置の指示か人の確認を待つ）
                 await consumables.AbandonTransferAsync(canceled.Transport, cancellationToken).ConfigureAwait(false);
             }
             else
