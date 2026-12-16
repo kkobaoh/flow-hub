@@ -1,4 +1,4 @@
-import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
@@ -486,7 +486,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
   const what = subjectOf(command);
   switch (result) {
     case 'forbidden':
-      return '消耗品の構成を変更する権限がありません。';
+      return forbiddenText('消耗品の構成を変更する');
     case 'saved':
       return null;
     case 'hostRole':
@@ -497,72 +497,83 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return '上位システムとつないでいないので、入庫したワークに指定するのを「上位システム」にはできません（何も変えていません）。表示を確かめてください。';
     case 'alreadyRegistered':
       return command.kind === 'addId'
-        ? `${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります。`
-        : `その名前の${what}は、もう登録してあります。`;
+        ? refusalNotice(`${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります`, 'ほかの ID を入れてください。')
+        : refusalNotice(`その名前の${what}は、もう登録してあります`, 'ほかの名前を入れてください。');
     case 'notFound':
       return command.kind === 'addVariety' || command.kind === 'editVariety'
-        ? 'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです。表示を確かめてください。'
-        : `${what}が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。`;
+        ? refusalNotice('その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです')
+        : notFoundText(what);
     case 'inUse':
-      switch (command.kind) {
-        case 'deleteProcessKind':
-          return 'その加工の種類に入れた消耗品の種類があるので、消せませんでした。';
-        case 'editKind':
-          return 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした。';
-        case 'deletePlateType':
-          return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。';
-        case 'deleteDevice':
-          return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。';
-        case 'deleteWorkSize':
-          return 'そのサイズは、ワークが使っているので、消せませんでした。';
-        case 'editDeviceWork':
-        case 'deleteDeviceWork':
-          return 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした。';
-        case 'editDevice':
-        case 'editStation':
-        case 'deleteStation':
-          return command.kind === 'editStation'
-            ? 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。'
-            : `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind.startsWith('delete') ? '消せません' : '受け渡しパネルを変えられません'}でした。`;
-        default:
-          return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。';
-      }
+      return refusalNotice(inUseReason(command, what));
     case 'panelUnavailable':
-      return 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています。表示を確かめてください。';
+      return refusalNotice('その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています');
     case 'slotsOccupied':
-      return '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした。';
+      return refusalNotice('減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした');
     case 'placesOccupied':
-      return '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした。';
+      return refusalNotice('減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした');
     case 'exceedsStockerSetting':
       return command.kind === 'editKind' || command.kind === 'editPlateType'
-        ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'
-        : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
+        ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした（何も変えていません）。先に置き場所の設定を減らしてください。'
+        : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした（何も変えていません）。先にストッカーの設定を減らしてください。';
     case 'usedByWorks':
-      // ワークを使っているローダーと装置（いる、戻る予定、行く予定）。言い回しは、サイズの「ワークが使っているので、消せませんでした」に合わせる
-      switch (command.kind) {
-        case 'deleteLoader':
-          return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした。';
-        case 'editLoader':
-          return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした。';
-        case 'deleteDeviceWork':
-          return 'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした。';
-        case 'editDeviceWork':
-          return 'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした。';
-        default:
-          return `その${what}は、ワークが使っているので、変えられませんでした。`;
-      }
+      return refusalNotice(usedByWorksReason(command, what));
     case 'recipeInvalid':
-      return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。';
+      return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした（何も変えていません）。表示を確かめてください。';
     case 'kindRequired':
-      return '装置の種類を入れてください。シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えませんでした。';
+      return 'シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を装置の種類に使えませんでした（何も変えていません）。装置の種類を入れてください。';
     case 'kindConflict':
-      return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした。レシピのタブで確かめてください。';
+      return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。';
     case 'invalid':
       return invalidText();
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
+  }
+}
+
+/** 使っているものがあるので断ったわけ（句点なし。断りの文の形にするのは、呼ぶ側）。 */
+function inUseReason(command: ConfigurationCommand, what: string): string {
+  switch (command.kind) {
+    case 'deleteProcessKind':
+      return 'その加工の種類に入れた消耗品の種類があるので、消せませんでした';
+    case 'editKind':
+      return 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした';
+    case 'deletePlateType':
+      return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした';
+    case 'deleteDevice':
+      return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした';
+    case 'deleteWorkSize':
+      return 'そのサイズは、ワークが使っているので、消せませんでした';
+    case 'editDeviceWork':
+    case 'deleteDeviceWork':
+      return 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした';
+    case 'editStation':
+      return 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした';
+    case 'editDevice':
+    case 'deleteStation':
+      return `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind === 'deleteStation' ? '消せません' : '受け渡しパネルを変えられません'}でした`;
+    default:
+      return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした';
+  }
+}
+
+/**
+ * ワークが使っているので断ったわけ（ワークを使っているローダーと装置：いる、戻る予定、行く予定。句点なし）。
+ * 言い回しは、サイズの「ワークが使っているので、消せませんでした」に合わせる。
+ */
+function usedByWorksReason(command: ConfigurationCommand, what: string): string {
+  switch (command.kind) {
+    case 'deleteLoader':
+      return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした';
+    case 'editLoader':
+      return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした';
+    case 'deleteDeviceWork':
+      return 'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした';
+    case 'editDeviceWork':
+      return 'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした';
+    default:
+      return `その${what}は、ワークが使っているので、変えられませんでした`;
   }
 }
 

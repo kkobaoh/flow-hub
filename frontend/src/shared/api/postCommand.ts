@@ -17,14 +17,31 @@ export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish' | 'mapNotPublis
 
 const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish', 'mapNotPublished'];
 
-/** 入力の誤り（400）で断られたときの知らせ。サーバーは何も変えていない。 */
-export function invalidText(check = '表示を確かめてください。'): string {
-  return `送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。${check}`;
+/** 断りの文の、ふつうの次にすること。 */
+const CHECK_DISPLAY = '表示を確かめてください。';
+
+/**
+ * 操作を断ったときの文（docs/screens.md「断りの文の形」）：わけ ＋（何も変えていません）＋ 次にすること。
+ * reason は、句点を付けずに渡す。next は、ふつうは「表示を確かめてください。」。わけだけで次にすることが明らかなもの
+ * （入力の形の誤りなど）は、直し方を渡す。
+ */
+export function refusalNotice(reason: string, next = CHECK_DISPLAY): string {
+  return `${reason}（何も変えていません）。${next}`;
 }
 
-/** 知らない相手（404）で断られたときの知らせ。what は「その搬送」などの相手。 */
-export function notFoundText(what: string, guess = 'ほかの画面で変えられたかもしれません。', check = '表示を確かめてください。'): string {
-  return `${what}が見つかりませんでした。${guess}${check}`;
+/** 入力の誤り（400）で断られたときの知らせ。サーバーは何も変えていない。 */
+export function invalidText(check = CHECK_DISPLAY): string {
+  return refusalNotice('送った内容が正しくないので、サーバーが受け付けませんでした', check);
+}
+
+/** 知らない相手（404）で断られたときの知らせ。what は「その搬送」などの相手。guess は、なぜ見つからないかの見当。 */
+export function notFoundText(what: string, guess = 'ほかの画面で変えられたかもしれません。', check = CHECK_DISPLAY): string {
+  return refusalNotice(`${what}が見つかりませんでした`, `${guess}${check}`);
+}
+
+/** 権限がない（403）で断られたときの知らせ。action は「搬送を取りやめる」などの操作。 */
+export function forbiddenText(action: string): string {
+  return refusalNotice(`${action}権限がありません`);
 }
 
 /** HTTP の状態から、サーバーが断ったわけを引く（断りでなければ null）。 */

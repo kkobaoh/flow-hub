@@ -45,10 +45,10 @@ describe('sendAgvCommand', () => {
   });
 
   it.each([
-    [{ kind: 'emergencyStop' }, 'emergency-stop', '緊急停止する権限がありません。'],
-    [{ kind: 'alarmClear' }, 'alarm-clear', 'アラームクリアする権限がありません。'],
-    [{ kind: 'positionReset', position: { panel: P3, heading: heading(90) } }, 'position-reset', '位置リセットする権限がありません。'],
-    [{ kind: 'control', status: 'auto', position: null }, 'control', 'コントロールステータスを切り替える権限がありません。'],
+    [{ kind: 'emergencyStop' }, 'emergency-stop', '緊急停止する権限がありません（何も変えていません）。表示を確かめてください。'],
+    [{ kind: 'alarmClear' }, 'alarm-clear', 'アラームクリアする権限がありません（何も変えていません）。表示を確かめてください。'],
+    [{ kind: 'positionReset', position: { panel: P3, heading: heading(90) } }, 'position-reset', '位置リセットする権限がありません（何も変えていません）。表示を確かめてください。'],
+    [{ kind: 'control', status: 'auto', position: null }, 'control', 'コントロールステータスを切り替える権限がありません（何も変えていません）。表示を確かめてください。'],
   ] as const)('%s は CSRF トークンを送り、権限がなければカードに理由を出す', async (command, path, message) => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
@@ -84,8 +84,8 @@ describe('sendAgvCommand', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     respond(404);
     const unknown = await sendAgvCommand('', agv, { kind: 'alarmClear' }, 10_000);
-    expect(commandNotice(unknown, 'alarmClear')).toBe('その AGV が見つかりませんでした。登録が変わったかもしれません。AGV の様子を確かめてください。');
-    expect(outcomeMessage('move', toManualOutcome(unknown))).toBe('その AGV が見つかりませんでした。登録が変わったかもしれません。AGV の様子を確かめてください。');
+    expect(commandNotice(unknown, 'alarmClear')).toBe('その AGV が見つかりませんでした（何も変えていません）。登録が変わったかもしれません。AGV の様子を確かめてください。');
+    expect(outcomeMessage('move', toManualOutcome(unknown))).toBe('その AGV が見つかりませんでした（何も変えていません）。登録が変わったかもしれません。AGV の様子を確かめてください。');
 
     respond(400, { result: 'invalid' });
     const invalid = await sendAgvCommand('', agv, { kind: 'positionReset', position: { panel: P3, heading: heading(0) } }, 10_000);

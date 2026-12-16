@@ -1,4 +1,4 @@
-import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
@@ -412,13 +412,13 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
     case 'corrected':
       return null;
     case 'notAbnormal':
-      return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした。表示を確かめてください。';
+      return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'placeNotConfigured':
-      return 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした。';
+      return 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'stepsOutOfRange':
-      return '終わった工程の数は、0 からレシピの工程の数までで入れてください。';
+      return '終わった工程の数が、0 からレシピの工程の数までにないので、所在を直せませんでした（何も変えていません）。0 からレシピの工程の数までで入れてください。';
     case 'doesNotFitRecipe':
-      return '所在と終わった工程の数が、レシピと合わないので、直せませんでした（加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったとき）。';
+      return '所在と終わった工程の数が、レシピと合わないので、直せませんでした（何も変えていません）。加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったときの数で入れてください。';
     case 'refused':
       return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
     case 'noReply':
@@ -426,32 +426,32 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
     case 'hostRole':
       // 上位の役割の操作を断った。指定は、上位が指定する現場で、上位とつながり直した直後に入れ違いに送ったときにも届く
       return kind === 'designate'
-        ? 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。'
+        ? 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。'
         : 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
     case 'notNeedsCheck':
-      return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした。表示を確かめてください。';
+      return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'notFound':
-      return 'そのワークが見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。';
+      return notFoundText('そのワーク');
     case 'alreadyDesignated':
-      return 'そのワークは、もう指定してあります。優先度は「優先度を変える」で変えてください。';
+      return 'そのワークは、もう指定してあります（何も変えていません）。表示を確かめてください。';
     case 'recipeNotFound':
-      return 'そのレシピが見つかりませんでした。消耗品の構成の画面で確かめてください。';
+      return 'そのレシピが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
     case 'sizeNotFound':
-      return 'そのサイズが見つかりませんでした。消耗品の構成の画面で確かめてください。';
+      return 'そのサイズが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
     case 'inputFormMismatch':
-      return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。';
+      return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
     case 'outputFormMismatch':
-      return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。';
+      return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない（出庫は入庫したローダーへ戻します）ので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
     case 'entrySourceNotLoader':
-      return 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした。';
+      return 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした（何も変えていません）。表示を確かめてください。';
     case 'notDesignated':
-      return 'そのワークは、まだ指定を待っているので、優先度を変えられません。先に指定してください。';
+      return 'そのワークは、まだ指定を待っているので、優先度を変えられませんでした（何も変えていません）。先に指定してください。';
     case 'notTemporary':
-      return '仮の ID のワークではないので、ID を直せませんでした。';
+      return '仮の ID のワークではないので、ID を直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'alreadyRegistered':
-      return 'その ID のワークが、もうあります。';
+      return 'その ID のワークが、もうあります（何も変えていません）。ほかの ID を入れてください。';
     case 'forbidden':
-      return 'ワークを操作する権限がありません。';
+      return forbiddenText('ワークを操作する');
     case 'invalid':
       return invalidText();
     case 'failed':

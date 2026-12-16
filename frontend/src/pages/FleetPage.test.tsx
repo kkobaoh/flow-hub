@@ -219,7 +219,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
   });
 
   it('サーバーが断ったら、理由を出す', async () => {
-    const onDeleteType = vi.fn<FleetPageProps['onDeleteType']>().mockResolvedValue('その種類を使う AGV があるので、消せませんでした。');
+    const onDeleteType = vi.fn<FleetPageProps['onDeleteType']>().mockResolvedValue('その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     const { container } = setup({ onDeleteType });
 
     click(byText(typeRow(container, '[種類B]'), '消す'));
@@ -228,7 +228,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした。');
+    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
   });
 
   it('自動で登録して種類が未定の AGV は、種類とキャリアの種類を入れる', async () => {

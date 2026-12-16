@@ -442,11 +442,11 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     await act(async () => {
-      answer('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
+      answer('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     expect(byText(container, '加工の種類を加える').disabled).toBe(false);
   });
 
@@ -682,7 +682,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {
-    const onDeleteDevice = vi.fn(() => Promise.resolve<string | null>('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。'));
+    const onDeleteDevice = vi.fn(() => Promise.resolve<string | null>('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした（何も変えていません）。表示を確かめてください。'));
     const { container } = setup({ devices: [{ ...devices[0]!, occupied: [[], []], busy: false }], onDeleteDevice });
 
     click(tab(container, '装置'));
@@ -690,7 +690,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '装置を消す'));
 
     expect(onDeleteDevice).toHaveBeenCalledWith('AA0001');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
   });
 
   it('装置の一覧に、入れるスロットの優先順位を順位の順に出す', () => {

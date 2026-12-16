@@ -157,11 +157,11 @@ describe('configurationRequest', () => {
     expect(configurationRequest({ kind: 'setWorkCarrier', form: 'bare', carrier: 'B' })).toEqual({ path: '/configuration/work-carriers/bare', body: { carrier: 'B' } });
     expect(configurationRequest({ kind: 'setDesignationSource', source: 'upstream' })).toEqual({ path: '/configuration/work-designation-source', body: { source: 'upstream' } });
     expect(configurationNotice({ kind: 'editPlateType', id: 'PL', capacity: 1 }, 'exceedsStockerSetting')).toBe(
-      'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
+      'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした（何も変えていません）。先に置き場所の設定を減らしてください。',
     );
-    expect(configurationNotice({ kind: 'deletePlateType', id: 'PL' }, 'inUse')).toBe('そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。');
+    expect(configurationNotice({ kind: 'deletePlateType', id: 'PL' }, 'inUse')).toBe('そのプレートの種類を使っている消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     expect(configurationNotice({ kind: 'editDevice', device: { id: 'DD0001', panel: 'D4', slots: [], slotRanks: [], platePlaces: 1, kind: '' } }, 'placesOccupied')).toBe(
-      '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした。',
+      '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした（何も変えていません）。表示を確かめてください。',
     );
   });
 
@@ -196,7 +196,7 @@ describe('configurationRequest（ワークの設定）', () => {
       body: { input: 'bare', output: 'framed', capacity: 2 },
     });
     expect(configurationRequest({ kind: 'deleteDeviceWork', device: 'AA0001' })).toEqual({ path: '/configuration/device-work-settings/AA0001/delete', body: {} });
-    expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。');
+    expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
   });
 
   it('ローダーを加える・変える・消す', () => {
@@ -211,7 +211,7 @@ describe('configurationRequest（ワークの設定）', () => {
     });
     expect(configurationRequest({ kind: 'deleteLoader', id: 'LD0001' })).toEqual({ path: '/configuration/loaders/LD0001/delete', body: {} });
     expect(configurationNotice({ kind: 'addLoader', loader }, 'panelUnavailable')).toBe(
-      'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています。表示を確かめてください。',
+      'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています（何も変えていません）。表示を確かめてください。',
     );
   });
 
@@ -230,10 +230,10 @@ describe('configurationRequest（ワークの設定）', () => {
     });
     expect(configurationRequest({ kind: 'deleteRecipe', id: 'R1' })).toEqual({ path: '/configuration/recipes/R1/delete', body: {} });
     expect(configurationNotice({ kind: 'addRecipe', recipe }, 'recipeInvalid')).toBe(
-      'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。',
+      'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'deleteDeviceWork', device: 'FR0001' }, 'inUse')).toBe(
-      'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした。',
+      'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした（何も変えていません）。表示を確かめてください。',
     );
   });
 
@@ -241,23 +241,23 @@ describe('configurationRequest（ワークの設定）', () => {
     const loader = { id: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 } as const;
     const setting = { device: 'FR0001', input: 'bare', output: 'framed', capacity: 1 } as const;
     expect(configurationNotice({ kind: 'deleteLoader', id: 'LD0001' }, 'usedByWorks')).toBe(
-      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした。',
+      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'editLoader', loader }, 'usedByWorks')).toBe(
-      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした。',
+      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'deleteDeviceWork', device: 'FR0001' }, 'usedByWorks')).toBe(
-      'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした。',
+      'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'editDeviceWork', setting }, 'usedByWorks')).toBe(
-      'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした。',
+      'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした（何も変えていません）。表示を確かめてください。',
     );
   });
 
   it('同じ名前があるとき、見つからないときの知らせ', () => {
-    expect(configurationNotice({ kind: 'addWorkSize', name: '12インチ' }, 'alreadyRegistered')).toBe('その名前のワークのサイズは、もう登録してあります。');
-    expect(configurationNotice({ kind: 'deleteWorkSize', name: '12インチ' }, 'inUse')).toBe('そのサイズは、ワークが使っているので、消せませんでした。');
-    expect(configurationNotice({ kind: 'deleteFrameType', name: 'FR' }, 'notFound')).toBe('フレームの種類が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    expect(configurationNotice({ kind: 'addWorkSize', name: '12インチ' }, 'alreadyRegistered')).toBe('その名前のワークのサイズは、もう登録してあります（何も変えていません）。ほかの名前を入れてください。');
+    expect(configurationNotice({ kind: 'deleteWorkSize', name: '12インチ' }, 'inUse')).toBe('そのサイズは、ワークが使っているので、消せませんでした（何も変えていません）。表示を確かめてください。');
+    expect(configurationNotice({ kind: 'deleteFrameType', name: 'FR' }, 'notFound')).toBe('フレームの種類が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
 
@@ -299,7 +299,7 @@ describe('sendConfigurationCommand', () => {
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
     const command = { kind: 'deleteVariety', name: 'DR-5' } as const;
-    expect(configurationNotice(command, await sendConfigurationCommand('', command, 1000))).toBe('消耗品の構成を変更する権限がありません。');
+    expect(configurationNotice(command, await sendConfigurationCommand('', command, 1000))).toBe('消耗品の構成を変更する権限がありません（何も変えていません）。表示を確かめてください。');
     expect(await sendConfigurationCommand('', { kind: 'deleteVariety', name: 'DR-5' }, 1000)).toBe('failed');
   });
 });
@@ -307,26 +307,26 @@ describe('sendConfigurationCommand', () => {
 describe('configurationNotice', () => {
   it('受け付けたら知らせない。断られたら、何を断られたかを出す', () => {
     expect(configurationNotice({ kind: 'deleteVariety', name: 'DR-5' }, 'saved')).toBeNull();
-    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'grinderWheel' }, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります。');
+    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'grinderWheel' }, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります（何も変えていません）。ほかの名前を入れてください。');
     expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'precutBoard' }, 'notFound')).toBe(
-      'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです。表示を確かめてください。',
+      'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです（何も変えていません）。表示を確かめてください。',
     );
-    expect(configurationNotice({ kind: 'addId', variety: 'DR-5', id: 'T-1' }, 'alreadyRegistered')).toBe('T-1 は、もうほかの品種に対応させてあるか、消耗品の記録にあります。');
-    expect(configurationNotice({ kind: 'deleteProcessKind', name: 'drill' }, 'inUse')).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
+    expect(configurationNotice({ kind: 'addId', variety: 'DR-5', id: 'T-1' }, 'alreadyRegistered')).toBe('T-1 は、もうほかの品種に対応させてあるか、消耗品の記録にあります（何も変えていません）。ほかの ID を入れてください。');
+    expect(configurationNotice({ kind: 'deleteProcessKind', name: 'drill' }, 'inUse')).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     expect(configurationNotice({ kind: 'editVariety', name: 'DR-5', consumableKind: 'dicingBlade' }, 'inUse')).toBe(
-      'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。',
+      'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした（何も変えていません）。表示を確かめてください。',
     );
-    expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んで断られた
     expect(configurationNotice({ kind: 'deleteRecipe', id: 'R1' }, 'hostRole')).toBe(
       'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['grinderWheel'] } }, 'inUse')).toBe(
-      'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
+      'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'editDevice', device: { id: 'AA0001', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0, kind: '' } }, 'exceedsStockerSetting')).toBe(
-      'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。',
+      'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした（何も変えていません）。先にストッカーの設定を減らしてください。',
     );
   });
 });

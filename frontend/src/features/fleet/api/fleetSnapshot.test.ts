@@ -68,7 +68,7 @@ describe('sendAgvTypeCommand', () => {
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
     fetch.mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 }));
-    expect(agvTypeNotice(await sendAgvTypeCommand('', { kind: 'delete', id: 'small' }, 10_000))).toBe('AGV の種類を変更する権限がありません。');
+    expect(agvTypeNotice(await sendAgvTypeCommand('', { kind: 'delete', id: 'small' }, 10_000))).toBe('AGV の種類を変更する権限がありません（何も変えていません）。表示を確かめてください。');
 
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 400 })));
@@ -87,7 +87,7 @@ describe('agvRegistrationRequest', () => {
     expect(fetch).toHaveBeenLastCalledWith('/agv-registrations/AG0001/align', expect.objectContaining({
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
-    expect(agvRegistrationNotice(result)).toBe('AGV の登録を変更する権限がありません。');
+    expect(agvRegistrationNotice(result)).toBe('AGV の登録を変更する権限がありません（何も変えていません）。表示を確かめてください。');
   });
   it('加える・変える・そろえる・消す', () => {
     expect(agvRegistrationRequest({ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations', body: { serialNumber: 'AG0005', type: 'small', carrier: 'X' } });
@@ -101,9 +101,9 @@ describe('agvRegistrationNotice', () => {
   it.each([
     ['saved', null],
     ['deleted', null],
-    ['idTaken', 'その番号の AGV は、もう登録してあります。'],
-    ['notDetached', '切り離しでないので、変えたり消したりできませんでした。'],
-    ['loaded', 'ものを積んだまま止まっているので、消せませんでした。積んでいるものを届けるか返してから消してください。'],
+    ['idTaken', 'その番号の AGV は、もう登録してあります（何も変えていません）。ほかの番号を入れてください。'],
+    ['notDetached', '切り離しでないので、変えたり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
+    ['loaded', 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。'],
   ] as const)('%s', (result, notice) => {
     expect(agvRegistrationNotice(result)).toBe(notice);
   });
@@ -113,10 +113,10 @@ describe('agvTypeNotice', () => {
   it.each([
     ['saved', null],
     ['deleted', null],
-    ['idTaken', 'その ID の種類は、もう登録してあります。'],
-    ['nameTaken', 'その名前の種類は、もう登録してあります。'],
-    ['notFound', 'その種類は、もうありません。表示を確かめてください。'],
-    ['inUse', 'その種類を使う AGV があるので、消せませんでした。'],
+    ['idTaken', 'その ID の種類は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。'],
+    ['nameTaken', 'その名前の種類は、もう登録してあります（何も変えていません）。ほかの名前を入れてください。'],
+    ['notFound', 'その種類は、もうありません（何も変えていません）。表示を確かめてください。'],
+    ['inUse', 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。'],
     ['failed', '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。'],
   ] as const)('%s', (result, notice) => {
     expect(agvTypeNotice(result)).toBe(notice);

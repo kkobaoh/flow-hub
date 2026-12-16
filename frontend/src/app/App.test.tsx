@@ -258,7 +258,7 @@ describe('App', () => {
     });
 
     expect(link.agvTypeCommands).toEqual([{ kind: 'delete', id: 'small' }]);
-    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした。');
+    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 
@@ -318,7 +318,7 @@ describe('App', () => {
     });
 
     expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。');
     window.location.hash = '';
   });
 
@@ -338,7 +338,7 @@ describe('App', () => {
     });
 
     expect(link.consumableCommands).toEqual([{ kind: 'ship', consumable: 'T-5' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 
@@ -499,7 +499,7 @@ describe('App', () => {
     });
 
     expect(link.configurationCommands).toEqual([{ kind: 'deleteProcessKind', name: 'mill' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 

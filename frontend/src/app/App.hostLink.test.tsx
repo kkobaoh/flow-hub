@@ -217,7 +217,7 @@ describe('App（インテグレーテッドで上位とつないでいる。入�
     });
 
     expect(link.workCommands).toEqual([{ kind: 'designate', work: 'W-2', recipe: 'R1', size: '12インチ', priority: null }]);
-    expect(container.querySelector('main [role="alert"]')?.textContent).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
+    expect(container.querySelector('main [role="alert"]')?.textContent).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。');
   });
 });
 

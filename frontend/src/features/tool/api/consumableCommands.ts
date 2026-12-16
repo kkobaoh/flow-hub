@@ -1,4 +1,4 @@
-import { invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, type Rejection } from '../../../shared/api/postCommand';
 import type { Condition } from '../station';
 import type { ConsumableLocation } from '../consumables';
 
@@ -158,10 +158,10 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
 export function consumableNotice(kind: ConsumableCommand['kind'], result: ConsumableCommandResult): string | null {
   switch (result) {
     case 'forbidden':
-      if (kind === 'register' || kind === 'edit' || kind === 'delete') return '在庫を手入力する権限がありません。';
-      if (kind === 'resetReplenishment') return '補充の待ちを 0 に戻す権限がありません。';
-      if (kind === 'resolvePlaceCheck') return '置き場所を確かめたことにする権限がありません。';
-      return kind === 'stockerSetting' ? 'ストッカーの設定を変更する権限がありません。' : 'この消耗品を操作する権限がありません。';
+      if (kind === 'register' || kind === 'edit' || kind === 'delete') return forbiddenText('在庫を手入力する');
+      if (kind === 'resetReplenishment') return forbiddenText('補充の待ちを 0 に戻す');
+      if (kind === 'resolvePlaceCheck') return forbiddenText('置き場所を確かめたことにする');
+      return kind === 'stockerSetting' ? forbiddenText('ストッカーの設定を変更する') : forbiddenText('この消耗品を操作する');
     case 'saved':
     case 'requested':
     case 'corrected':
@@ -171,40 +171,40 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
     case 'resolved':
       return null;
     case 'notWaiting':
-      return 'その品種の補充を待っていないので、0 に戻しませんでした（全部入ったか、ほかの人が戻したなど）。表示を確かめてください。';
+      return 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。';
     case 'alreadyRegistered':
-      return 'その ID は、もう登録してあります。';
+      return 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。';
     case 'notFound':
       if (kind === 'stockerSetting' || kind === 'resolvePlaceCheck') return notFoundText('その装置');
-      return `記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}（ほかの人が消したか、出庫したなど）。表示を確かめてください。`;
+      return refusalNotice(`記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}`, 'ほかの人が消したか、出庫したかもしれません。表示を確かめてください。');
     case 'notEditable':
-      return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。';
+      return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。';
     case 'slotTaken':
-      return '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。';
+      return '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。';
     case 'exceedsSlots':
-      return '個数の合計がスロットの数を超えているので、保存できませんでした。';
+      return '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。';
     case 'noSuchPlace':
-      return 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。';
+      return 'この装置にない置き場所があるので、保存できませんでした（何も変えていません）。表示を確かめてください。';
     case 'wrongCarriage':
-      return '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。';
+      return '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できるので、保存できませんでした（何も変えていません）。品種を選び直してください。';
     case 'mixedKinds':
-      return '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。';
+      return '1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。';
     case 'exceedsPlateCapacity':
-      return '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。';
+      return '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした（何も変えていません）。プレート1枚に載る個数までで入れてください。';
     case 'notAtStation':
-      return 'ステーションにないので、出庫できませんでした。表示を確かめてください。';
+      return 'ステーションにないので、出庫できませんでした（何も変えていません）。表示を確かめてください。';
     case 'inAssignedTransport':
       return kind === 'cancelDesignation'
-        ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした。'
+        ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした（何も変えていません）。表示を確かめてください。'
         : kind === 'edit' || kind === 'delete'
-          ? '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'
-          : '届ける搬送に AGV を割り当て済みなので、出庫できませんでした。';
+          ? '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'
+          : '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。';
     case 'notDesignatable':
-      return '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。';
+      return '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。';
     case 'notNeedingCheck':
       return kind === 'resolvePlaceCheck'
-        ? 'その置き場所は、もう「確かめてください」ではないので、何もしませんでした（ほかの人が確かめたなど）。表示を確かめてください。'
-        : 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。';
+        ? 'その置き場所は、もう「確かめてください」ではありません（何も変えていません）。ほかの人が確かめたかもしれません。表示を確かめてください。'
+        : 'もう要確認ではないので、直しませんでした（何も変えていません）。ほかの人が直したか、出庫したかもしれません。表示を確かめてください。';
     case 'invalid':
       return invalidText();
     case 'failed':

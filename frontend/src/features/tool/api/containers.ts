@@ -1,4 +1,4 @@
-import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /**
@@ -139,13 +139,13 @@ export function containerNotice(result: ContainerResult): string | null {
     case 'saved':
       return null;
     case 'notCorrectable':
-      return 'その入れ物は、所在不明か AGV の中ではないので、所在を直せませんでした。表示を確かめてください。';
+      return 'その入れ物は、所在不明か AGV の中ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'placeNotRegistered':
-      return 'そのステーションか装置は、登録にないので、所在を直せませんでした。';
+      return 'そのステーションか装置は、登録にないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
     case 'notFound':
-      return 'その入れ物は、もう記録にありません。表示を確かめてください。';
+      return 'その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。';
     case 'forbidden':
-      return '入れ物を手直しする権限がありません。';
+      return forbiddenText('入れ物を手直しする');
     case 'invalid':
       return invalidText();
     case 'failed':

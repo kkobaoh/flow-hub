@@ -1,4 +1,4 @@
-import { invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
 /** 知らない搬送（404）で断られたときの知らせ。 */
@@ -28,9 +28,9 @@ export function cancelNotice(result: TransportCancelResult): string | null {
     case 'completingTransport':
       return '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。';
     case 'notCancelable':
-      return '中断したか、もう終わった搬送なので、取りやめられませんでした。';
+      return '中断したか、もう終わった搬送なので、取りやめられませんでした（何も変えていません）。表示を確かめてください。';
     case 'forbidden':
-      return '搬送を取りやめる権限がありません。';
+      return forbiddenText('搬送を取りやめる');
     case 'notFound':
       return UNKNOWN_TRANSPORT;
     case 'invalid':
@@ -83,15 +83,15 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
     case 'completed':
       return '搬送先で降ろし終えていたので、完了にしました。';
     case 'notInterrupted':
-      return '中断した搬送ではなくなっていました（ほかの人が先に選んだかもしれません）。';
+      return '中断した搬送ではなくなっていました（何も変えていません）。ほかの人が先に選んだかもしれません。表示を確かめてください。';
     case 'cannotRetryDuringTransfer':
-      return '受け渡しの途中で中断したので、やり直せません。取りやめてください。';
+      return '受け渡しの途中で中断したので、やり直せません（何も変えていません）。取りやめてください。';
     case 'agvNotReady':
-      return 'AGV がまだ動かせません。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
+      return 'AGV がまだ動かせないので、やり直せません（何も変えていません）。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
     case 'hostRequested':
       return 'この搬送は、上位システムの頼みなので、やり直せません（何も変えていません）。取りやめて、上位システムの次の頼みを待ってください。';
     case 'forbidden':
-      return '中断した搬送をやり直す・取りやめる権限がありません。';
+      return forbiddenText('中断した搬送をやり直す・取りやめる');
     case 'notFound':
       return UNKNOWN_TRANSPORT;
     case 'invalid':
@@ -124,12 +124,12 @@ export function heldCancelNotice(result: HeldCancelResult, commandId: string): s
     case 'canceled':
       return `上位の頼み ${commandId} を取りやめました。上位システムへ報告します。`;
     case 'notHeld':
-      return `上位の頼み ${commandId} は、もう待っていません（運び始めたか、終わりました）。何も変えていません。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。`;
+      return `上位の頼み ${commandId} は、運び始めたか終わったので、もう待っていません（何も変えていません）。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。`;
     case 'unknownCommand':
     case 'notFound':
       return `上位の頼み ${commandId} が見つかりません（何も変えていません）。表示を確かめてください。`;
     case 'forbidden':
-      return '搬送を取りやめる権限がありません。';
+      return forbiddenText('搬送を取りやめる');
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -194,13 +194,13 @@ export function permissionRetryNotice(result: PermissionRetryResult): string {
     case 'granted':
       return '許可を出しました。受け渡しを進めます。';
     case 'notRefused':
-      return '許可を断った搬送ではなくなっていました（ほかの人が先に頼み直したか、取りやめたかもしれません）。';
+      return '許可を断った搬送ではなくなっていました（何も変えていません）。ほかの人が先に頼み直したか、取りやめたかもしれません。表示を確かめてください。';
     case 'notNow':
-      return `頼み直しませんでした。${retryBlockedText(result.reason) ?? ''}`;
+      return `頼み直しませんでした（何も変えていません）。${retryBlockedText(result.reason) ?? ''}`;
     case 'refusedAgain':
       return `また許可を断りました（${refusalText(result.reason, result.consumables)}）。ストッカーを確かめてください。`;
     case 'forbidden':
-      return '許可を頼み直す権限がありません。';
+      return forbiddenText('許可を頼み直す');
     case 'notFound':
       return UNKNOWN_TRANSPORT;
     case 'invalid':

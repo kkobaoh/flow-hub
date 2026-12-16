@@ -58,14 +58,14 @@ describe('ContainersPage（入れ物の一覧。消耗品のスタンダード�
   });
 
   it('取り除いたにするときは確かめ、断られたら理由を出す', async () => {
-    const onOperate = vi.fn(() => Promise.resolve<string | null>('その入れ物は、もう記録にありません。表示を確かめてください。'));
+    const onOperate = vi.fn(() => Promise.resolve<string | null>('その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。'));
     const { container } = setup({ onOperate });
 
     click(byText(row(container, 'P-1'), '取り除いた')!);
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '取り除いたにする')!);
 
     expect(onOperate).toHaveBeenCalledWith({ kind: 'remove', container: 'P-1' });
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その入れ物は、もう記録にありません。表示を確かめてください。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('修正の権限がなければ、押せず、わけを出す', () => {

@@ -1,5 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { postCommand, postOperation, postSessionOperation } from './postCommand';
+import { forbiddenText, invalidText, notFoundText, postCommand, postOperation, postSessionOperation, refusalNotice } from './postCommand';
+
+describe('断りの文の形（docs/screens.md「断りの文の形」：わけ ＋（何も変えていません）＋ 次にすること）', () => {
+  it('次にすることは、ふつうは「表示を確かめてください。」', () => {
+    expect(refusalNotice('W-1 は、もう指定してあります')).toBe('W-1 は、もう指定してあります（何も変えていません）。表示を確かめてください。');
+  });
+
+  it('わけだけで次にすることが明らかなもの（入力の形の誤りなど）は、直し方を書く', () => {
+    expect(refusalNotice('その ID は、もう登録してあります', 'ほかの ID を入れてください。')).toBe('その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。');
+  });
+
+  it('入力の誤り（400）、知らない相手（404）、権限がない（403）も、同じ形にする', () => {
+    expect(invalidText()).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
+    expect(notFoundText('その搬送')).toBe('その搬送が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    expect(forbiddenText('搬送を取りやめる')).toBe('搬送を取りやめる権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+});
 
 describe('サーバーの断り（400・403・404）は、届いたかわからないとしない', () => {
   afterEach(() => {

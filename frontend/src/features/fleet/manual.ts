@@ -101,7 +101,7 @@ export function outcomeMessage(kind: 'move' | 'step' | 'carrier', outcome: Manua
     case 'arrivalHeadingNotAllowed':
       return 'このパネルでは、着いたらキャリアを下ろす角度を向きます。ほかの向きは指定できません。';
     case 'refused':
-      return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
+      return '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。';
     case 'forbidden':
       return 'マニュアル操作を行う権限がありません。';
     case 'notFound':

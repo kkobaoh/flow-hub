@@ -130,8 +130,8 @@ describe('loadMapDraft と saveMapDraft', () => {
     })]);
     expect(await saveCarrierHeight('', 'D1', null, 1000)).toEqual({ result: 'saved', height: null });
     expect(JSON.parse((fetch.mock.calls[3] as [string, RequestInit])[1].body as string)).toEqual({ heightMm: null });
-    expect(carrierHeightNotice('P1', await saveCarrierHeight('', 'P1', 350, 1000))).toBe('P1 は、公開中の版の受け渡しパネルではないので、保存しませんでした。');
-    expect(carrierHeightNotice('D1', await saveCarrierHeight('', 'D1', null, 1000))).toBe('キャリアの高さを変更する権限がありません。');
+    expect(carrierHeightNotice('P1', await saveCarrierHeight('', 'P1', 350, 1000))).toBe('P1 は、公開中の版の受け渡しパネルではないので、保存しませんでした（何も変えていません）。表示を確かめてください。');
+    expect(carrierHeightNotice('D1', await saveCarrierHeight('', 'D1', null, 1000))).toBe('キャリアの高さを変更する権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('公開する。結果ごとに中身を返し、応答がなければ failed', async () => {
@@ -154,9 +154,9 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/publish');
     expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
     const moving = await publishMapDraft('', 3, draft, 1000);
-    expect(mapPublishNotice(moving)).toBe('AG0001 が走っているので、公開しませんでした。止まってから、公開してください。');
+    expect(mapPublishNotice(moving)).toBe('AG0001 が走っているので、公開しませんでした（何も変えていません）。止まってから、公開してください。');
     expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('公開しませんでした。P1 がつながっていません。');
-    expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません。');
+    expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません（何も変えていません）。表示を確かめてください。');
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
   });
 

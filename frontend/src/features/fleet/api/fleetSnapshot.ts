@@ -1,4 +1,4 @@
-import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
 import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvs';
@@ -129,20 +129,20 @@ export async function sendAgvRegistrationCommand(baseUrl: string, command: AgvRe
 export function agvRegistrationNotice(result: AgvRegistrationResult): string | null {
   switch (result) {
     case 'forbidden':
-      return 'AGV の登録を変更する権限がありません。';
+      return forbiddenText('AGV の登録を変更する');
     case 'saved':
     case 'deleted':
       return null;
     case 'idTaken':
-      return 'その番号の AGV は、もう登録してあります。';
+      return 'その番号の AGV は、もう登録してあります（何も変えていません）。ほかの番号を入れてください。';
     case 'notFound':
-      return 'その AGV は、もう登録が変わっています。表示を確かめてください。';
+      return 'その AGV は、もう登録が変わっています（何も変えていません）。表示を確かめてください。';
     case 'notDetached':
-      return '切り離しでないので、変えたり消したりできませんでした。';
+      return '切り離しでないので、変えたり消したりできませんでした（何も変えていません）。表示を確かめてください。';
     case 'invalid':
       return invalidText();
     case 'loaded':
-      return 'ものを積んだまま止まっているので、消せませんでした。積んでいるものを届けるか返してから消してください。';
+      return 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。';
     case 'failed':
       return '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。';
     default:
@@ -183,18 +183,18 @@ export async function sendAgvTypeCommand(baseUrl: string, command: AgvTypeComman
 export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
   switch (result) {
     case 'forbidden':
-      return 'AGV の種類を変更する権限がありません。';
+      return forbiddenText('AGV の種類を変更する');
     case 'saved':
     case 'deleted':
       return null;
     case 'idTaken':
-      return 'その ID の種類は、もう登録してあります。';
+      return 'その ID の種類は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。';
     case 'nameTaken':
-      return 'その名前の種類は、もう登録してあります。';
+      return 'その名前の種類は、もう登録してあります（何も変えていません）。ほかの名前を入れてください。';
     case 'notFound':
-      return 'その種類は、もうありません。表示を確かめてください。';
+      return 'その種類は、もうありません（何も変えていません）。表示を確かめてください。';
     case 'inUse':
-      return 'その種類を使う AGV があるので、消せませんでした。';
+      return 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。';
     case 'invalid':
       return invalidText();
     case 'failed':

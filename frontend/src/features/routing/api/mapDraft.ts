@@ -1,5 +1,5 @@
 import { screenFetch } from '../../../shared/api/screenSession';
-import { invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
 import { heading, panelId, type Connection, type Panel, type PanelType } from '../model';
@@ -111,13 +111,13 @@ export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm
 export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return 'キャリアの高さを変更する権限がありません。';
+      return forbiddenText('キャリアの高さを変更する');
     case 'saved':
       return null;
     case 'notTransferPanel':
-      return `${panel} は、公開中の版の受け渡しパネルではないので、保存しませんでした。`;
+      return `${panel} は、公開中の版の受け渡しパネルではないので、保存しませんでした（何も変えていません）。表示を確かめてください。`;
     case 'noMap':
-      return 'まだマップを公開していないので、保存しませんでした。';
+      return 'まだマップを公開していないので、保存しませんでした（何も変えていません）。先にマップを公開してください。';
     case 'invalid':
       return invalidText();
     case 'notFound':
@@ -301,17 +301,17 @@ async function readPublished(response: Response): Promise<MapPublishOutcome | 'f
 export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return 'マップを公開する権限がありません。';
+      return forbiddenText('マップを公開する');
     case 'published':
       return null;
     case 'noSavedDraft':
-      return '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。';
+      return '保存済みの共有下書きがないので、公開しませんでした（何も変えていません）。編集担当者が保存すると公開できます。';
     case 'stale':
-      return '読んだあとに、ほかの人が下書きを保存したか公開したので、公開しませんでした。「サーバーから読み直す」で読み直してください。';
+      return '読んだあとに、ほかの人が下書きを保存したか公開したので、公開しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。';
     case 'running':
-      return '運転中なので、公開しませんでした。運転状態を停止にしてから、公開してください。';
+      return '運転中なので、公開しませんでした（何も変えていません）。運転状態を停止にしてから、公開してください。';
     case 'agvMoving':
-      return `${outcome.agvs.join('、')} が走っているので、公開しませんでした。止まってから、公開してください。`;
+      return `${outcome.agvs.join('、')} が走っているので、公開しませんでした（何も変えていません）。止まってから、公開してください。`;
     case 'problems':
       return `公開しませんでした。${outcome.problems.join(' ')}`;
     case 'invalid':
@@ -329,11 +329,11 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
 export function mapDraftNotice(outcome: MapDraftSaveOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return 'マップの下書きを保存する権限がありません。';
+      return forbiddenText('マップの下書きを保存する');
     case 'saved':
       return null;
     case 'stale':
-      return '読んだあとに、ほかの人が下書きを保存したか公開したので、保存しませんでした。「サーバーから読み直す」で読み直してください。';
+      return '読んだあとに、ほかの人が下書きを保存したか公開したので、保存しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。';
     case 'invalid':
       return invalidText();
     case 'notFound':

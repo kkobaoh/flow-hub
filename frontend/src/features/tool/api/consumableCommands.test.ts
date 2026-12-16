@@ -81,12 +81,12 @@ describe('sendConsumableCommand', () => {
   it('在庫の削除を拒否されたら手入力の権限不足を表示する', async () => {
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'delete', consumable: 'T-1' }, 10_000);
-    expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません。');
+    expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません（何も変えていません）。表示を確かめてください。');
   });
   it('出庫を拒否されたら権限不足を表示する', async () => {
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
-    expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません。');
+    expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません（何も変えていません）。表示を確かめてください。');
   });
   it('補充の待ちを 0 に戻すのは、サーバーの結果を返し、拒否されたら権限不足を表示する', async () => {
     respond(200, { result: 'notWaiting' });
@@ -94,7 +94,7 @@ describe('sendConsumableCommand', () => {
 
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'resetReplenishment', variety: 'DR-5' }, 10_000);
-    expect(consumableNotice('resetReplenishment', result)).toBe('補充の待ちを 0 に戻す権限がありません。');
+    expect(consumableNotice('resetReplenishment', result)).toBe('補充の待ちを 0 に戻す権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('ストッカー設定は CSRF トークンを付け、権限不足を画面に伝える', async () => {
@@ -105,7 +105,7 @@ describe('sendConsumableCommand', () => {
     expect(fetch).toHaveBeenLastCalledWith('/devices/AA0001/stocker-setting', expect.objectContaining({
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
-    expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません。');
+    expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('知らない結果、断られた、応答がないときは failed（やり直さない）', async () => {
@@ -125,7 +125,7 @@ describe('sendConsumableCommand', () => {
 
     respond(404);
     const unknown = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0009', counts: [] }, 10_000);
-    expect(consumableNotice('stockerSetting', unknown)).toBe('その装置が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    expect(consumableNotice('stockerSetting', unknown)).toBe('その装置が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
 
@@ -136,27 +136,27 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['correct', 'corrected', null],
     ['designate', 'designated', null],
     ['cancelDesignation', 'canceled', null],
-    ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした。'],
-    ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。'],
-    ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。'],
-    ['stockerSetting', 'mixedKinds', '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。'],
-    ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。'],
-    ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした。表示を確かめてください。'],
-    ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした。'],
-    ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした。'],
-    ['correct', 'notNeedingCheck', 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。'],
-    ['designate', 'notDesignatable', '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。'],
+    ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。'],
+    ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できるので、保存できませんでした（何も変えていません）。品種を選び直してください。'],
+    ['stockerSetting', 'mixedKinds', '1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。'],
+    ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした（何も変えていません）。プレート1枚に載る個数までで入れてください。'],
+    ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした（何も変えていません）。表示を確かめてください。'],
+    ['correct', 'notNeedingCheck', 'もう要確認ではないので、直しませんでした（何も変えていません）。ほかの人が直したか、出庫したかもしれません。表示を確かめてください。'],
+    ['designate', 'notDesignatable', '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。'],
     ['register', 'saved', null],
-    ['register', 'alreadyRegistered', 'その ID は、もう登録してあります。'],
-    ['edit', 'notFound', '記録にないので、直せませんでした（ほかの人が消したか、出庫したなど）。表示を確かめてください。'],
-    ['delete', 'notFound', '記録にないので、消せませんでした（ほかの人が消したか、出庫したなど）。表示を確かめてください。'],
-    ['edit', 'notEditable', 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。'],
-    ['edit', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'],
-    ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'],
-    ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。'],
+    ['register', 'alreadyRegistered', 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。'],
+    ['edit', 'notFound', '記録にないので、直せませんでした（何も変えていません）。ほかの人が消したか、出庫したかもしれません。表示を確かめてください。'],
+    ['delete', 'notFound', '記録にないので、消せませんでした（何も変えていません）。ほかの人が消したか、出庫したかもしれません。表示を確かめてください。'],
+    ['edit', 'notEditable', 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。'],
+    ['edit', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
+    ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
+    ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。'],
     ['ship', 'failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
     ['resetReplenishment', 'reset', null],
-    ['resetReplenishment', 'notWaiting', 'その品種の補充を待っていないので、0 に戻しませんでした（全部入ったか、ほかの人が戻したなど）。表示を確かめてください。'],
+    ['resetReplenishment', 'notWaiting', 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。'],
   ] as const)('%s の %s', (kind, result, notice) => {
     expect(consumableNotice(kind, result)).toBe(notice);
   });
@@ -177,8 +177,8 @@ describe('置き場所の確かめてくださいを解く', () => {
     await expect(sendConsumableCommand('', { kind: 'resolvePlaceCheck', device: 'BB0001', place: 1 }, 10_000)).resolves.toBe('resolved');
 
     expect(consumableNotice('resolvePlaceCheck', 'resolved')).toBeNull();
-    expect(consumableNotice('resolvePlaceCheck', 'notNeedingCheck')).toBe('その置き場所は、もう「確かめてください」ではないので、何もしませんでした（ほかの人が確かめたなど）。表示を確かめてください。');
-    expect(consumableNotice('resolvePlaceCheck', 'forbidden')).toBe('置き場所を確かめたことにする権限がありません。');
-    expect(consumableNotice('resolvePlaceCheck', 'notFound')).toBe('その装置が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'notNeedingCheck')).toBe('その置き場所は、もう「確かめてください」ではありません（何も変えていません）。ほかの人が確かめたかもしれません。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'forbidden')).toBe('置き場所を確かめたことにする権限がありません（何も変えていません）。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'notFound')).toBe('その装置が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });

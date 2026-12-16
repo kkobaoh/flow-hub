@@ -234,14 +234,14 @@ describe('workRequest', () => {
   it('断られたときの知らせ（受け付けたら null）', () => {
     expect(workNotice('designated')).toBeNull();
     expect(workNotice('saved')).toBeNull();
-    expect(workNotice('inputFormMismatch')).toBe('レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。');
-    expect(workNotice('outputFormMismatch')).toBe('レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。');
-    expect(workNotice('entrySourceNotLoader')).toBe('ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした。');
-    expect(workNotice('notTemporary')).toBe('仮の ID のワークではないので、ID を直せませんでした。');
-    expect(workNotice('alreadyRegistered')).toBe('その ID のワークが、もうあります。');
+    expect(workNotice('inputFormMismatch')).toBe('レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。');
+    expect(workNotice('outputFormMismatch')).toBe('レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない（出庫は入庫したローダーへ戻します）ので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。');
+    expect(workNotice('entrySourceNotLoader')).toBe('ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした（何も変えていません）。表示を確かめてください。');
+    expect(workNotice('notTemporary')).toBe('仮の ID のワークではないので、ID を直せませんでした（何も変えていません）。表示を確かめてください。');
+    expect(workNotice('alreadyRegistered')).toBe('その ID のワークが、もうあります（何も変えていません）。ほかの ID を入れてください。');
   });
 
   it('上位システムが指定する現場で、画面からの指定をサーバーが断ったら（上位とつながり直した直後など）、そのことを出す', () => {
-    expect(workNotice('hostRole', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
+    expect(workNotice('hostRole', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。');
   });
 });

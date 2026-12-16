@@ -135,7 +135,7 @@ export const Detached: Story = {
 
 /** 操作が受け付けられなかったときは、カードの中に理由を出す。 */
 export const Notice: Story = {
-  args: { permissions: initialRoles.保守, notice: 'そのパネルは、ほかの AGV が予約しています。別のパネルを選ぶか、空くのを待ってください。' },
+  args: { permissions: initialRoles.保守, notice: 'そのパネルは、ほかの AGV が予約しています（何も変えていません）。別のパネルを選ぶか、空くのを待ってください。' },
 };
 
 /** 操作を送って結果を待っているあいだは、緊急停止のほかは押せない。 */

@@ -210,7 +210,7 @@ describe('StationPage（ステーションの在庫）', () => {
   });
 
   it('届ける予約が付いているものは、届け先を出し、出庫は送ってサーバーが断ったら理由を出す', async () => {
-    const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
+    const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue('届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。');
     const { container } = setup({ onShip });
     expect(rowOf(container, 'T-0111').textContent).toContain('届ける予約あり（AA0001 へ）');
 
@@ -219,7 +219,7 @@ describe('StationPage（ステーションの在庫）', () => {
     await flush();
 
     expect(onShip).toHaveBeenCalledWith('ST0001', 'T-0111');
-    expect(container.querySelector('[aria-labelledby="items-title"] [role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
+    expect(container.querySelector('[aria-labelledby="items-title"] [role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。');
   });
 
   it('直すのをサーバーが断ったら、理由を出す', async () => {

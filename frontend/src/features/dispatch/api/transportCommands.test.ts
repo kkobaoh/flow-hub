@@ -42,7 +42,7 @@ describe('sendCancelTransport', () => {
     const result = await sendCancelTransport('', 12, 10_000);
 
     expect(result).toBe('notFound');
-    expect(cancelNotice(result)).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+    expect(cancelNotice(result)).toBe('その搬送が見つかりませんでした（何も変えていません）。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
   });
 
   it('中断した搬送のやり直し・取りやめも、404・400・403 をそれぞれの文にする', async () => {
@@ -51,11 +51,11 @@ describe('sendCancelTransport', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status })));
 
     reply(404);
-    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('その搬送が見つかりませんでした（何も変えていません）。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
     reply(400);
     expect(interruptedNotice(await sendCancelInterruptedTransport('', 12, 10_000))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
     reply(403);
-    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('中断した搬送をやり直す・取りやめる権限がありません。');
+    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('中断した搬送をやり直す・取りやめる権限がありません（何も変えていません）。表示を確かめてください。');
   });
   it('上位の頼みの搬送のやり直しをサーバーが断ったら（hostRequested）、やり直せないことと、取りやめて次の頼みを待つことを知らせる', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'hostRequested' })));
@@ -68,7 +68,7 @@ describe('sendCancelTransport', () => {
 
   it('取りやめの権限が失われた場合は理由を表示する', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 })));
-    expect(cancelNotice(await sendCancelTransport('', 12, 10_000))).toBe('搬送を取りやめる権限がありません。');
+    expect(cancelNotice(await sendCancelTransport('', 12, 10_000))).toBe('搬送を取りやめる権限がありません（何も変えていません）。表示を確かめてください。');
   });
 });
 
@@ -109,10 +109,10 @@ describe('待たせている上位の頼みの取りやめ（コネクテッド�
 
   it.each([
     ['canceled', '上位の頼み C-2 を取りやめました。上位システムへ報告します。'],
-    ['notHeld', '上位の頼み C-2 は、もう待っていません（運び始めたか、終わりました）。何も変えていません。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。'],
+    ['notHeld', '上位の頼み C-2 は、運び始めたか終わったので、もう待っていません（何も変えていません）。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。'],
     ['unknownCommand', '上位の頼み C-2 が見つかりません（何も変えていません）。表示を確かめてください。'],
     ['notFound', '上位の頼み C-2 が見つかりません（何も変えていません）。表示を確かめてください。'],
-    ['forbidden', '搬送を取りやめる権限がありません。'],
+    ['forbidden', '搬送を取りやめる権限がありません（何も変えていません）。表示を確かめてください。'],
     ['invalid', '送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。'],
     ['failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
   ] as const)('結果の知らせ（%s）', (result, text) => {
@@ -125,7 +125,7 @@ describe('cancelNotice（取りやめの結果の知らせ）', () => {
     ['canceled', null],
     ['stoppingAfterTransfer', '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。'],
     ['completingTransport', '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。'],
-    ['notCancelable', '中断したか、もう終わった搬送なので、取りやめられませんでした。'],
+    ['notCancelable', '中断したか、もう終わった搬送なので、取りやめられませんでした（何も変えていません）。表示を確かめてください。'],
     ['failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
   ] as const)('%s', (result, notice) => {
     expect(cancelNotice(result)).toBe(notice);
@@ -163,7 +163,7 @@ describe('sendRetryTransferPermission（許可の頼み直し）', () => {
     const result = await sendRetryTransferPermission('', 7, 10_000);
 
     expect(result).toEqual({ kind: 'notNow', reason: 'paused' });
-    expect(permissionRetryNotice(result)).toBe('頼み直しませんでした。搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。');
+    expect(permissionRetryNotice(result)).toBe('頼み直しませんでした（何も変えていません）。搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。');
   });
 
   it('知らない搬送（404）、入力の誤り（400）、権限がない（403）は、それぞれの文にする', async () => {
@@ -172,11 +172,11 @@ describe('sendRetryTransferPermission（許可の頼み直し）', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: code })));
 
     status(404);
-    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('その搬送が見つかりませんでした（何も変えていません）。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
     status(400);
     expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
     status(403);
-    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('許可を頼み直す権限がありません。');
+    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('許可を頼み直す権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('思わない応答は failed（やり直さない）', async () => {

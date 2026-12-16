@@ -232,14 +232,14 @@ describe('DevicesPage（装置とストッカー）', () => {
   });
 
   it('サーバーが断ったら、変えた内容のまま理由を出す', async () => {
-    const onSaveSetting = vi.fn<DevicesPageProps['onSaveSetting']>().mockResolvedValue('個数の合計がスロットの数を超えているので、保存できませんでした。');
+    const onSaveSetting = vi.fn<DevicesPageProps['onSaveSetting']>().mockResolvedValue('個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。');
     const { container } = setup({ onSaveSetting });
 
     click(byText(container, '設定を変える（段取り替え）'));
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。');
     expect(container.querySelector<HTMLInputElement>('input[aria-label="[品種A] の設定の個数"]')?.value).toBe('2');
   });
 
@@ -326,7 +326,7 @@ describe('DevicesPage（装置とストッカー）', () => {
   });
 
   it('置き場所から品種を外し、個数が 1 以上でなければ保存できず理由を出す', async () => {
-    const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
+    const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue('1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。');
     const { container } = setup({ selected: 'BB0001', onSavePlaces });
 
     click(byText(container, '置き場所の設定を変える（段取り替え）'));
@@ -339,6 +339,6 @@ describe('DevicesPage（装置とストッカー）', () => {
     await flush();
 
     expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], []);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。');
   });
 });

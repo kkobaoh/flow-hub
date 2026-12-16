@@ -1,4 +1,4 @@
-import { invalidText, notFoundText, postOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
 import type { ManualOutcome } from '../manual';
 import type { ControlStatus } from '../controlStatus';
@@ -99,17 +99,17 @@ export function sendAgvCommand(baseUrl: string, id: AgvId, command: AgvCommand, 
 export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']): string | null {
   switch (result) {
     case 'forbidden':
-      if (kind === 'emergencyStop') return '緊急停止する権限がありません。';
-      if (kind === 'alarmClear') return 'アラームクリアする権限がありません。';
-      if (kind === 'positionReset') return '位置リセットする権限がありません。';
-      if (kind === 'control') return 'コントロールステータスを切り替える権限がありません。';
-      return 'この操作を行う権限がありません。';
+      if (kind === 'emergencyStop') return forbiddenText('緊急停止する');
+      if (kind === 'alarmClear') return forbiddenText('アラームクリアする');
+      if (kind === 'positionReset') return forbiddenText('位置リセットする');
+      if (kind === 'control') return forbiddenText('コントロールステータスを切り替える');
+      return forbiddenText('この操作を行う');
     case 'accepted':
       return null;
     case 'reserved':
-      return 'そのパネルは、ほかの AGV が予約しています。別のパネルを選ぶか、空くのを待ってください。';
+      return 'そのパネルは、ほかの AGV が予約しています（何も変えていません）。別のパネルを選ぶか、空くのを待ってください。';
     case 'refused':
-      return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
+      return '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。';
     case 'notFound':
       return UNKNOWN_AGV;
     case 'invalid':

@@ -239,7 +239,7 @@ describe('WorksPage（上位システムが指定する現場で、上位の代�
     change(select(dialog(container), 'サイズ'), '8インチ');
     await clickAndWait(byText(dialog(container), '指定する'));
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。');
   });
 });
 
