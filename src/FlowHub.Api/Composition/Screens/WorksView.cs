@@ -61,13 +61,13 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public IReadOnlyList<string> Devices { get; init; } = [];
 
     /// <summary>
-    /// 入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。ワークの中身を上位が持つので送らないときは <c>leftToHost</c>
-    /// （<see cref="ContentsLeftToHost"/>）。
+    /// 入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。ワークの中身を上位が持つので送らないときは <c>heldByHost</c>
+    /// （<see cref="ContentsHeldByHost"/>）。
     /// </summary>
     public string DesignationSource { get; init; } = "screen";
 
     /// <summary>
-    /// 画面からの入庫の指定を、どう扱うか。<c>onScreen</c>（画面で指定する）、<c>leftToHost</c>（上位システムが指定するので、画面からは指定しない。
+    /// 画面からの入庫の指定を、どう扱うか。<c>onScreen</c>（画面で指定する）、<c>byHost</c>（上位システムが指定するので、画面からは指定しない。
     /// ワークの中身を上位が持つときも）、<c>standingIn</c>（上位システムが指定する現場だが、上位システムとつながっていない・通信が切れているので、
     /// 上位の代わりに画面で指定できる）。画面は、これで「指定する」を出すかを決める。
     /// </summary>
@@ -75,13 +75,16 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
 
     /// <summary>
     /// ワークの中身（段階、レシピ、サイズ、優先度、終わった工程の数、装置の上の加工の段階、レシピの一覧、サイズの一覧、入庫の指定をするもと）を、
-    /// 上位が持つので、送っていないか。送っていないとき、ワークの stage は <c>leftToHost</c>、装置の上の phase は <c>notTracked</c>（要確認は <c>needsCheck</c> のまま）、
+    /// 上位が持つので、送っていないか。送っていないとき、ワークの stage は <c>heldByHost</c>、装置の上の phase は <c>notTracked</c>（要確認は <c>needsCheck</c> のまま）、
     /// レシピとサイズの一覧は空。
     /// </summary>
-    public bool ContentsLeftToHost { get; private init; }
+    public bool ContentsHeldByHost { get; private init; }
 
     /// <summary>ワークの中身を上位が持つときの、入庫の指定をするもとの値（送っていない）。</summary>
-    internal const string LeftToHost = "leftToHost";
+    internal const string HeldByHost = "heldByHost";
+
+    /// <summary>上位システムが指定するので、画面からは指定しないときの、画面からの入庫の指定の扱いの値。</summary>
+    internal const string ByHost = "byHost";
 
     public static WorksSnapshot From(long version, WorksScreenState state)
     {
@@ -97,7 +100,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
                 ScreenDesignation = state.ScreenDesignation switch
                 {
                     HostScreenDesignation.OnScreen => "onScreen",
-                    HostScreenDesignation.LeftToHost => LeftToHost,
+                    HostScreenDesignation.ByHost => ByHost,
                     HostScreenDesignation.StandingIn => "standingIn",
                     var unknown => throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{unknown}）。"),
                 },
@@ -108,9 +111,9 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
             {
                 Loaders = places.Loaders,
                 Devices = places.Devices,
-                DesignationSource = LeftToHost,
-                ScreenDesignation = LeftToHost,
-                ContentsLeftToHost = true,
+                DesignationSource = HeldByHost,
+                ScreenDesignation = ByHost,
+                ContentsHeldByHost = true,
             },
             _ => throw new InvalidOperationException($"知らない、ワークの中身を持つ相手です（{state.WorkContents}）。"),
         };
@@ -119,7 +122,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public bool Equals(WorksSnapshot? other) =>
         other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
         && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource
-        && ScreenDesignation == other.ScreenDesignation && ContentsLeftToHost == other.ContentsLeftToHost;
+        && ScreenDesignation == other.ScreenDesignation && ContentsHeldByHost == other.ContentsHeldByHost;
 
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
 }
@@ -155,7 +158,7 @@ internal sealed record WorkEntrySourceWire(string Kind, string SerialNumber)
 
 /// <summary>
 /// 画面へ送る、ワーク1個。stage は <c>awaiting</c>（指定を待っている）か <c>designated</c>。指定を待っているあいだは、レシピ・サイズ・優先度が null。
-/// 優先度は順位（順位なしは null）。ワークの中身を上位が持つときは、stage が <c>leftToHost</c> で、レシピ・サイズ・優先度・工程の数を送らない
+/// 優先度は順位（順位なしは null）。ワークの中身を上位が持つときは、stage が <c>heldByHost</c> で、レシピ・サイズ・優先度・工程の数を送らない
 /// （<see cref="WithoutContents"/>）。
 /// </summary>
 internal sealed record WorkWire(
@@ -174,7 +177,7 @@ internal sealed record WorkWire(
     DateTimeOffset WaitingSince)
 {
     /// <summary>ワークの中身を上位が持つときの、stage の値（段階を送っていない）。</summary>
-    internal const string StageLeftToHost = "leftToHost";
+    internal const string StageHeldByHost = "heldByHost";
 
     /// <summary>
     /// ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を送らない形にする（上位が持つ。扱うのは、ID と場所だけ）。
@@ -183,7 +186,7 @@ internal sealed record WorkWire(
     public WorkWire WithoutContents() => this with
     {
         Location = Location.WithoutProcessingPhase(),
-        Stage = StageLeftToHost,
+        Stage = StageHeldByHost,
         Recipe = null,
         Size = null,
         Priority = null,

@@ -127,7 +127,7 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
         notReady: null,
         plate: null,
         hostRequested: true,
-        work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true },
+        work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsHeldByHost: true },
       },
     ],
   };

@@ -233,7 +233,7 @@ public sealed class HostCellLinkServiceTests
         await site.EnterAsync(W2, Token);
 
         // つながっている：画面からは指定できない
-        Assert.Equal(HostScreenDesignation.LeftToHost, site.Link.ScreenDesignation());
+        Assert.Equal(HostScreenDesignation.ByHost, site.Link.ScreenDesignation());
         Assert.Equal(DesignationResult.DesignatedByUpstream, await site.Link.DesignateOnScreenAsync(W1, R1, Size12, WorkPriority.None, Token));
         Assert.IsType<AwaitingDesignation>(site.Ledger.Works().Single(w => w.Id == W1).Stage);
 

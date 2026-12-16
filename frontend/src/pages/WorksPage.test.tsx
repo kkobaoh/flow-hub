@@ -23,7 +23,7 @@ const designated: WorkView = {
 function setup(overrides: Partial<WorksPageProps> = {}) {
   const onOperate = vi.fn(() => Promise.resolve<string | null>(null));
   const view = render(
-    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
+    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} hostRole={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
   );
   return { ...view, onOperate };
 }
@@ -91,7 +91,7 @@ describe('WorksPage（ワーク）', () => {
     const { container, rerender, onOperate } = setup();
     click(byText(row(container, 'W-1'), '取り除いた'));
     const page = (o: Partial<WorksPageProps>) => (
-      <WorksPage works={[awaiting, designated]} recipes={[]} sizes={[]} loaders={[]} devices={[]} screenDesignation="onScreen" workHostLinked={false} leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...o} />
+      <WorksPage works={[awaiting, designated]} recipes={[]} sizes={[]} loaders={[]} devices={[]} screenDesignation="onScreen" workHostLinked={false} hostRole={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...o} />
     );
 
     rerender(page({ offline: true }));
@@ -118,7 +118,7 @@ describe('WorksPage（ワーク）', () => {
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
     rerender(
-      <WorksPage works={works.filter((w) => w.id !== id)} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+      <WorksPage works={works.filter((w) => w.id !== id)} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} hostRole={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
     );
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -136,7 +136,7 @@ describe('WorksPage（ワーク）', () => {
     // 開いたあとに、ほかの画面でレシピの工程の数が変わった
     const changed: WorkView = { ...lost, designation: { ...lost.designation!, totalSteps: 3 } };
     rerender(
-      <WorksPage works={[changed]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+      <WorksPage works={[changed]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} hostRole={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
     );
     const d = dialog(container);
     expect(select(d, '所在の種類').value).toBe('ローダーの上');
@@ -176,14 +176,14 @@ describe('WorksPage（ワーク）', () => {
 
 describe('WorksPage（上位システムが指定する現場）', () => {
   it('指定するを出さず、上位システムが指定すると書く', () => {
-    const { container } = setup({ screenDesignation: 'leftToHost' });
+    const { container } = setup({ screenDesignation: 'byHost' });
     expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(container.textContent).toContain('上位システムが行います');
     expect(container.querySelector('[data-standing-in]')).toBeNull();
   });
 
   it('上位とつないでいても、上位が指定するあいだは、指定するを出さない', () => {
-    const { container } = setup({ screenDesignation: 'leftToHost', workHostLinked: true });
+    const { container } = setup({ screenDesignation: 'byHost', workHostLinked: true });
     expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(container.textContent).toContain('この現場では、入庫したワークへの指定は上位システムが行います。');
   });
@@ -223,7 +223,7 @@ describe('WorksPage（上位システムが指定する現場で、上位の代�
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
     rerender(
-      <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="leftToHost" workHostLinked leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+      <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="byHost" workHostLinked hostRole={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
     );
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -232,7 +232,7 @@ describe('WorksPage（上位システムが指定する現場で、上位の代�
   });
 
   it('サーバーが断ったら（つながり直した直後など）、そのわけを出す', async () => {
-    const onOperate = vi.fn(() => Promise.resolve(workNotice('designatedByUpstream', 'designate')));
+    const onOperate = vi.fn(() => Promise.resolve(workNotice('hostRole', 'designate')));
     const { container } = setup({ screenDesignation: 'standingIn', workHostLinked: true, onOperate });
     click(byText(row(container, 'TMP-000001'), '指定する'));
     change(select(dialog(container), 'レシピ'), 'R1');
@@ -248,7 +248,7 @@ describe('WorksPage（ワークの搬送が上位と連携している。スタ�
   const onDevice: WorkView = { ...awaiting, id: 'W-D', temporary: false, location: { kind: 'device', device: 'FR0001', phase: 'notTracked' }, entrySource: { kind: 'device', serialNumber: 'FR0001' } };
   const needsCheck: WorkView = { ...onDevice, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } };
   const lost: WorkView = { ...onDevice, id: 'W-L', location: { kind: 'unknown', reason: 'transferInterrupted' } };
-  const linked = (overrides: Partial<WorksPageProps> = {}) => setup({ leftToHost: true, works: [awaiting, onDevice, needsCheck, lost], recipes: [], sizes: [], ...overrides });
+  const linked = (overrides: Partial<WorksPageProps> = {}) => setup({ hostRole: true, works: [awaiting, onDevice, needsCheck, lost], recipes: [], sizes: [], ...overrides });
   const labels = (r: Element) => [...r.querySelectorAll('button')].map((b) => b.textContent);
 
   it('レシピ・進み具合・サイズ・優先度の列を出さず、運ぶ先は上位システムが決めると書く', () => {
@@ -345,7 +345,7 @@ describe('WorksPage（ワークの搬送が上位と連携している。スタ�
   });
 
   it('サーバーが「上位に任せている」と断ったら、そのことを出す（古い画面や競合のため）', () => {
-    expect(workNotice('leftToHost')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
+    expect(workNotice('hostRole')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
   });
 });
 
@@ -408,7 +408,7 @@ describe('WorksPage（異常のワークの手直し）', () => {
     it('装置ごとに、様子、加工が終わる見込み（あと何分）、先回りの AGV、待ち時間の実績を、一覧の上に出す', () => {
       const view = render(
         <ClockContext.Provider value={() => new Date(2026, 11, 15, 10, 27)}>
-          <WorksPage works={[designated]} recipes={[]} sizes={[]} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} leftToHost permissions={initialRoles.運用} offline={false} onOperate={vi.fn()} watch={watch} />
+          <WorksPage works={[designated]} recipes={[]} sizes={[]} loaders={['LD0001']} devices={['FR0001', 'DC0001']} screenDesignation="onScreen" workHostLinked={false} hostRole permissions={initialRoles.運用} offline={false} onOperate={vi.fn()} watch={watch} />
         </ClockContext.Provider>,
       );
 
@@ -429,7 +429,7 @@ describe('WorksPage（異常のワークの手直し）', () => {
     });
 
     it('見える化がなければ（コネクテッドでない、まだ届いていない、権限がない）、何も足さない', () => {
-      const { container } = setup({ leftToHost: true });
+      const { container } = setup({ hostRole: true });
 
       expect(container.querySelector('[data-device-watch]')).toBeNull();
       expect(container.textContent).not.toContain('装置の様子');

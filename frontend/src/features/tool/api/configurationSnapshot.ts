@@ -34,9 +34,9 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly workCarriers: WorkCarriers;
   /**
    * 入庫したワークに指定するのはだれか（screen：画面、upstream：上位システム）。
-   * leftToHost は、ワークの搬送が上位と連携していて、この設定そのものを上位に任せている（サーバーが送らない。レシピも空で届く）。
+   * heldByHost は、ワークの搬送が上位と連携していて、この設定そのものを上位に任せている（サーバーが送らない。レシピも空で届く）。
    */
-  readonly workDesignationSource: DesignationSource | 'leftToHost';
+  readonly workDesignationSource: DesignationSource | 'heldByHost';
   /** 入庫したワークに指定するのを「上位システム」にできるか（noHostLink：上位システムとつながないインテグレーテッドなので、できない）。 */
   readonly upstreamDesignation: UpstreamDesignation;
 }
@@ -276,8 +276,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
   };
 }
 
-function designationSource(value: unknown): DesignationSource | 'leftToHost' {
-  if (value !== 'screen' && value !== 'upstream' && value !== 'leftToHost') {
+function designationSource(value: unknown): DesignationSource | 'heldByHost' {
+  if (value !== 'screen' && value !== 'upstream' && value !== 'heldByHost') {
     throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
   }
   return value;
@@ -332,7 +332,7 @@ export type ConfigurationCommand =
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
- * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks・leftToHost・noHostLink：断った（何も変えていない）。
+ * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks・hostRole・noHostLink：断った（何も変えていない）。
  * - failed：応答がない、または思わない応答（やり直さない）。
  */
 export type ConfigurationResult =
@@ -348,7 +348,7 @@ export type ConfigurationResult =
   | 'kindConflict'
   | 'recipeInvalid'
   | 'usedByWorks'
-  | 'leftToHost'
+  | 'hostRole'
   | 'noHostLink'
   | Rejection
   | 'failed';
@@ -366,7 +366,7 @@ const SERVER_RESULTS = [
   'kindConflict',
   'recipeInvalid',
   'usedByWorks',
-  'leftToHost',
+  'hostRole',
   'noHostLink',
 ] as const;
 
@@ -489,7 +489,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return '消耗品の構成を変更する権限がありません。';
     case 'saved':
       return null;
-    case 'leftToHost':
+    case 'hostRole':
       // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んだ（古い画面や競合のとき）
       return 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。';
     case 'noHostLink':

@@ -98,14 +98,14 @@ internal sealed record ConfigurationSnapshot(
     public string? BareWorkCarrier { get; init; }
 
     /// <summary>
-    /// 入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。ワークの中身を上位が持つので送らないときは <c>leftToHost</c>
+    /// 入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。ワークの中身を上位が持つので送らないときは <c>heldByHost</c>
     /// （そのとき、レシピの一覧も空で送る）。
     /// </summary>
     public string WorkDesignationSource { get; init; } = "screen";
 
     /// <summary>
     /// 入庫の指定をするもとに「上位」を選べるか（<c>selectable</c>：選べる、<c>noHostLink</c>：上位とつながないインテグレーテッドなので、選べない）。
-    /// 上位と連携していて、入庫の指定をするもとを送らないとき（<c>leftToHost</c>）は、<c>selectable</c>（画面は、レシピのタブを出さない）。
+    /// 上位と連携していて、入庫の指定をするもとを送らないとき（<c>heldByHost</c>）は、<c>selectable</c>（画面は、レシピのタブを出さない）。
     /// </summary>
     public string UpstreamDesignation { get; init; } = "selectable";
 
@@ -137,7 +137,7 @@ internal sealed record ConfigurationSnapshot(
             },
 
             // 上位が持つ：レシピの一覧と、入庫の指定をするもとは、送らない（運ぶために要る設定＝装置のワークの設定、ローダー、キャリアの種類は送る）
-            WorkContentsHolder.Host => common with { Recipes = [], WorkDesignationSource = WorksSnapshot.LeftToHost },
+            WorkContentsHolder.Host => common with { Recipes = [], WorkDesignationSource = WorksSnapshot.HeldByHost },
             _ => throw new InvalidOperationException($"知らない、ワークの中身を持つ相手です（{configuration.WorkContents}）。"),
         };
     }

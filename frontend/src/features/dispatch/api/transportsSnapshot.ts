@@ -22,7 +22,7 @@ export interface TransportWork {
    * ワークの中身（レシピ、工程の数）を上位が持っていて、サーバーが送っていないか（ワークの搬送が上位と連携しているとき）。
    * true なら、ID だけを出す（レシピを指定していないワークとは、この印で見分ける）。
    */
-  readonly contentsLeftToHost: boolean;
+  readonly contentsHeldByHost: boolean;
 }
 
 /** 消耗品の搬送の方式（カンバン、1回きりのカンバン、異常の復旧）。 */
@@ -241,16 +241,16 @@ function parseWork(value: unknown, what: string): TransportWork | null {
     throw new TypeError(`${what}ワークの形が正しくありません。`);
   }
   // 中身を上位が持つかの印がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす
-  const contentsLeftToHost = value.contentsLeftToHost ?? false;
-  if (typeof contentsLeftToHost !== 'boolean') {
-    throw new TypeError(`${what}ワークの中身を上位が持つかの印が正しくありません（${String(contentsLeftToHost)}）。`);
+  const contentsHeldByHost = value.contentsHeldByHost ?? false;
+  if (typeof contentsHeldByHost !== 'boolean') {
+    throw new TypeError(`${what}ワークの中身を上位が持つかの印が正しくありません（${String(contentsHeldByHost)}）。`);
   }
   return {
     id: text(value.id, `${what}ワーク`),
     recipe: value.recipe === null ? null : text(value.recipe, `${what}ワークのレシピ`),
     completedSteps: value.completedSteps,
     totalSteps: value.totalSteps,
-    contentsLeftToHost,
+    contentsHeldByHost,
   };
 }
 
@@ -294,9 +294,9 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostR
       return { stage: 'queued' };
     // 上位の頼みの搬送は、受け渡しの途中で中断したかによらず、やり直さない（取りやめて、上位の次の頼みを待つ）
     case 'interrupted':
-      return { stage: 'suspended', retry: hostRequested ? 'leftToHost' : 'allowed', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'hostRequested' : 'allowed', notReady };
     case 'interruptedDuringTransfer':
-      return { stage: 'suspended', retry: hostRequested ? 'leftToHost' : 'duringTransfer', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'hostRequested' : 'duringTransfer', notReady };
     default:
       return { stage: 'running' };
   }
@@ -311,7 +311,7 @@ function cargoText(t: TransportData): string {
   if (t.work !== undefined) {
     const w = t.work;
     // 中身を上位が持つワークは、ID だけ（レシピや工程にあたる言葉を出さない）。レシピを指定していないワークも、ID だけ
-    if (w.contentsLeftToHost || w.recipe === null) {
+    if (w.contentsHeldByHost || w.recipe === null) {
       return `ワーク ${w.id}`;
     }
     return w.completedSteps >= w.totalSteps

@@ -39,7 +39,7 @@ internal static partial class ConfigurationEndpoints
 
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     /// <param name="consumableHostRoleOnScreen">
-    /// 消耗品の上位の役割の構成（品種、入庫の予定、ステーションの選び方）を、画面から変えさせるか。消耗品のスタンダードでは、上位が持つので、断って <c>leftToHost</c> を返す
+    /// 消耗品の上位の役割の構成（品種、入庫の予定、ステーションの選び方）を、画面から変えさせるか。消耗品のスタンダードでは、上位が持つので、断って <c>hostRole</c> を返す
     /// （何も変えていない。docs/domain/host-link.md「消耗品のスタンダード」の 10）。入れ物を運ぶのに要る構成（加工の種類、消耗品の種類、プレートの種類、
     /// プレートを運ぶキャリアの種類、装置、ステーション）は、どのモードでも変えられる。
     /// </param>
@@ -103,7 +103,7 @@ internal static partial class ConfigurationEndpoints
                 consumables.RemoveExpectedArrivalAsync(new ConsumableId(Required(consumableId, "消耗品の ID")), cancellationToken)));
     }
 
-    /// <summary>消耗品の上位の役割の構成の操作。消耗品のスタンダードなら、頼みの中身を見ずに断る（<c>leftToHost</c>。何も変えていない）。</summary>
+    /// <summary>消耗品の上位の役割の構成の操作。消耗品のスタンダードなら、頼みの中身を見ずに断る（<c>hostRole</c>。何も変えていない）。</summary>
     private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action)
     {
         if (hostRoleOnScreen)
@@ -111,8 +111,8 @@ internal static partial class ConfigurationEndpoints
             return RunAsync(logger, operation, target, action);
         }
 
-        LogDone(logger, operation, target, WorkEndpoints.LeftToHost);
-        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.LeftToHost)));
+        LogDone(logger, operation, target, WorkEndpoints.HostRole);
+        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.HostRole)));
     }
 
     private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool consumableHostRoleOnScreen)

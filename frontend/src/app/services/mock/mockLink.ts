@@ -86,7 +86,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           }
           // 上位の頼みの搬送は、サーバーと同じく、やり直しを断る（何も変えない。取りやめは受ける）
           if (transport.hostRequested) {
-            return 'leftToHost';
+            return 'hostRequested';
           }
           if (transport.notReady !== null) {
             return 'agvNotReady';
@@ -457,7 +457,7 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
   const others = world.works.filter((w) => w.id !== command.work);
   // ワークの搬送が上位と連携しているときは、サーバーと同じく、上位の役割の操作を断る（何も変えない）
   if (world.hostLink.workMode !== 'integrated' && (command.kind === 'designate' || command.kind === 'priority' || command.kind === 'retryProcessing')) {
-    return 'leftToHost';
+    return 'hostRole';
   }
   switch (command.kind) {
     case 'designate':
@@ -465,7 +465,7 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
         return 'alreadyDesignated';
       }
       if (world.workDesignationSource === 'upstream') {
-        return 'designatedByUpstream';
+        return 'hostRole';
       }
       world.works = [...others, { ...work, designation: { recipe: command.recipe, size: command.size, priority: command.priority, completedSteps: 0, totalSteps: world.recipes.find((r) => r.id === command.recipe)?.steps.length ?? 0 } }];
       return 'designated';
@@ -526,7 +526,7 @@ const HOST_ROLE_SETTINGS: ReadonlySet<ConfigurationCommand['kind']> = new Set(['
 
 function operateConfiguration(world: MockWorld, command: ConfigurationCommand): ConfigurationResult {
   if (world.hostLink.workMode !== 'integrated' && HOST_ROLE_SETTINGS.has(command.kind)) {
-    return 'leftToHost';
+    return 'hostRole';
   }
   const variety = (name: string) => world.varieties.find((v) => v.name === name);
   const varietyInUse = (name: string) => world.consumables.some((c) => c.variety === name) || world.devices.some((d) => (d.setting[name] ?? 0) > 0);

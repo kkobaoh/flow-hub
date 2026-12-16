@@ -19,7 +19,7 @@ import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
-import { consumableLeftToHost, hostLinkIndicator, workHostLinked, workLeftToHost } from '../features/system/hostLink';
+import { consumableHostRole, hostLinkIndicator, workHostLinked, workHostRole } from '../features/system/hostLink';
 import { workWatchOf } from '../features/work/api/workWatch';
 import { withPrepositions } from '../features/fleet/agvPlacement';
 import { useServer } from './realtime/useServer';
@@ -126,9 +126,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   // 上位システムとの連携（今のモードと、上位との通信の様子）。画面の頭に出す
   const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
   // ワークの、上位の役割の画面と操作を、上位に任せて出さないか（届くまでは null：わからない）
-  const leftToHost = workLeftToHost(hostLink);
+  const hostRole = workHostRole(hostLink);
   // 消耗品のスタンダード（消耗品の上位の役割を上位に任せ、入れ物の ID と種類と所在だけを持つ）か。届くまでは null：わからない
-  const consumableStandard = consumableLeftToHost(hostLink);
+  const consumableStandard = consumableHostRole(hostLink);
   // ワークのコネクテッドの見える化（装置の様子、待たせている上位の頼み、先回りの AGV）。コネクテッドでなければ（届くまでも）、何もない
   const workWatch = useMemo(() => workWatchOf(server.workWatch), [server.workWatch]);
   const [sending, setSending] = useState(false);
@@ -446,7 +446,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         );
       case 'consumableConfig':
         // 今のモードが届くまでは、出すタブ（レシピを出すか）が決まらないので、出さない
-        return server.configuration.kind === 'waiting' || leftToHost === null ? (
+        return server.configuration.kind === 'waiting' || hostRole === null ? (
           <Loading what="消耗品の構成" />
         ) : (
           <ToolSettingsPage
@@ -462,8 +462,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
-            workLeftToHost={leftToHost || server.configuration.snapshot.workDesignationSource === 'leftToHost'}
-            consumableLeftToHost={consumableStandard === true}
+            workHostRole={hostRole || server.configuration.snapshot.workDesignationSource === 'heldByHost'}
+            consumableHostRole={consumableStandard === true}
             workSizes={server.configuration.snapshot.workSizes}
             frameTypes={server.configuration.snapshot.frameTypes}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
@@ -477,7 +477,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         );
       case 'works':
         // 今のモードが届くまでは、出す操作（上位の役割の操作を出すか）が決まらないので、出さない
-        return server.works.kind === 'waiting' || leftToHost === null ? (
+        return server.works.kind === 'waiting' || hostRole === null ? (
           <Loading what="ワークの一覧" />
         ) : (
           <WorksPage
@@ -490,7 +490,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             screenDesignation={server.works.snapshot.screenDesignation}
             workHostLinked={workHostLinked(hostLink)}
             // サーバーがもうワークの中身を送っていなければ（モードの様子と入れ違いに届いた）、出さない側にそろえる
-            leftToHost={leftToHost || server.works.snapshot.contentsLeftToHost}
+            hostRole={hostRole || server.works.snapshot.contentsHeldByHost}
             watch={workWatch}
             permissions={permissions}
             offline={offline}

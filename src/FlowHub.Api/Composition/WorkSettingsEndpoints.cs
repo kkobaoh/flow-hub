@@ -40,7 +40,7 @@ internal static partial class WorkSettingsEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     /// <param name="hostRoleOnScreen">
-    /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（スタンダード・コネクテッド）、断って <c>leftToHost</c> を返す（何も変えていない）。
+    /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（スタンダード・コネクテッド）、断って <c>hostRole</c> を返す（何も変えていない）。
     /// このシステムが持つ設定（サイズ、フレームの種類、装置のワークの設定、ローダー、キャリアの種類）は、どちらでも変えられる。
     /// </param>
     /// <param name="upstreamDesignation">
@@ -95,7 +95,7 @@ internal static partial class WorkSettingsEndpoints
 
         // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
-            !hostRoleOnScreen ? LeftToHost(logger, "入庫の指定をするもとの設定", body.Source ?? "")
+            !hostRoleOnScreen ? RefuseHostRole(logger, "入庫の指定をするもとの設定", body.Source ?? "")
             : (body.Source, upstreamDesignation) is ("upstream", UpstreamDesignationChoice.NoHostLink) ? Refused(logger, "入庫の指定をするもとの設定", body.Source, NoHostLink)
             : RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
                 body.Source switch
@@ -107,20 +107,20 @@ internal static partial class WorkSettingsEndpoints
                 cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeAdd).MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
-            !hostRoleOnScreen ? LeftToHost(logger, "レシピの追加", body.Id ?? "") : RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
+            !hostRoleOnScreen ? RefuseHostRole(logger, "レシピの追加", body.Id ?? "") : RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/recipes/{id}/edit", (string id, RecipeBody body, CancellationToken cancellationToken) =>
-            !hostRoleOnScreen ? LeftToHost(logger, "レシピの変更", id) : RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
+            !hostRoleOnScreen ? RefuseHostRole(logger, "レシピの変更", id) : RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeDelete).MapPost("/recipes/{id}/delete", (string id, CancellationToken cancellationToken) =>
-            !hostRoleOnScreen ? LeftToHost(logger, "レシピの削除", id) : RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
+            !hostRoleOnScreen ? RefuseHostRole(logger, "レシピの削除", id) : RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
     }
 
     /// <summary>上位とつながないインテグレーテッドなので、入庫の指定をするもとを「上位」にするのを断ったときの結果。</summary>
     internal const string NoHostLink = "noHostLink";
 
     /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
-    private static Task<IResult> LeftToHost(ILogger logger, string operation, string target) => Refused(logger, operation, target, WorkEndpoints.LeftToHost);
+    private static Task<IResult> RefuseHostRole(ILogger logger, string operation, string target) => Refused(logger, operation, target, WorkEndpoints.HostRole);
 
     /// <summary>業務の上で断る（何も変えていない）。結果は <c>{ "result": "…" }</c>。</summary>
     private static Task<IResult> Refused(ILogger logger, string operation, string target, string result)

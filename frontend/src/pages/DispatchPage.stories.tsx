@@ -52,7 +52,7 @@ export const HostRequestedInterrupted: Story = {
       ...demoTransports,
       {
         number: 21,
-        status: { stage: 'suspended', retry: 'leftToHost', notReady: null },
+        status: { stage: 'suspended', retry: 'hostRequested', notReady: null },
         kind: 'ワーク',
         method: null,
         from: 'AA0001',

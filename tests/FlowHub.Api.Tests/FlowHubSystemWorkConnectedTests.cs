@@ -219,7 +219,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         // 画面から、1個めを「やり直す」：上位の頼みの搬送なので、サーバーが断る（配車へは頼まない。上位の次の頼みを待つ）
         var retried = await OperateAsync(client, $"/transports/{first.Value}/retry", "{}");
 
-        Assert.Equal((System.Net.HttpStatusCode.OK, "leftToHost"), retried);
+        Assert.Equal((System.Net.HttpStatusCode.OK, "hostRequested"), retried);
         Assert.Equal(HostTransportProgress.Interrupted, StatusOf(system, C1)!.Progress); // やり直していない
         var listed = system.Dispatching.ListTransports().Single(t => t.Transport == first);
         Assert.True(TransportSnapshot.From(listed, null, n => n).HostRequested); // 画面は「やり直す」を出さない

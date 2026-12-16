@@ -229,8 +229,8 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Single(await DeliveredAsync(system, 1));
 
         // つながっている：画面に「指定する」を出さず、頼まれても断る
-        Assert.Equal("leftToHost", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
-        Assert.Equal((HttpStatusCode.OK, "designatedByUpstream"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
+        Assert.Equal("byHost", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
+        Assert.Equal((HttpStatusCode.OK, "hostRole"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
         Assert.IsType<AwaitingDesignation>(StageOf(system, W1));
 
         // 上位との通信が切れた（報告が届かない）：画面で指定できる

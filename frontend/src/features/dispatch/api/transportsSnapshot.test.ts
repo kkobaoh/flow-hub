@@ -102,8 +102,8 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
       data({ id: 4, stage: 'interrupted', agv: 'AG0004' }),
     ]);
 
-    expect(plain?.status).toEqual({ stage: 'suspended', retry: 'leftToHost', notReady: null });
-    expect(during?.status).toEqual({ stage: 'suspended', retry: 'leftToHost', notReady: 'notAuto' });
+    expect(plain?.status).toEqual({ stage: 'suspended', retry: 'hostRequested', notReady: null });
+    expect(during?.status).toEqual({ stage: 'suspended', retry: 'hostRequested', notReady: 'notAuto' });
     expect(running?.status).toEqual({ stage: 'running' });
     expect(own?.status).toEqual({ stage: 'suspended', retry: 'allowed', notReady: null }); // 上位の頼みでなければ、今までどおり
   });
@@ -139,8 +139,8 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
 
   it('ワークの搬送は、運ぶものにワークとレシピと次の工程を出す（項目がなければワークの搬送でない）', () => {
     const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 } }] }).transports[0]!;
-    const done = { ...parsed, work: { id: 'W-1', recipe: 'R1', completedSteps: 3, totalSteps: 3, contentsLeftToHost: false } };
-    const awaiting = { ...parsed, work: { id: 'W-2', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: false } };
+    const done = { ...parsed, work: { id: 'W-1', recipe: 'R1', completedSteps: 3, totalSteps: 3, contentsHeldByHost: false } };
+    const awaiting = { ...parsed, work: { id: 'W-2', recipe: null, completedSteps: 0, totalSteps: 0, contentsHeldByHost: false } };
 
     expect(toTransports([parsed])[0]).toMatchObject({ kind: 'ワーク', cargo: 'ワーク W-1（レシピ R1、工程 2/3）' });
     expect(toTransports([done])[0]?.cargo).toBe('ワーク W-1（レシピ R1、全 3 工程が終わった）');
@@ -148,8 +148,8 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     expect(parseTransports({ version: 1, transports: [wire] }).transports[0]?.work).toBeUndefined();
   });
 
-  it('中身を上位が持つワーク（contentsLeftToHost）は、運ぶものに ID だけを出す（レシピや工程を出さない）', () => {
-    const work = { id: 'W-1', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true };
+  it('中身を上位が持つワーク（contentsHeldByHost）は、運ぶものに ID だけを出す（レシピや工程を出さない）', () => {
+    const work = { id: 'W-1', recipe: null, completedSteps: 0, totalSteps: 0, contentsHeldByHost: true };
     const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', hostRequested: true, work }] }).transports[0]!;
 
     expect(parsed.work).toEqual(work);
@@ -173,9 +173,9 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     const work = { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 };
     const read = (w: unknown) => parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: w }] }).transports[0]?.work;
 
-    expect(read(work)?.contentsLeftToHost).toBe(false);
-    expect(read({ ...work, contentsLeftToHost: false })?.contentsLeftToHost).toBe(false);
-    expect(() => read({ ...work, contentsLeftToHost: 'yes' })).toThrow();
+    expect(read(work)?.contentsHeldByHost).toBe(false);
+    expect(read({ ...work, contentsHeldByHost: false })?.contentsHeldByHost).toBe(false);
+    expect(() => read({ ...work, contentsHeldByHost: 'yes' })).toThrow();
   });
 
   it('プレートの項目がない古いサーバーでも読み、プレートで運ばないものとみなす', () => {

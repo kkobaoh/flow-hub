@@ -140,7 +140,7 @@ internal abstract class WorkHostLinkPart : IDisposable
                 return result == DesignationResult.DesignatedOnScreen
                     ? await ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false)
                     : result;
-            case HostScreenDesignation.LeftToHost:
+            case HostScreenDesignation.ByHost:
                 return DesignationResult.DesignatedByUpstream;
             case var unknown:
                 throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{unknown}）。");

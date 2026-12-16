@@ -81,14 +81,15 @@ public class WorksViewTests
 
         // 段階・レシピ・サイズ・優先度・工程の数・装置の上の加工の段階は、送らない。ID、仮の ID か、所在、形、入庫のもと、時刻は送る
         Assert.Equal(
-            [new WorkWire("W-1", false, new WorkLocationWire("device", null, "FR0001", "notTracked"), "framed", new WorkEntrySourceWire("loader", "LD0001"), "leftToHost", null, null, null, 0, 0, At0, At0.AddMinutes(1))],
+            [new WorkWire("W-1", false, new WorkLocationWire("device", null, "FR0001", "notTracked"), "framed", new WorkEntrySourceWire("loader", "LD0001"), "heldByHost", null, null, null, 0, 0, At0, At0.AddMinutes(1))],
             snapshot.Works);
 
         // レシピの一覧、サイズの一覧、入庫の指定をするもとも、送らない
         Assert.Empty(snapshot.Recipes);
         Assert.Empty(snapshot.Sizes);
-        Assert.Equal("leftToHost", snapshot.DesignationSource);
-        Assert.True(snapshot.ContentsLeftToHost);
+        Assert.Equal("heldByHost", snapshot.DesignationSource);
+        Assert.True(snapshot.ContentsHeldByHost);
+        Assert.Equal("byHost", snapshot.ScreenDesignation);
 
         // 所在を直すときに選べるローダーと装置は、送る（現場の操作）
         Assert.Equal(["LD0001"], snapshot.Loaders);
@@ -117,7 +118,7 @@ public class WorksViewTests
         Assert.Equal(("designated", "R1", "12インチ", 2, 1, 2, "finished"), (work.Stage, work.Recipe, work.Size, work.Priority, work.CompletedSteps, work.TotalSteps, work.Location.Phase));
         Assert.Equal(["R1"], snapshot.Recipes);
         Assert.Equal(["12インチ"], snapshot.Sizes);
-        Assert.Equal(("upstream", false), (snapshot.DesignationSource, snapshot.ContentsLeftToHost));
+        Assert.Equal(("upstream", false), (snapshot.DesignationSource, snapshot.ContentsHeldByHost));
     }
 
     [Fact]
@@ -135,12 +136,12 @@ public class WorksViewTests
         var record = Designated(new OnLoader(Ld1));
 
         var known = TransportWorkView.Of("W-1", record);
-        var leftToHost = known.WithoutContents();
+        var heldByHost = known.WithoutContents();
 
         Assert.Equal(new TransportWorkView("W-1", "R1", 1, 2), known);
-        Assert.False(known.ContentsLeftToHost);
-        Assert.Equal(("W-1", null, 0, 0, true), (leftToHost.Id, leftToHost.Recipe, leftToHost.CompletedSteps, leftToHost.TotalSteps, leftToHost.ContentsLeftToHost));
-        Assert.NotEqual(TransportWorkView.Of("W-1", null), leftToHost); // レシピを指定していないワーク（中身を知っていて、まだない）とは、見分けられる
+        Assert.False(known.ContentsHeldByHost);
+        Assert.Equal(("W-1", null, 0, 0, true), (heldByHost.Id, heldByHost.Recipe, heldByHost.CompletedSteps, heldByHost.TotalSteps, heldByHost.ContentsHeldByHost));
+        Assert.NotEqual(TransportWorkView.Of("W-1", null), heldByHost); // レシピを指定していないワーク（中身を知っていて、まだない）とは、見分けられる
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public class WorksViewTests
         Assert.Equal(["R1"], system.Recipes.Select(r => r.Id));
         Assert.Equal("upstream", system.WorkDesignationSource);
         Assert.Empty(host.Recipes);
-        Assert.Equal("leftToHost", host.WorkDesignationSource);
+        Assert.Equal("heldByHost", host.WorkDesignationSource);
 
         // 運ぶために要る設定（装置のワークの設定、ワークのサイズ）は、送る
         Assert.Equal(["12インチ"], host.WorkSizes);

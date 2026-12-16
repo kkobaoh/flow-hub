@@ -84,7 +84,7 @@ describe('押せない理由', () => {
   });
 
   it('中断した上位の頼みの搬送は、やり直せず、取りやめだけ押せる', () => {
-    const t = transport(1, { status: { ...suspended, retry: 'leftToHost' } });
+    const t = transport(1, { status: { ...suspended, retry: 'hostRequested' } });
 
     expect(retryBlockedReason(t, initialRoles.運用, false)).toBe('上位システムの頼みなので、やり直せません（取りやめだけ）。');
     expect(retryBlockedReason(t, initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');

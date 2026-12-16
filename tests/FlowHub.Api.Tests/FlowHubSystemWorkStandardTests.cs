@@ -196,7 +196,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var size = await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
         var removed = await OperateAsync(client, "/works/W-1/remove", "{}");
 
-        Assert.All([designate, priority, retry, addRecipe, editRecipe, deleteRecipe, source], refused => Assert.Equal((HttpStatusCode.OK, "leftToHost"), refused));
+        Assert.All([designate, priority, retry, addRecipe, editRecipe, deleteRecipe, source], refused => Assert.Equal((HttpStatusCode.OK, "hostRole"), refused));
         Assert.Empty(system.WorkSettings.Recipes());
         Assert.Equal(DesignationSource.Screen, system.WorkSettings.DesignationSource());
         Assert.Equal((HttpStatusCode.OK, "saved"), size); // このシステムが持つ設定は、変えられる
@@ -382,20 +382,21 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         // ワークの一覧：段階・レシピ・サイズ・優先度・工程の数を送らない。レシピとサイズの一覧、入庫の指定をするもとも送らない
         var works = WorksSnapshot.From(1, system.ReadWorks());
         var work = Assert.Single(works.Works);
-        Assert.Equal(("W-1", new WorkLocationWire("loader", "LD0001"), "leftToHost"), (work.Id, work.Location, work.Stage));
-        Assert.True(works.ContentsLeftToHost);
-        Assert.Equal("leftToHost", works.DesignationSource);
+        Assert.Equal(("W-1", new WorkLocationWire("loader", "LD0001"), "heldByHost"), (work.Id, work.Location, work.Stage));
+        Assert.True(works.ContentsHeldByHost);
+        Assert.Equal("heldByHost", works.DesignationSource);
+        Assert.Equal("byHost", works.ScreenDesignation); // 指定は上位がする（画面からは指定しない）
         Assert.Empty(works.Recipes);
         Assert.Empty(works.Sizes);
 
         // 搬送の一覧：運んでいるワークは ID だけ
         var carried = Assert.Single(system.ReadTransports()).Work;
         Assert.NotNull(carried);
-        Assert.Equal(("W-1", true), (carried.Id, carried.ContentsLeftToHost));
+        Assert.Equal(("W-1", true), (carried.Id, carried.ContentsHeldByHost));
 
         // 設定の画面：レシピの一覧と、入庫の指定をするもとを送らない（装置のワークの設定とローダーは送る）
         var configuration = ConfigurationSnapshot.From(1, system.ReadScreenConfiguration());
-        Assert.Equal("leftToHost", configuration.WorkDesignationSource);
+        Assert.Equal("heldByHost", configuration.WorkDesignationSource);
         Assert.Empty(configuration.Recipes);
         Assert.Equal("AA0001", Assert.Single(configuration.DeviceWorkSettings).SerialNumber);
         Assert.Equal("LD0001", Assert.Single(configuration.Loaders).SerialNumber);
@@ -411,7 +412,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var works = WorksSnapshot.From(1, system.ReadWorks());
 
         Assert.Equal("awaiting", Assert.Single(works.Works).Stage);
-        Assert.False(works.ContentsLeftToHost);
+        Assert.False(works.ContentsHeldByHost);
         Assert.Equal("screen", works.DesignationSource);
         Assert.Equal("screen", ConfigurationSnapshot.From(1, system.ReadScreenConfiguration()).WorkDesignationSource);
         Assert.Equal(WorkContentsHolder.System, system.WorkHostLink.WorkContents);

@@ -166,7 +166,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "notCorrectable"), notLost);
         Assert.Equal((HttpStatusCode.OK, "saved"), removed);
         Assert.Equal((HttpStatusCode.OK, "notFound"), unknown);
-        Assert.Equal("leftToHost", variety.Result); // 品種は、上位が持つ
+        Assert.Equal("hostRole", variety.Result); // 品種は、上位が持つ
         Assert.Equal(HttpStatusCode.NotFound, stocker.Status); // ストッカーの設定の窓口は、開かない
         Assert.Empty(system.ReadContainers());
         Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostWorkPlace.Outside), (await DeliveredAsync(system, 5)).Select(r => r.Content));

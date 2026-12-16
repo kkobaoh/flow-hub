@@ -138,7 +138,7 @@ C12・C13・C15 は、項目ごとの行に分けた表を、下に置いてい�
 | C13-n | M7（通信の形） | セルとしての窓口の URL、項目の名前、結果の言葉、報告の `type`、名前は 100 文字まで、運転のスタートと停止は中身を読まないこと。中身は docs/host-protocol.md「セルとしての窓口（インテグレーテッドで上位とつなぐ）」。 |
 | C13-o | M7（画面） | 頭のモード、だれが止めたか、入庫の指定のわけ、赤い帯の文言と、口の形（`hostLink` の `workHost`・`stoppedBy`、`works` の `screenDesignation`）。中身は docs/screens.md「どの画面にも出すもの」「10 ワーク」と、src/FlowHub.Api/README.md「画面へ送る様子」。画面は、古い形（項目がない）を、`none`・今までの出し分け、として読む。 |
 | C13-p | 起動してすぐの確かめ（2026-12-16） | 起動したら、すぐ報告か確かめを1回送る（決定）。**その結果が出るまでの様子は、「届いている」とみなさず「まだわからない」（`HostReach.Unconfirmed`）を足した**。このあいだ、画面の頭へは `hostConnection: connected` と同じ言葉で送る（新しい言葉は足さない。赤い帯を出さない）。インテグレーテッドで入庫の指定をするもとが「上位」なら、画面からは指定させない（上位が指定するものとして扱う）。まだわからないあいだは、長くても上位の返事を待つ時間（`External:CallTimeout`）まで。起動してから初めて届いたときは「戻った」と知らせない。初めて届かなかったときは「切れた」と知らせる。起動したときに報告が残っていれば、確かめは送らず報告を送る（届けば、そのあとの確かめは、間隔から数える）。 |
-| C13-q | スタンドアロンの設定の画面（2026-12-16） | 断りの結果 `noHostLink`、構成の様子の `upstreamDesignation`（`selectable`｜`noHostLink`。上位と連携していて `leftToHost` を送るときは `selectable`）、画面の出し方と文。中身は docs/screens.md「8 消耗品の構成」（ワークの設定の「入庫したワークに指定するのは」）と、src/FlowHub.Api/README.md「設定（appsettings の項目）」の下の説明。 |
+| C13-q | スタンドアロンの設定の画面（2026-12-16） | 断りの結果 `noHostLink`、構成の様子の `upstreamDesignation`（`selectable`｜`noHostLink`。上位と連携していて `heldByHost` を送るときは `selectable`）、画面の出し方と文。中身は docs/screens.md「8 消耗品の構成」（ワークの設定の「入庫したワークに指定するのは」）と、src/FlowHub.Api/README.md「設定（appsettings の項目）」の下の説明。 |
 
 ### C15：仕様の突き合わせの直し（2026-12-16）で、仮に決めたもの
 

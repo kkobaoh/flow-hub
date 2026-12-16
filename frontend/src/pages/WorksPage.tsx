@@ -19,7 +19,7 @@ export interface WorksPageProps {
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
   /**
-   * 画面からの入庫の指定の扱い（サーバーが決めて送る）。onScreen と standingIn（上位の代わり）なら「指定する」を出し、leftToHost なら出さない。
+   * 画面からの入庫の指定の扱い（サーバーが決めて送る）。onScreen と standingIn（上位の代わり）なら「指定する」を出し、byHost なら出さない。
    * standingIn のときは、わけを1行添える。
    */
   readonly screenDesignation: ScreenDesignation;
@@ -30,7 +30,7 @@ export interface WorksPageProps {
    * 任せていれば、上位の役割の項目と操作（レシピ・進み具合・サイズ・優先度、指定、優先度の変更、加工のリクエストの出し直し）を出さず、
    * 所在の手直しは所在だけを選ぶ。現場の操作（ID を直す、所在を直す、取り除いた）は残す。
    */
-  readonly leftToHost: boolean;
+  readonly hostRole: boolean;
   /**
    * ワークのコネクテッドの見える化（装置の様子、加工が終わる見込み、先回りの AGV、待ち時間の実績）。
    * コネクテッドでなければ（まだ届いていない、権限がないときも）、装置がないので、何も足さない。
@@ -61,7 +61,7 @@ const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのま�
 const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先度'] as const;
 
 /** 上位に任せているときに、一覧の上に出す説明。 */
-const LEFT_TO_HOST_NOTE =
+const HOST_ROLE_NOTE =
   'この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。現物と記録が合わないときの手直し（ID を直す、所在を直す、取り除いた）は、ここで行います。';
 
 /** 上位システムが指定する現場で、上位の代わりに画面で指定できるときに添える、わけ（上位とつないでいて通信が切れている／上位とつないでいない設定）。 */
@@ -88,8 +88,8 @@ export function WorksPage(props: WorksPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const close = () => setDialog(null);
   // 入庫の指定を、この画面でするか（画面で指定する現場か、上位の代わり）。上位の役割を上位に任せていれば（スタンダード・コネクテッド）、しない
-  const designatesOnScreen = !props.leftToHost && props.screenDesignation !== 'leftToHost';
-  const standingIn = !props.leftToHost && props.screenDesignation === 'standingIn';
+  const designatesOnScreen = !props.hostRole && props.screenDesignation !== 'byHost';
+  const standingIn = !props.hostRole && props.screenDesignation === 'standingIn';
   const enabled = !props.offline && !sending;
   const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry') => enabled && props.permissions.has(permission);
   const send = async (command: WorkCommand) => {
@@ -111,7 +111,7 @@ export function WorksPage(props: WorksPageProps) {
       ['workProcessingRetry', '加工のリクエストの出し直し', 'host'],
     ] as const
   )
-    .filter(([, , role]) => !props.leftToHost || role === 'floor')
+    .filter(([, , role]) => !props.hostRole || role === 'floor')
     .filter(([permission]) => !props.permissions.has(permission))
     .map(([, label]) => label);
   const run = (command: WorkCommand) => {
@@ -139,12 +139,12 @@ export function WorksPage(props: WorksPageProps) {
       {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
       <DeviceWatchSection devices={props.watch?.devices ?? []} loaders={props.watch?.loaders ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
-        {props.leftToHost ? (
-          <p className={note}>{LEFT_TO_HOST_NOTE}</p>
+        {props.hostRole ? (
+          <p className={note}>{HOST_ROLE_NOTE}</p>
         ) : (
           <p className={note}>
             ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
-            {props.screenDesignation === 'leftToHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
+            {props.screenDesignation === 'byHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
           </p>
         )}
         {standingIn && (
@@ -158,14 +158,14 @@ export function WorksPage(props: WorksPageProps) {
           </p>
         )}
         {props.works.length === 0 ? (
-          <p className={note}>{props.leftToHost ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
+          <p className={note}>{props.hostRole ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
         ) : (
           <div className="overflow-x-auto">
             {/* 狭い幅では、列をつぶさずに横へ送る（搬送の一覧と同じ） */}
             <table className="w-full min-w-[820px] border-collapse text-[15px]">
               <thead>
                 <tr>
-                  {['ID', '所在', '形', '入庫のもと', ...(props.leftToHost ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
+                  {['ID', '所在', '形', '入庫のもと', ...(props.hostRole ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
                     <th key={c} className={th}>
                       {c}
                     </th>
@@ -182,7 +182,7 @@ export function WorksPage(props: WorksPageProps) {
                     <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
                     <td className={td}>{FORM_NAMES[w.form]}</td>
                     <td className={td}>{entrySourceText(w.entrySource)}</td>
-                    {!props.leftToHost && (
+                    {!props.hostRole && (
                       <>
                         <td className={td}>{progressText(w.designation)}</td>
                         <td className={td}>{w.designation?.recipe ?? '－'}</td>
@@ -195,7 +195,7 @@ export function WorksPage(props: WorksPageProps) {
                     <td className="px-3 py-1.5">
                       <RowActions reason={null}>
                         {/* 指定と優先度の変更は、上位の役割（上位に任せていれば出さない） */}
-                        {props.leftToHost ? null : w.designation === null ? (
+                        {props.hostRole ? null : w.designation === null ? (
                           designatesOnScreen && (
                             <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
                               指定する
@@ -216,7 +216,7 @@ export function WorksPage(props: WorksPageProps) {
                             所在を直す
                           </button>
                         )}
-                        {!props.leftToHost && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
+                        {!props.hostRole && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
                           <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
                             加工のリクエストを出し直す
                           </button>
@@ -243,7 +243,7 @@ export function WorksPage(props: WorksPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'priority' && target !== null && !props.leftToHost && can('workPriority') && (
+      {dialog?.kind === 'priority' && target !== null && !props.hostRole && can('workPriority') && (
         <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} />
       )}
       {dialog?.kind === 'rename' && target !== null && can('workCorrect') && (
@@ -254,10 +254,10 @@ export function WorksPage(props: WorksPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'location' && target !== null && props.leftToHost && can('workCorrect') && (
+      {dialog?.kind === 'location' && target !== null && props.hostRole && can('workCorrect') && (
         <PlaceDialog work={target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: target.id, place })} onCancel={close} />
       )}
-      {dialog?.kind === 'location' && target !== null && !props.leftToHost && can('workCorrect') && (
+      {dialog?.kind === 'location' && target !== null && !props.hostRole && can('workCorrect') && (
         <LocationDialog
           work={target}
           loaders={props.loaders}

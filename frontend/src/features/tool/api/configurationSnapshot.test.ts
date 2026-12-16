@@ -75,11 +75,11 @@ describe('parseConfiguration', () => {
     );
   });
 
-  it('ワークの搬送が上位と連携しているとき（レシピは空、入庫の指定をするもとは leftToHost）を読む', () => {
-    const parsed = parseConfiguration({ ...wire, recipes: [], workDesignationSource: 'leftToHost' });
+  it('ワークの搬送が上位と連携しているとき（レシピは空、入庫の指定をするもとは heldByHost）を読む', () => {
+    const parsed = parseConfiguration({ ...wire, recipes: [], workDesignationSource: 'heldByHost' });
 
     expect(parsed.recipes).toEqual([]);
-    expect(parsed.workDesignationSource).toBe('leftToHost');
+    expect(parsed.workDesignationSource).toBe('heldByHost');
     // 装置のワークの設定とローダーは、今までどおり届く
     expect(parsed.deviceWorkSettings).toHaveLength(1);
     expect(parsed.loaders).toHaveLength(2);
@@ -318,7 +318,7 @@ describe('configurationNotice', () => {
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んで断られた
-    expect(configurationNotice({ kind: 'deleteRecipe', id: 'R1' }, 'leftToHost')).toBe(
+    expect(configurationNotice({ kind: 'deleteRecipe', id: 'R1' }, 'hostRole')).toBe(
       'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');

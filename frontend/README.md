@@ -61,7 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
-  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークの中身は送らず、上位の役割の操作は `leftToHost` で断る。中断した上位の頼みの搬送 #21 があり、やり直しは `leftToHost` で断って、取りやめは受ける）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=consumableStandard` を付けると、消耗品の搬送がスタンダードの現場です（入れ物 3つ：ステーション、AGV の中、所在不明。入れ物の搬送 #31。様子 `containers`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み（行の「取りやめ」で取りやめられる）。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
+  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークの中身は送らず、上位の役割の操作は `hostRole` で断る。中断した上位の頼みの搬送 #21 があり、やり直しは `hostRequested` で断って、取りやめは受ける）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=consumableStandard` を付けると、消耗品の搬送がスタンダードの現場です（入れ物 3つ：ステーション、AGV の中、所在不明。入れ物の搬送 #31。様子 `containers`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み（行の「取りやめ」で取りやめられる）。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -285,25 +285,25 @@ flowchart LR
 - ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
 - 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
-- 入庫したワークへの指定を、画面でするか（「指定する」を出すか）は、サーバーが送る `works` の `screenDesignation`（`onScreen`・`leftToHost`・`standingIn`）で決めます（`WorksPage` の `screenDesignation`。設定の `designationSource` では決めません）。
-  - `leftToHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
+- 入庫したワークへの指定を、画面でするか（「指定する」を出すか）は、サーバーが送る `works` の `screenDesignation`（`onScreen`・`byHost`・`standingIn`）で決めます（`WorksPage` の `screenDesignation`。設定の `designationSource` では決めません）。
+  - `byHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
   - 読み方は `worksSnapshot.ts` の `parseWorks` です。項目がない（項目を足す前のサーバー）ときは、`designationSource` から今までどおりに決め（`standingIn` にはしません）、`designationSource` と食い違う値は、読めない様子（例外）にします。
 - **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
   - **ワークのインテグレーテッドで上位とつないでいるとき**（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。`hostLink` に増えた `workHost` が `linked`。判定は `workHostLinked`）は、上の帯に「ワーク：インテグレーテッド（上位とつないでいる）」（`hostLinkWorkText`）と消耗品のモードを出します。運転状態が停止中なら、運転状態のとなりに、だれが止めたか（`hostLink` に増えた `stoppedBy`。`stoppedByText`）を「画面で停止（上位システムからは、スタートできません）」「上位システムが停止」と出します。`workHost` と `stoppedBy` の項目がない（項目を足す前のサーバー）ときは、`none` とみなします（今までの見た目のまま）。見本（`mockWorld.ts`）は、どれも `workHost: none`・`stoppedBy: none` です。
-  - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
+  - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workHostRole`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `hostRole`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workHostRole`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
   - 上位とつながないインテグレーテッドでは、レシピのタブの「入庫したワークに指定するのは」で「上位システム」を押せない選択肢にし、わけを1行出します（構成の様子の `upstreamDesignation` が `noHostLink`。古い形で項目がなければ `selectable`。`Choice` の `disabledOptions`）。サーバーの断り `noHostLink` は、`configurationNotice` が文にします（2026-12-16）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
-  - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
+  - サーバーが、上位の役割の操作を断った結果（`hostRole`。入庫の指定を、上位が指定する現場で断ったときも同じ）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
   - **サーバーは、上位と連携しているとき、ワークの中身を送りません**（docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2。送る形は `src/FlowHub.Api/README.md`）。画面は、その形を、型と読み方で受けます。
-    - `works`（`worksSnapshot.ts`）：一覧の印 `contentsLeftToHost`、ワークの `stage` の `leftToHost`（指定 `designation` は null）、装置の上の `phase` の `notTracked`（`locationText` は、場所だけ「装置 FR0001」を出す。要確認は、そのまま）、入庫の指定をするもとの `leftToHost` を読みます。印と、ワークの段階・入庫の指定をするもとが食い違う一覧は、読めない様子（例外）にします。印の項目がない（印を足す前のサーバー）ときは、false とみなします。
+    - `works`（`worksSnapshot.ts`）：一覧の印 `contentsHeldByHost`、ワークの `stage` の `heldByHost`（指定 `designation` は null）、装置の上の `phase` の `notTracked`（`locationText` は、場所だけ「装置 FR0001」を出す。要確認は、そのまま）、入庫の指定をするもとの `heldByHost` を読みます。印と、ワークの段階・入庫の指定をするもとが食い違う一覧は、読めない様子（例外）にします。印の項目がない（印を足す前のサーバー）ときは、false とみなします。
     - コネクテッドの例外：`watchedLocation` が、装置が「加工が終わった」と知らせたワーク（`workWatch` の装置の `finished`）だけを「（加工が終わった）」にします。ほかは、場所だけのままです。
-    - `transports`（`transportsSnapshot.ts`）：運んでいるワークの印 `contentsLeftToHost` を読み、印があれば、運ぶものを「ワーク W-1」と ID だけにします。AGV のカードの搬送は、もともとワークの ID だけです。
-    - `configuration`（`configurationSnapshot.ts`）：入庫の指定をするもとの `leftToHost` を読みます（レシピは空で届く）。
-    - `App` は、今のモード（`workLeftToHost`）に加えて、届いた様子が「上位に任せている」（`works` の `contentsLeftToHost`、`configuration` の `workDesignationSource` の `leftToHost`）なら、出さない側にそろえます（モードの様子と入れ違いに届いたときに、上位の役割の操作を出さないため）。
+    - `transports`（`transportsSnapshot.ts`）：運んでいるワークの印 `contentsHeldByHost` を読み、印があれば、運ぶものを「ワーク W-1」と ID だけにします。AGV のカードの搬送は、もともとワークの ID だけです。
+    - `configuration`（`configurationSnapshot.ts`）：入庫の指定をするもとの `heldByHost` を読みます（レシピは空で届く）。
+    - `App` は、今のモード（`workHostRole`）に加えて、届いた様子が「上位に任せている」（`works` の `contentsHeldByHost`、`configuration` の `workDesignationSource` の `heldByHost`）なら、出さない側にそろえます（モードの様子と入れ違いに届いたときに、上位の役割の操作を出さないため）。
     - 見本（`mockSnapshots.ts`）も、上位と連携している見本では、サーバーと同じ形にして送ります（世界の持ち方は変えず、送る形にするときに中身を落とす）。
-  - **中断した上位の頼みの搬送**（サーバーが送る搬送の `hostRequested`）は、やり直せない中断（`TransportStatus` の `retry: 'leftToHost'`。`transportsSnapshot.ts` の `statusOf`）にします。搬送の一覧（`DispatchPage`）は、その行に「やり直す」を出さず（`transports.ts` の `leftToHost`）、取りやめだけを出して、上位システムの次の頼みを待つ旨を出します。サーバーがやり直しを断った結果（`leftToHost`）は、`interruptedNotice` が文にします。
-  - **消耗品のスタンダード**（`hostLink` の `consumableMode` が `standard`。判定は `consumableLeftToHost`。2026-12-16。文は docs/screens.md）：消耗品の検索と手入力の画面（キー `consumables`）は、消耗品の記録の代わりに、入れ物の一覧（`pages/ContainersPage.tsx`。様子 `containers`、読み方と送り方は `features/tool/api/containers.ts`）を出します。所在不明か AGV の中の入れ物の所在を直す（ステーションか装置を選ぶ）、取り除いた、を `ServerLink` の `operateContainers` で送ります（`POST /consumables/containers/{id}/location`・`remove`。パーミッションは `consumableCorrect`）。装置とストッカー・ステーションの在庫の画面は、上位が受け持つことだけを出します。消耗品の構成の画面は、品種のタブを出しません（`ToolSettingsPage` の `consumableLeftToHost`、`shownTabs`）。モードが届くまでは、消耗品の検索と手入力の画面は「読み込んでいます」のままです。搬送の一覧は、入れ物の搬送（`purpose: 'container'`）を「入れ物」の種類で、運ぶもの「入れ物 P-1（種類）」で出します（`transportsSnapshot.ts`）。見本は `?host=consumableStandard`。
+  - **中断した上位の頼みの搬送**（サーバーが送る搬送の `hostRequested`）は、やり直せない中断（`TransportStatus` の `retry: 'hostRequested'`。`transportsSnapshot.ts` の `statusOf`）にします。搬送の一覧（`DispatchPage`）は、その行に「やり直す」を出さず（`transports.ts` の `hostRequestedSuspension`）、取りやめだけを出して、上位システムの次の頼みを待つ旨を出します。サーバーがやり直しを断った結果（`hostRequested`）は、`interruptedNotice` が文にします。
+  - **消耗品のスタンダード**（`hostLink` の `consumableMode` が `standard`。判定は `consumableHostRole`。2026-12-16。文は docs/screens.md）：消耗品の検索と手入力の画面（キー `consumables`）は、消耗品の記録の代わりに、入れ物の一覧（`pages/ContainersPage.tsx`。様子 `containers`、読み方と送り方は `features/tool/api/containers.ts`）を出します。所在不明か AGV の中の入れ物の所在を直す（ステーションか装置を選ぶ）、取り除いた、を `ServerLink` の `operateContainers` で送ります（`POST /consumables/containers/{id}/location`・`remove`。パーミッションは `consumableCorrect`）。装置とストッカー・ステーションの在庫の画面は、上位が受け持つことだけを出します。消耗品の構成の画面は、品種のタブを出しません（`ToolSettingsPage` の `consumableHostRole`、`shownTabs`）。モードが届くまでは、消耗品の検索と手入力の画面は「読み込んでいます」のままです。搬送の一覧は、入れ物の搬送（`purpose: 'container'`）を「入れ物」の種類で、運ぶもの「入れ物 P-1（種類）」で出します（`transportsSnapshot.ts`）。見本は `?host=consumableStandard`。
 - **ワークのコネクテッドの見える化**（docs/domain/host-link.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
   - `workWatchOf` は、届く前も、空のものとして返します。どの画面も、中身がなければ何も足しません（スタンダード・インテグレーテッドの見た目を変えない）。
   - ワークの画面（`WorksPage` の `watch`）は、一覧の上に「装置とローダーの様子」の欄（`features/work/DeviceWatch.tsx` の `DeviceWatchSection`）を出します。装置のカードのあとに、ローダーのカード（`LoaderWatchSummary`：出庫を受け入れできるか、入庫して運ばれるのを待っているワーク、知らせをまだ受けていないこと。様子の札は `loaderConditions`）を並べます（2026-12-15。ローダーは、マップに描いていないので、地図には出しません）。1台ぶんの中身（`DeviceWatchSummary`：様子の札（`deviceConditions`。知らせをまだ受けていないことは、装置の `acceptSignals`・`finishSignals` から、知らせの種類ごとに出す。説明の文は `neverHeardNotes`）、加工中と取り待ちのワーク、加工が終わる見込み、先回りの AGV、待ち時間の実績）は、地図の装置のカード（`EquipmentCard` の `work`）でも同じものを使います。一覧の所在は、装置が「加工が終わった」と知らせたワークだけ、装置の知らせに合わせます（`watchedLocation`。ほかは、場所だけ）。
@@ -380,7 +380,7 @@ classDiagram
         搬送元から搬送先・運ぶもの・必要時刻・
         AGV・段階・許可を断ったわけ
         （中断は、やり直せるか：allowed・
-        duringTransfer・leftToHost）
+        duringTransfer・hostRequested）
     }
     class WorksSnapshot {
         <<features/work/api/worksSnapshot>>
@@ -390,8 +390,8 @@ classDiagram
         所在を直すときに選べるローダーと装置
         designationSource 指定するのはだれか
         screenDesignation 画面からの指定の扱い
-        （onScreen・leftToHost・standingIn）
-        contentsLeftToHost 中身を上位が持つか
+        （onScreen・byHost・standingIn）
+        contentsHeldByHost 中身を上位が持つか
     }
     class WorkView {
         id・temporary 仮の ID か

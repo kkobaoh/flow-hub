@@ -133,7 +133,7 @@ flowchart LR
 - **入庫したとき**（`OnWorkEnteredAsync`）：覚えた指定があれば当て、「入庫した（指定済み）」と「指定を受けた」を報告します。当てられなければ、「入庫した（指定を待っている）」と「指定を断った」（`HostDesignationRefusedReport`）を報告して、覚えた指定を使い終わりにします（`HostDesignationStatus.RefusedAtEntry`）。覚えた指定がなければ、「入庫した（指定を待っている）」だけです。仮の ID を付けたワークは、仮の ID で報告し、覚えた指定は当てません。
 - **指定の取り消し**（判断は `HostDesignationRules.DecideCancel`）：入庫の指定をするもとが「画面」の現場では断ります。入庫を待って覚えた指定があれば捨て（`HostDesignationStatus.Canceled`）、なければ、ワークの記録に取り消しを頼みます（`IWorkLedger.WithdrawDesignationAsync`。もう運び始めていたら `AlreadyMoving`）。
 - **運転のスタートと停止**（判断は `HostOperationRules`）：だれが止めたか（`HostOperationHold`：`Running`・`StoppedByPerson`・`StoppedByHost`）を、メモリーにだけ持ちます（起動のときは、人が止めたもの）。上位からのスタートは、人が止めたものなら断ります（`HostStartResult.StoppedByPerson`）。上位が止めたあとに人が画面で停止を押したら、人が止めたものにします。スタートから停止に変わったときだけ、全体の状態として報告します。スタートの知らせ（配車のイベント）が届く前に停止になったら、先に「スタート → 停止」と報告し、遅れて届いた知らせでは重ねません。
-- **画面からの指定**（判断は Contracts の `HostScreenDesignationRules.Decide`。組み立ても、上位とつながないときの判断に使うので、公開しています）：結果は `HostScreenDesignation`（画面で指定する `OnScreen`、上位が指定する `LeftToHost`、上位の代わりに画面で指定できる `StandingIn`）。上位の代わりに指定するときは、ワークの記録の「上位システムの側からの指定」の口を使います。指定できたら、「指定を受けた（画面で）」と報告します（切れているあいだは、帳面にたまります）。
+- **画面からの指定**（判断は Contracts の `HostScreenDesignationRules.Decide`。組み立ても、上位とつながないときの判断に使うので、公開しています）：結果は `HostScreenDesignation`（画面で指定する `OnScreen`、上位が指定する `ByHost`、上位の代わりに画面で指定できる `StandingIn`）。上位の代わりに指定するときは、ワークの記録の「上位システムの側からの指定」の口を使います。指定できたら、「指定を受けた（画面で）」と報告します（切れているあいだは、帳面にたまります）。
 - **報告にする決まり**（`HostCellReports.OfMove`）：ワークの所在（装置の上の加工の段階も）が変わったら、搬送の様子（積んだ、降ろした）、所在の変化、工程の進み具合（始まった、終わった）か出庫できる、警報（要確認、所在不明）の順に報告にします。搬送の終わり（終わった、中断した、取りやめた）は、積んだと報告した搬送だけを、同じ搬送の番号とワークの ID で報告します（積む前に終わった搬送は、報告しません）。同じイベント（同じ `EventId`）がもう一度届いても、報告を重ねません。
 - 判断のわけは、イベント（`HostCellDecided`。種類は `HostCellDecisionKind`）に添え、組み立てがログに残します。
 
@@ -225,7 +225,7 @@ classDiagram
     }
     class HostScreenDesignationRules {
         <<判断。Contracts>>
-        Decide(source, connection) OnScreen・LeftToHost・StandingIn
+        Decide(source, connection) OnScreen・ByHost・StandingIn
     }
     class HostCellReports {
         <<判断。出来事を、セルとしての報告にする>>

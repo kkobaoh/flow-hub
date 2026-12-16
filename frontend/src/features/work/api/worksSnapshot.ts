@@ -91,7 +91,7 @@ export function entrySourceText(source: WorkEntrySource): string {
 
 /**
  * ワーク1個。designation が null なら、指定がない：指定を待っているか、ワークの中身を上位が持っている
- * （どちらかは、一覧の contentsLeftToHost で決まる。1つの一覧に、両方は混ざらない）。
+ * （どちらかは、一覧の contentsHeldByHost で決まる。1つの一覧に、両方は混ざらない）。
  */
 export interface WorkView {
   readonly id: string;
@@ -117,7 +117,7 @@ export interface WorksSnapshot extends Versioned {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
-  /** 入庫したワークに指定するのはだれか（設定。leftToHost は、ワークの中身を上位が持つので、指定そのものがない）。画面で指定できるかは、screenDesignation で決める。 */
+  /** 入庫したワークに指定するのはだれか（設定。heldByHost は、ワークの中身を上位が持つので、指定そのものがない）。画面で指定できるかは、screenDesignation で決める。 */
   readonly designationSource: WorkDesignationSource;
   /** 画面からの入庫の指定を、どう扱うか。「指定する」を出すかは、これで決める（designationSource では決めない）。 */
   readonly screenDesignation: ScreenDesignation;
@@ -125,19 +125,19 @@ export interface WorksSnapshot extends Versioned {
    * ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を上位が持っていて、サーバーが送っていないか
    * （ワークの搬送が上位と連携しているとき）。true なら、どのワークも指定がなく、レシピとサイズの一覧は空で届く。
    */
-  readonly contentsLeftToHost: boolean;
+  readonly contentsHeldByHost: boolean;
 }
 
 /** ワークの一覧に付いてくる、入庫の指定をするもと（サーバーの言葉）。 */
-export type WorkDesignationSource = 'screen' | 'upstream' | 'leftToHost';
+export type WorkDesignationSource = 'screen' | 'upstream' | 'heldByHost';
 
 /**
  * 画面からの入庫の指定の扱い（サーバーの言葉。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
  * - onScreen：画面で指定する。
- * - leftToHost：上位システムが指定するので、画面からは指定しない（ワークの中身を上位が持つときも）。
+ * - byHost：上位システムが指定するので、画面からは指定しない（ワークの中身を上位が持つときも）。
  * - standingIn：上位システムが指定する現場だが、上位の代わりに画面で指定できる（上位との通信が切れているあいだ、または、上位とつないでいない設定のとき）。
  */
-export type ScreenDesignation = 'onScreen' | 'leftToHost' | 'standingIn';
+export type ScreenDesignation = 'onScreen' | 'byHost' | 'standingIn';
 
 /** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
 export function isAbnormal(work: WorkView): boolean {
@@ -220,10 +220,10 @@ function entrySourceOf(value: unknown, id: string): WorkEntrySource {
 }
 
 /**
- * ワーク1個を読む。contentsLeftToHost（一覧の印）が true なら、どのワークも段階は leftToHost（中身を送らない）、
+ * ワーク1個を読む。contentsHeldByHost（一覧の印）が true なら、どのワークも段階は heldByHost（中身を送らない）、
  * false なら awaiting か designated でなければならない（食い違っていれば、読めない様子として例外にする）。
  */
-function workOf(value: unknown, contentsLeftToHost: boolean): WorkView {
+function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
   if (!isRecord(value)) {
     throw new TypeError('ワークの形が正しくありません。');
   }
@@ -233,10 +233,10 @@ function workOf(value: unknown, contentsLeftToHost: boolean): WorkView {
     throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
   }
   const stage = value.stage;
-  if (stage !== 'awaiting' && stage !== 'designated' && stage !== 'leftToHost') {
+  if (stage !== 'awaiting' && stage !== 'designated' && stage !== 'heldByHost') {
     throw new TypeError(`ワーク ${id} の進み具合が正しくありません（${String(stage)}）。`);
   }
-  if ((stage === 'leftToHost') !== contentsLeftToHost) {
+  if ((stage === 'heldByHost') !== contentsHeldByHost) {
     throw new TypeError(`ワーク ${id} の進み具合（${stage}）が、ワークの中身を上位が持つかの印と合いません。`);
   }
   const priority = value.priority;
@@ -269,21 +269,21 @@ export function parseWorks(value: unknown): WorksSnapshot {
   if (!isRecord(value) || !Array.isArray(value.works)) {
     throw new TypeError('ワークの一覧の形が正しくありません。');
   }
-  const contentsLeftToHost = contentsFlag(value.contentsLeftToHost);
+  const contentsHeldByHost = contentsFlag(value.contentsHeldByHost);
   const designationSource = designationSourceOf(value.designationSource);
-  if ((designationSource === 'leftToHost') !== contentsLeftToHost) {
+  if ((designationSource === 'heldByHost') !== contentsHeldByHost) {
     throw new TypeError(`入庫の指定をするもと（${designationSource}）が、ワークの中身を上位が持つかの印と合いません。`);
   }
   return {
     version: parseVersion(value.version, 'ワークの一覧'),
-    works: value.works.map((w: unknown) => workOf(w, contentsLeftToHost)),
+    works: value.works.map((w: unknown) => workOf(w, contentsHeldByHost)),
     recipes: texts(value.recipes, 'レシピ'),
     sizes: texts(value.sizes, 'サイズ'),
     loaders: texts(value.loaders, 'ローダー'),
     devices: texts(value.devices, '装置'),
     designationSource,
     screenDesignation: screenDesignationOf(value.screenDesignation, designationSource),
-    contentsLeftToHost,
+    contentsHeldByHost,
   };
 }
 
@@ -294,12 +294,12 @@ export function parseWorks(value: unknown): WorksSnapshot {
  */
 function screenDesignationOf(value: unknown, source: WorkDesignationSource): ScreenDesignation {
   if (value === undefined) {
-    return source === 'screen' ? 'onScreen' : 'leftToHost';
+    return source === 'screen' ? 'onScreen' : 'byHost';
   }
-  if (value !== 'onScreen' && value !== 'leftToHost' && value !== 'standingIn') {
+  if (value !== 'onScreen' && value !== 'byHost' && value !== 'standingIn') {
     throw new TypeError(`画面からの入庫の指定の扱いが正しくありません（${String(value)}）。`);
   }
-  const fits = source === 'screen' ? value === 'onScreen' : source === 'upstream' ? value !== 'onScreen' : value === 'leftToHost';
+  const fits = source === 'screen' ? value === 'onScreen' : source === 'upstream' ? value !== 'onScreen' : value === 'byHost';
   if (!fits) {
     throw new TypeError(`画面からの入庫の指定の扱い（${value}）が、入庫の指定をするもと（${source}）と合いません。`);
   }
@@ -318,7 +318,7 @@ function contentsFlag(value: unknown): boolean {
 }
 
 function designationSourceOf(value: unknown): WorkDesignationSource {
-  if (value !== 'screen' && value !== 'upstream' && value !== 'leftToHost') {
+  if (value !== 'screen' && value !== 'upstream' && value !== 'heldByHost') {
     throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
   }
   return value;
@@ -355,9 +355,8 @@ const SERVER_RESULTS = [
   'refused',
   'noReply',
   'notNeedsCheck',
-  'designatedByUpstream',
   'entrySourceNotLoader',
-  'leftToHost',
+  'hostRole',
 ] as const;
 
 /** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden・notFound・invalid は断られた（403・404・400）、failed は応答がない。 */
@@ -424,10 +423,11 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
       return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
     case 'noReply':
       return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
-    case 'designatedByUpstream':
-      return 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。';
-    case 'leftToHost':
-      return 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
+    case 'hostRole':
+      // 上位の役割の操作を断った。指定は、上位が指定する現場で、上位とつながり直した直後に入れ違いに送ったときにも届く
+      return kind === 'designate'
+        ? 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。'
+        : 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
     case 'notNeedsCheck':
       return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした。表示を確かめてください。';
     case 'notFound':

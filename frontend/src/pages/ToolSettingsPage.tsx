@@ -22,12 +22,12 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
    * ワークの搬送が上位と連携していて（スタンダード・コネクテッド）、上位の役割を上位に任せているか（docs/domain/host-link.md「上位と連携するときの画面」）。
    * 任せていれば、レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。
    */
-  readonly workLeftToHost: boolean;
+  readonly workHostRole: boolean;
   /**
    * 消耗品の搬送がスタンダードで、消耗品の上位の役割を上位に任せているか（docs/domain/host-link.md「消耗品のスタンダード」）。
    * 任せていれば、品種のタブ（品種と入庫の予定）を出さない。省くと、任せていない。
    */
-  readonly consumableLeftToHost?: boolean;
+  readonly consumableHostRole?: boolean;
   /**
    * 消耗品の構成とワークの設定の操作（加える・変える・消す）を、サーバーへ送る。断られたら、その理由の文を返す（受け付けたら null）。
    * 加えるか変えるかは、操作の kind で分ける（addDevice・editDevice など）。
@@ -37,8 +37,8 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
 
 const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
 const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
-const WORK_LEFT_TO_HOST = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
-const CONSUMABLE_LEFT_TO_HOST = 'この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。';
+const WORK_HOST_ROLE = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
+const CONSUMABLE_HOST_ROLE = 'この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。';
 
 /** タブごとの部品（pages/tool-settings/）。 */
 function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
@@ -73,9 +73,9 @@ function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
  * 消耗品の構成（docs/screens.md の「8 消耗品の構成」）。加工の種類、品種、装置、ステーション、ワークの設定を登録する。
  * タブを選び、送っている途中か、断られた理由を持つ。タブの中身は、タブごとの部品（pages/tool-settings/）。
  */
-export function ToolSettingsPage({ permissions, offline, workLeftToHost, consumableLeftToHost = false, onOperate, ...data }: ToolSettingsPageProps) {
+export function ToolSettingsPage({ permissions, offline, workHostRole, consumableHostRole = false, onOperate, ...data }: ToolSettingsPageProps) {
   const [chosen, setTab] = useState<Tab>('process');
-  const tabs = shownTabs(workLeftToHost, consumableLeftToHost);
+  const tabs = shownTabs(workHostRole, consumableHostRole);
   // 開いていたタブを出さなくなったら（上位に任せることになった）、最初のタブを出す
   const tab = tabs.some(([key]) => key === chosen) ? chosen : 'process';
   const actions = tabActions(tab, permissions);
@@ -109,8 +109,8 @@ export function ToolSettingsPage({ permissions, offline, workLeftToHost, consuma
     <>
       {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
       {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
-      {workLeftToHost && <p className="m-0 text-sm text-ink-muted">{WORK_LEFT_TO_HOST}</p>}
-      {consumableLeftToHost && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_LEFT_TO_HOST}</p>}
+      {workHostRole && <p className="m-0 text-sm text-ink-muted">{WORK_HOST_ROLE}</p>}
+      {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_HOST_ROLE}</p>}
       <div role="tablist" aria-label="登録するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
         {tabs.map(([key, label]) => (
           <button

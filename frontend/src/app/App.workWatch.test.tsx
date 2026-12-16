@@ -42,9 +42,9 @@ const works: WorksSnapshot = {
   sizes: [],
   loaders: ['LD0001'],
   devices: ['AA0001', 'BB0001'],
-  designationSource: 'leftToHost',
-  screenDesignation: 'leftToHost',
-  contentsLeftToHost: true,
+  designationSource: 'heldByHost',
+  screenDesignation: 'byHost',
+  contentsHeldByHost: true,
 };
 
 const watch = (): WorkWatchSnapshot => ({

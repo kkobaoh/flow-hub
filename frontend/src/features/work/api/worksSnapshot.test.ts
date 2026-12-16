@@ -67,15 +67,15 @@ describe('parseWorks', () => {
   });
 
   describe('ワークの搬送が上位と連携しているとき（サーバーは、ワークの中身を送らない）', () => {
-    /** サーバーが送る形：段階は leftToHost、中身は null と 0、装置の上は notTracked（要確認は、そのまま）。 */
-    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'leftToHost', location: { kind: 'device', device: 'FR0001', phase: 'notTracked' } };
-    const hostWire = { ...wire, works: [hostWork, { ...hostWork, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } }], recipes: [], sizes: [], designationSource: 'leftToHost', contentsLeftToHost: true };
+    /** サーバーが送る形：段階は heldByHost、中身は null と 0、装置の上は notTracked（要確認は、そのまま）。 */
+    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'heldByHost', location: { kind: 'device', device: 'FR0001', phase: 'notTracked' } };
+    const hostWire = { ...wire, works: [hostWork, { ...hostWork, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } }], recipes: [], sizes: [], designationSource: 'heldByHost', contentsHeldByHost: true };
 
     it('中身を上位が持つ印と、装置の上の「場所だけ」と、入庫の指定をするもとの「上位に任せている」を読む', () => {
       const parsed = parseWorks(hostWire);
 
-      expect(parsed.contentsLeftToHost).toBe(true);
-      expect(parsed.designationSource).toBe('leftToHost');
+      expect(parsed.contentsHeldByHost).toBe(true);
+      expect(parsed.designationSource).toBe('heldByHost');
       expect(parsed.recipes).toEqual([]);
       expect(parsed.works.map((w) => [w.id, w.designation, w.location])).toEqual([
         ['W-9', null, { kind: 'device', device: 'FR0001', phase: 'notTracked' }],
@@ -84,41 +84,41 @@ describe('parseWorks', () => {
     });
 
     it('インテグレーテッドでは、印は false。印の項目がない古いサーバーでも、false とみなす', () => {
-      expect(parseWorks({ ...wire, contentsLeftToHost: false }).contentsLeftToHost).toBe(false);
-      expect(parseWorks(wire).contentsLeftToHost).toBe(false);
+      expect(parseWorks({ ...wire, contentsHeldByHost: false }).contentsHeldByHost).toBe(false);
+      expect(parseWorks(wire).contentsHeldByHost).toBe(false);
     });
 
     it.each([
       ['印があるのに、指定を待っているワークがある', { ...hostWire, works: [{ ...hostWork, stage: 'awaiting' }] }],
-      ['印がないのに、中身を上位が持つワークがある', { ...hostWire, contentsLeftToHost: false, designationSource: 'screen' }],
+      ['印がないのに、中身を上位が持つワークがある', { ...hostWire, contentsHeldByHost: false, designationSource: 'screen' }],
       ['印があるのに、入庫の指定をするもとが画面', { ...hostWire, designationSource: 'screen' }],
-      ['印がないのに、入庫の指定をするもとが上位に任せている', { ...wire, designationSource: 'leftToHost' }],
-      ['印が真偽でない', { ...hostWire, contentsLeftToHost: 'yes' }],
+      ['印がないのに、入庫の指定をするもとが上位に任せている', { ...wire, designationSource: 'heldByHost' }],
+      ['印が真偽でない', { ...hostWire, contentsHeldByHost: 'yes' }],
     ])('印と中身が食い違っていれば、例外にする（%s）', (_, value) => {
       expect(() => parseWorks(value)).toThrow();
     });
   });
 
   describe('画面からの入庫の指定の扱い（screenDesignation）', () => {
-    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'leftToHost' };
-    const hostWire = { ...wire, works: [hostWork], recipes: [], sizes: [], designationSource: 'leftToHost', contentsLeftToHost: true };
+    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'heldByHost' };
+    const hostWire = { ...wire, works: [hostWork], recipes: [], sizes: [], designationSource: 'heldByHost', contentsHeldByHost: true };
 
     it('画面で指定する、上位に任せる、上位の代わりに画面で指定できる、を読む', () => {
       expect(parseWorks({ ...wire, screenDesignation: 'onScreen' }).screenDesignation).toBe('onScreen');
-      expect(parseWorks({ ...wire, designationSource: 'upstream', screenDesignation: 'leftToHost' }).screenDesignation).toBe('leftToHost');
+      expect(parseWorks({ ...wire, designationSource: 'upstream', screenDesignation: 'byHost' }).screenDesignation).toBe('byHost');
       expect(parseWorks({ ...wire, designationSource: 'upstream', screenDesignation: 'standingIn' }).screenDesignation).toBe('standingIn');
-      expect(parseWorks({ ...hostWire, screenDesignation: 'leftToHost' }).screenDesignation).toBe('leftToHost');
+      expect(parseWorks({ ...hostWire, screenDesignation: 'byHost' }).screenDesignation).toBe('byHost');
     });
 
     it('項目がない（足す前のサーバー）ときは、入庫の指定をするもとから、今までどおりに決める（上位の代わりに指定できる、とはしない）', () => {
       expect(parseWorks(wire).screenDesignation).toBe('onScreen');
-      expect(parseWorks({ ...wire, designationSource: 'upstream' }).screenDesignation).toBe('leftToHost');
-      expect(parseWorks(hostWire).screenDesignation).toBe('leftToHost');
+      expect(parseWorks({ ...wire, designationSource: 'upstream' }).screenDesignation).toBe('byHost');
+      expect(parseWorks(hostWire).screenDesignation).toBe('byHost');
     });
 
     it.each([
       ['知らない値', { ...wire, screenDesignation: 'anyone' }],
-      ['画面で指定する現場なのに、上位に任せる', { ...wire, screenDesignation: 'leftToHost' }],
+      ['画面で指定する現場なのに、上位に任せる', { ...wire, screenDesignation: 'byHost' }],
       ['画面で指定する現場なのに、上位の代わり', { ...wire, screenDesignation: 'standingIn' }],
       ['上位が指定する現場なのに、画面で指定する', { ...wire, designationSource: 'upstream', screenDesignation: 'onScreen' }],
       ['ワークの中身を上位が持つのに、画面で指定する', { ...hostWire, screenDesignation: 'onScreen' }],
@@ -205,14 +205,14 @@ describe('workRequest（上位と連携しているときの、所在だけの�
     });
   });
 
-  it('サーバーが「上位に任せている」と断った結果（leftToHost）を読み、そのことを知らせる', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(Response.json({ result: 'leftToHost' })));
+  it('サーバーが「上位に任せている」と断った結果（hostRole）を読み、そのことを知らせる', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(Response.json({ result: 'hostRole' })));
     try {
-      expect(await sendWorkCommand('', { kind: 'priority', work: 'W-1', priority: 1 }, 1000)).toBe('leftToHost');
+      expect(await sendWorkCommand('', { kind: 'priority', work: 'W-1', priority: 1 }, 1000)).toBe('hostRole');
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(workNotice('leftToHost')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
+    expect(workNotice('hostRole')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
   });
 });
 
@@ -242,6 +242,6 @@ describe('workRequest', () => {
   });
 
   it('上位システムが指定する現場で、画面からの指定をサーバーが断ったら（上位とつながり直した直後など）、そのことを出す', () => {
-    expect(workNotice('designatedByUpstream', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
+    expect(workNotice('hostRole', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。');
   });
 });

@@ -156,7 +156,7 @@ export function stoppedByText(indicator: HostLinkIndicator, run: 'running' | 'st
  * ワークの、上位の役割の画面と操作（レシピ、入庫の指定、優先度の変更、加工のリクエストの出し直し、入庫の指定をするもとの設定）を、
  * 上位に任せて出さないか（docs/domain/host-link.md「上位と連携するときの画面」）。届くまでは、わからない（null。出すとも出さないとも決めない）。
  */
-export function workLeftToHost(indicator: HostLinkIndicator): boolean | null {
+export function workHostRole(indicator: HostLinkIndicator): boolean | null {
   return indicator.kind === 'unknown' ? null : indicator.work !== 'integrated';
 }
 
@@ -164,6 +164,6 @@ export function workLeftToHost(indicator: HostLinkIndicator): boolean | null {
  * 消耗品の、上位の役割の画面と操作（品種と入庫の予定、ストッカーの設定、ステーションの在庫、ステーションの選び方）を、上位に任せて出さないか
  * （消耗品のスタンダード。docs/domain/host-link.md「消耗品のスタンダード」）。届くまでは、わからない（null）。
  */
-export function consumableLeftToHost(indicator: HostLinkIndicator): boolean | null {
+export function consumableHostRole(indicator: HostLinkIndicator): boolean | null {
   return indicator.kind === 'unknown' ? null : indicator.consumable !== 'integrated';
 }

@@ -126,7 +126,7 @@ public sealed class WorkCellRunTests
         var source = site.Server.WorkSettings.DesignationSource();
 
         // つながっているあいだは、画面から指定できない（上位が指定する現場）
-        Assert.Equal(HostScreenDesignation.LeftToHost, site.Server.WorkHostLink.ScreenDesignation(source));
+        Assert.Equal(HostScreenDesignation.ByHost, site.Server.WorkHostLink.ScreenDesignation(source));
         Assert.Equal(DesignationResult.DesignatedByUpstream, await site.Server.WorkHostLink.DesignateOnScreenAsync(site.Server.WorkLedger, source, W1, R1, Size12, WorkPriority.None, Token));
         var delivered = site.Reports.Count;
 
@@ -150,7 +150,7 @@ public sealed class WorkCellRunTests
         Assert.Equal([new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen)], ReportsOf<HostWorkDesignatedReport>(site));
         Assert.Equal(4, ReportsOf<HostProcessStepReport>(site).Count());
         Assert.Equal(Enumerable.Range(1, site.Reports.Count).Select(i => (long)i), site.Reports.Select(r => r.Sequence));
-        Assert.Equal(HostScreenDesignation.LeftToHost, site.Server.WorkHostLink.ScreenDesignation(source)); // つながったら、画面からは、また指定できない
+        Assert.Equal(HostScreenDesignation.ByHost, site.Server.WorkHostLink.ScreenDesignation(source)); // つながったら、画面からは、また指定できない
     }
 
     [Fact]

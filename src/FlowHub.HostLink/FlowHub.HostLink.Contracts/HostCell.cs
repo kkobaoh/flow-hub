@@ -173,7 +173,7 @@ public enum HostScreenDesignation
     OnScreen,
 
     /// <summary>上位が指定する（画面からは指定しない）。</summary>
-    LeftToHost,
+    ByHost,
 
     /// <summary>
     /// 上位が指定する現場だが、上位の代わりに、画面で指定できる（上位との通信が切れているあいだ。上位とつながない設定で、もとが「上位」になっているとき）。
@@ -196,7 +196,7 @@ public static class HostScreenDesignationRules
         (DesignationSource.Screen, HostCellConnection.NoHost or HostCellConnection.Connected or HostCellConnection.Disconnected or HostCellConnection.Unconfirmed) => HostScreenDesignation.OnScreen,
 
         // 起動してすぐの、まだわからないあいだは、切れているとみなさない（上位が指定するかもしれないので、画面で指定できるようにしない）
-        (DesignationSource.Upstream, HostCellConnection.Connected or HostCellConnection.Unconfirmed) => HostScreenDesignation.LeftToHost,
+        (DesignationSource.Upstream, HostCellConnection.Connected or HostCellConnection.Unconfirmed) => HostScreenDesignation.ByHost,
         (DesignationSource.Upstream, HostCellConnection.NoHost or HostCellConnection.Disconnected) => HostScreenDesignation.StandingIn,
         _ => throw new ArgumentOutOfRangeException(nameof(source), (source, connection), "決めていない値の、入庫の指定をするもとか、上位との通信の様子です。"),
     };

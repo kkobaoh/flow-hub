@@ -90,11 +90,11 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     ]);
     expect(last('onWorks').loaders).toEqual(['LD0001']);
 
-    expect(await link.operateWorks({ kind: 'designate', work: 'W-0201', recipe: 'R-STD', size: '12インチ', priority: null })).toBe('leftToHost');
-    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('leftToHost');
-    expect(await link.operateWorks({ kind: 'retryProcessing', work: 'W-0201' })).toBe('leftToHost');
-    expect(await link.operateConfiguration({ kind: 'deleteRecipe', id: 'R-STD' })).toBe('leftToHost');
-    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('leftToHost');
+    expect(await link.operateWorks({ kind: 'designate', work: 'W-0201', recipe: 'R-STD', size: '12インチ', priority: null })).toBe('hostRole');
+    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('hostRole');
+    expect(await link.operateWorks({ kind: 'retryProcessing', work: 'W-0201' })).toBe('hostRole');
+    expect(await link.operateConfiguration({ kind: 'deleteRecipe', id: 'R-STD' })).toBe('hostRole');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('hostRole');
 
     expect(await link.operateWorks({ kind: 'place', work: 'W-0201', place: { kind: 'loader', serialNumber: 'LD0001' } })).toBe('notAbnormal');
     expect(await link.operateWorks({ kind: 'place', work: 'W-0202', place: { kind: 'device', serialNumber: 'BB0001' } })).toBe('corrected');
@@ -108,14 +108,14 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'screen' })).toBe('saved');
   });
 
-  it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（leftToHost）、取りやめは受ける', async () => {
+  it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（hostRequested）、取りやめは受ける', async () => {
     const { link, last } = connect(createMockWorld('standard'));
     const interrupted = () => last('onTransports').transports.filter((t) => t.stage === 'interrupted');
     expect(interrupted().map((t) => [t.id, t.hostRequested])).toEqual([[21, true]]);
     // 上位の頼みでない搬送（消耗品）は、今までどおり
     expect(last('onTransports').transports.filter((t) => t.id !== 21).every((t) => !t.hostRequested)).toBe(true);
 
-    expect(await link.retryTransport(21)).toBe('leftToHost');
+    expect(await link.retryTransport(21)).toBe('hostRequested');
     expect(interrupted()).toHaveLength(1); // 何も変えていない
 
     expect(await link.cancelInterruptedTransport(21)).toBe('canceled');
@@ -149,7 +149,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(watch.prepositions.map((p) => [p.deviceSerialNumber, p.agv, p.workId, p.basis.kind])).toEqual([['AA0001', 'AG0002', 'W-0201', 'forecast']]);
     expect(last('onAgvs').agvs.find((a) => a.id === 'AG0002')).toMatchObject({ panel: 'P6', control: 'auto' });
     // 上位の役割の操作は、スタンダードと同じく断る
-    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('leftToHost');
+    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('hostRole');
   });
 
   it('コネクテッドの見本は、待たせている上位の頼みを取りやめられる（取りやめたら、待っている一覧から消え、メッセージに残る）', async () => {

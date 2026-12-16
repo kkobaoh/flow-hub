@@ -13,7 +13,7 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 /// <remarks>
 /// - 指定：<c>POST /works/{id}/designate</c>（<c>{ "recipe", "size", "priority" }</c>。priority は 1 以上の整数か、なしで順位なし）。
-///   結果は <c>designated</c>、<c>notFound</c>、<c>alreadyDesignated</c>、<c>recipeNotFound</c>、<c>sizeNotFound</c>、<c>inputFormMismatch</c>、<c>outputFormMismatch</c>、<c>designatedByUpstream</c>（上位システムが指定する現場）、
+///   結果は <c>designated</c>、<c>notFound</c>、<c>alreadyDesignated</c>、<c>recipeNotFound</c>、<c>sizeNotFound</c>、<c>inputFormMismatch</c>、<c>outputFormMismatch</c>、<c>hostRole</c>（上位システムが指定する現場）、
 ///   <c>entrySourceNotLoader</c>（入庫のもとがローダーでないワーク。出庫先が決まらない）。
 /// - 優先度の変更：<c>POST /works/{id}/priority</c>（<c>{ "priority" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notDesignated</c>。
 /// - 仮の ID を直す：<c>POST /works/{id}/rename</c>（<c>{ "id" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notTemporary</c>、<c>alreadyRegistered</c>。
@@ -23,7 +23,7 @@ namespace FlowHub.Api.Composition;
 ///   ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、所在だけを直す（<c>{ "kind": "loader" | "device", "serialNumber" }</c>。レシピを持たないので、phase と completedSteps は受け付けず、添えてあれば 400）。
 ///   結果は <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>placeNotConfigured</c>。装置の上は「加工中」として持つ。所在の変化は、上位へ報告する。
 /// - 加工のリクエストの出し直し：<c>POST /works/{id}/retry-processing</c>。<c>accepted</c>、<c>refused</c>、<c>noReply</c>、<c>notFound</c>、<c>notNeedsCheck</c>。
-/// - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を断り、<c>leftToHost</c> を返す（何も変えていない）。
+/// - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド）は、上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を断り、<c>hostRole</c> を返す（何も変えていない）。
 ///   現場の操作（仮の ID を直す、取り除いた、所在の手直し）は受ける。
 /// - 名前が空、優先度が 1 未満：400（何も変えていない）。ワークの閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
@@ -61,7 +61,7 @@ internal static partial class WorkEndpoints
                 DesignationResult.SizeNotFound => "sizeNotFound",
                 DesignationResult.InputFormMismatch => "inputFormMismatch",
                 DesignationResult.OutputFormMismatch => "outputFormMismatch",
-                DesignationResult.DesignatedByUpstream => "designatedByUpstream",
+                DesignationResult.DesignatedByUpstream => HostRole,
                 DesignationResult.EntrySourceNotLoader => "entrySourceNotLoader",
                 DesignationResult.DesignatedOnScreen => throw new InvalidOperationException("画面からの指定を、上位システムの側からの指定として断りました（入庫の指定をするもとが、判断のあとに変わった）。"),
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
@@ -137,7 +137,7 @@ internal static partial class WorkEndpoints
     };
 
     /// <summary>上位と連携しているときの、上位の役割の操作の結果（断った。何も変えていない）。</summary>
-    internal const string LeftToHost = "leftToHost";
+    internal const string HostRole = "hostRole";
 
     /// <summary>上位の役割の操作。上位と連携していれば、頼みの中身を見ずに断る（docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
     private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<string>> action)
@@ -147,8 +147,8 @@ internal static partial class WorkEndpoints
             return RunAsync(logger, operation, target, action);
         }
 
-        LogDone(logger, operation, target, LeftToHost);
-        return Task.FromResult(Results.Json(new OperationResponse(LeftToHost)));
+        LogDone(logger, operation, target, HostRole);
+        return Task.FromResult(Results.Json(new OperationResponse(HostRole)));
     }
 
     private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action)

@@ -153,7 +153,7 @@ describe('DispatchPage（搬送の一覧）', () => {
 
   describe('中断した上位の頼みの搬送（やり直さず、上位に返す）', () => {
     const NOTE = 'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
-    const host: Transport = { ...base, number: 8, status: { stage: 'suspended', retry: 'leftToHost', notReady: null }, neededBy: at('09:30'), agv: agvId('AG0005'), step: '中断' };
+    const host: Transport = { ...base, number: 8, status: { stage: 'suspended', retry: 'hostRequested', notReady: null }, neededBy: at('09:30'), agv: agvId('AG0005'), step: '中断' };
 
     it('「やり直す」を出さず、取りやめだけを出し、上位システムの次の頼みを待つことを出す', async () => {
       const { container, onCancelInterrupted, onRetry } = setup({ transports: [...list, host] });
@@ -175,7 +175,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     });
 
     it('AGV がまだ動かせなければ、取りやめも押せず、その理由も出す', () => {
-      const { container } = setup({ transports: [{ ...host, status: { stage: 'suspended', retry: 'leftToHost', notReady: 'positionReset' } }] });
+      const { container } = setup({ transports: [{ ...host, status: { stage: 'suspended', retry: 'hostRequested', notReady: 'positionReset' } }] });
 
       expect(button(rowOf(container, 8), 'やり直す')).toBeUndefined();
       expect(button(rowOf(container, 8), '取りやめる').disabled).toBe(true);

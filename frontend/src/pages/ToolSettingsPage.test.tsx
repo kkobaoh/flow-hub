@@ -164,7 +164,7 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
   /** 画面（描き直すときに、変える項目だけを渡す）。 */
   const page = (more: Partial<ToolSettingsPageProps> = {}) => (
     <ToolSettingsPage
-      workLeftToHost={false}
+      workHostRole={false}
       processKinds={processKinds}
       kinds={kinds}
       plateTypes={plateTypes}
@@ -242,7 +242,7 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
   const tabLabels = (c: HTMLElement) => [...c.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
 
   it('レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ほかのワークの設定のタブは残す', () => {
-    const { container } = setup({ workLeftToHost: true });
+    const { container } = setup({ workHostRole: true });
 
     expect(tabLabels(container)).toEqual(['加工の種類', '消耗品の種類', 'プレートの種類', '品種', '装置', 'ステーション', '装置のワーク', 'ローダー', 'ワークのサイズ', 'フレームの種類']);
     expect(container.textContent).toContain('この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。');
@@ -253,7 +253,7 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
     click(tab(container, 'レシピ'));
     expect(container.textContent).toContain('入庫したワークに指定するのは');
 
-    rerender(page({ workLeftToHost: true }));
+    rerender(page({ workHostRole: true }));
 
     expect(tabLabels(container)).not.toContain('レシピ');
     expect(container.textContent).not.toContain('入庫したワークに指定するのは');
@@ -268,7 +268,7 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
   });
 
   it('消耗品のスタンダードのときは、品種のタブを出さず、上位システムが受け持つことを出す（レシピのタブは、ワークのモードで決める）', () => {
-    const { container } = setup({ consumableLeftToHost: true });
+    const { container } = setup({ consumableHostRole: true });
 
     expect(tabLabels(container)).toEqual(['加工の種類', '消耗品の種類', 'プレートの種類', '装置', 'ステーション', '装置のワーク', 'ローダー', 'レシピ', 'ワークのサイズ', 'フレームの種類']);
     expect(container.textContent).toContain('この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。');

@@ -145,11 +145,11 @@ public sealed class HostCellRulesTests
     [InlineData(DesignationSource.Screen, HostCellConnection.NoHost, HostScreenDesignation.OnScreen)]
     [InlineData(DesignationSource.Screen, HostCellConnection.Connected, HostScreenDesignation.OnScreen)]
     [InlineData(DesignationSource.Screen, HostCellConnection.Disconnected, HostScreenDesignation.OnScreen)]
-    [InlineData(DesignationSource.Upstream, HostCellConnection.Connected, HostScreenDesignation.LeftToHost)]
+    [InlineData(DesignationSource.Upstream, HostCellConnection.Connected, HostScreenDesignation.ByHost)]
     [InlineData(DesignationSource.Upstream, HostCellConnection.Disconnected, HostScreenDesignation.StandingIn)] // 上位との通信が切れているあいだだけ、画面で指定できる
     [InlineData(DesignationSource.Upstream, HostCellConnection.NoHost, HostScreenDesignation.StandingIn)] // 上位とつながない設定なのに「上位」：だれも指定できなくなるので、画面で指定できる
     [InlineData(DesignationSource.Screen, HostCellConnection.Unconfirmed, HostScreenDesignation.OnScreen)]
-    [InlineData(DesignationSource.Upstream, HostCellConnection.Unconfirmed, HostScreenDesignation.LeftToHost)] // 起動してすぐの、まだわからないあいだは、切れているとみなさない（画面で指定できるようにしない）
+    [InlineData(DesignationSource.Upstream, HostCellConnection.Unconfirmed, HostScreenDesignation.ByHost)] // 起動してすぐの、まだわからないあいだは、切れているとみなさない（画面で指定できるようにしない）
     public void 画面から指定できるかは入庫の指定をするもとと上位との通信の様子で決まる(DesignationSource source, HostCellConnection connection, HostScreenDesignation expected)
     {
         Assert.Equal(expected, HostScreenDesignationRules.Decide(source, connection));

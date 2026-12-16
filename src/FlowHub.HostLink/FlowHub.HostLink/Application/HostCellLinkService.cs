@@ -330,7 +330,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         ArgumentNullException.ThrowIfNull(size);
         ArgumentNullException.ThrowIfNull(priority);
         var result = DesignationResult.DesignatedByUpstream;
-        var how = HostScreenDesignation.LeftToHost;
+        var how = HostScreenDesignation.ByHost;
         await LockedAsync(
             async reports =>
             {
@@ -339,7 +339,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                 {
                     HostScreenDesignation.OnScreen => await _ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
                     HostScreenDesignation.StandingIn => await _ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
-                    HostScreenDesignation.LeftToHost => DesignationResult.DesignatedByUpstream,
+                    HostScreenDesignation.ByHost => DesignationResult.DesignatedByUpstream,
                     _ => throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{how}）。"),
                 };
                 if (result == DesignationResult.DesignatedOnScreen)

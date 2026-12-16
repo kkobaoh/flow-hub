@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumableLeftToHost, hostLinkIndicator, hostLinkModeText, hostLinkWorkText, parseHostLink, showsHostLink, stoppedByText, workLeftToHost, type HostLinkSnapshot, type HostLinkView } from './hostLink';
+import { consumableHostRole, hostLinkIndicator, hostLinkModeText, hostLinkWorkText, parseHostLink, showsHostLink, stoppedByText, workHostRole, type HostLinkSnapshot, type HostLinkView } from './hostLink';
 
 const snapshot = (more: Partial<HostLinkSnapshot> = {}): HostLinkSnapshot => ({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected', workHost: 'none', stoppedBy: 'none', ...more });
 /** ワークのインテグレーテッドで、上位とつないでいる現場の様子。 */
@@ -102,26 +102,26 @@ describe('stoppedByText（だれが運転を止めたか）', () => {
   });
 });
 
-describe('workLeftToHost（ワークの、上位の役割の画面と操作を出さないか）', () => {
+describe('workHostRole（ワークの、上位の役割の画面と操作を出さないか）', () => {
   it('届くまでは、わからない（null）', () => {
-    expect(workLeftToHost({ kind: 'unknown' })).toBeNull();
+    expect(workHostRole({ kind: 'unknown' })).toBeNull();
   });
 
   it('ワークがスタンダードかコネクテッドなら出さず、インテグレーテッドなら出す（消耗品のモードは見ない）', () => {
-    expect(workLeftToHost(hostLinkIndicator({ kind: 'live', snapshot: snapshot() }))).toBe(true);
-    expect(workLeftToHost(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ workMode: 'connected' }) }))).toBe(true);
-    expect(workLeftToHost(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ workMode: 'integrated', consumableMode: 'standard' }) }))).toBe(false);
+    expect(workHostRole(hostLinkIndicator({ kind: 'live', snapshot: snapshot() }))).toBe(true);
+    expect(workHostRole(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ workMode: 'connected' }) }))).toBe(true);
+    expect(workHostRole(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ workMode: 'integrated', consumableMode: 'standard' }) }))).toBe(false);
   });
 });
 
-describe('consumableLeftToHost（消耗品の、上位の役割の画面と操作を出さないか）', () => {
+describe('consumableHostRole（消耗品の、上位の役割の画面と操作を出さないか）', () => {
   it('届くまでは、わからない（null）', () => {
-    expect(consumableLeftToHost({ kind: 'unknown' })).toBeNull();
+    expect(consumableHostRole({ kind: 'unknown' })).toBeNull();
   });
 
   it('消耗品がスタンダードなら出さず、インテグレーテッドなら出す（ワークのモードは見ない）', () => {
-    expect(consumableLeftToHost(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ consumableMode: 'standard', workMode: 'integrated' }) }))).toBe(true);
-    expect(consumableLeftToHost(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ consumableMode: 'integrated', workMode: 'standard' }) }))).toBe(false);
+    expect(consumableHostRole(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ consumableMode: 'standard', workMode: 'integrated' }) }))).toBe(true);
+    expect(consumableHostRole(hostLinkIndicator({ kind: 'live', snapshot: snapshot({ consumableMode: 'integrated', workMode: 'standard' }) }))).toBe(false);
   });
 });
 

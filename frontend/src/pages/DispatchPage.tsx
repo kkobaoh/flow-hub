@@ -5,8 +5,8 @@ import type { Permissions } from '../features/auth/permissions';
 import {
   cancelBlockedReason,
   heldCancelBlockedReason,
+  hostRequestedSuspension,
   initialTransportTab,
-  leftToHost,
   permissionNote,
   retryBlockedReason,
   transportsOf,
@@ -70,7 +70,7 @@ const RETRY_PERMISSION_BODY =
 const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
 
 /** 中断した上位の頼みの搬送の行に出す文（「やり直す」の代わり。docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。 */
-const LEFT_TO_HOST_NOTE =
+const HOST_REQUESTED_NOTE =
   'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
 
 type PendingAction ='cancel' | 'retry' | 'retryPermission';
@@ -318,7 +318,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                 const suspended = t.status.stage === 'suspended';
                 const cancelBlocked = cancelBlockedReason(t, permissions, offline);
                 // 中断した上位の頼みの搬送は、「やり直す」を出さず、取りやめだけにする（上位の次の頼みを待つ）
-                const hostOwned = leftToHost(t);
+                const hostOwned = hostRequestedSuspension(t);
                 const retryBlocked = suspended && !hostOwned ? retryBlockedReason(t, permissions, offline) : null;
                 // 権限がないことは、一覧の上に1つだけ出す。中断した搬送は、やり直せない理由を優先して出す
                 const reason = noPermission === null ? (retryBlocked ?? t.refusalBlocked ?? cancelBlocked) : null;
@@ -351,7 +351,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                       )}
                       {hostOwned && (
                         <div data-left-to-host="" className="mt-1 max-w-80 text-[13px] text-ink-muted">
-                          {LEFT_TO_HOST_NOTE}
+                          {HOST_REQUESTED_NOTE}
                         </div>
                       )}
                     </td>

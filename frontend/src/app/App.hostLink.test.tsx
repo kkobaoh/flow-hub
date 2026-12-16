@@ -45,7 +45,7 @@ const works: WorksSnapshot = {
   devices: ['FR0001'],
   designationSource: 'screen',
   screenDesignation: 'onScreen',
-  contentsLeftToHost: false,
+  contentsHeldByHost: false,
 };
 
 const configuration: ConfigurationSnapshot = {
@@ -161,7 +161,7 @@ describe('App（インテグレーテッドで上位とつないでいる。入�
     ...works,
     works: [{ id: 'W-2', temporary: false, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered }],
     designationSource: 'upstream',
-    screenDesignation: 'leftToHost',
+    screenDesignation: 'byHost',
   };
   const standingIn = (c: HTMLElement) => c.querySelector('main [data-standing-in]');
 
@@ -199,7 +199,7 @@ describe('App（インテグレーテッドで上位とつないでいる。入�
   it('上位の代わりに指定したのを、サーバーが断ったら（つながり直した直後）、そのわけを出す', async () => {
     window.location.hash = '#/works';
     const link = createFakeLink({ connection: 'connected', hostLink: { ...linked, hostConnection: 'disconnected' }, works: { ...awaiting, recipes: ['R1'], sizes: ['12インチ'], screenDesignation: 'standingIn' } });
-    link.respondToWorks('designatedByUpstream');
+    link.respondToWorks('hostRole');
     const { container } = render(<App link={link} />);
     click([...container.querySelectorAll('main button')].find((b) => b.textContent === '指定する')!);
     const dialog = container.querySelector('[role="dialog"]')!;
@@ -270,7 +270,7 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
 
   it('届いているモードがまだインテグレーテッドでも、サーバーがワークの中身を送っていなければ（様子が入れ違いに届いた）、上位の役割の操作を出さない', () => {
     window.location.hash = '#/works';
-    const left: WorksSnapshot = { ...works, designationSource: 'leftToHost', screenDesignation: 'leftToHost', contentsLeftToHost: true };
+    const left: WorksSnapshot = { ...works, designationSource: 'heldByHost', screenDesignation: 'byHost', contentsHeldByHost: true };
     const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, works: left })} />);
 
     expect(buttons(container)).toEqual(['所在を直す', '取り除いた']);
@@ -279,7 +279,7 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
 
   it('届いているモードがまだインテグレーテッドでも、サーバーが入庫の指定をするもとを「上位に任せている」と送っていれば、レシピのタブを出さない', () => {
     window.location.hash = '#/consumableConfig';
-    const left: ConfigurationSnapshot = { ...configuration, workDesignationSource: 'leftToHost' };
+    const left: ConfigurationSnapshot = { ...configuration, workDesignationSource: 'heldByHost' };
     const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, configuration: left })} />);
 
     expect(tabs(container)).toContain('ローダー');
