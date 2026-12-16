@@ -73,6 +73,11 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceRegistrationDivergedNotifier(loggerFactory.CreateLogger<DeviceRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationRegistrationDivergedNotifier(loggerFactory.CreateLogger<StationRegistrationDivergedNotifier>(), notices));
+        // 消耗品の管理の入れ物の記録から（消耗品のスタンダード）
+        subscriptions.Subscribe(() => new ContainerTransferMismatchedNotifier(loggerFactory.CreateLogger<ContainerTransferMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new ContainerLostNotifier(loggerFactory.CreateLogger<ContainerLostNotifier>(), notices));
+        subscriptions.Subscribe(() => new ContainerTransferNotGrantedNotifier(loggerFactory.CreateLogger<ContainerTransferNotGrantedNotifier>(), notices));
+        subscriptions.Subscribe(() => new ContainerTransferGrantFailedNotifier(loggerFactory.CreateLogger<ContainerTransferGrantFailedNotifier>(), notices));
         // ワークの管理から（登録の順は、前からのまま）
         subscriptions.Subscribe(() => new LoaderRegistrationDivergedNotifier(loggerFactory.CreateLogger<LoaderRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new WorkGivenTemporaryIdNotifier(loggerFactory.CreateLogger<WorkGivenTemporaryIdNotifier>(), notices));

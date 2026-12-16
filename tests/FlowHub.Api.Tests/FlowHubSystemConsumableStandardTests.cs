@@ -191,6 +191,27 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 入れ物の照合の食い違いと所在不明と許可の断りと送れなかったことを画面のメッセージで知らせる()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync(workMode: null, consumableMode: "Standard");
+        var transport = new TransportId(3);
+        var metadata = EventMetadata.Start("test", TimeProvider.System);
+
+        await system.Events.PublishAsync(new ContainerTransferMismatched(metadata, transport, P1, new ContainerId("P-9")), Token);
+        await system.Events.PublishAsync(new ContainerLocationChanged(EventMetadata.Start("test", TimeProvider.System), P1, new ContainerAt(ContainerPlace.Station(St1)), new ContainerLost(ContainerLostReason.IdMismatch)), Token);
+        await system.Events.PublishAsync(new ContainerTransferNotGranted(EventMetadata.Start("test", TimeProvider.System), transport, "P-1", "device:AA0001", ContainerTransferRefusal.ContainerNotThere), Token);
+        await system.Events.PublishAsync(new ContainerTransferGrantFailed(EventMetadata.Start("test", TimeProvider.System), transport, P1, "ST0001", "つながらない"), Token);
+        await system.AfterWorkAsync(Token);
+
+        var titles = system.Notices.Recent.Select(n => n.Title).ToArray();
+        Assert.Contains("受け渡した入れ物の ID が約束と違います", titles);
+        Assert.Contains("入れ物の所在がわからなくなりました", titles);
+        Assert.Contains("入れ物の受け渡しの許可を出しませんでした", titles);
+        Assert.Contains("入れ物の受け渡しの許可を送れませんでした", titles);
+    }
+
+    [Fact]
     public async Task ワークがインテグレーテッドで消耗品がスタンダードなら消耗品の窓口はワークの搬送を扱わない()
     {
         await SeedSiteAsync();
