@@ -1,0 +1,54 @@
+{
+  // モードを比べるシミュレーションの見本（--work-mode を付けて流す。README「ワークの搬送のモードを比べる」）。
+  // 現場は work-modes-site.json（初期データと同じ形。消耗品は使わない）：
+  //
+  //        A1        A2        B1        B2
+  //        │         │         │         │
+  //   T1 ─ T2 ─ T3 ─ T4 ─ T5 ─ T6 ─ T7 ─ T8
+  //   │                   │              │
+  //   U1 ─ U2 ─ U3 ─ U4 ─ U5 ─ U6 ─ U7 ─ U8
+  //   │         │    │         │    │
+  //   LD        S1   S2        S3   S4
+  //
+  // 通路は、上の列（T1〜T8）と下の列（U1〜U8）の輪で、まんなか（T5─U5）でもつながる。パネルの間は、どこも 2 m。
+  // 工程1の装置 AA0001（A1）・AA0002（A2）、工程2の装置 BB0001（B1）・BB0002（B2）、ローダー LD0001（LD）、待機パネル S1〜S4（充電ピンあり）。
+  "name": "ワークの見本",
+  "initialData": "work-modes-site.json",
+
+  // 置く AGV。案の agvCount は、ここに書いた順に、先頭からその台数を置く
+  "agvs": [
+    { "serialNumber": "AG0001", "panel": "S1", "heading": 180 },
+    { "serialNumber": "AG0002", "panel": "S3", "heading": 180 },
+    { "serialNumber": "AG0003", "panel": "S2", "heading": 180 }
+  ],
+
+  // ならしの時間（数えない。コネクテッドの先回りは、装置ごとに加工の実績が 3回たまってから見積もるので、長めに取る）と、数える時間（分）
+  "warmUpMinutes": 60,
+  "measureMinutes": 480,
+
+  // ワークの動き。時間はどれも、平均（minutes）± 幅（spreadMinutes）。モードを比べるときは、消耗品の需要（demand）は書かない
+  "works": {
+    // ローダーの入庫の間隔。置ける数（4）に空きがなければ、空くまで待つ
+    "entry": { "minutes": 5, "spreadMinutes": 1 },
+    // 上位の役が使うレシピ（1つだけ。サイズは、モードを比べるときには使わない）
+    "designations": [{ "recipe": "R-2", "size": "12インチ" }],
+    // 装置の加工の時間（工程1の AA は 8分 ± 2分、工程2の BB は 6分 ± 1.5分）
+    "processing": { "minutes": 8, "spreadMinutes": 2 },
+    "processingOverrides": [
+      { "device": "BB0001", "minutes": 6, "spreadMinutes": 1.5 },
+      { "device": "BB0002", "minutes": 6, "spreadMinutes": 1.5 }
+    ],
+    // ローダーに出庫したワークを、人が取り出すまでの時間
+    "takeOut": { "minutes": 1 }
+  },
+  "seed": 1,
+
+  // AGV の動き。充電残量が 1% 減るまでに走る距離を、既定（10 m）より長くして、数える時間のあいだに充電が起きないようにする
+  // （充電は、どちらのモードでも同じ決まりで起きる。重なると取り待ちが長くなり、モードの差が読みにくくなるので、ここでは外す）
+  "agv": { "drainMmPerPercent": 100000 },
+
+  "variants": [
+    { "name": "AGV 2台", "agvCount": 2 },
+    { "name": "AGV 3台", "agvCount": 3 }
+  ]
+}
