@@ -54,8 +54,7 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
     private static string ConnectionText(HostConnectionState connection) => connection switch
     {
         HostConnectionState.NotLinked => "notLinked",
-        // 起動してすぐの、まだわからないあいだは、画面に「切れている」を出さない（送る言葉は、届いているときと同じ）
-        HostConnectionState.Connected or HostConnectionState.Unconfirmed => "connected",
+        HostConnectionState.Connected => "connected",
         HostConnectionState.Disconnected => "disconnected",
         _ => throw new ArgumentOutOfRangeException(nameof(connection), connection, "知らない、上位との通信の様子です。"),
     };

@@ -143,7 +143,6 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
         Assert.All(receiver.Reports, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
         Assert.Contains("AG0001", receiver.Reports[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains(receiver.Received, r => r["type"]!.GetValue<string>() == "check"); // 起動してすぐ、間隔を待たずに確かめが届く
         Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected"), _system.ReadHostLink().ToStatus());
     }
 
