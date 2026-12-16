@@ -197,6 +197,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         return next;
     }
 
+    // ログは、画面の様子より遅れて書かれることがある（実時間で動くため）。確かめるときは、書かれるのを待つ
     private bool Logged(params string[] parts) => _logs.Entries.Any(e => parts.All(part => e.Message.Contains(part, StringComparison.Ordinal)));
 
     [Fact]
@@ -212,14 +213,16 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         var preposition = WatchOf(system).Prepositions.Single();
         Assert.Equal(("AA0001", "AG0001", "W-4"), (preposition.DeviceSerialNumber, preposition.Agv, preposition.WorkId));
         Assert.Empty(system.Dispatching.ListAssignments());
-        Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]); // 交通整理が、A までの経路を持った（予約できた区間だけを渡す）
-        Assert.True(Logged("AA0001", "W-4", "Planned", "真ん中の値"));
-        Assert.True(Logged("AA0001", "W-4", "Approaching", "AG0001"));
+        Assert.True(await TestWait.EventuallyAsync(() => system.Traffic.GetAgv(Agv1).RoutePanels[^1] == A), "A までの経路を持っていません。"); // 交通整理が、A までの経路を持った（予約できた区間だけを渡す）
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Planned", "真ん中の値")));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Approaching", "AG0001")));
         Assert.Equal(3, _logs.Entries.Count(e => e.Message.Contains("NotPlanned", StringComparison.Ordinal) && e.Message.Contains("足りない", StringComparison.Ordinal))); // 実績が足りないあいだは、見積もらなかった
 
         // 加工が終わって、上位の頼みが来たら、ふつうの割り当てで、近くにいる AG0001 が選ばれる。先回りは役目を終える
-        Assert.True(await TestWait.EventuallyAsync(() => DeviceOf(system).Finished.Contains("W-4")), "W-4 の加工が終わりません。");
-        Assert.Null(DeviceOf(system).ExpectedFinishAt);
+        // 「加工が終わった」と、見込みを消すことは、画面の様子に別々に届くことがある（実時間で動くため）。両方そろうのを待つ
+        Assert.True(
+            await TestWait.EventuallyAsync(() => DeviceOf(system) is var device && device.Finished.Contains("W-4") && device.ExpectedFinishAt is null),
+            "W-4 の加工が終わらないか、終わる見込みが消えません。");
         var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-4"), w4, WorkAcceptor.Loader(Ld1)), Token);
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
         await system.AfterWorkAsync(Token);
@@ -227,7 +230,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, TripOf(system, w4)), (assignment.Agv, assignment.Transport));
         Assert.Empty(WatchOf(system).Prepositions);
-        Assert.True(Logged("AA0001", "W-4", "Ended", "Served"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Ended", "Served")));
     }
 
     [Fact]
@@ -294,9 +297,9 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         Assert.Contains(w3.Value, DeviceOf(system).Finished);
         Assert.Empty(system.Dispatching.ListAssignments()); // 積み込みは、まだ頼まない
         Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]);
-        Assert.True(Logged("AA0001", "W-3", "NotPlanned", "2 回"));
-        Assert.True(Logged("AA0001", "W-3", "Planned", "加工が終わった知らせ"));
-        Assert.True(Logged("AA0001", "W-3", "Approaching", "AG0001"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-3", "NotPlanned", "2 回")));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-3", "Planned", "加工が終わった知らせ")));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-3", "Approaching", "AG0001")));
 
         // 上位の頼みが来たら、ふつうの割り当てで、近くにいる AG0001 が選ばれる。先回りは役目を終える
         var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-3"), w3, WorkAcceptor.Loader(Ld1)), Token);
@@ -306,7 +309,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, TripOf(system, w3)), (assignment.Agv, assignment.Transport));
         Assert.Empty(WatchOf(system).Prepositions);
-        Assert.True(Logged("AA0001", "W-3", "Ended", "Served"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-3", "Ended", "Served")));
     }
 
     [Fact]
@@ -350,9 +353,9 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         Assert.NotNull(preposition.FinishedAt);
         Assert.Empty(system.Dispatching.ListAssignments());
         Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]);
-        Assert.True(Logged("AA0001", "W-4", "Planned", "真ん中の値"));
-        Assert.True(Logged("AA0001", "W-4", "Planned", "加工が終わった知らせ"));
-        Assert.True(Logged("AA0001", "W-4", "Approaching", "AG0001"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Planned", "真ん中の値")));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Planned", "加工が終わった知らせ")));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Approaching", "AG0001")));
     }
 
     [Fact]
@@ -372,7 +375,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListAssignments().Count == 1), "待たせていた頼みが、割り当たりません。");
         await system.AfterWorkAsync(Token);
         Assert.Empty(WatchOf(system).Prepositions);
-        Assert.True(Logged("AA0001", "W-2", "NotPlanned", "積む頼みがもうある"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-2", "NotPlanned", "積む頼みがもうある")));
         Assert.DoesNotContain(_logs.Entries, e => e.Message.Contains("Approaching", StringComparison.Ordinal));
     }
 
@@ -392,6 +395,6 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, other), (assignment.Agv, assignment.Transport));
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 0), "搬送に譲った AGV を、まだ先回りで寄せていることになっています。");
-        Assert.True(Logged("AA0001", "W-4", "Waiting", "搬送が割り当てられました"));
+        Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Waiting", "搬送が割り当てられました")));
     }
 }
