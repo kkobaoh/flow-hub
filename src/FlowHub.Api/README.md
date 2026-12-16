@@ -447,7 +447,7 @@ classDiagram
 | 操作 | 窓口 | 確かめる権限 | 渡す先 | 補足 |
 |---|---|---|---|---|
 | 運転のスタート・停止 | `POST /system/start`、`/system/stop` | operation | 配車 | 成功は 204。未認証は 401、仮パスワードの変更待ちと権限不足は 403、トークン不正は 400。運転状態の取得（`GET /system/status`）は通常ログインだけを確かめる |
-| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す。未知の搬送番号は 404 |
+| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す：`canceled`・`stoppingAfterTransfer`（受け渡しを終えてから止める）・`completingTransport`（最後まで終えて完了にする）・`notCancelable`。上位の窓口の取りやめ（docs/host-protocol.md）と同じ言葉（2026-12-16 にそろえた）。未知の搬送番号は 404 |
 | 待たせている上位の頼みの取りやめ（ワークのコネクテッド） | `POST /transports/held/cancel`（中身は `{ "commandId" }`） | transportCancel | 上位との連携 | `canceled`・`notHeld`（もう配車へ頼んだか、終わった）・`unknownCommand` を返す。コマンド ID がないか読めなければ 400（`invalid`）。取りやめたことは、上位へ報告する。`/transports` は Vite の設定ですでに渡している（2026-12-15） |
 | ストッカー設定の保存 | `POST /devices/{deviceId}/stocker-setting`（品種別個数） | stockerSetting | 消耗品の管理 | 権限不足のときは、設定を変えない |
 | 置き場所の「確かめてください」を解く | `POST /devices/{deviceId}/plate-places/{place}/resolve-check` | stockUpdate | 消耗品の管理 | `resolved` か `notNeedingCheck` を返す。知らない装置は 404、装置にない置き場所は 400。`/devices` は Vite の設定ですでに渡している |

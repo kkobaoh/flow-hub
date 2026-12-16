@@ -19,10 +19,10 @@ describe('sendCancelTransport', () => {
 
   it('搬送の取りやめの窓口へ送り、サーバーが返した結果を返す', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
-      .mockResolvedValueOnce(Response.json({ result: 'canceling' }));
+      .mockResolvedValueOnce(Response.json({ result: 'stoppingAfterTransfer' }));
     vi.stubGlobal('fetch', fetch);
 
-    await expect(sendCancelTransport('http://api', 12, 10_000)).resolves.toBe('canceling');
+    await expect(sendCancelTransport('http://api', 12, 10_000)).resolves.toBe('stoppingAfterTransfer');
     expect(fetch).toHaveBeenCalledWith('http://api/transports/12/cancel', expect.objectContaining({
       method: 'POST', headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
@@ -123,8 +123,8 @@ describe('待たせている上位の頼みの取りやめ（コネクテッド�
 describe('cancelNotice（取りやめの結果の知らせ）', () => {
   it.each([
     ['canceled', null],
-    ['canceling', '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。'],
-    ['completing', '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。'],
+    ['stoppingAfterTransfer', '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。'],
+    ['completingTransport', '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。'],
     ['notCancelable', '中断したか、もう終わった搬送なので、取りやめられませんでした。'],
     ['failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
   ] as const)('%s', (result, notice) => {

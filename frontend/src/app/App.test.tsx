@@ -151,7 +151,7 @@ describe('App', () => {
     expect(row.textContent).toContain('DR-5 2個');
     expect(row.textContent).toContain('搬送元へ移動');
 
-    link.respondToCancel('canceling');
+    link.respondToCancel('stoppingAfterTransfer');
     click(buttonByText(row, '取りやめる'));
     await act(async () => {
       click(buttonByText(container.querySelector('[role="alertdialog"]')!, '取りやめる'));

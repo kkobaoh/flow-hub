@@ -48,7 +48,7 @@ internal static class TransportEndpoints
             var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
             return result == TransportCancelResult.UnknownTransport
                 ? Results.NotFound() // 知らない搬送（忘れた搬送など）
-                : Results.Json(new { result = ToText(result) });
+                : Results.Json(new { result = CancelResultText(result) });
         });
 
         // 中断した搬送をやり直す・取りやめる（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
@@ -108,11 +108,16 @@ internal static class TransportEndpoints
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない結果です。"),
     };
 
-    private static string ToText(TransportCancelResult result) => result switch
+    /// <summary>
+    /// 画面へ返す、進んでいる搬送の取りやめの結果。上位の窓口の取りやめ（docs/host-protocol.md「2. 搬送を取りやめる」）と同じ言葉にする
+    /// （<c>stoppingAfterTransfer</c>：受け渡しを終えてから止める、<c>completingTransport</c>：最後まで終えて完了にする）。
+    /// 知らない搬送は 404 で返すので、言葉にしない（例外）。
+    /// </summary>
+    internal static string CancelResultText(TransportCancelResult result) => result switch
     {
         TransportCancelResult.Canceled => "canceled",
-        TransportCancelResult.Canceling => "canceling",
-        TransportCancelResult.Completing => "completing",
+        TransportCancelResult.Canceling => "stoppingAfterTransfer",
+        TransportCancelResult.Completing => "completingTransport",
         TransportCancelResult.NotCancelable => "notCancelable",
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない取りやめの結果です。"),
     };

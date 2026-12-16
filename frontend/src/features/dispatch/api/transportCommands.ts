@@ -5,17 +5,17 @@ import { refusalText, retryBlockedText, type PermissionRetryReadiness, type Tran
 const UNKNOWN_TRANSPORT = notFoundText('その搬送', 'もう終わったか、ほかの画面で取りやめられたかもしれません。');
 
 /**
- * 搬送を取りやめた結果（サーバーの TransportCancelResult と同じ言葉）。
- * - canceled：取りやめた。canceling：受け渡しの途中なので、キャリアを上げたところで止まる。
- * - completing：搬送先で受け渡しを始めていたので、最後まで終えて完了にする。notCancelable：中断した、または終えた搬送。
+ * 搬送を取りやめた結果（サーバーの TransportEndpoints の言葉。上位の窓口の取りやめと同じ言葉。docs/host-protocol.md）。
+ * - canceled：取りやめた。stoppingAfterTransfer：受け渡しの途中なので、受け渡しを終えてから（キャリアを上げたところで）止まる。
+ * - completingTransport：搬送先で受け渡しを始めていたので、最後まで終えて完了にする。notCancelable：中断した、または終えた搬送。
  * - forbidden・notFound・invalid：断られた（権限がない、知らない搬送、送った内容の誤り）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
-export type TransportCancelResult = 'canceled' | 'canceling' | 'completing' | 'notCancelable' | Rejection | 'failed';
+export type TransportCancelResult = 'canceled' | 'stoppingAfterTransfer' | 'completingTransport' | 'notCancelable' | Rejection | 'failed';
 
 /** 搬送の取りやめを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
 export async function sendCancelTransport(baseUrl: string, number: number, timeoutMs: number): Promise<TransportCancelResult> {
-  return postSessionOperation(baseUrl, `/transports/${number}/cancel`, timeoutMs, {}, ['canceled', 'canceling', 'completing', 'notCancelable']);
+  return postSessionOperation(baseUrl, `/transports/${number}/cancel`, timeoutMs, {}, ['canceled', 'stoppingAfterTransfer', 'completingTransport', 'notCancelable']);
 }
 
 /** 画面に出す、取りやめの結果の知らせ（取りやめたときは null）。 */
@@ -23,9 +23,9 @@ export function cancelNotice(result: TransportCancelResult): string | null {
   switch (result) {
     case 'canceled':
       return null;
-    case 'canceling':
+    case 'stoppingAfterTransfer':
       return '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。';
-    case 'completing':
+    case 'completingTransport':
       return '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。';
     case 'notCancelable':
       return '中断したか、もう終わった搬送なので、取りやめられませんでした。';
