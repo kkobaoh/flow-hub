@@ -4,6 +4,7 @@
 
 - **※まだ決めていない** と書いたところは、仕様が決まっていないところです（docs/open-issues.md、または今の検討中のもの）。
 - 搬送の段階の流れ（待ち → 搬送元へ移動 → … → 完了、中断と取りやめ）は、domain/dispatching.md の「搬送の流れ」の図にあります。
+- 図にしているのは、消耗品のインテグレーテッド（このシステムが運ぶものを管理する）の決まりが中心です。ワークと、上位システムとの連携のモードの図は、`docs/domain/works.md`・`docs/domain/host-link.md` と、各プロジェクトの README（Works、WorkPlanning、HostLink）にあります。
 
 ## 1. 登場するもの
 

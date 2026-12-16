@@ -31,7 +31,7 @@
 | `FlowHub.ToolPlanning` | 消耗品の搬送計画（コンテキスト） | [src/FlowHub.ToolPlanning](../../src/FlowHub.ToolPlanning/README.md) |
 | `FlowHub.Works` | ワークの管理（コンテキスト） | [src/FlowHub.Works](../../src/FlowHub.Works/README.md) |
 | `FlowHub.WorkPlanning` | ワークの搬送計画（コンテキスト） | [src/FlowHub.WorkPlanning](../../src/FlowHub.WorkPlanning/README.md) |
-| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークのスタンダードとコネクテッド、インテグレーテッドで上位とつなぐセルとしての窓口、消耗品のスタンダード） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md) |
+| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークのスタンダードとコネクテッド、インテグレーテッドで上位とつなぐセルとしての窓口、消耗品のスタンダード） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md)（セルとしての窓口は [README-cell.md](../../src/FlowHub.HostLink/README-cell.md)、消耗品のスタンダードは [README-consumables.md](../../src/FlowHub.HostLink/README-consumables.md)） |
 | `FlowHub.Identity` | 利用者とロール（コンテキスト） | [src/FlowHub.Identity](../../src/FlowHub.Identity/README.md) |
 | `FlowHub.Notifications` | 画面のメッセージ（コンテキスト） | [src/FlowHub.Notifications](../../src/FlowHub.Notifications/README.md) |
 | `FlowHub.BuildingBlocks` | コンテキストの間のやり取りの部品 | [src/FlowHub.BuildingBlocks](../../src/FlowHub.BuildingBlocks/README.md) |

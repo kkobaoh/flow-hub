@@ -375,7 +375,7 @@ POST {HostLink:HostUrl}
 | 上位 → システム | URL | 中身と答え |
 |---|---|---|
 | 搬送を頼む | `POST /host/consumables/transports` | 下のとおり |
-| 取りやめる | `POST /host/consumables/cancellations` | `{ "commandId": "C-1" }`。結果はワークと同じ（`canceled`、`alreadyCompleted`、`cannotCancelDuringTransfer`、`unknownCommand` など） |
+| 取りやめる | `POST /host/consumables/cancellations` | `{ "commandId": "C-1" }`。結果はワークと同じ（`canceled`、`stoppingAfterTransfer`、`completingTransport`、`notCancelable`、`unknownCommand`。上の「2. 搬送を取りやめる」） |
 | 物が外へ出た | `POST /host/consumables/removals` | `{ "containerId": "P-1" }`。結果は `removed`（記録から外し、`containerLocation` の `after` を `outside` で報告する）か `unknownContainer` |
 | 今ある搬送の一覧 | `GET /host/consumables/transports` | `{ "transports": [ { "commandId", "containerId", "kind", "source", "destination", "progress", "waiting" } ] }` |
 | 入れ物の所在の一覧 | `GET /host/consumables/locations` | `{ "containers": [ { "containerId", "kind", "place" } ] }` |

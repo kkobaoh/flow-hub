@@ -205,7 +205,7 @@ SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 �
 1. 組み立てでつなぐだけで済むかを見る。
 2. 分ける理由に当てはまるかを見る。当てはまらなければ、既存のプロジェクトに足す。
 3. 迷ったら、まず同じプロジェクトの中で切り離しておく。分けるのはあとからでもできるが、まとめ直すのは高くつくため。
-4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、AGENTS.md のコンテキストの表、docs/architecture.md のコンテキストの表・図、ディレクトリを、一緒に直す。
+4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、AGENTS.md のコンテキストの一覧、docs/architecture.md のコンテキストの表・図、ディレクトリを、一緒に直す。
 
 ## ディレクトリ
 
@@ -226,7 +226,7 @@ src/
   FlowHub.Consumables/
   FlowHub.Works/         （ワークの管理：ワークの設定、レシピ、ワークの記録）
   FlowHub.WorkPlanning/  （ワークの搬送計画：運ぶ先と運ぶワークの選び方）
-  FlowHub.HostLink/      （上位との連携：上位からの搬送の頼みの受け付けと報告。今あるのは、ワークのスタンダードと、コネクテッドのサーバー側）
+  FlowHub.HostLink/      （上位との連携：ワークのスタンダードとコネクテッド、セルとしての窓口、消耗品のスタンダード）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、上位システム。装置とステーションは、まだシミュレーターが代わりをする）
   FlowHub.Api/
@@ -253,13 +253,15 @@ tests/
   FlowHub.IntegrationTests/
   FlowHub.PerformanceTests/  （応答時間を測る。ふだんの dotnet test には含めない）
   FlowHub.ArchitectureTests/
+  FlowHub.AgvSimulator.Tests/
+  FlowHub.LayoutSimulator.Tests/
 tools/                   （開発の道具。本番には入れない）
   FlowHub.AgvSimulator/      AGV のシミュレーター（別のプロセス。src/ を参照しない）
   FlowHub.LayoutSimulator/   構成を比べるシミュレーション
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
 docs/                （仕様と手引き。一覧は AGENTS.md の「ドキュメント」）
-  diagrams/            全体の図
-    projects/            プロジェクトごとの図（システム構成、ユースケース、ドメインモデル、オブジェクト）
+  domain/              ドメイン仕様（目次は docs/domain.md）
+  diagrams/            全体の図（プロジェクトごとの図は、各プロジェクトの README.md）
 ```
 
 - コンテキストの中のフォルダと置くもの（Contracts、Domain、Application、Infrastructure、直下）は、[docs/architecture.md「コンテキストの中（配車の例）」](architecture.md#コンテキストの中配車の例) にあります。

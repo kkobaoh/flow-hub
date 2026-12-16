@@ -505,7 +505,7 @@ dotnet test --project tests/FlowHub.Dispatching.Tests
 | `DispatchingListingsTests` | 画面への一覧（割り当て、搬送）と、許可を出してよいか |
 | `ParkingPlannerTests`、`TransferReadinessTests` | 止める先の決め方、許可を出してよいかの決まり |
 | `DispatchingServiceTests` | 窓口を通した流れ（交通整理の偽物 `FakeTraffic` と、イベントを記録する偽物を使う） |
-| `DispatchingParkingTests`、`DispatchingChargingPortTests`、`DispatchingSpecialTransferTests`、`DispatchingDistanceTests` | 複数台での停止、充電ポートの取り合い、特殊消耗品受け渡しパネル、距離の見積もり（`FakeFleetTraffic` を使う） |
+| `DispatchingParkingTests`、`DispatchingChargingPortTests`、`DispatchingSpecialTransferTests`、`DispatchingDistanceTests` | 複数台での停止、充電ポートの取り合い、特殊消耗品受け渡しパネル、距離の見積もり（`TestDoubles.cs` の `FakeTraffic` を使う） |
 | `DispatchingSubscriptionsTests` | 交通整理のイベントの購読 |
 | `AgvApproachRulesTests`、`DispatchingApproachTests` | 寄せておく頼み（寄せる先のパネル、寄せる AGV の選び方、見積もり、同じ頼みは2台めを寄せない、寄せている AGV への搬送の割り当て、取りやめ、充電・異常・オートでなくなった・運転の停止・どかされた・登録から外した、で終わること） |
 | `DispatchingRegistryTests` | DB に残す登録（メモリ上の SQLite） |
