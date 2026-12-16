@@ -174,7 +174,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
     public async Task 待たせる期限を過ぎた頼みは知らせを待たずに配車へ頼み画面のメッセージと上位への警報で知らせる()
     {
         await SeedSiteAsync();
-        var system = await StartAsync(holdLimit: "00:00:00.500");
+        var system = await StartAsync(holdLimit: "00:00:02"); // 実時間で待つ。短すぎると、重いときに 2個めを頼んだ直後の確かめより先に期限が来る
         var host = LinkedOf(system).SimulatedHost;
 
         // 1個めが、装置の「受け入れできる」の知らせを押さえる。2個めは、次の知らせを待つ（装置は、もう知らせない）
@@ -182,8 +182,8 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.DestinationNotAccepting), await host.RequestTransportAsync(ToAa1(C2, W2), Token));
         Assert.Single(system.Dispatching.ListTransports());
 
-        // 期限（0.5 秒）を過ぎたら、スタンダードと同じに、配車へ頼む
-        Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2), "期限を過ぎても、配車へ頼んでいません。");
+        // 期限（2 秒）を過ぎたら、スタンダードと同じに、配車へ頼む
+        Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2, attempts: 200), "期限を過ぎても、配車へ頼んでいません。");
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Waiting.Count == 0), "待たせている頼みが、残っています。"); // 頼みの覚えは、配車へ頼んだあとに入れ替わる
         const string title = "待たせる期限を過ぎたので、装置の知らせを待たずに運びます";
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == title)), "画面のメッセージが出ていません。");
