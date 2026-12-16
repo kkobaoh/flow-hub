@@ -90,13 +90,13 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
     // ---- 上位との通信の設定（報告を送る先の上位の URL、窓口を守るキー） ----
 
-    private FlowHubSettings StandardSettings(string? hostUrl, string? apiKey, bool simulatedHost = false)
+    private FlowHubSettings StandardSettings(string? hostUrl, string? apiKey, bool simulatedHost = false, string workMode = "Standard")
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
         configuration["Database:SqliteDirectory"] = _directory;
         configuration["Identity:SetupPassword"] = "test-only-setup-password";
-        configuration["HostLink:WorkMode"] = "Standard";
+        configuration["HostLink:WorkMode"] = workMode;
         configuration["HostLink:HostUrl"] = hostUrl;
         configuration["HostLink:ApiKey"] = apiKey;
         configuration["HostLink:ReportRetryAfter"] = "00:00:00.200";
@@ -124,48 +124,6 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         Assert.False(Directory.Exists(_directory) && Directory.EnumerateFiles(_directory).Any()); // 何も始めない（DB も開かない）
     }
 
-    /// <summary>上位の代わりの、ローカルのサーバー（届いた報告の JSON を覚える。<see cref="Status"/> で、届かない上位の代わりもする）。</summary>
-    private sealed class HostReceiver : IAsyncDisposable
-    {
-        private readonly Microsoft.AspNetCore.Builder.WebApplication _app;
-        private readonly System.Collections.Concurrent.ConcurrentQueue<System.Text.Json.Nodes.JsonNode> _received = new();
-
-        private HostReceiver(Microsoft.AspNetCore.Builder.WebApplication app) => _app = app;
-
-        public string Url { get; private set; } = string.Empty;
-
-        public int Status { get; set; } = 204;
-
-        public IReadOnlyList<System.Text.Json.Nodes.JsonNode> Received => [.. _received];
-
-        public static async Task<HostReceiver> StartAsync()
-        {
-            var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
-            Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
-            var app = builder.Build();
-            var receiver = new HostReceiver(app);
-            Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapPost(app, "/flowhub/reports", async (Microsoft.AspNetCore.Http.HttpRequest request, CancellationToken cancellationToken) =>
-            {
-                using var reader = new StreamReader(request.Body);
-                var body = await reader.ReadToEndAsync(cancellationToken);
-                if (receiver.Status is >= 200 and < 300)
-                {
-                    receiver._received.Enqueue(System.Text.Json.Nodes.JsonNode.Parse(body)!);
-                }
-
-                return Microsoft.AspNetCore.Http.Results.StatusCode(receiver.Status);
-            });
-            await app.StartAsync(CancellationToken.None);
-            var address = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
-                .GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>(app.Services)
-                .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()!.Addresses.First();
-            receiver.Url = address + "/flowhub/reports";
-            return receiver;
-        }
-
-        public ValueTask DisposeAsync() => _app.DisposeAsync();
-    }
-
     private static FlowHub.Traffic.Contracts.AgvFaulted Faulted(string agv) =>
         new(FlowHub.BuildingBlocks.Contracts.EventMetadata.Start($"agv:{agv}", TimeProvider.System), new FlowHub.Traffic.Contracts.AgvSerialNumber(agv));
 
@@ -181,10 +139,11 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await _system.Events.PublishAsync(Faulted("AG0002"), Token);
         await _system.AfterWorkAsync(Token);
 
-        Assert.True(await TestWait.EventuallyAsync(() => receiver.Received.Count >= 2), $"上位に届いた報告が {receiver.Received.Count} 件です。");
-        Assert.Equal([1L, 2L], receiver.Received.Select(r => r["sequence"]!.GetValue<long>()));
-        Assert.All(receiver.Received, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
-        Assert.Contains("AG0001", receiver.Received[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(await TestWait.EventuallyAsync(() => receiver.Reports.Count >= 2), $"上位に届いた報告が {receiver.Reports.Count} 件です。");
+        Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
+        Assert.All(receiver.Reports, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
+        Assert.Contains("AG0001", receiver.Reports[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains(receiver.Received, r => r["type"]!.GetValue<string>() == "check"); // 起動してすぐ、間隔を待たずに確かめが届く
         Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected"), _system.ReadHostLink().ToStatus());
     }
 
@@ -206,7 +165,22 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         receiver.Status = 204; // 上位が戻った。ためておいた報告を、同じ連番で送り直す
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "connected"), "上位との通信が、戻りません。");
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れるようになりました")));
-        Assert.Equal([1L], receiver.Received.Select(r => r["sequence"]!.GetValue<long>()));
+        Assert.Equal([1L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
+    }
+
+    [Theory]
+    [InlineData("Standard")]
+    [InlineData("Connected")]
+    public async Task 上位が止まったまま起動すると確かめの間隔を待たずに切れているにして画面で知らせる(string workMode)
+    {
+        await using var receiver = await HostReceiver.StartAsync();
+        receiver.Status = 503;
+        _system = await FlowHubSystem.StartAsync(StandardSettings(receiver.Url, "secret-key", workMode: workMode), TimeProvider.System, _loggerFactory, Token);
+        var system = _system;
+
+        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、まだ何も足していない）
+        Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れません")));
     }
 
     [Fact]

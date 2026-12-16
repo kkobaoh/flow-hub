@@ -27,6 +27,7 @@ internal interface IHostReportRepository
 /// 届いたのに帳面から消せなかった報告は、同じ連番で送り直す（上位は、連番で重なりを捨てられる）。
 /// 上位との通信が切れているかは、報告が届いたかで決める。送る報告がないあいだは、決めた間隔で、中身のない確かめを送る
 /// （確かめは、連番を使わず、帳面にも残さない。届かなくても、同じ間隔で確かめ続ける）。
+/// 起動したら、間隔を待たずに、残っている報告か、なければ確かめを1回送る。その結果が出るまでは「まだわからない」（<see cref="HostReach.Unconfirmed"/>）。
 /// </remarks>
 internal sealed class HostReportBook(IHostReportRepository repository, IHostReportSink sink, IEventPublisher publisher, TimeProvider timeProvider, HostReportSettings settings) : IDisposable
 {
@@ -43,14 +44,16 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
     private ITimer? _check;
     private bool _disposed;
     private Task _running = Task.CompletedTask;
-    private volatile bool _connected = true;
+    private volatile HostReach _reach = HostReach.Unconfirmed;
     private Func<CancellationToken, Task> _afterBackgroundWork = _ => Task.CompletedTask;
 
     /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
     public IReadOnlyList<HostReport> Pending => _queue.Pending;
 
-    /// <summary>上位へ報告を送れているか（最後に送ろうとしたとき。まだ送っていなければ、送れているものとする）。</summary>
-    public bool Connected => _connected;
+    /// <summary>
+    /// 上位へ報告か確かめが届いているか（最後に送ったとき）。起動してから、最初の報告か確かめの結果が出るまでは、まだわからない。
+    /// </summary>
+    public HostReach Reach => _reach;
 
     /// <summary>裏で送り終えたあとの、組み立ての後始末（知らせたイベントを届ける）をつなぐ。</summary>
     public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork)
@@ -59,7 +62,10 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         _afterBackgroundWork = afterBackgroundWork;
     }
 
-    /// <summary>残してある帳面を読み（起動のとき）、残っている報告を送りはじめる。</summary>
+    /// <summary>
+    /// 残してある帳面を読み（起動のとき）、間隔を待たずに、裏で送りはじめる：残っている報告があればそれを送り、なければ中身のない確かめを1回送る
+    /// （上位が止まっていれば、すぐ「切れている」とわかるように。送り終えるのは待たない）。
+    /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -74,11 +80,16 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
 
         lock (_delivery)
         {
-            // 残っている報告がなければ、確かめの間隔を数えはじめる（あれば、下で送りはじめる）
-            ScheduleCheck();
-        }
+            if (_delivering || _retry is not null || _disposed)
+            {
+                return;
+            }
 
-        StartDelivery();
+            _check?.Dispose();
+            _check = null;
+            _delivering = true;
+            _running = Task.Run(() => DeliverAsync(checkWhenEmpty: true), CancellationToken.None); // 起動の取りやめとは別に、裏で送り続ける
+        }
     }
 
     /// <summary>
@@ -242,6 +253,8 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
                 break;
             }
 
+            // 報告が届いたので、届いたかはわかった（確かめは要らない）
+            checkWhenEmpty = false;
             await NoticeConnectionAsync(connected: true, string.Empty).ConfigureAwait(false);
         }
 
@@ -295,15 +308,24 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         }
     }
 
-    /// <summary>送れなくなったとき・送れるようになったときに、1回だけ知らせる（送っているのは1本だけなので、ここは重ならない）。</summary>
+    /// <summary>
+    /// 送った結果で、届いているかを決め、送れなくなったとき・送れるようになったときに、1回だけ知らせる（判断は Domain。送っているのは1本だけなので、ここは重ならない）。
+    /// </summary>
     private async Task NoticeConnectionAsync(bool connected, string detail)
     {
-        if (_connected == connected)
+        var change = HostReachRules.After(_reach, connected);
+        _reach = change.Next;
+        switch (change.Notice)
         {
-            return;
+            case HostReachNotice.None:
+                return;
+            case HostReachNotice.Lost or HostReachNotice.Restored:
+                await publisher.PublishAsync(
+                    new HostConnectionChanged(EventMetadata.Start("host-reports", timeProvider), change.Notice == HostReachNotice.Restored, detail),
+                    CancellationToken.None).ConfigureAwait(false);
+                return;
+            default:
+                throw new InvalidOperationException($"知らない、上位との通信の知らせです（{change.Notice}）。");
         }
-
-        _connected = connected;
-        await publisher.PublishAsync(new HostConnectionChanged(EventMetadata.Start("host-reports", timeProvider), connected, detail), CancellationToken.None).ConfigureAwait(false);
     }
 }

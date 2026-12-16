@@ -158,6 +158,9 @@ public enum HostCellConnection
 
     /// <summary>上位とつないでいて、通信が切れている。</summary>
     Disconnected,
+
+    /// <summary>上位とつないでいて、起動してから、まだ届いたかがわからない（最初の報告か確かめの結果を待っている）。</summary>
+    Unconfirmed,
 }
 
 /// <summary>画面からの入庫の指定を、どう扱うか。</summary>
@@ -181,14 +184,16 @@ public enum HostScreenDesignation
 public static class HostScreenDesignationRules
 {
     /// <summary>
-    /// 入庫の指定をするもとが「画面」なら、画面で指定する。「上位」なら、上位とつながっているあいだは画面から指定せず、
+    /// 入庫の指定をするもとが「画面」なら、画面で指定する。「上位」なら、上位とつながっているあいだ（起動してすぐの、まだわからないあいだも）は画面から指定せず、
     /// 上位との通信が切れているあいだと、上位とつながない設定のときは、上位の代わりに画面で指定できる（上位がなくても生産できる）。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値のとき。</exception>
     public static HostScreenDesignation Decide(DesignationSource source, HostCellConnection connection) => (source, connection) switch
     {
-        (DesignationSource.Screen, HostCellConnection.NoHost or HostCellConnection.Connected or HostCellConnection.Disconnected) => HostScreenDesignation.OnScreen,
-        (DesignationSource.Upstream, HostCellConnection.Connected) => HostScreenDesignation.LeftToHost,
+        (DesignationSource.Screen, HostCellConnection.NoHost or HostCellConnection.Connected or HostCellConnection.Disconnected or HostCellConnection.Unconfirmed) => HostScreenDesignation.OnScreen,
+
+        // 起動してすぐの、まだわからないあいだは、切れているとみなさない（上位が指定するかもしれないので、画面で指定できるようにしない）
+        (DesignationSource.Upstream, HostCellConnection.Connected or HostCellConnection.Unconfirmed) => HostScreenDesignation.LeftToHost,
         (DesignationSource.Upstream, HostCellConnection.NoHost or HostCellConnection.Disconnected) => HostScreenDesignation.StandingIn,
         _ => throw new ArgumentOutOfRangeException(nameof(source), (source, connection), "決めていない値の、入庫の指定をするもとか、上位との通信の様子です。"),
     };

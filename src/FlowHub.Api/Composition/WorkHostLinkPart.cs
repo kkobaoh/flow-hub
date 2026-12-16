@@ -122,6 +122,13 @@ internal abstract class WorkHostLinkPart : IDisposable
     public virtual bool WorkHostLinked => false;
 
     /// <summary>
+    /// 入庫の指定をするもとに「上位」を、画面から選べるか（docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+    /// 上位とつながないインテグレーテッド（スタンドアロン）では、だれも指定できなくなるので、選べない。上位と連携しているとき（スタンダード・コネクテッド）は、
+    /// 上位の役割の設定そのものを画面から受けないので、ここは使わない。
+    /// </summary>
+    public virtual UpstreamDesignationChoice UpstreamDesignation => UpstreamDesignationChoice.Selectable;
+
+    /// <summary>
     /// 画面からの入庫の指定を、どう扱うか（docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
     /// 上位とつないでいなければ、上位が指定する現場でも、上位の代わりに画面で指定できる（だれも指定できなくならないように）。
     /// </summary>
@@ -211,6 +218,9 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostConnectionState Connection => HostConnectionState.NotLinked;
 
+        /// <summary>上位とつながないので、「上位」は選べない。</summary>
+        public override UpstreamDesignationChoice UpstreamDesignation => UpstreamDesignationChoice.NoHostLink;
+
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => new Dictionary<TransportId, WorkNumber>();
 
         public override WorkTransferService CreateTransfers(
@@ -299,7 +309,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override bool WorkHostLinked => true;
 
-        public override HostConnectionState Connection => _service.Connected ? HostConnectionState.Connected : HostConnectionState.Disconnected;
+        public override HostConnectionState Connection => HostConnectionStates.From(_service.Reach);
 
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => _service.ScreenDesignation();
 
@@ -387,7 +397,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostWorkWindow Window => HostWorkWindow.LinkedTo(_service);
 
-        public override HostConnectionState Connection => _service.Connected ? HostConnectionState.Connected : HostConnectionState.Disconnected;
+        public override HostConnectionState Connection => HostConnectionStates.From(_service.Reach);
 
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _service.ActiveTrips();
 
@@ -485,17 +495,43 @@ internal sealed class WorkEntriesToldToCell(IWorkLedger ledger, HostCellLinkServ
     public IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks() => ledger.RemovedWorks();
 }
 
+/// <summary>入庫の指定をするもとに「上位」を、画面から選べるか。</summary>
+internal enum UpstreamDesignationChoice
+{
+    /// <summary>選べる。</summary>
+    Selectable,
+
+    /// <summary>上位とつながないインテグレーテッド（スタンドアロン）なので、選べない（選んでも、だれも指定できなくなる）。</summary>
+    NoHostLink,
+}
+
 /// <summary>上位との通信の様子（画面の頭に出す）。</summary>
 internal enum HostConnectionState
 {
     /// <summary>上位と連携していない（切れているかを、見ていない）。</summary>
     NotLinked,
 
-    /// <summary>上位へ報告が届いている（最後に送ろうとしたとき。まだ送っていなければ、届いているものとする）。</summary>
+    /// <summary>上位へ報告が届いている（最後に送ったとき）。</summary>
     Connected,
 
     /// <summary>上位との通信が切れている（報告か、中身のない確かめが届かなかった）。</summary>
     Disconnected,
+
+    /// <summary>起動してから、最初の報告か確かめの結果が出るまでの、まだわからないあいだ（画面には「切れている」を出さない）。</summary>
+    Unconfirmed,
+}
+
+/// <summary>上位との連携の窓口が持つ様子を、画面の頭に出す様子にする。</summary>
+internal static class HostConnectionStates
+{
+    /// <exception cref="ArgumentOutOfRangeException">決めていない値のとき。</exception>
+    public static HostConnectionState From(HostReach reach) => reach switch
+    {
+        HostReach.Unconfirmed => HostConnectionState.Unconfirmed,
+        HostReach.Reachable => HostConnectionState.Connected,
+        HostReach.Unreachable => HostConnectionState.Disconnected,
+        _ => throw new ArgumentOutOfRangeException(nameof(reach), reach, "知らない、上位との通信の様子です。"),
+    };
 }
 
 /// <summary>

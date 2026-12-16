@@ -179,3 +179,18 @@ public sealed record HostReportsDropped(EventMetadata Metadata, int Count, long 
 /// <param name="Connected">送れるようになったか（false なら、送れなくなった）。</param>
 /// <param name="Detail">送れなかったわけ（送れるようになったときは空）。</param>
 public sealed record HostConnectionChanged(EventMetadata Metadata, bool Connected, string Detail) : IIntegrationEvent;
+
+/// <summary>
+/// 上位へ報告か確かめが届いているか（docs/domain/host-link.md「上位との通信の方式」）。起動したら、すぐ報告か確かめを1回送り、その結果で決める。
+/// </summary>
+public enum HostReach
+{
+    /// <summary>まだわからない（起動してから、まだ報告も確かめも送り終えていない）。画面には「切れている」を出さず、上位の代わりに画面で指定することもしない。</summary>
+    Unconfirmed,
+
+    /// <summary>届いている（最後に送った報告か確かめが届いた）。</summary>
+    Reachable,
+
+    /// <summary>切れている（最後に送った報告か確かめが届かなかった）。</summary>
+    Unreachable,
+}

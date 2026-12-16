@@ -54,7 +54,8 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
     private static string ConnectionText(HostConnectionState connection) => connection switch
     {
         HostConnectionState.NotLinked => "notLinked",
-        HostConnectionState.Connected => "connected",
+        // 起動してすぐの、まだわからないあいだは、画面に「切れている」を出さない（送る言葉は、届いているときと同じ）
+        HostConnectionState.Connected or HostConnectionState.Unconfirmed => "connected",
         HostConnectionState.Disconnected => "disconnected",
         _ => throw new ArgumentOutOfRangeException(nameof(connection), connection, "知らない、上位との通信の様子です。"),
     };
@@ -67,7 +68,7 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
 /// <param name="WorkMode">ワークの搬送のモード。<c>"standard"</c>（スタンダード）、<c>"connected"</c>（コネクテッド）、<c>"integrated"</c>（インテグレーテッド）。</param>
 /// <param name="ConsumableMode">消耗品の搬送のモード。値は <paramref name="WorkMode"/> と同じ。</param>
 /// <param name="HostConnection">
-/// 上位との通信の様子。<c>"notLinked"</c>（上位と連携していない）、<c>"connected"</c>（届いている）、<c>"disconnected"</c>（切れている）。
+/// 上位との通信の様子。<c>"notLinked"</c>（上位と連携していない）、<c>"connected"</c>（届いている。起動してすぐの、まだわからないあいだも）、<c>"disconnected"</c>（切れている）。
 /// </param>
 internal sealed record HostLinkSnapshot(long Version, string WorkMode, string ConsumableMode, string HostConnection)
 {

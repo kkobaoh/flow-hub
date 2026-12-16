@@ -80,6 +80,20 @@ public sealed class HostCellLinkServiceTests
     }
 
     [Fact]
+    public async Task 入庫の前に覚えた指定には期限がなく長く経っても問い合わせで見え入庫したら当たる()
+    {
+        using var site = await HostCellSite.CreateAsync(Token);
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token));
+
+        site.Time.Advance(TimeSpan.FromDays(365)); // 上位が取り消すまで、覚えている
+        await site.SettleAsync(Token);
+
+        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None)], site.Link.PendingDesignations());
+        await site.EnterAsync(W1, Token);
+        Assert.IsType<WorkDesignated>(Assert.Single(site.Ledger.Works()).Stage);
+    }
+
+    [Fact]
     public async Task 入庫の前に覚えた指定は再起動しても残り入庫したら当たる()
     {
         var before = await HostCellSite.CreateAsync(Token);
@@ -184,7 +198,7 @@ public sealed class HostCellLinkServiceTests
         // 切れた（報告が届かない）：画面で指定できる。指定したことは、帳面にたまる
         site.Sink.Fail = true;
         await site.EnterAsync(new WorkId("W-3"), Token);
-        Assert.False(site.Link.Connected);
+        Assert.Equal(HostReach.Unreachable, site.Link.Reach);
         Assert.Equal(HostScreenDesignation.StandingIn, site.Link.ScreenDesignation());
         Assert.Equal(DesignationResult.Designated, await site.Link.DesignateOnScreenAsync(W1, R1, Size12, WorkPriority.Rank(1), Token));
         await site.SettleAsync(Token);
@@ -195,7 +209,7 @@ public sealed class HostCellLinkServiceTests
         site.Sink.Fail = false;
         site.Time.Advance(TimeSpan.FromMinutes(1));
         await site.SettleAsync(Token);
-        Assert.True(site.Link.Connected);
+        Assert.Equal(HostReach.Reachable, site.Link.Reach);
         Assert.Equal(new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen), site.Delivered[^1]);
         Assert.Equal(DesignationResult.DesignatedByUpstream, await site.Link.DesignateOnScreenAsync(W2, R1, Size12, WorkPriority.None, Token));
     }

@@ -148,8 +148,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
     public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
 
-    /// <summary>上位へ報告を送れているか（最後に送ろうとしたとき）。</summary>
-    public bool Connected => _reports.Connected;
+    /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
+    public HostReach Reach => _reports.Reach;
 
     /// <summary>報告を裏で送り終えたあとの、組み立ての後始末（知らせたイベントを届ける）をつなぐ。</summary>
     public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork)

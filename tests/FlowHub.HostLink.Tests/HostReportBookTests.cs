@@ -22,7 +22,8 @@ public class HostReportBookTests
         public void Dispose() => Book.Dispose();
     }
 
-    private static async Task<Fixture> SetupAsync(int capacity = 100, MemoryReportRepository? repository = null, RecordingSink? sink = null, FakeTimeProvider? time = null)
+    /// <param name="settle">起動してすぐ送る報告か確かめを、送り終えるまで待つか。</param>
+    private static async Task<Fixture> SetupAsync(int capacity = 100, MemoryReportRepository? repository = null, RecordingSink? sink = null, FakeTimeProvider? time = null, bool settle = true)
     {
         time ??= new FakeTimeProvider(Start);
         repository ??= new MemoryReportRepository();
@@ -30,6 +31,11 @@ public class HostReportBookTests
         var events = new RecordingPublisher();
         var book = new HostReportBook(repository, sink, events, time, new HostReportSettings(capacity, Retry, SendTimeout, Check));
         await book.LoadAsync(Token);
+        if (settle)
+        {
+            await book.WhenIdleAsync();
+        }
+
         return new Fixture(book, repository, sink, events, time);
     }
 
@@ -101,7 +107,7 @@ public class HostReportBookTests
         var lost = Assert.Single(f.Events.Published.OfType<HostConnectionChanged>());
         Assert.False(lost.Connected);
         Assert.Contains("上位に届きません。", lost.Detail, StringComparison.Ordinal);
-        Assert.False(f.Book.Connected);
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
 
         f.Sink.Fail = false;
         f.Time.Advance(Retry);
@@ -110,7 +116,7 @@ public class HostReportBookTests
         await f.Book.WhenIdleAsync();
 
         Assert.Equal([false, true], f.Events.Published.OfType<HostConnectionChanged>().Select(e => e.Connected));
-        Assert.True(f.Book.Connected);
+        Assert.Equal(HostReach.Reachable, f.Book.Reach);
     }
 
     [Fact]
@@ -132,7 +138,7 @@ public class HostReportBookTests
         await f.Book.WhenIdleAsync();
 
         Assert.Equal([1L], f.Sink.Attempts);
-        Assert.False(f.Book.Connected);
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
         Assert.Equal([1L, 2L], f.Book.Pending.Select(r => r.Sequence));
     }
 
@@ -216,18 +222,19 @@ public class HostReportBookTests
     public async Task 送る報告がないあいだは決まった間隔で中身のない確かめを送る()
     {
         using var f = await SetupAsync();
+        Assert.Equal(1, f.Sink.Checks); // 起動してすぐの1回
 
         f.Time.Advance(Check - TimeSpan.FromSeconds(1));
         await f.Book.WhenIdleAsync();
-        Assert.Equal(0, f.Sink.Checks); // 間隔が来るまでは、送らない
+        Assert.Equal(1, f.Sink.Checks); // 間隔が来るまでは、送らない
 
         f.Time.Advance(TimeSpan.FromSeconds(1));
         await f.Book.WhenIdleAsync();
-        Assert.Equal(1, f.Sink.Checks);
+        Assert.Equal(2, f.Sink.Checks);
 
         f.Time.Advance(Check);
         await f.Book.WhenIdleAsync();
-        Assert.Equal(2, f.Sink.Checks);
+        Assert.Equal(3, f.Sink.Checks);
         Assert.Empty(f.Sink.Attempts);
         Assert.Equal(0, f.Repository.Saved.LastSequence); // 確かめは、報告の帳面の連番を使わない
         Assert.Empty(f.Events.Published); // つながっているあいだは、何も知らせない
@@ -246,15 +253,15 @@ public class HostReportBookTests
 
         var lost = Assert.Single(f.Events.Published.OfType<HostConnectionChanged>());
         Assert.False(lost.Connected);
-        Assert.False(f.Book.Connected);
-        Assert.Equal(2, f.Sink.Checks); // 届かなくても、同じ間隔で確かめ続ける
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
+        Assert.Equal(3, f.Sink.Checks); // 届かなくても、同じ間隔で確かめ続ける（起動してすぐの1回と、間隔ごとの2回）
 
         f.Sink.Fail = false;
         f.Time.Advance(Check);
         await f.Book.WhenIdleAsync();
 
         Assert.Equal([false, true], f.Events.Published.OfType<HostConnectionChanged>().Select(e => e.Connected));
-        Assert.True(f.Book.Connected);
+        Assert.Equal(HostReach.Reachable, f.Book.Reach);
     }
 
     [Fact]
@@ -267,11 +274,11 @@ public class HostReportBookTests
         await f.Book.WhenIdleAsync();
         f.Time.Advance(TimeSpan.FromSeconds(20));
         await f.Book.WhenIdleAsync();
-        Assert.Equal(0, f.Sink.Checks); // 報告が届いたので、つながっているとわかっている
+        Assert.Equal(1, f.Sink.Checks); // 起動してすぐの1回だけ。報告が届いたので、つながっているとわかっている
 
         f.Time.Advance(TimeSpan.FromSeconds(10));
         await f.Book.WhenIdleAsync();
-        Assert.Equal(1, f.Sink.Checks);
+        Assert.Equal(2, f.Sink.Checks);
     }
 
     [Fact]
@@ -281,14 +288,14 @@ public class HostReportBookTests
         f.Sink.Fail = true;
         f.Time.Advance(Check);
         await f.Book.WhenIdleAsync();
-        Assert.False(f.Book.Connected);
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
 
         f.Sink.Fail = false;
         await f.Book.AppendAsync([Started], Token);
         await f.Book.WhenIdleAsync();
 
         Assert.Equal([1L], f.Sink.Received.Select(r => r.Sequence));
-        Assert.True(f.Book.Connected);
+        Assert.Equal(HostReach.Reachable, f.Book.Reach);
     }
 
     [Fact]
@@ -302,7 +309,74 @@ public class HostReportBookTests
         f.Time.Advance(Check);
         await f.Book.WhenIdleAsync();
 
-        Assert.Equal(0, f.Sink.Checks); // 届いたかは、報告の送り直しでわかる
+        Assert.Equal(1, f.Sink.Checks); // 起動してすぐの1回だけ。届いたかは、報告の送り直しでわかる
+    }
+
+    // ---- 起動してすぐ ----
+
+    [Fact]
+    public async Task 起動したら間隔を待たずにすぐ確かめを送り届けばつながっているにする()
+    {
+        using var f = await SetupAsync(settle: false);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal(1, f.Sink.Checks);
+        Assert.Equal(HostReach.Reachable, f.Book.Reach);
+        Assert.Empty(f.Events.Published); // 戻ったのではないので、知らせない
+    }
+
+    [Fact]
+    public async Task 起動したときに上位が止まっていれば間隔を待たずに切れているにして知らせる()
+    {
+        using var f = await SetupAsync(sink: new RecordingSink { Fail = true }, settle: false);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
+        var lost = Assert.Single(f.Events.Published.OfType<HostConnectionChanged>());
+        Assert.False(lost.Connected);
+
+        // そのあとは、決まった間隔で確かめ続ける
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(2, f.Sink.Checks);
+    }
+
+    [Fact]
+    public async Task 起動して最初の結果が出るまではまだわからないにする()
+    {
+        using var f = await SetupAsync(sink: new RecordingSink { Silent = true }, settle: false);
+        for (var i = 0; f.Sink.Checks == 0 && i < 500; i++)
+        {
+            await Task.Delay(10, Token); // 確かめを送りはじめる（待つ時間のタイマーを掛ける）のを待つ（5秒まで）
+        }
+
+        Assert.Equal(1, f.Sink.Checks);
+        Assert.Equal(HostReach.Unconfirmed, f.Book.Reach);
+        Assert.Empty(f.Events.Published);
+
+        f.Time.Advance(SendTimeout);
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(HostReach.Unreachable, f.Book.Reach);
+    }
+
+    [Fact]
+    public async Task 起動したときにたまっている報告があれば確かめの代わりに報告を送る()
+    {
+        var first = await SetupAsync();
+        first.Sink.Fail = true;
+        await first.Book.AppendAsync([Started], Token);
+        await first.Book.WhenIdleAsync();
+        first.Dispose();
+        first.Sink.Fail = false;
+        var checksBefore = first.Sink.Checks;
+
+        using var f = await SetupAsync(repository: first.Repository, sink: first.Sink, time: first.Time, settle: false);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L], f.Sink.Received.Select(r => r.Sequence));
+        Assert.Equal(checksBefore, f.Sink.Checks); // 報告が届いたので、確かめは送らない
+        Assert.Equal(HostReach.Reachable, f.Book.Reach);
+        Assert.Empty(f.Events.Published); // 起動してから初めて届いた：戻ったのではないので、知らせない
     }
 
     [Fact]

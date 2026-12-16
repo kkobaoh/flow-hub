@@ -102,7 +102,8 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
 
     /// <summary>上位へ報告が届いているか（最後に送ろうとしたとき）。届かなかったら「切れている」、届いたら戻す。</summary>
-    public bool Connected => _reports.Connected;
+    /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
+    public HostReach Reach => _reports.Reach;
 
     /// <summary>報告を裏で送り終えたあとに呼ぶ、組み立ての後始末（たまったイベントを届ける）をつなぐ。</summary>
     public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _reports.AttachAfterBackgroundWork(afterBackgroundWork);
@@ -300,7 +301,13 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     /// <summary>画面からの入庫の指定を、どう扱うか（今の、入庫の指定をするもとと、上位との通信の様子から）。</summary>
     public HostScreenDesignation ScreenDesignation() =>
-        HostScreenDesignationRules.Decide(_settings.DesignationSource(), Connected ? HostCellConnection.Connected : HostCellConnection.Disconnected);
+        HostScreenDesignationRules.Decide(_settings.DesignationSource(), Reach switch
+        {
+            HostReach.Unconfirmed => HostCellConnection.Unconfirmed,
+            HostReach.Reachable => HostCellConnection.Connected,
+            HostReach.Unreachable => HostCellConnection.Disconnected,
+            var unknown => throw new InvalidOperationException($"知らない、上位との通信の様子です（{unknown}）。"),
+        });
 
     /// <summary>
     /// 画面から、入庫の指定をする。上位が指定する現場では、上位とつながっているあいだは断り（<see cref="DesignationResult.DesignatedByUpstream"/>）、
