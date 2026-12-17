@@ -83,6 +83,11 @@ describe('sendConsumableCommand', () => {
     const result = await sendConsumableCommand('', { kind: 'delete', consumable: 'T-1' }, 10_000);
     expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません（何も変えていません）。表示を確かめてください。');
   });
+  it('もう出庫を頼んであるという断りを、そのまま返す', async () => {
+    respond(200, { result: 'alreadyRequested' });
+
+    await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('alreadyRequested');
+  });
   it('出庫を拒否されたら権限不足を表示する', async () => {
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
@@ -143,6 +148,7 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした（何も変えていません）。プレート1枚に載る個数までで入れてください。'],
     ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
     ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['ship', 'alreadyRequested', 'もう出庫を頼んであるので、もう一度は頼みませんでした（何も変えていません）。ほかの人が頼んだかもしれません。表示を確かめてください。'],
     ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした（何も変えていません）。表示を確かめてください。'],
     ['correct', 'notNeedingCheck', 'もう要確認ではないので、直しませんでした（何も変えていません）。ほかの人が直したか、出庫したかもしれません。表示を確かめてください。'],
     ['designate', 'notDesignatable', '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。'],

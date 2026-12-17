@@ -63,7 +63,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     startSystem: () => change(() => { world.running = true; return 'ok' as const; }, () => true),
     stopSystem: () => change(() => { world.running = false; return 'ok' as const; }, () => true),
     operateAgv: (id, command) => change(() => operateAgv(world, id, command), (r) => r === 'accepted'),
-    operateConsumables: (command) => change(() => operateConsumables(world, command), (r) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'notWaiting'].includes(r)),
+    operateConsumables: (command) => change(() => operateConsumables(world, command), (r) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r)),
     cancelTransport: (number) =>
       change(
         (): TransportCancelResult => {

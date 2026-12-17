@@ -231,6 +231,19 @@ public class ConsumablesStationTests
     }
 
     [Fact]
+    public async Task もう出庫を頼んだ消耗品の出庫は断りステーションへ2回頼まない()
+    {
+        var f = Setup();
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
+
+        var second = await f.Service.RequestShipmentAsync(C1, new OperatorName("other"), None);
+
+        Assert.Equal(ShipmentResult.AlreadyRequested, second);
+        Assert.Equal([(Station, C1)], f.Stations.Shipments);
+    }
+
+    [Fact]
     public async Task ステーションにない消耗品の出庫は受け付けない()
     {
         var f = Setup();

@@ -129,7 +129,10 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     /// ステーションに、消耗品の出庫を頼む（上位システムの指示）。出るまで、届ける候補にしない。
     /// 届ける予約が付いているかどうかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。
     /// </summary>
-    /// <returns>頼んだか。ステーションにない消耗品（登録されていないものも）なら、頼まずに断る。</returns>
+    /// <returns>
+    /// 頼んだか。ステーションにない消耗品（登録されていないものも）なら、頼まずに断る。
+    /// もう出庫を頼んで、まだ出ていなければ、ステーションへは2回頼まずに断る（基本の原則3）。
+    /// </returns>
     public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
         ConsumablesOutbound.SendingAsync(outbox => RequestShipmentAsync(id, by, outbox, cancellationToken), cancellationToken);
 
@@ -140,24 +143,29 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         ArgumentNullException.ThrowIfNull(by);
         ArgumentNullException.ThrowIfNull(outbox);
         // 「出庫を頼んだ」と記録してから、ロックを外して頼む（通信に失敗しても、頼んだものとして扱う）
-        var station = await state.LockedAsync(() =>
+        var (result, station) = await state.LockedAsync(() =>
         {
             if (!state.Ledger.TryFind(id, out var consumable) || consumable.Location is not AtStation at)
             {
-                return null;
+                return (ShipmentResult.NotAtStation, (StationSerialNumber?)null);
+            }
+
+            if (state.Ledger.IsShipping(id))
+            {
+                return (ShipmentResult.AlreadyRequested, null);
             }
 
             state.Ledger.RequestShipping(id);
             state.Record(id, [new ShipmentRequested(by)]);
-            return at.Station;
+            return (ShipmentResult.Requested, at.Station);
         }, cancellationToken).ConfigureAwait(false);
         if (station is null)
         {
-            return ShipmentResult.NotAtStation;
+            return result;
         }
 
         outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct)), $"station:{station}");
-        return ShipmentResult.Requested;
+        return result;
     }
 
     /// <summary>

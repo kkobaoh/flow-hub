@@ -216,6 +216,9 @@ public enum ShipmentResult
 
     /// <summary>AGV を割り当て済みの、届ける搬送に入っている（頼んでいない）。</summary>
     InAssignedTransport,
+
+    /// <summary>もう出庫を頼んで、まだ出ていない（2回は頼まない。基本の原則3）。</summary>
+    AlreadyRequested,
 }
 
 /// <summary>

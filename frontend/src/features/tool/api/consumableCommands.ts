@@ -46,7 +46,7 @@ export type ConsumableCommand =
  * - notNeedingCheck は、置き場所の「確かめてください」を解くときは、もう「確かめてください」ではない（何も変えていない）。
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
- *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。notNeedingCheck：もう要確認ではない。
+ *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。alreadyRequested：もう出庫を頼んである（2回は頼まない）。notNeedingCheck：もう要確認ではない。
  *   notDesignatable：指名できるものではない。alreadyRegistered・notFound・notEditable・slotTaken：在庫の手入力を断った。どれも、何も変えていない。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
@@ -61,6 +61,7 @@ export type ConsumableCommandResult =
   | 'requested'
   | 'notAtStation'
   | 'inAssignedTransport'
+  | 'alreadyRequested'
   | 'corrected'
   | 'notNeedingCheck'
   | 'designated'
@@ -136,7 +137,7 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
     case 'stockerSetting':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'exceedsSlots', 'noSuchPlace', 'wrongCarriage', 'mixedKinds', 'exceedsPlateCapacity']);
     case 'ship':
-      return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport']);
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport', 'alreadyRequested']);
     case 'correct':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['corrected', 'notNeedingCheck']);
     case 'designate':
@@ -199,6 +200,8 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
         : kind === 'edit' || kind === 'delete'
           ? '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'
           : '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。';
+    case 'alreadyRequested':
+      return 'もう出庫を頼んであるので、もう一度は頼みませんでした（何も変えていません）。ほかの人が頼んだかもしれません。表示を確かめてください。';
     case 'notDesignatable':
       return '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。';
     case 'notNeedingCheck':
