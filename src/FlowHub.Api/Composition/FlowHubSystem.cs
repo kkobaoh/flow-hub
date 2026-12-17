@@ -75,6 +75,16 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>上位システムとの連携の判定（種類ごとのモードと、ワークのインテグレーテッドで上位とつなぐか。起動のときの設定で決まる）。</summary>
     private HostLinkProfile _hostLinkProfile = new(new HostLinkModes(HostLinkMode.Integrated, HostLinkMode.Integrated), integratedWorkLinked: false);
 
+    /// <summary>起動のときに、いつも開くコンテキストの DB（スキーマ名）。</summary>
+    private static readonly string[] OpenedSchemas =
+    [
+        IdentityDatabase.Schema, MapDatabase.Schema, TrafficDatabase.Schema, DispatchingDatabase.Schema, EquipmentDatabase.Schema,
+        ConsumablesDatabase.Schema, WorksDatabase.Schema, NotificationsDatabase.Schema,
+    ];
+
+    /// <summary>起動のときに開いた DB（受け付けられるかで、つながるかを確かめる）。</summary>
+    private IReadOnlyList<string> _openedSchemas = OpenedSchemas;
+
     private FlowHubSystem(
         InProcessEventBus events,
         TrafficService traffic,
@@ -348,6 +358,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._partners = partners;
         system._hostKey = hostConnection.Key;
         system._hostLinkProfile = profile;
+        // 受け付けられるか（/health/ready）で、つながるかを確かめる DB。上位との連携の DB は、開いたときだけ（上位への報告の帳面を開くのと同じとき）
+        system._openedSchemas = hostReporting is null ? OpenedSchemas : [.. OpenedSchemas, HostLinkDatabase.Schema];
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -402,6 +414,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSignalR();
+        HealthEndpoints.AddServices(services, database);
         SetupEndpoints.AddServices(services);
         UserLoginEndpoints.AddServices(services, database);
         services.AddSingleton<ScreenConnections>();
@@ -645,6 +658,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await next(context).ConfigureAwait(false);
 
+            // 死活監視の口は、何も変えないので後始末をしない（後始末が詰まっていても、生きているかに答えられるように）
+            if (HealthEndpoints.IsHealthCheck(context.Request))
+            {
+                return;
+            }
+
             // 画面の操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain/system.md「応答時間」）。
             // 続きの処理の結果は、画面の更新で届く。ログインと画面とのつながり（ハブ）は、これまでどおり後始末のあとに返す
             if (IsScreenOperation(context.Request))
@@ -660,6 +679,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
         }).RequireAuthorization(UserLoginEndpoints.Ready);
+        HealthEndpoints.Map(app, _openedSchemas);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);

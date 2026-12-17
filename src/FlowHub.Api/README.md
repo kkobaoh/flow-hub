@@ -432,6 +432,9 @@ classDiagram
 | `MessageEndpoints.cs` | `/messages` | 画面のメッセージを、どこまで見たか（ログインした人ごと）を読む・進める | ログインだけ |
 | `UserLoginEndpoints.cs` | `/identity/user` | ログイン、パスワード、利用者、ロールとパーミッション、ログアウト | 利用者とロールは `viewUsers` |
 | `SetupEndpoints.cs` | `/identity/setup` | 初期設定（最初の管理者を作る） | 初期設定のパスワード |
+| `HealthEndpoints.cs` | `/health` | 死活監視の口。`GET /health/live`（生きているか。何も確かめない）、`GET /health/ready`（受け付けられるか：起動の読み込みが済み、開いたコンテキストの DB にすべてつながる。`SystemReadiness`）。答えは 200（`Healthy`）か 503（`Unhealthy`）の1語だけ（2026-12-17。docs/domain/system.md「死活監視の口」） | **ログインなし**（監視の道具が読めるように。中身は最小限） |
+
+- 死活監視の口は、ASP.NET の標準の HealthChecks（`AddHealthChecks`・`MapHealthChecks`。共有フレームワークに入っていて、パッケージは足していない）で作っています。運転状態と上位との通信は問いません。リクエストのあとの後始末（`AfterWorkAsync`）は通しません（何も変えないので。後始末が詰まっていても、生きているかに答えられるように）。画面からは呼ばないので、Vite の設定に道は足していません。
 
 - AGV との通信の窓口（`/agv/{id}/…`）は、[FlowHub.Gateway](../FlowHub.Gateway/README.md) にあります。`MapEndpoints` が、交通整理の入り口（`AgvLink`）と `GatewayAlerts` を渡して開きます。
 - 上位システムからの窓口（`/host/…`。[docs/host-protocol.md](../../docs/host-protocol.md)）も、Gateway にあります。窓口は、役割ごとに2つです：搬送の頼みの窓口（`/host/works/…`・`/host/agvs`・`/host/status`。搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）と、セルとしての窓口（`/host/cell/…`。入庫の指定、指定の取り消し、優先度の変更、運転のスタートと停止、問い合わせ）。`MapEndpoints` が、2つの窓口を渡す形（`WorkHostLinkPart.Window` と `CellWindow`。選んでいないほうは「連携していない」）と、窓口を守るキー（`HostAccessKey`）と `GatewayAlerts` を渡して開きます。画面のログインは使わず、キーで守ります（画面からは呼びません。Vite の設定に、この道はありません）。
