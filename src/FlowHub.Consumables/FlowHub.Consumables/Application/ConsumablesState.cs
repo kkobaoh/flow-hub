@@ -95,10 +95,56 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public HashSet<(StationSerialNumber Station, VarietyId Variety, StationPickProblem Problem)> PickNoticed { get; } = [];
 
     /// <summary>
-    /// 段取り替えのエラーになった品種（装置ごと）。設定を変えるか、次のリクエストが通ったら消す。
-    /// DB には残さない（起動し直すと消える。上位システムと画面のメッセージには知らせてある）。
+    /// 段取り替えのエラーになった品種（装置ごと）。設定を変えるか、次のリクエストが通るか、装置を消したら消す。
+    /// DB に残す（現場の知らせなので、再起動で消さない。2026-12-17）。変えるのは <see cref="AddSetupError"/> と <see cref="ClearSetupErrors"/> だけ（残してから覚える）。
     /// </summary>
-    public Dictionary<DeviceSerialNumber, HashSet<VarietyId>> SetupErrors { get; } = [];
+    private readonly Dictionary<DeviceSerialNumber, HashSet<VarietyId>> _setupErrors = [];
+
+    /// <summary>その装置の、段取り替えのエラーになった品種（ID の順。ロックの中で読む）。</summary>
+    public IReadOnlyList<VarietyId> SetupErrorsOf(DeviceSerialNumber device) =>
+        _setupErrors.TryGetValue(device, out var errors) ? [.. errors.OrderBy(v => v.Value, StringComparer.Ordinal)] : [];
+
+    /// <summary>段取り替えのエラーを足す。DB に残してから覚える（残せなければ、覚えずに失敗を伝える。ロックの中で呼ぶ）。</summary>
+    public void AddSetupError(DeviceSerialNumber device, VarietyId variety)
+    {
+        if (_setupErrors.TryGetValue(device, out var known) && known.Contains(variety))
+        {
+            return;
+        }
+
+        Persistence.SaveSetupError(device, variety);
+        if (!_setupErrors.TryGetValue(device, out var errors))
+        {
+            errors = [];
+            _setupErrors[device] = errors;
+        }
+
+        errors.Add(variety);
+    }
+
+    /// <summary>その装置の段取り替えのエラーを片付ける。DB から消してから忘れる（エラーがなければ、何もしない。ロックの中で呼ぶ）。</summary>
+    public void ClearSetupErrors(DeviceSerialNumber device)
+    {
+        if (!_setupErrors.ContainsKey(device))
+        {
+            return;
+        }
+
+        Persistence.DeleteSetupErrors(device);
+        _setupErrors.Remove(device);
+    }
+
+    /// <summary>DB に残してあった段取り替えのエラーを、起動のときに読み戻す（DB には書かない。ロックの中で呼ぶ）。</summary>
+    public void RestoreSetupError(DeviceSerialNumber device, VarietyId variety)
+    {
+        if (!_setupErrors.TryGetValue(device, out var errors))
+        {
+            errors = [];
+            _setupErrors[device] = errors;
+        }
+
+        errors.Add(variety);
+    }
 
     public void Dispose() => _gate.Dispose();
 

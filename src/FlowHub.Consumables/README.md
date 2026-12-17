@@ -502,6 +502,7 @@ classDiagram
 - 構成：`devices`・`stations`（シリアルナンバーだけ。受け渡しパネルと装置の種類は、スキーマ `equipment` から読む）、`device_stockers`、`device_slot_ranks`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
 - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
+- 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。マイグレーション `SetupErrors`。2026-12-17）
 - 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）
 
 マイグレーションは `Infrastructure/Migrations` にあります（PostgreSQL 用だけ）。
@@ -519,8 +520,8 @@ classDiagram
 ## 再起動
 
 - 起動のとき、`IConsumablesStore.LoadAsync` で読んだ `ConsumablesConfiguration` を `LoadConfiguration` に渡します。
-- 残すもの：構成、ストッカーの設定、消耗品の記録（所在、指名、廃棄リクエスト、出庫の依頼、入庫した順）、補充待ち、入庫の予定、プレートの頼み・置いたプレート・回収の決定・空のプレートの枚数・「確かめてください」の置き場所（`plate_places_to_check`）、これまでの動き。
-- 残さないもの：届ける・回収する予約、許可を出して完了を待つ受け渡し、断った許可、段取り替えのエラー、知らせたことの覚え。搬送が残らないので、スタートしたら搬送計画が判断し直します。
+- 残すもの：構成、ストッカーの設定、消耗品の記録（所在、指名、廃棄リクエスト、出庫の依頼、入庫した順）、補充待ち、入庫の予定、プレートの頼み・置いたプレート・回収の決定・空のプレートの枚数・「確かめてください」の置き場所（`plate_places_to_check`）、段取り替えのエラー（`setup_errors`。2026-12-17。`ConsumablesState.AddSetupError`・`ClearSetupErrors` が、DB に残してから覚え、DB から消してから忘れる）、これまでの動き。
+- 残さないもの：届ける・回収する予約、許可を出して完了を待つ受け渡し、断った許可、知らせたことの覚え。搬送が残らないので、スタートしたら搬送計画が判断し直します。
 - 記録で AGV の中にあった消耗品は、どこにあるか決まらないので、所在不明にして人の確認を待ちます（基本の原則2）。
 - 届ける搬送を頼んでいたプレートの頼みは、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直し、積んでいたら（載っているものが AGV の中）頼みを終えます（D9）。終えた頼みは `PlatesLostOnRestart` で返し、組み立てがログと画面で知らせます。終えた頼みの届け先の置き場所は「確かめてください」にし（DB にも残す）、人が装置の画面で解く（`ResolvePlaceCheckAsync`）まで、プレートを頼みません（RX-21）。
 

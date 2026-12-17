@@ -201,24 +201,18 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
     /// </summary>
     public async Task ReportSetupRequestedAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
     {
-        // エラーを記録してから、ロックを外して上位システムに知らせる（通信に失敗しても、知らせたものとして扱う）
+        // エラーを記録してから（DB に残してから覚える）、ロックを外して上位システムに知らせる（通信に失敗しても、知らせたものとして扱う）
         var isError = await state.LockedAsync(() =>
         {
             state.Layout(device);
             var included = state.Catalog.Settings.TryGetValue(device, out var setting) && setting.Includes(variety);
             if (included)
             {
-                state.SetupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
+                state.ClearSetupErrors(device); // リクエストが通ったら、前のエラーは片付いたものとする
                 return false;
             }
 
-            if (!state.SetupErrors.TryGetValue(device, out var errors))
-            {
-                errors = [];
-                state.SetupErrors[device] = errors;
-            }
-
-            errors.Add(variety);
+            state.AddSetupError(device, variety);
             return true;
         }, cancellationToken).ConfigureAwait(false);
 

@@ -112,6 +112,12 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 state.Station(refused);
                 state.StationPlates.NoteRefused(refused);
             }
+
+            foreach (var error in configuration.SetupErrors)
+            {
+                state.Layout(error.Device);
+                state.RestoreSetupError(error.Device, error.Variety);
+            }
             foreach (var empty in configuration.EmptyPlates)
             {
                 state.Station(empty.Station);
@@ -296,7 +302,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             plates.ApplyPlaceSettingChanges(device, current, setting);
             state.Persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
             state.Catalog.PutSetting(device, setting);
-            state.SetupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
+            state.ClearSetupErrors(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
             return StockerSettingResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 

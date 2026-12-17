@@ -366,6 +366,43 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 段取り替えのエラーは再起動しても残り設定を変えるか次のリクエストが通るか装置を消すと消える()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var unknown = new VarietyId("Z"); // 品種として登録していない品種でも、エラーとして残す
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, Token);
+            await service.ReportSetupRequestedAsync(Device, VarietyB, Token);
+            await service.ReportSetupRequestedAsync(Device, unknown, Token);
+        }
+
+        // 再起動しても残る（現場の知らせは DB に残す）
+        using (var service = ServiceFrom(await (await OpenAsync()).LoadAsync(Token), await OpenAsync()))
+        {
+            Assert.Equal([VarietyB, unknown], Assert.Single(service.ReadStatuses().Devices).SetupErrors);
+            await service.ReportSetupRequestedAsync(Device, VarietyA, Token); // 通った
+        }
+
+        using (var service = ServiceFrom(await (await OpenAsync()).LoadAsync(Token), await OpenAsync()))
+        {
+            Assert.Empty(Assert.Single(service.ReadStatuses().Devices).SetupErrors);
+            await service.ReportSetupRequestedAsync(Device, VarietyB, Token);
+            await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1, [VarietyB] = 1 }, Token); // 設定を変えた
+        }
+
+        using (var service = ServiceFrom(await (await OpenAsync()).LoadAsync(Token), await OpenAsync()))
+        {
+            Assert.Empty(Assert.Single(service.ReadStatuses().Devices).SetupErrors);
+            await service.ReportSetupRequestedAsync(Device, unknown, Token);
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteDeviceAsync(Device, Token)); // 装置を消した
+        }
+
+        Assert.Empty((await (await OpenAsync()).LoadAsync(Token)).SetupErrors);
+    }
+
+    [Fact]
     public async Task 画面から変えた装置とステーションを保存し次に開いたときも同じ構成になる()
     {
         var store = await OpenAsync();

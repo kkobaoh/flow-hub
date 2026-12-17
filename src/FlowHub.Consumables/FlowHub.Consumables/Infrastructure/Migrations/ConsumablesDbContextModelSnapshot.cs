@@ -534,6 +534,21 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("refused_stations", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.SetupErrorRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("DeviceSerialNumber", "VarietyId");
+
+                    b.ToTable("setup_errors", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StationKindRow", b =>
                 {
                     b.Property<string>("StationSerialNumber")
@@ -746,6 +761,15 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
                         .WithMany()
                         .HasForeignKey("StationSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.SetupErrorRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -216,10 +216,10 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
                 return ConfigurationChangeResult.InUse;
             }
 
+            state.ClearSetupErrors(device); // 段取り替えのエラーも、DB から消してから忘れる
             state.Persistence.DeleteDevice(device);
             state.Catalog.RemoveDevice(device);
             state.Catalog.RemoveSetting(device);
-            state.SetupErrors.Remove(device);
             if (deviceRegistry is not null
                 && await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {

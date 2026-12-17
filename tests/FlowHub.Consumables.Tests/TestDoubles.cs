@@ -258,6 +258,10 @@ internal sealed class RecordingPersistence : IConsumablesPersistence
 
     public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");
 
+    public void SaveSetupError(DeviceSerialNumber device, VarietyId variety) => Calls.Add($"setup-error {device} {variety}");
+
+    public void DeleteSetupErrors(DeviceSerialNumber device) => Calls.Add($"setup-error- {device}");
+
     public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
     /// <summary>装置の保存を、失敗させる。</summary>

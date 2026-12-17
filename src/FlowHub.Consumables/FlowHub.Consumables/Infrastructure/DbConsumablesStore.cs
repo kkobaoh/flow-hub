@@ -255,6 +255,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var plateNeededSince = await context.PlateNeededSince.ToListAsync(cancellationToken).ConfigureAwait(false);
         var placesToCheck = await context.PlatePlacesToCheck.ToListAsync(cancellationToken).ConfigureAwait(false);
         var refusedStations = await context.RefusedStations.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var setupErrors = await context.SetupErrors.ToListAsync(cancellationToken).ConfigureAwait(false);
         var consumableRows = await context.Consumables.ToListAsync(cancellationToken).ConfigureAwait(false);
         var outstandingRows = await context.OutstandingReplenishments.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -375,6 +376,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ThenBy(c => c.Place)
                 .Select(c => new PlatePlaceToCheckConfiguration(new DeviceSerialNumber(c.DeviceSerialNumber), c.Place))],
             RefusedStations = [.. refusedStations.Select(r => r.StationSerialNumber).Order(StringComparer.Ordinal).Select(id => new StationSerialNumber(id))],
+            SetupErrors = [.. setupErrors
+                .OrderBy(e => e.DeviceSerialNumber, StringComparer.Ordinal)
+                .ThenBy(e => e.VarietyId, StringComparer.Ordinal)
+                .Select(e => new SetupErrorConfiguration(new DeviceSerialNumber(e.DeviceSerialNumber), new VarietyId(e.VarietyId)))],
             Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
             OutstandingReplenishments = [.. outstandingRows
                 .OrderBy(o => o.VarietyId, StringComparer.Ordinal)
@@ -953,6 +958,26 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.RefusedStations.Remove(row);
             context.SaveChanges();
         }
+    }
+
+    public void SaveSetupError(DeviceSerialNumber device, VarietyId variety)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(variety);
+        using var context = _createContext();
+        if (context.SetupErrors.Find(device.Value, variety.Value) is null)
+        {
+            context.SetupErrors.Add(new SetupErrorRow { DeviceSerialNumber = device.Value, VarietyId = variety.Value });
+            context.SaveChanges();
+        }
+    }
+
+    public void DeleteSetupErrors(DeviceSerialNumber device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        context.SetupErrors.RemoveRange(context.SetupErrors.Where(e => e.DeviceSerialNumber == device.Value));
+        context.SaveChanges();
     }
 
     /// <summary>行から、頼んだプレートを作る。</summary>

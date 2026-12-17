@@ -123,6 +123,14 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SaveSetupError(DeviceSerialNumber device, VarietyId variety)
+    {
+    }
+
+    public void DeleteSetupErrors(DeviceSerialNumber device)
+    {
+    }
+
     public void DeleteVariety(VarietyId variety)
     {
     }

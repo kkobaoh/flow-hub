@@ -100,6 +100,12 @@ public interface IConsumablesPersistence
     /// <summary>作れないと応答したステーションに、また頼めるようになった（在庫か空のプレートが増えた）。</summary>
     void DeleteRefusedStation(StationSerialNumber station);
 
+    /// <summary>段取り替えのエラー（頼まれたが、ストッカーの設定になかった品種）を残す（もう残っていれば、何もしない）。</summary>
+    void SaveSetupError(DeviceSerialNumber device, VarietyId variety);
+
+    /// <summary>その装置の段取り替えのエラーを、すべて消す（設定を変えた、次のリクエストが通った、装置を消した）。</summary>
+    void DeleteSetupErrors(DeviceSerialNumber device);
+
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationSerialNumber station);
 
@@ -211,6 +217,9 @@ public sealed record ConsumablesConfiguration(
     /// <summary>プレートを作れないと応答したステーション（ID の順）。</summary>
     public IReadOnlyList<StationSerialNumber> RefusedStations { get; init; } = [];
 
+    /// <summary>段取り替えのエラー（装置の ID と品種の ID の順）。</summary>
+    public IReadOnlyList<SetupErrorConfiguration> SetupErrors { get; init; } = [];
+
     /// <summary>消耗品の記録（ID の順）。</summary>
     public IReadOnlyList<StoredConsumable> Consumables { get; init; } = [];
 
@@ -232,6 +241,9 @@ public sealed record PlateNeededSinceConfiguration(DeviceSerialNumber Device, in
 
 /// <summary>「確かめてください」の置き場所（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
 public sealed record PlatePlaceToCheckConfiguration(DeviceSerialNumber Device, int Place);
+
+/// <summary>段取り替えのエラー：装置から頼まれたが、ストッカーの設定になかった品種（品種として登録していないものも）。</summary>
+public sealed record SetupErrorConfiguration(DeviceSerialNumber Device, VarietyId Variety);
 
 /// <summary>
 /// 再起動しても残す、消耗品1個の記録（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。

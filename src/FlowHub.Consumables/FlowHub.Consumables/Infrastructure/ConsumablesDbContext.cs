@@ -218,6 +218,14 @@ internal sealed class RefusedStationRow
     public string StationSerialNumber { get; set; } = string.Empty;
 }
 
+/// <summary>段取り替えのエラー（装置から頼まれたが、ストッカーの設定になかった品種）。品種は、登録していないものもあるので、品種の表とはつながない。</summary>
+internal sealed class SetupErrorRow
+{
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    public string VarietyId { get; set; } = string.Empty;
+}
+
 /// <summary>ステーションから最後に受け入れた、空のプレートの知らせの番号。</summary>
 internal sealed class EmptyPlatesReportNumberRow
 {
@@ -367,6 +375,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
     public DbSet<PlatePlaceToCheckRow> PlatePlacesToCheck => Set<PlatePlaceToCheckRow>();
 
     public DbSet<RefusedStationRow> RefusedStations => Set<RefusedStationRow>();
+
+    public DbSet<SetupErrorRow> SetupErrors => Set<SetupErrorRow>();
 
     public DbSet<PlateRequestRow> PlateRequests => Set<PlateRequestRow>();
 
@@ -534,6 +544,15 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(r => r.StationSerialNumber);
             entity.Property(r => r.StationSerialNumber).HasMaxLength(IdLength);
             entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SetupErrorRow>(entity =>
+        {
+            entity.ToTable("setup_errors");
+            entity.HasKey(e => new { e.DeviceSerialNumber, e.VarietyId });
+            entity.Property(e => e.DeviceSerialNumber).HasMaxLength(IdLength);
+            entity.Property(e => e.VarietyId).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(e => e.DeviceSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EmptyPlatesReportNumberRow>(entity =>

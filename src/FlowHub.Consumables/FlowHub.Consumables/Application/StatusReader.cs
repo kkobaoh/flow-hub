@@ -82,7 +82,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
             .Select(v => new StockerLine(v, setting.GetValueOrDefault(v), have.GetValueOrDefault(v)) { Priority = deviceSetting.PriorityOf(v) })
             .ToArray();
 
-        var setupErrors = state.SetupErrors.TryGetValue(device, out var errors) ? errors.OrderBy(v => v.Value, StringComparer.Ordinal).ToArray() : [];
+        var setupErrors = state.SetupErrorsOf(device);
         var needed = needs.Recoveries.ToDictionary(r => r.Consumable, r => r.Reason);
         HeldConsumable Held(ConsumableItem c) => new(
             c.Id,
