@@ -199,7 +199,11 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
         return _settings.Carriers.TryGetValue(form, out var carrier) ? WorkCarrier.Of(carrier) : WorkCarrier.NotSet;
     }
 
-    public Task<WorkSettingChangeResult> SetCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken)
+    /// <summary>
+    /// その形のワークを運ぶキャリアの種類を決める。残したら、運ぶのを待っているワークを選び直すきっかけ（<see cref="WorkWaitingChanged"/>）を知らせる
+    /// （決めるまで運べなかったワークを、運べるようになったかもしれないため。残してから知らせる）。
+    /// </summary>
+    public async Task<WorkSettingChangeResult> SetCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(carrier);
         if (!Enum.IsDefined(form))
@@ -207,13 +211,20 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
             throw new ArgumentOutOfRangeException(nameof(form), form, "知らないワークの形です。");
         }
 
-        return ChangeAsync(
+        var result = await ChangeAsync(
             async current =>
             {
                 await repository.SaveCarrierAsync(form, carrier, cancellationToken).ConfigureAwait(false);
                 return (WorkSettingChangeResult.Saved, current with { Carriers = new Dictionary<WorkForm, CarrierTypeId>(current.Carriers) { [form] = carrier } });
             },
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+
+        if (result == WorkSettingChangeResult.Saved)
+        {
+            await publisher.PublishAsync(new WorkWaitingChanged(EventMetadata.Start($"work-carrier:{form}", timeProvider)), CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     public Task<WorkSettingChangeResult> AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)

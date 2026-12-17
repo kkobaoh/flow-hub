@@ -102,6 +102,7 @@ public enum ProcessingFailure
 
 /// <summary>
 /// 運ぶのを待っているワークか、「受け入れできる」の知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、予約を解いた、など）。
+/// ワークを運ぶキャリアの種類を決めたときも出す（決めるまで運べなかったワークを、運べるようになったかもしれないため）。
 /// ワークの搬送計画が、運ぶ先と運ぶワークを選び直すきっかけにする。
 /// </summary>
 public sealed record WorkWaitingChanged(EventMetadata Metadata) : IIntegrationEvent;

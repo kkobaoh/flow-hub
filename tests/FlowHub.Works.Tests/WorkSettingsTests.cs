@@ -35,6 +35,17 @@ public class WorkSettingsTests
     }
 
     [Fact]
+    public async Task ワークを運ぶキャリアの種類を決めたら運ぶのを待っているワークを選び直すきっかけを知らせる()
+    {
+        var publisher = new RecordingPublisher();
+        var settings = InMemoryWorks.Create(InMemoryEquipment.Create(), publisher, new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+
+        await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), Token);
+
+        Assert.Single(publisher.Published.OfType<WorkWaitingChanged>()); // 決めたキャリアで運べるワークがあるかもしれない
+    }
+
+    [Fact]
     public async Task サイズを加えると名前の順に並び同じ名前は断り消せる()
     {
         var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
