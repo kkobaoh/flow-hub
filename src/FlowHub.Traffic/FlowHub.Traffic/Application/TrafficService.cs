@@ -545,6 +545,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 return LeaveDetached(entry, target, position is PositionResetTo reset ? new Pose(reset.Panel.Value, reset.Heading.Degrees) : null);
             }
 
+            // 切り替えられるかを確かめる（まだ何も変えない）
             switch (target)
             {
                 case ControlStatus.Manual or ControlStatus.Locked:
@@ -553,8 +554,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                         throw new InvalidOperationException($"{id} は走っていないとき（待機中か緊急停止中）でないため、{target} に切り替えられません（今の状態：{entry.Travel.Status}）。");
                     }
 
-                    // 緊急停止中で行き先が残っていたら、行き先と残りの経路を捨てる（システムの判断では、もう動かさないため）
-                    entry.DropDestination();
                     break;
                 case ControlStatus.Detached:
                     if (entry.Control != ControlStatus.Locked)
@@ -562,7 +561,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                         throw new InvalidOperationException($"{id} はロック中でないため、切り離しに切り替えられません。");
                     }
 
-                    _reservations.ReleaseAll(id);
                     break;
                 case ControlStatus.Auto or ControlStatus.AssignmentPaused:
                     break; // いつでも切り替えられる
@@ -570,16 +568,34 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                     throw new ArgumentOutOfRangeException(nameof(target), target, "想定していないコントロールステータスです。");
             }
 
+            // 残してから、メモリーを変える（残せなければ、例外のまま何も変えない。docs/domain/system.md「状態を変える処理の順番」）
             SetControl(entry, target);
+            switch (target)
+            {
+                case ControlStatus.Manual or ControlStatus.Locked:
+                    // 緊急停止中で行き先が残っていたら、行き先と残りの経路を捨てる（システムの判断では、もう動かさないため）
+                    entry.DropDestination();
+                    break;
+                case ControlStatus.Detached:
+                    _reservations.ReleaseAll(id);
+                    break;
+                case ControlStatus.Auto or ControlStatus.AssignmentPaused:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(target), target, "想定していないコントロールステータスです。");
+            }
+
             _fleet.ReplanAll();
             return true;
         }, cancellationToken);
 
-    /// <summary>コントロールステータスを変え、再起動しても残るように保存する。</summary>
+    /// <summary>
+    /// コントロールステータスを、再起動しても残るように保存してから変える（残せなければ、例外のまま変えない）。
+    /// </summary>
     private void SetControl(AgvEntry entry, ControlStatus status)
     {
-        entry.Control = status;
         _controlStatuses.Save(entry.Travel.Id, status);
+        entry.Control = status;
     }
 
     /// <summary>切り離しから切り替える。位置リセットを送り、完了の通知を受けたら切り替わる。</summary>

@@ -478,8 +478,9 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 return OperationStartResult.MapNeedsRepublish;
             }
 
-            _running = true;
+            // 交通整理を呼んで済んでから、書き換える（呼べなければ、例外のまま停止のまま。docs/domain/system.md「状態を変える処理の順番」）
             await _traffic.SetEvacuationEnabledAsync(true, cancellationToken).ConfigureAwait(false);
+            _running = true;
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>().ToArray())
             {
                 await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
@@ -529,8 +530,9 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 return false;
             }
 
-            _running = false;
+            // 交通整理を呼んで済んでから、書き換える（呼べなければ、例外のままスタートのまま）
             await _traffic.SetEvacuationEnabledAsync(false, cancellationToken).ConfigureAwait(false);
+            _running = false;
             await _approaches.EndAllAsync(ApproachEndReason.OperationStopped, cancellationToken).ConfigureAwait(false); // 停止のあいだは寄せない。AGV は、下の決まりで止める
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>())
             {

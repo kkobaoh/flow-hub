@@ -106,8 +106,17 @@ internal sealed class FakeTraffic : ITrafficService
         return Task.CompletedTask;
     }
 
+    /// <summary>次の「どかしてよいか」の切り替えで投げる例外（1回だけ。交通整理を呼べなかったときを作るため）。</summary>
+    public Exception? FailNextEvacuationChange { get; set; }
+
     public Task SetEvacuationEnabledAsync(bool enabled, CancellationToken cancellationToken)
     {
+        if (FailNextEvacuationChange is { } failure)
+        {
+            FailNextEvacuationChange = null;
+            throw failure;
+        }
+
         EvacuationChanges.Add(enabled);
         return Task.CompletedTask;
     }
