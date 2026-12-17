@@ -1,7 +1,9 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
+using FlowHub.Traffic.Domain;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -60,5 +62,26 @@ public class TrafficControlStatusSaveFailureTests
 
         Assert.Equal(ControlStatus.Locked, service.GetAgv(Agv1).Control);
         Assert.True(service.IsReservedByOther(new PanelId("N"), Agv2)); // 今いるパネルの予約は残る
+    }
+
+    [Fact]
+    public async Task 切り離しから戻す位置リセットの完了で切り替えを残せなければ失敗にして位置リセット待ちのまま変えず送り直しの完了で切り替える()
+    {
+        var store = new FailingControlStatusStore();
+        using var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), TrafficFactory.Clock(), controlStatuses: store);
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180), control: ControlStatus.Locked);
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, ControlStatus.Detached, PositionReset.None, None));
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, new PositionResetTo(new PanelId("E"), new Heading(270)), None));
+        var reset = (await service.HandleCommandRequestAsync(Agv1, -1, None)).OfType<PositionResetCommand>().Last(); // 切り離しから戻すために送った位置リセット
+        store.FailSaves = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.HandlePositionResetCompletedAsync(Agv1, reset.Number, None));
+
+        Assert.Equal((ControlStatus.Detached, AgvState.ResettingPosition), (service.GetAgv(Agv1).Control, service.GetAgv(Agv1).State)); // 位置リセットの完了も受けていないまま
+
+        store.FailSaves = false; // 残せるようになった。AGV が同じ完了を送り直す
+        Assert.Equal(NotificationOutcome.Accepted, await service.HandlePositionResetCompletedAsync(Agv1, reset.Number, None));
+        Assert.Equal(ControlStatus.Manual, service.GetAgv(Agv1).Control);
+        Assert.Equal(ControlStatus.Manual, store.StatusOf(Agv1));
     }
 }

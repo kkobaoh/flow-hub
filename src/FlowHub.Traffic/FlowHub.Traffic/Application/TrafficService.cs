@@ -1021,13 +1021,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
-            var outcome = entry.Travel.OnPositionResetCompleted(number);
-            if (outcome == NotificationOutcome.Accepted && entry.PendingControl is { } pending)
+            if (entry.Travel.AwaitsPositionReset(number) && entry.PendingControl is { } pending)
             {
-                // 切り離しから切り替える位置リセットが済んだので、切り替える
+                // 切り離しから切り替える位置リセットが済んだので、切り替える。切り替えを残してから、位置リセットの完了を受ける
+                // （残せなければ、例外のまま何も変えない。AGV が完了を送り直せば、また受ける。docs/domain/system.md「状態を変える処理の順番」）
                 SetControl(entry, pending);
                 entry.PendingControl = null;
             }
+
+            var outcome = entry.Travel.OnPositionResetCompleted(number);
 
             return Cleared(entry, sequence, Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)))));
         }, cancellationToken, fromAgv: true);

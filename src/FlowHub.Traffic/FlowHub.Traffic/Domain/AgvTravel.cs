@@ -723,6 +723,9 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// <summary>
     /// 位置リセットの完了の通知。
     /// </summary>
+    /// <summary>その番号の位置リセットの完了を待っているか（受け付ける前に、ほかに残すものを残すため。状態は変えない）。</summary>
+    public bool AwaitsPositionReset(long number) => _awaitingPositionReset == number;
+
     public NotificationOutcome OnPositionResetCompleted(long number)
     {
         if (_awaitingPositionReset != number)
