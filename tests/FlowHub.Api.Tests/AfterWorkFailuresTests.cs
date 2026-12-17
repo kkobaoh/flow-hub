@@ -50,6 +50,22 @@ public class AfterWorkFailuresTests
     }
 
     [Fact]
+    public async Task 受け付けたあとの割り当てが失敗したらどの搬送かをログに残し管理者へ知らせる()
+    {
+        var notices = InMemoryNotices.Create(Time);
+        var logs = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+
+        await AfterWorkFailures.ReportAssignmentFailureAsync("搬送 transport:7 を受け付けたあとの AGV の割り当て", new InvalidOperationException("知らせられない"), notices, factory.CreateLogger("test"));
+
+        var notice = Assert.Single(notices.Recent);
+        Assert.Equal("搬送の割り当てに失敗しました", notice.Title);
+        Assert.Equal(NoticeAudience.Administrators, notice.Audience);
+        Assert.Contains("transport:7", notice.Detail, StringComparison.Ordinal);
+        Assert.Single(logs.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("transport:7", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task タイマーの処理が失敗したらどの処理かをログに残し画面で知らせる()
     {
         var notices = InMemoryNotices.Create(Time);

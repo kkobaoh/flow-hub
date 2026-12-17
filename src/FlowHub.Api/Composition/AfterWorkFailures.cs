@@ -72,6 +72,25 @@ internal static partial class AfterWorkFailures
             CancellationToken.None).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 配車が搬送を受け付けた（待ち行列に入れた）あとの、AGV の割り当ての失敗を、ログに残して画面（管理者）で知らせる。
+    /// 受け付けたことは、頼んだ側へ成功として返している（同じものを2回頼ませないため。基本の原則3）。失敗したところまでの状態は戻さない。
+    /// </summary>
+    /// <param name="work">どの処理か（配車が決めた、人が読む名前。搬送の番号を含む）。</param>
+    public static async Task ReportAssignmentFailureAsync(string work, Exception exception, INoticeBoard notices, ILogger logger)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(work);
+        ArgumentNullException.ThrowIfNull(exception);
+        ArgumentNullException.ThrowIfNull(notices);
+        ArgumentNullException.ThrowIfNull(logger);
+        LogAssignmentFailed(logger, exception, work);
+        await notices.PostAsync(
+            "搬送の割り当てに失敗しました",
+            $"{work}に失敗しました。搬送は受け付けてあり、割り当て待ちのままなら、AGV が空いたときなどに割り当てます。搬送の一覧と、AGV の様子を確かめてください。くわしくはログを見てください。",
+            NoticeAudience.Administrators,
+            CancellationToken.None).ConfigureAwait(false);
+    }
+
     /// <summary>イベントを届けたときの失敗を探す（ほかの失敗とまとめて包まれていても）。なければ null。</summary>
     private static EventDeliveryException? FindDeliveryFailure(Exception exception) =>
         exception switch
@@ -89,4 +108,7 @@ internal static partial class AfterWorkFailures
 
     [LoggerMessage(Level = LogLevel.Error, Message = "タイマーの処理 {Work} に失敗しました。自動ではやり直しません。")]
     private static partial void LogTimerFailed(ILogger logger, Exception exception, string work);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Work} に失敗しました。搬送は受け付けてあります。")]
+    private static partial void LogAssignmentFailed(ILogger logger, Exception exception, string work);
 }

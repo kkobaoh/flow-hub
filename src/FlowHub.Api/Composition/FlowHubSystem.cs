@@ -387,6 +387,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
         traffic.AttachTimerFailures(ReportTimerFailureAsync);
         dispatching.AttachTimerFailures(ReportTimerFailureAsync);
+        // 配車が搬送を受け付けたあとの割り当ての失敗も、ログと画面で知らせる（頼んだ側へは、受け付けたことを成功として返す）
+        dispatching.AttachAssignmentFailures((work, exception) => AfterWorkFailures.ReportAssignmentFailureAsync(work, exception, notices, logger));
         consumables.AttachTimerFailures(ReportTimerFailureAsync);
         workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（コネクテッド）
 

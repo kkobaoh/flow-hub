@@ -94,6 +94,21 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
     public void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _transferTimers.AttachFailures(onFailure);
 
     /// <summary>
+    /// 搬送を受け付けた（待ち行列に入れた）あとの、割り当ての失敗を渡す口をつなぐ（組み立てが、ログと画面（管理者）で知らせる処理を渡す）。
+    /// つないでいれば、受け付けた搬送の番号を返し、失敗はこの口へ渡す（呼んだ側が、同じものを2回頼まないように。基本の原則3）。
+    /// つないでいなければ、今までどおり例外を返す（握りつぶさない）。
+    /// </summary>
+    /// <param name="onFailure">どの処理か（人が読む名前。搬送の一連の流れの ID を含む）と、起きた例外を受け取る。</param>
+    public void AttachAssignmentFailures(Func<string, Exception, Task> onFailure)
+    {
+        ArgumentNullException.ThrowIfNull(onFailure);
+        _assignmentFailures = onFailure;
+    }
+
+    /// <summary>受け付けたあとの割り当ての失敗を渡す口（組み立てがつなぐ）。</summary>
+    private Func<string, Exception, Task>? _assignmentFailures;
+
+    /// <summary>
     /// タイマーなど、リクエストの外で状態を変えたあとに呼ぶ後始末をつなぐ（組み立てが、イベントを届ける処理を渡す）。
     /// 受け渡しが終わらないと知らせたら、ロックを外してから呼ぶ。知らせなかったときは呼ばない。
     /// </summary>
@@ -159,11 +174,14 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
 
     /// <summary>
     /// 搬送を頼む。待ち行列に入れ、割り当てられる AGV がいれば割り当てる。
+    /// 待ち行列に入れたあとの割り当てが失敗しても、受け付けたことは成功として返し、失敗は割り当ての失敗の口
+    /// （<see cref="AttachAssignmentFailures"/>）へ渡す（ロックを外してから）。待ち行列に残った搬送は、次の機会（AGV が空いた、など）に割り当てる。
     /// </summary>
-    public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
+    /// <exception cref="InvalidOperationException">番号を残せず、受け付けなかったとき（など）。</exception>
+    public async Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return RunAsync(async () =>
+        var (id, failure) = await RunAsync(async () =>
         {
             var transport = Enqueue(new TransportRequest(
                 order.Requester,
@@ -174,9 +192,24 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 order.Priority,
                 order.NeededBy));
 
-            await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
-            return transport.Id;
-        });
+            try
+            {
+                await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
+                return (transport.Id, (Exception?)null);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException && _assignmentFailures is not null)
+            {
+                // 受け付けた搬送は残す（失敗したところまでの状態は戻さない。タイマーの処理の失敗と同じ扱い）
+                return (transport.Id, exception);
+            }
+        }).ConfigureAwait(false);
+
+        if (failure is not null && _assignmentFailures is { } onFailure)
+        {
+            await onFailure($"搬送 transport:{id} を受け付けたあとの AGV の割り当て", failure).ConfigureAwait(false);
+        }
+
+        return id;
     }
 
     /// <summary>

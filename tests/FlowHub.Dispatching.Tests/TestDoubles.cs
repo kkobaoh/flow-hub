@@ -112,8 +112,17 @@ internal sealed class FakeTraffic : ITrafficService
         return Task.CompletedTask;
     }
 
+    /// <summary>次の「搬送があるか」の知らせで投げる例外（1回だけ。割り当ての途中の失敗を作るため）。</summary>
+    public Exception? FailNextSetHasTransport { get; set; }
+
     public Task SetHasTransportAsync(AgvSerialNumber id, bool hasTransport, CancellationToken cancellationToken)
     {
+        if (FailNextSetHasTransport is { } failure)
+        {
+            FailNextSetHasTransport = null;
+            throw failure;
+        }
+
         TransportHolds.Add((id, hasTransport));
         return Task.CompletedTask;
     }
