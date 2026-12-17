@@ -213,6 +213,9 @@ describe('configurationRequest（ワークの設定）', () => {
     expect(configurationNotice({ kind: 'addLoader', loader }, 'panelUnavailable')).toBe(
       'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています（何も変えていません）。表示を確かめてください。',
     );
+    expect(configurationNotice({ kind: 'editLoader', loader }, 'transferInProgress')).toBe(
+      'その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした（何も変えていません）。搬送が終わってから変えてください。',
+    );
   });
 
   it('レシピを加える・直す・消す', () => {

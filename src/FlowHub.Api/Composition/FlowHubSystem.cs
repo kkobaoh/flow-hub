@@ -225,7 +225,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         var trafficStore = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         // 装置の登録（Equipment）を先に開く。消耗品の管理は、装置の受け渡しパネルを、ここから読む
-        var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
+        // 受け渡しの相手との搬送がまだ終わっていないあいだは、受け渡しパネルを変えさせない（配車は、作ったあとでつなぐ）
+        var transportEndpoints = new LateTransportEndpoints();
+        var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, transportEndpoints, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
         // イベントの届け先を先に作る（ワークの管理は、ローダーの登録と設定のずれを知らせる）。届けるのは、組み立て終えたあと
         var subscriptions = new EventSubscriptions();
@@ -252,6 +254,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
         await WarnRejectedSettingAsync(settings.AgvContactLoss, notices, logger, cancellationToken).ConfigureAwait(false);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider, dispatchingStore) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
+        transportEndpoints.Attach(dispatching);
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 

@@ -31,6 +31,28 @@ public class DispatchingListingTests
         Assert.Empty(service.ListTransports());
     }
 
+    // ---- 受け渡しの相手との、まだ終わっていない搬送（受け渡しパネルの変更を断るため） ----
+
+    [Fact]
+    public async Task 割り当て待ちも割り当てたあとも搬送元か搬送先の相手との搬送があるとわかり終われば消える()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var first = await service.RequestTransportAsync(Order(20), None); // AGV を割り当てる
+        var second = await service.RequestTransportAsync(Order(10) with { DestinationEndpoint = "device-2" }, None); // AGV がいないので待つ
+
+        Assert.True(service.HasTransportWith("station-1")); // 搬送元
+        Assert.True(service.HasTransportWith("device-1")); // 割り当てた搬送の搬送先
+        Assert.True(service.HasTransportWith("device-2")); // 割り当て待ちの搬送の搬送先
+        Assert.False(service.HasTransportWith("device-9"));
+
+        await service.CancelAsync(second, None);
+        await AdvanceToLoaded(service, traffic, first);
+        await CompleteTransport(service, traffic, first);
+        Assert.False(service.HasTransportWith("station-1"));
+        Assert.False(service.HasTransportWith("device-1"));
+        Assert.False(service.HasTransportWith("device-2"));
+    }
+
     // ---- 割り当て済みの搬送の様子（画面に出す） ----
 
     [Fact]

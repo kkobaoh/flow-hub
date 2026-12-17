@@ -1,8 +1,17 @@
 using System.Diagnostics.CodeAnalysis;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Equipment.Application;
+
+/// <summary>配車とつながない登録（初期データの投入、テストの下ごしらえ、DB を使わない組み立て）が使う：搬送はない。</summary>
+internal sealed class NoTransports : ITransportEndpoints
+{
+    public static NoTransports Instance { get; } = new();
+
+    public bool HasTransportWith(string endpoint) => false;
+}
 
 /// <summary>受け渡す相手の登録のまとまり（どちらも、シリアルナンバーの順）。</summary>
 internal sealed record EquipmentRegistrations(IReadOnlyList<DeviceRegistration> Devices, IReadOnlyList<StationRegistration> Stations)
@@ -67,11 +76,15 @@ internal sealed class PartnerKind<TRegistration, TSerial>(
     Func<EquipmentRegistrations, IReadOnlyList<TRegistration>, EquipmentRegistrations> withList,
     Func<TRegistration, TSerial> serialOf,
     Func<TRegistration, PanelId> panelOf,
+    Func<TSerial, string> referenceOf,
     Func<TRegistration, CancellationToken, Task> saveAsync,
     Func<TSerial, CancellationToken, Task> deleteAsync)
     where TRegistration : class
     where TSerial : notnull
 {
+    /// <summary>受け渡しの相手の参照（搬送の頼みの搬送元・搬送先と同じ値。<see cref="TransferPartnerReference"/>）。</summary>
+    public Func<TSerial, string> ReferenceOf { get; } = referenceOf;
+
     /// <summary>登録のまとまりのうち、この種類の並び。</summary>
     public Func<EquipmentRegistrations, IReadOnlyList<TRegistration>> List { get; } = list;
 
@@ -130,7 +143,10 @@ internal interface IEquipmentRepository
 /// 受け渡しパネルが相手の間で重ならないことを、1つのロックの中で確かめる。
 /// 加える・変える・消すの流れは3種類で共通にし、種類ごとの違いは <see cref="PartnerKind{TRegistration, TSerial}"/> に持たせる。
 /// </summary>
-internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEquipmentRegistry, IDisposable
+/// <param name="transports">
+/// 配車にある、まだ終わっていない搬送の受け渡しの相手。その相手との搬送があるあいだは、受け渡しパネルを変えさせない（ロックを取る順番は、Equipment → 配車）。
+/// </param>
+internal sealed class EquipmentRegistry(IEquipmentRepository repository, ITransportEndpoints transports) : IEquipmentRegistry, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -140,6 +156,7 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
         (r, devices) => r with { Devices = devices },
         d => d.SerialNumber,
         d => d.TransferPanel,
+        TransferPartnerReference.Of,
         repository.SaveAsync,
         repository.DeleteAsync)
     {
@@ -154,6 +171,7 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
         (r, stations) => r with { Stations = stations },
         s => s.SerialNumber,
         s => s.TransferPanel,
+        TransferPartnerReference.Of,
         repository.SaveAsync,
         repository.DeleteAsync);
 
@@ -163,6 +181,7 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
         (r, loaders) => r with { Loaders = loaders },
         l => l.SerialNumber,
         l => l.TransferPanel,
+        TransferPartnerReference.Of,
         repository.SaveAsync,
         repository.DeleteAsync);
 
@@ -355,9 +374,18 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
                     return (RegistrationResult.NotFound, current);
                 }
 
-                if (kind.PanelOf(before) != kind.PanelOf(registration) && !current.IsPanelFree(kind.PanelOf(registration), serial, availablePanels))
+                if (kind.PanelOf(before) != kind.PanelOf(registration))
                 {
-                    return (RegistrationResult.PanelUnavailable, current);
+                    // その相手との搬送がまだ終わっていなければ、走っている AGV の行き先が変わらないように断る
+                    if (transports.HasTransportWith(kind.ReferenceOf(serial)))
+                    {
+                        return (RegistrationResult.TransferInProgress, current);
+                    }
+
+                    if (!current.IsPanelFree(kind.PanelOf(registration), serial, availablePanels))
+                    {
+                        return (RegistrationResult.PanelUnavailable, current);
+                    }
                 }
 
                 if (kind.ConflictsOnUpdate(current, before, registration))

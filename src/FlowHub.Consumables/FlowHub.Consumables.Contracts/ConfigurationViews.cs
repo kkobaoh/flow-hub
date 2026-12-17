@@ -41,6 +41,9 @@ public enum ConfigurationChangeResult
 
     /// <summary>装置の種類を変えると、レシピで同じ工程に並んだ装置と種類がずれるので、変えられない。</summary>
     KindConflict,
+
+    /// <summary>その装置かステーションとの搬送がまだ終わっていない（許可を待っている受け渡しがある）ので、受け渡しパネルを変えられない。</summary>
+    TransferInProgress,
 }
 
 /// <summary>

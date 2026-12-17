@@ -28,7 +28,7 @@ flowchart LR
     end
 
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
-    Dispatching["FlowHub.Dispatching.Contracts<br/>（TransportId、TransferSide、TransportCanceled）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（TransportId、TransferSide、TransportCanceled、<br/>ITransportEndpoints）"]
     BB["FlowHub.BuildingBlocks<br/>（IEventPublisher、IEventSubscriber）"]
     DB[("スキーマ equipment<br/>devices、stations、loaders")]
 
@@ -53,6 +53,7 @@ flowchart LR
 
 - 登録はメモリに持ち、変えるたびに先に保存します。保存に失敗したら、メモリは変えません。
 - 装置・ステーション・ローダーを使っているか（消耗品がある、ワークの設定がある、など）は、ここでは確かめません。呼ぶ側（消耗品の管理、ワークの管理）が確かめてから呼びます。ただし、使っている相手（`EquipmentHolder`）がいる装置は、消すのを断ります（`InUse`）。装置の種類を変えると、同じ種類でなければならない組（`DeviceKindGroup`）でずれるときも、断ります（`KindConflict`）。
+- 配車にある、まだ終わっていない搬送が、その相手を搬送元か搬送先にしているあいだは、受け渡しパネルを変えるのを断ります（`TransferInProgress`。2026-12-17）。登録は、配車の `ITransportEndpoints` に聞きます（ロックを取る順番は Equipment → 配車）。組み立ては、配車を作る前に登録を開くので、あとでつなぐ形（`LateTransportEndpoints`）を渡します。配車とつながない開き方（`EquipmentDatabase.OpenAsync` の引数なし、`InMemoryEquipment.Create()`）は、搬送がないものとして扱います（初期データの投入、テストの下ごしらえ）。
 - 使ってよい受け渡しパネル（公開中のマップの受け渡しパネル）は、呼ぶ側が渡します。
 - 窓口のポート `ITransferGateway` の実装は、Equipment は持ちません。組み立て（`FlowHub.Api`）が渡します（今はシミュレーターと、ワークの仮の相手）。相手との通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。
 
@@ -68,7 +69,7 @@ flowchart LR
 | 値の型 | `SerialNumber`、`DeviceSerialNumber`、`StationSerialNumber`、`LoaderSerialNumber`、`DeviceKind`、`EquipmentHolder` | 作るときに検証します（空は断る） |
 | 登録の形 | `DeviceRegistration`、`StationRegistration`、`LoaderRegistration`、`DeviceKindGroup` | |
 | 受け渡しの形 | `TransferPartner`（装置、ステーション、ローダー）、`TransferContents`、`TransferredItems` | 中身の型は、使う側が継いで決めます |
-| 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`）、`TransferReportResult`（`Delivered`、`Redelivered`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
+| 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`、`TransferInProgress`）、`TransferReportResult`（`Delivered`、`Redelivered`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
 | 文字列の約束事 | `TransferPartnerReference` | 配車に渡す「受け渡しの相手」の参照（`device:…`、`station:…`、`loader:…`）の書き方と読み方。ここにだけ置きます |
 
 購読するイベントは、配車の `TransportCanceled` だけです（`Application/Subscriptions.cs` に明示）。
@@ -190,6 +191,7 @@ classDiagram
         PanelUnavailable
         InUse
         KindConflict
+        TransferInProgress
     }
     class IEquipmentRepository {
         <<interface>>

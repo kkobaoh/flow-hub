@@ -88,6 +88,9 @@ public enum RegistrationResult
 
     /// <summary>装置の種類を変えると、同じ種類でなければならない装置の組（レシピの同じ工程など）で、種類がずれる。</summary>
     KindConflict,
+
+    /// <summary>その相手との搬送がまだ終わっていない（許可を待っている受け渡しがある）ので、受け渡しパネルを変えられない（走っている AGV の行き先が変わらないように）。</summary>
+    TransferInProgress,
 }
 
 /// <summary>

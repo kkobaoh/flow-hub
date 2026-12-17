@@ -166,6 +166,28 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task ローダーとの搬送がまだ終わっていないあいだは受け渡しパネルを変えられない()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "LD0001", "panel": "S", "input": "bare", "output": "framed", "capacity": 2 }"""));
+        var transport = await system.Dispatching.RequestTransportAsync(
+            new TransportOrder("test", ["C-1"], S, "loader:LD0001", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
+
+        var refused = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "bare", "output": "framed", "capacity": 2 }""");
+        var otherItems = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "S", "input": "bare", "output": "framed", "capacity": 3 }""");
+        Assert.True(await system.Dispatching.CancelTransportAsync(transport, Token));
+        var afterCanceled = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "bare", "output": "framed", "capacity": 3 }""");
+
+        Assert.Equal((HttpStatusCode.OK, "transferInProgress"), refused);
+        Assert.Equal((HttpStatusCode.OK, "saved"), otherItems); // 受け渡しパネルを変えなければ、ほかの項目は変えられる
+        Assert.Equal((HttpStatusCode.OK, "saved"), afterCanceled);
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D), Assert.Single(system.WorkSettings.Loaders()).Registration);
+    }
+
+    [Fact]
     public async Task レシピを加え直し消し合わないところは工程と装置を返して断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

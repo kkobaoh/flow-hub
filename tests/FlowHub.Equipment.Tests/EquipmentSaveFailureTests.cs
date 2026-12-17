@@ -18,7 +18,7 @@ public class EquipmentSaveFailureTests
     public async Task 加えるときに保存に失敗したら例外を伝え登録は増やさない()
     {
         var repository = new FailingEquipmentRepository { Fail = true };
-        using var registry = new EquipmentRegistry(repository);
+        using var registry = new EquipmentRegistry(repository, NoTransports.Instance);
 
         await Assert.ThrowsAsync<IOException>(() => registry.AddAsync(Device("D1"), Panels, Token));
 
@@ -31,7 +31,7 @@ public class EquipmentSaveFailureTests
     public async Task 変えるときに保存に失敗したら例外を伝え前の登録のままにする()
     {
         var repository = new FailingEquipmentRepository();
-        using var registry = new EquipmentRegistry(repository);
+        using var registry = new EquipmentRegistry(repository, NoTransports.Instance);
         await registry.AddAsync(Device("D1"), Panels, Token);
         repository.Fail = true;
 
@@ -44,7 +44,7 @@ public class EquipmentSaveFailureTests
     public async Task 消すときに保存に失敗したら例外を伝え登録は残す()
     {
         var repository = new FailingEquipmentRepository();
-        using var registry = new EquipmentRegistry(repository);
+        using var registry = new EquipmentRegistry(repository, NoTransports.Instance);
         await registry.AddAsync(Device("D1"), Panels, Token);
         repository.Fail = true;
 

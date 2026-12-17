@@ -198,6 +198,7 @@ internal sealed partial class WorkSettingsService
         RegistrationResult.AlreadyRegistered => WorkSettingChangeResult.AlreadyRegistered,
         RegistrationResult.NotFound => WorkSettingChangeResult.NotFound,
         RegistrationResult.PanelUnavailable => WorkSettingChangeResult.PanelUnavailable,
+        RegistrationResult.TransferInProgress => WorkSettingChangeResult.TransferInProgress,
         _ => throw new InvalidOperationException($"想定していないローダーの登録の結果です：{result}"),
     };
 

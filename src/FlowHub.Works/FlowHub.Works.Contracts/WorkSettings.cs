@@ -214,6 +214,9 @@ public enum WorkSettingChangeResult
     /// （docs/domain/system.md「ワークを使っているローダーと装置の設定」）。
     /// </summary>
     UsedByWorks,
+
+    /// <summary>そのローダーとの搬送がまだ終わっていない（許可を待っている受け渡しがある）ので、受け渡しパネルを変えられない。</summary>
+    TransferInProgress,
 }
 
 /// <summary>

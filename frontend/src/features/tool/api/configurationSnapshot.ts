@@ -346,6 +346,7 @@ export type ConfigurationResult =
   | 'exceedsStockerSetting'
   | 'kindRequired'
   | 'kindConflict'
+  | 'transferInProgress'
   | 'recipeInvalid'
   | 'usedByWorks'
   | 'hostRole'
@@ -364,6 +365,7 @@ const SERVER_RESULTS = [
   'exceedsStockerSetting',
   'kindRequired',
   'kindConflict',
+  'transferInProgress',
   'recipeInvalid',
   'usedByWorks',
   'hostRole',
@@ -523,6 +525,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return 'シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を装置の種類に使えませんでした（何も変えていません）。装置の種類を入れてください。';
     case 'kindConflict':
       return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。';
+    case 'transferInProgress':
+      return refusalNotice('その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', '搬送が終わってから変えてください。');
     case 'invalid':
       return invalidText();
     case 'failed':

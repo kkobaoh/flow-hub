@@ -18,7 +18,7 @@ namespace FlowHub.Dispatching.Application;
 /// 交通整理のイベントを受ける窓口は、同じプロジェクトの購読者から呼ぶので internal にする。
 /// 処理は1つずつ順に行う（同時に呼ばれても状態が崩れないようにする）。
 /// </remarks>
-public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IDisposable
+public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ITransportEndpoints, IDisposable
 {
     private readonly ITrafficService _traffic;
     private readonly IMapStore _mapStore;
@@ -171,6 +171,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
     public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting));
+
+    /// <inheritdoc />
+    public bool HasTransportWith(string endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        return Run(() => DispatchingListings.AnyWith(DispatchingListings.Transports(_agvs, _queue.Waiting), endpoint));
+    }
 
     /// <summary>
     /// 搬送を頼む。待ち行列に入れ、割り当てられる AGV がいれば割り当てる。

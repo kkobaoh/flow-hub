@@ -22,7 +22,7 @@ namespace FlowHub.Api.Composition;
 ///   形は <c>framed</c>（フレームに載っている）か <c>bare</c>（そのまま）。装置が装置の登録にないときも <c>notFound</c>。
 /// - ローダー：<c>POST /configuration/loaders</c>（<c>{ "serialNumber", "panel", "input", "output", "capacity" }</c>）、
 ///   <c>/configuration/loaders/{serialNumber}/edit</c>（<c>{ "panel", "input", "output", "capacity" }</c>）、<c>/configuration/loaders/{serialNumber}/delete</c>。
-///   受け渡しパネルが使えないときは <c>panelUnavailable</c>。
+///   受け渡しパネルが使えないときは <c>panelUnavailable</c>、そのローダーとの搬送がまだ終わっていないので変えられないときは <c>transferInProgress</c>。
 /// - レシピ：<c>POST /configuration/recipes</c>（<c>{ "id", "steps": [[{ "serialNumber", "deviceData" }]] }</c>）、
 ///   <c>/configuration/recipes/{id}/edit</c>（<c>{ "steps" }</c>）、<c>/configuration/recipes/{id}/delete</c>。
 ///   合わないところがあれば <c>{ "result": "recipeInvalid", "problems": [{ "kind", "step", "serialNumber", "to" }] }</c>
@@ -218,6 +218,7 @@ internal static partial class WorkSettingsEndpoints
                 WorkSettingChangeResult.PanelUnavailable => "panelUnavailable",
                 WorkSettingChangeResult.InUse => "inUse",
                 WorkSettingChangeResult.UsedByWorks => "usedByWorks",
+                WorkSettingChangeResult.TransferInProgress => "transferInProgress",
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             };
             LogDone(logger, operation, target, result);

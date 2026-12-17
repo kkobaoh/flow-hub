@@ -11,7 +11,16 @@ namespace FlowHub.Equipment;
 public static class InMemoryEquipment
 {
     /// <summary>まだ何も登録していない、DB に残さない受け渡す相手（装置、ステーション）の登録。</summary>
-    public static IEquipmentRegistry Create() => new EquipmentRegistry(new InMemoryEquipmentRepository());
+    public static IEquipmentRegistry Create() => new EquipmentRegistry(new InMemoryEquipmentRepository(), NoTransports.Instance);
+
+    /// <summary>
+    /// まだ何も登録していない、DB に残さない登録。<paramref name="transports"/> に、まだ終わっていない搬送があるあいだは、その相手の受け渡しパネルを変えさせない。
+    /// </summary>
+    public static IEquipmentRegistry Create(Dispatching.Contracts.ITransportEndpoints transports)
+    {
+        ArgumentNullException.ThrowIfNull(transports);
+        return new EquipmentRegistry(new InMemoryEquipmentRepository(), transports);
+    }
 
     /// <summary>受け渡しの窓口を作る（出した許可はメモリーにだけ持つ。DB を使う組み立てでも、これを使う）。</summary>
     /// <param name="gateway">受け渡しの相手に、許可を出すポート。</param>

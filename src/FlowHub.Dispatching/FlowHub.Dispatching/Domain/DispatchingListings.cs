@@ -30,6 +30,16 @@ internal static class DispatchingListings
         return [.. assigned.Concat(queued).OrderBy(listing => listing.Transport.Value)];
     }
 
+    /// <summary>
+    /// まだ終わっていない搬送（割り当て待ちも、割り当てたあとも、中断したものも）のどれかが、その受け渡しの相手を搬送元か搬送先にしているか。
+    /// </summary>
+    public static bool AnyWith(IEnumerable<TransportListing> transports, string endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(transports);
+        ArgumentNullException.ThrowIfNull(endpoint);
+        return transports.Any(t => t.DestinationEndpoint == endpoint || t.Source is SourceTransferPoint { Endpoint: var source } && source == endpoint);
+    }
+
     /// <summary>その搬送の受け渡しの許可を、いま出してよいか。AGV に割り当てていなければ、受け渡しの段階ではない。</summary>
     /// <param name="running">運転状態がスタートか。</param>
     public static TransferReadiness ReadinessOf(AgvLedger agvs, TransportId transport, bool running)

@@ -18,13 +18,24 @@ public static class EquipmentDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    public static Task<IEquipmentRegistry> OpenAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        CancellationToken cancellationToken) =>
+        OpenAsync(configure, initialize, NoTransports.Instance, cancellationToken); // 配車とつながない（初期データの投入、テストの下ごしらえ）：搬送はない
+
+    /// <summary>
+    /// DB に残す登録の窓口を開く。<paramref name="transports"/>（配車）に、まだ終わっていない搬送があるあいだは、その相手の受け渡しパネルを変えさせない。
+    /// </summary>
     public static async Task<IEquipmentRegistry> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
+        Dispatching.Contracts.ITransportEndpoints transports,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
+        ArgumentNullException.ThrowIfNull(transports);
 
         var builder = new DbContextOptionsBuilder<EquipmentDbContext>();
         configure(builder);
@@ -35,7 +46,7 @@ public static class EquipmentDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var registry = new EquipmentRegistry(new DbEquipmentRepository(() => new EquipmentDbContext(options)));
+        var registry = new EquipmentRegistry(new DbEquipmentRepository(() => new EquipmentDbContext(options)), transports);
         await registry.LoadAsync(cancellationToken).ConfigureAwait(false);
         return registry;
     }

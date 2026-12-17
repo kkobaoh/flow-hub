@@ -178,6 +178,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
         // 現場の操作は残す：運転のスタートと停止、搬送の取りやめ
         using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        await system.AfterWorkAsync(Token); // 画面の操作は、続きの処理（配車のスタートの知らせを届ける）を待たずに返るので、届け終えるのを待つ
         using var stopped = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
         using var stoppedAgain = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
         var canceled = await OperateAsync(client, $"/transports/{transport.Transport.Value}/cancel", "{}");
