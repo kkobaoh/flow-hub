@@ -177,12 +177,13 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
 
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.AwaitingDesignation),
                 new HostWorkDesignatedReport(W1, R1, HostDesignator.Host),
                 new HostWorkEnteredReport(W2, Ld1, HostEntryDesignation.Designated),
                 new HostWorkDesignatedReport(W2, R1, HostDesignator.Host),
             ],
-            await DeliveredAsync(system, 4));
+            await DeliveredAsync(system, 5));
         Assert.Contains(_logs.Entries, entry => entry.Message.Contains("セルとしての窓口の判断", StringComparison.Ordinal) && entry.Message.Contains("D-1", StringComparison.Ordinal));
     }
 
@@ -226,7 +227,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await EnterAsync(system, W1);
-        Assert.Single(await DeliveredAsync(system, 1));
+        Assert.Equal([StoppedOnLaunch, new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.AwaitingDesignation)], await DeliveredAsync(system, 2));
 
         // つながっている：画面に「指定する」を出さず、頼まれても断る
         Assert.Equal("byHost", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
@@ -240,17 +241,18 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal("standingIn", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
         Assert.Equal((HttpStatusCode.OK, "designated"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
         Assert.IsType<WorkDesignated>(StageOf(system, W1));
-        Assert.Single(HostOf(system).Received); // 切れているあいだは、届かない（帳面にたまる）
+        Assert.Equal(2, HostOf(system).Received.Count); // 切れているあいだは、届かない（帳面にたまる）
 
         // つながったら、ためた報告が、順に届く（画面で指定したことも）
         HostOf(system).Fail = false;
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.AwaitingDesignation),
                 new HostWorkEnteredReport(W2, Ld1, HostEntryDesignation.AwaitingDesignation),
                 new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen),
             ],
-            await DeliveredAsync(system, 3));
+            await DeliveredAsync(system, 4));
     }
 
     [Fact]
@@ -268,7 +270,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
-        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、まだ何も足していない）
+        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、起動したときの停止のほかは、まだ何も足していない）
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
 
         // 上位が指定する現場でも、切れているので、画面で指定できる
@@ -276,6 +278,17 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal("standingIn", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);
         Assert.Equal((HttpStatusCode.OK, "designated"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
         Assert.IsType<WorkDesignated>(StageOf(system, W1));
+    }
+
+    [Fact]
+    public async Task 起動したときの停止を全体の状態として最初に上位へ報告し人が止めたものとして扱う()
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync();
+
+        Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], await DeliveredAsync(system, 1));
+        Assert.Equal(HostOperationHold.StoppedByPerson, CellOf(system).OperationHold(running: false));
     }
 
     [Fact]
@@ -311,12 +324,13 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
 
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostOperationReport(HostOperationState.Started),
                 new HostOperationReport(HostOperationState.Stopped),
                 new HostOperationReport(HostOperationState.Started),
                 new HostOperationReport(HostOperationState.Stopped),
             ],
-            await DeliveredAsync(system, 4));
+            await DeliveredAsync(system, 5));
     }
 
     [Fact]

@@ -51,6 +51,7 @@ public sealed class ConsumableHostLinkRunTests
 
         Assert.Equal(
             [
+                new HostOperationReport(HostOperationState.Stopped), // 起動したときの停止
                 new HostOperationReport(HostOperationState.Started),
                 new HostContainerLocationReport(P1, HostWorkPlace.Outside, AtStation),
                 Progress(C1, HostTransportProgress.Accepted),
@@ -62,7 +63,7 @@ public sealed class ConsumableHostLinkRunTests
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Reports.Select(r => r.Content));
-        Assert.Equal(Enumerable.Range(1, 9).Select(i => (long)i), site.Reports.Select(r => r.Sequence));
+        Assert.Equal(Enumerable.Range(1, 10).Select(i => (long)i), site.Reports.Select(r => r.Sequence));
     }
 
     [Fact]

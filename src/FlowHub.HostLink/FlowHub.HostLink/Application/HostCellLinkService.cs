@@ -377,6 +377,21 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         await NoticeAsync(HostCellDecisionKind.OperationStop, "画面からの運転の停止", $"停止にしました（{hold}）。").ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 起動したときに、運転状態を停止にした（いつも停止から始める）。画面の操作を通らない停止も、全体の状態として報告する。
+    /// 起動のときの停止は、人が止めたものとして扱う（起動したときから、そう覚えている）。
+    /// </summary>
+    public Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) =>
+        LockedAsync(
+            reports =>
+            {
+                _lastStop = (int)HostOperationHold.StoppedByPerson;
+                _startReported = false;
+                reports.Add(new HostOperationReport(HostOperationState.Stopped));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
     // ---- ローダーの知らせ（組み立てが、ワークの記録に渡したあとで伝える） ----
 
     /// <summary>

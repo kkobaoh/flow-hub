@@ -71,6 +71,9 @@ internal abstract class ConsumableHostLinkPart : IDisposable
     /// <param name="wasRunning">停止にする前に、スタートしていたか（もう停止だったなら、報告しない）。</param>
     public abstract Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken);
 
+    /// <summary>起動したときに、運転状態を停止にした（ワークの窓口がないときだけ、この窓口が全体の状態として報告する）。</summary>
+    public abstract Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken);
+
     public abstract void Dispose();
 
     /// <summary>組み込まない（インテグレーテッド：何を運ぶかは、このシステムの自動供給が決める）。</summary>
@@ -97,6 +100,8 @@ internal abstract class ConsumableHostLinkPart : IDisposable
         }
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public override void Dispose()
         {
@@ -159,6 +164,8 @@ internal abstract class ConsumableHostLinkPart : IDisposable
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) =>
             wasRunning ? service.NoticeOperationStoppedAsync(cancellationToken) : Task.CompletedTask; // もう停止だったなら、何も変わらないので、報告しない
+
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => service.NoticeOperationStoppedAsync(cancellationToken);
 
         /// <summary>窓口と記録を閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
         public override void Dispose()

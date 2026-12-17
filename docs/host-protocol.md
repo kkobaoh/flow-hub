@@ -314,7 +314,7 @@ POST {HostLink:HostUrl}
 | `idMismatch` | `commandId`、`expectedWorkId`、`reportedWorkId` | ID の照合の結果：受け渡しで、約束と違う ID が届いた（約束したワークは、所在不明にした） |
 | `workRenamed` | `previousWorkId`、`workId` | 人が、ワークの仮の ID（`TMP-…`。ID を読めなかった、同じ ID があった）を、本当の ID に直した（2026-12-16）。上位は、`previousWorkId` で受けた報告を、`workId` に読み替える。同じ報告は、セルとしての窓口（下の「セルとしての窓口」）でも送る |
 | `alarm` | `alarm`、`detail` | 警報（画面で警告しているもの）。`detail` は、人が読む文 |
-| `operation` | `state`（`started` か `stopped`） | 全体の状態（運転のスタートと停止） |
+| `operation` | `state`（`started` か `stopped`） | 全体の状態（運転のスタートと停止。起動したときは、いつも停止から始めるので、最初に `stopped` を送る） |
 
 進み具合（`progress`）：
 

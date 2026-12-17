@@ -251,7 +251,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
     /// <summary>まだ終わっていない頼みの搬送と、運んでいる入れ物（画面の AGV と搬送の一覧に出す）。</summary>
     public IReadOnlyDictionary<TransportId, ContainerId> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Request.Container);
 
-    /// <summary>運転状態を、画面で停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する（この窓口が報告するときだけ）。</summary>
+    /// <summary>運転状態を、停止にした（画面の停止と、起動のときの停止。配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する（この窓口が報告するときだけ）。</summary>
     public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
         _systemReporting == HostSystemReporting.Reports
             ? LockedAsync(

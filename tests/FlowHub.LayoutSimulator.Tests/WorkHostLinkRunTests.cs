@@ -80,6 +80,7 @@ public sealed class WorkHostLinkRunTests
         // 上位への報告：受けた → AGV を割り当てた → 積んだ → 降ろした → 終わった、と所在の変化が、起きた順に、連番どおりに届く
         Assert.Equal(
             [
+                new HostOperationReport(HostOperationState.Stopped), // 起動したときの停止
                 new HostOperationReport(HostOperationState.Started),
                 new HostWorkLocationReport(W1, HostWorkPlace.Outside, AtLoader1),
                 Progress(C1, HostTransportProgress.Accepted),
@@ -91,9 +92,9 @@ public sealed class WorkHostLinkRunTests
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Reports.Select(r => r.Content));
-        Assert.Equal(Enumerable.Range(1, 9).Select(i => (long)i), site.Reports.Select(r => r.Sequence));
+        Assert.Equal(Enumerable.Range(1, 10).Select(i => (long)i), site.Reports.Select(r => r.Sequence));
         Assert.Equal(site.Reports.Select(r => r.At).Order(), site.Reports.Select(r => r.At));
-        Assert.True(site.Reports[4].At > site.Reports[3].At && site.Reports[6].At > site.Reports[4].At, "積んだ・降ろしたの報告の時刻が、走った時間のぶん進んでいません。");
+        Assert.True(site.Reports[5].At > site.Reports[4].At && site.Reports[7].At > site.Reports[5].At, "積んだ・降ろしたの報告の時刻が、走った時間のぶん進んでいません。");
     }
 
     [Fact]

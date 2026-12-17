@@ -123,6 +123,30 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 起動したときの停止を全体の状態として最初に上位へ報告する()
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync("Standard");
+
+        // 画面の操作を通らない停止（起動のときは、いつも停止から始める）も報告する
+        Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], await DeliveredAsync(system, 1));
+    }
+
+    [Fact]
+    public async Task 起動したらすぐスタートにする設定なら停止とスタートを起きた順に報告する()
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync("Standard", c => c["System:StartOnLaunch"] = "true");
+
+        Assert.True(system.Dispatching.IsRunning);
+        Assert.Equal(
+            [new HostOperationReport(HostOperationState.Stopped), new HostOperationReport(HostOperationState.Started)],
+            await DeliveredAsync(system, 2));
+    }
+
+    [Fact]
     public async Task インテグレーテッドなら上位との連携を組み込まずDBも開かない()
     {
         await SeedSiteAsync();
@@ -163,6 +187,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
                 new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
                 new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
@@ -172,7 +197,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
                 new HostOperationReport(HostOperationState.Stopped), // 2回目の停止は、もう停止なので報告しない
                 new HostTransportProgressReport(C1, HostTransportProgress.Canceled),
             ],
-            await DeliveredAsync(system, 7));
+            await DeliveredAsync(system, 8));
         Assert.Empty(LinkOf(system).Transports());
     }
 
@@ -202,10 +227,10 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "saved"), size); // このシステムが持つ設定は、変えられる
         Assert.Equal((HttpStatusCode.OK, "saved"), removed); // 現場の操作（取り除いた）は残す
         Assert.Empty(system.WorkLedger.Works());
-        var delivered = await DeliveredAsync(system, 5);
+        var delivered = await DeliveredAsync(system, 6);
         Assert.Equal(
             [new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Outside), new HostTransportProgressReport(C1, HostTransportProgress.Canceled)],
-            delivered.Skip(3));
+            delivered.Skip(4)); // 起動したときの停止と、頼みを受けたときの3つのあと
     }
 
     [Fact]
@@ -279,7 +304,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
         Assert.Equal(new OnDevice(Aa1, DeviceWorkPhase.Processing), system.WorkLedger.Works().Single().Location); // 加工の段階は知らないまま
         Assert.Empty(system.WorkLedger.Acceptances()); // 積んだあとのローダーの「受け入れできる」も、受けない
-        var delivered = await DeliveredAsync(system, 7);
+        var delivered = await DeliveredAsync(system, 8);
         Assert.Equal(
             [
                 new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
@@ -287,7 +312,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
                 new HostTransportProgressReport(C1, HostTransportProgress.Unloaded),
                 new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))),
             ],
-            delivered.Skip(3));
+            delivered.Skip(4)); // 起動したときの停止と、頼みを受けたときの3つのあと
     }
 
     [Fact]
@@ -318,9 +343,10 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
         await system.AfterWorkAsync(Token);
 
-        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Count >= 8), $"仮の上位に届いた報告が {host.Received.Count} 件です。");
+        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Count >= 9), $"仮の上位に届いた報告が {host.Received.Count} 件です。");
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
                 new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
                 new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
@@ -331,7 +357,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
                 new HostTransportProgressReport(C1, HostTransportProgress.Completed),
             ],
             host.Received.Select(r => r.Content));
-        Assert.Equal(Enumerable.Range(1, 8).Select(i => (long)i), host.Received.Select(r => r.Sequence)); // 連番は、1 から順に
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => (long)i), host.Received.Select(r => r.Sequence)); // 連番は、1 から順に
         Assert.Empty(LinkOf(system).Transports()); // 終わった頼みは、今ある搬送に数えない
     }
 
@@ -516,7 +542,10 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new AgvFaulted(EventMetadata.Start($"agv:{agv}", TimeProvider.System), agv), Token);
         await system.AfterWorkAsync(Token);
 
-        var alarm = Assert.IsType<HostAlarmReport>(Assert.Single(await DeliveredAsync(system, 1)));
+        var delivered = await DeliveredAsync(system, 2);
+        Assert.Equal(2, delivered.Count);
+        Assert.Equal(StoppedOnLaunch, delivered[0]);
+        var alarm = Assert.IsType<HostAlarmReport>(delivered[1]);
         Assert.Equal(HostAlarm.AgvError, alarm.Alarm);
         Assert.Contains("AG0001", alarm.Detail, StringComparison.Ordinal);
     }
@@ -544,6 +573,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         await SeedSiteAsync();
         var system = await StartAsync("Standard", configuration => configuration["HostLink:ReportCapacity"] = "2");
         var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
+        Assert.Equal([StoppedOnLaunch], await DeliveredAsync(system, 1)); // 起動したときの停止は、届けてから数え始める
         sink.Fail = true; // 仮の上位に、届かなくする
 
         Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token)); // 報告が3件（所在、受けた、待っている）

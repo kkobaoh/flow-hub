@@ -103,6 +103,22 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Standard")]
+    public async Task 起動したときの停止を全体の状態として上位へ1回だけ報告する(string? workMode)
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync(workMode, consumableMode: "Standard");
+
+        // 画面の操作を通らない停止（起動のときは、いつも停止から始める）も報告する。ワークの窓口もあれば、ワークの窓口だけが報告する（2回送らない）
+        var first = (await DeliveredAsync(system, 1))[0];
+        Assert.Equal((1L, (HostReportContent)StoppedOnLaunch), (first.Sequence, first.Content));
+        await Task.Delay(200, Token);
+        Assert.Single(LinkedOf(system).SimulatedHost.Received);
+    }
+
     [Fact]
     public async Task インテグレーテッドなら入れ物の記録と上位との連携を組み込まない()
     {
@@ -139,12 +155,13 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
         Assert.Equal(
             [
+                StoppedOnLaunch,
                 new HostContainerLocationReport(P1, HostWorkPlace.Outside, AtStation),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Accepted),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Canceled),
             ],
-            (await DeliveredAsync(system, 4)).Select(r => r.Content));
+            (await DeliveredAsync(system, 5)).Select(r => r.Content));
     }
 
     [Fact]

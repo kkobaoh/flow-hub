@@ -745,7 +745,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     };
 
     /// <summary>
-    /// 運転状態を、停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
+    /// 運転状態を、停止にした（画面の停止と、起動のときの停止。配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
     /// </summary>
     public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
         LockedAsync(

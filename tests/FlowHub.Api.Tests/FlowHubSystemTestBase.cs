@@ -51,6 +51,12 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
     private protected static readonly PanelId D = new("D");
     private protected static readonly CarrierTypeId CarrierX = new("X");
 
+    /// <summary>
+    /// 上位と連携するとき、起動したら最初に届く報告（起動のときは、いつも停止から始めるので、全体の状態の「停止」。連番は 1）。
+    /// 上位へ届いた報告を数えるテストは、これを数え始めにする。
+    /// </summary>
+    private protected static readonly FlowHub.HostLink.Contracts.HostOperationReport StoppedOnLaunch = new(FlowHub.HostLink.Contracts.HostOperationState.Stopped);
+
     private protected readonly string _directory = Path.Combine(Path.GetTempPath(), "flowhub-tests", Guid.NewGuid().ToString("N"));
     private protected readonly RecordingLoggerProvider _logs = new();
     private protected readonly ILoggerFactory _loggerFactory;

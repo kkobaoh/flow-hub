@@ -187,7 +187,7 @@ public sealed class WorkCellRunTests
         await site.RunUntilAsync(() => site.LocationOf(W1) is OnDevice { Device: var at } && at == Aa1, TimeSpan.FromMinutes(5), "上位がスタートしても、最初の工程の装置へ届きません。");
 
         Assert.Equal(
-            [HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started],
+            [HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started], // はじめは、起動したときの停止
             ReportsOf<HostOperationReport>(site).Select(r => r.State));
     }
 }

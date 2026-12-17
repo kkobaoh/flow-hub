@@ -182,6 +182,9 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// <param name="wasRunning">停止にする前に、スタートしていたか（もう停止だったなら、上位へは報告しない）。</param>
     public abstract Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken);
 
+    /// <summary>起動したときに、運転状態を停止にした（いつも停止から始める。画面の操作を通らない停止も、上位へ全体の状態として報告する）。</summary>
+    public abstract Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken);
+
     public abstract void Dispose();
 
     /// <summary>組み込まない（インテグレーテッド：何をどこへ運ぶかは、このシステムが決める）。</summary>
@@ -229,6 +232,8 @@ internal abstract class WorkHostLinkPart : IDisposable
         }
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public override void Dispose()
         {
@@ -323,6 +328,8 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => _service.NoticeStoppedOnScreenAsync(wasRunning, cancellationToken);
 
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => _service.NoticeStoppedOnLaunchAsync(cancellationToken);
+
         /// <summary>窓口だけを閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
         public override void Dispose() => _service.Dispose();
     }
@@ -402,6 +409,8 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) =>
             wasRunning ? _service.NoticeOperationStoppedAsync(cancellationToken) : Task.CompletedTask; // もう停止だったなら、何も変わらないので、報告しない
+
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => _service.NoticeOperationStoppedAsync(cancellationToken);
 
         /// <summary>窓口だけを閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
         public override void Dispose() => _service.Dispose();

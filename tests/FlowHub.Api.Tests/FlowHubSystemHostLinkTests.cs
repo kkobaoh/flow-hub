@@ -139,10 +139,11 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await _system.Events.PublishAsync(Faulted("AG0002"), Token);
         await _system.AfterWorkAsync(Token);
 
-        Assert.True(await TestWait.EventuallyAsync(() => receiver.Reports.Count >= 2), $"上位に届いた報告が {receiver.Reports.Count} 件です。");
-        Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
-        Assert.All(receiver.Reports, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
-        Assert.Contains("AG0001", receiver.Reports[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(await TestWait.EventuallyAsync(() => receiver.Reports.Count >= 3), $"上位に届いた報告が {receiver.Reports.Count} 件です。");
+        Assert.Equal([1L, 2L, 3L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
+        Assert.Equal(("operation", "stopped"), (receiver.Reports[0]["type"]!.GetValue<string>(), receiver.Reports[0]["state"]!.GetValue<string>())); // 起動したときの停止
+        Assert.All(receiver.Reports.Skip(1), r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
+        Assert.Contains("AG0001", receiver.Reports[1]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected") { WorkLinked = true, SendsReports = true }, _system.ReadHostLink().ToStatus());
     }
 
@@ -164,7 +165,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         receiver.Status = 204; // 上位が戻った。ためておいた報告を、同じ連番で送り直す
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "connected"), "上位との通信が、戻りません。");
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れるようになりました")));
-        Assert.Equal([1L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
+        Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>())); // 起動したときの停止と、警報
     }
 
     [Theory]
@@ -177,7 +178,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(StandardSettings(receiver.Url, "secret-key", workMode: workMode), TimeProvider.System, _loggerFactory, Token);
         var system = _system;
 
-        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、まだ何も足していない）
+        // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、起動したときの停止のほかは、まだ何も足していない）
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れません")));
     }

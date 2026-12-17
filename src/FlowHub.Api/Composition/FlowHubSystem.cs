@@ -394,6 +394,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
+        // 画面の操作を通らない停止も、上位へ全体の状態として報告する（上位へ報告するのは、AGV の警報と同じく1つの窓口だけ）
+        await workHostLink.NoticeStoppedOnLaunchAsync(cancellationToken).ConfigureAwait(false);
+        await consumableHostLink.NoticeStoppedOnLaunchAsync(cancellationToken).ConfigureAwait(false);
 
         // 外の相手が、起動したときの知らせを出す（仮の相手の組では、ワークを扱う装置とローダーの「受け入れできる」）
         await partners.StartAsync(cancellationToken).ConfigureAwait(false);
