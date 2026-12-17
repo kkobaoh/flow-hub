@@ -25,8 +25,9 @@ internal sealed partial class WorkSettingsService
                     return (new RecipeSaveResult(RecipeChange.Invalid, problems), current);
                 }
 
-                await repository.SaveRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (RecipeSaveResult.Of(RecipeChange.Saved), await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes, recipe] }, cancellationToken).ConfigureAwait(false));
+                var next = current with { Recipes = [.. current.Recipes, recipe] };
+                await WithKindGroupsAsync(current, next, () => repository.SaveRecipeAsync(recipe, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return (RecipeSaveResult.Of(RecipeChange.Saved), next);
             },
             cancellationToken);
     }
@@ -47,8 +48,9 @@ internal sealed partial class WorkSettingsService
                     return (new RecipeSaveResult(RecipeChange.Invalid, problems), current);
                 }
 
-                await repository.SaveRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (RecipeSaveResult.Of(RecipeChange.Saved), await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe.Id), recipe] }, cancellationToken).ConfigureAwait(false));
+                var next = current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe.Id), recipe] };
+                await WithKindGroupsAsync(current, next, () => repository.SaveRecipeAsync(recipe, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return (RecipeSaveResult.Of(RecipeChange.Saved), next);
             },
             cancellationToken);
     }
@@ -65,8 +67,9 @@ internal sealed partial class WorkSettingsService
                     return (WorkSettingChangeResult.NotFound, current);
                 }
 
-                await repository.DeleteRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (WorkSettingChangeResult.Saved, await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe)] }, cancellationToken).ConfigureAwait(false));
+                var next = current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe)] };
+                await WithKindGroupsAsync(current, next, () => repository.DeleteRecipeAsync(recipe, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return (WorkSettingChangeResult.Saved, next);
             },
             cancellationToken);
     }
@@ -74,11 +77,22 @@ internal sealed partial class WorkSettingsService
     /// <summary>
     /// レシピで同じ工程に並んだ装置の組を、同じ種類でなければならない組として装置の登録（Equipment）に知らせる（ロックの順は、ワークの管理 → Equipment）。
     /// 種類がずれる変え方は、装置の登録が断る（未決事項 #17。2026-12-09 に決定）。
+    /// 組を次のレシピのものに置き換えてから、レシピを残す（<paramref name="save"/>）。組を置き換えられなければ、何も残さない。
+    /// レシピを残せなければ、組を前のレシピのものに戻してから、失敗を伝える（docs/domain/system.md「状態を変える処理の順番」）。
     /// </summary>
-    private async Task<WorkSettingsSnapshot> WithKindGroupsAsync(WorkSettingsSnapshot next, CancellationToken cancellationToken)
+    private async Task WithKindGroupsAsync(WorkSettingsSnapshot current, WorkSettingsSnapshot next, Func<Task> save, CancellationToken cancellationToken)
     {
         await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(next.Recipes), cancellationToken).ConfigureAwait(false);
-        return next;
+        try
+        {
+            await save().ConfigureAwait(false);
+        }
+        catch
+        {
+            // 残せなかった：組を前に戻す（戻せなければ、その失敗を伝える。組は起動のたびに置き換えるので、再起動で戻る）
+            await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(current.Recipes), CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>レシピの合わないところ（今の装置のワークの設定と、装置の登録の種類で確かめる）。</summary>

@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Domain;
@@ -151,11 +152,71 @@ internal sealed class FailingSettingsRepository : IWorkSettingsRepository
 
     public Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>レシピを保存しようとすると失敗する。</summary>
+    public bool FailRecipeSave { get; set; }
+
+    /// <summary>保存できたレシピ（保存した順）。</summary>
+    public List<RecipeId> SavedRecipes { get; } = [];
+
+    public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken)
+    {
+        if (FailRecipeSave)
+        {
+            throw new IOException("保存できません。");
+        }
+
+        SavedRecipes.Add(recipe.Id);
+        return Task.CompletedTask;
+    }
 
     public Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>装置の登録。<see cref="FailKindGroups"/> のあいだは、種類の組を置き換えられない（ほかは、中の登録へ渡す）。</summary>
+internal sealed class KindGroupsFailingRegistry(IEquipmentRegistry inner) : IEquipmentRegistry
+{
+    public bool FailKindGroups { get; set; }
+
+    public Task SetKindGroupsAsync(EquipmentHolder holder, IReadOnlyList<DeviceKindGroup> groups, CancellationToken cancellationToken) =>
+        FailKindGroups ? throw new InvalidOperationException("種類の組を置き換えられません。") : inner.SetKindGroupsAsync(holder, groups, cancellationToken);
+
+    public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) => inner.KindConflicts(device, kind);
+
+    public IReadOnlyList<DeviceRegistration> ListDevices() => inner.ListDevices();
+
+    public DeviceLookup Find(DeviceSerialNumber device) => inner.Find(device);
+
+    public IReadOnlyList<StationRegistration> ListStations() => inner.ListStations();
+
+    public StationLookup Find(StationSerialNumber station) => inner.Find(station);
+
+    public IReadOnlyList<LoaderRegistration> ListLoaders() => inner.ListLoaders();
+
+    public LoaderLookup Find(LoaderSerialNumber loader) => inner.Find(loader);
+
+    public Task<RegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.AddAsync(device, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.UpdateAsync(device, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => inner.RemoveAsync(device, cancellationToken);
+
+    public Task<RegistrationResult> HoldAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) => inner.HoldAsync(device, holder, cancellationToken);
+
+    public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) => inner.ReleaseAsync(device, holder, cancellationToken);
+
+    public Task<RegistrationResult> AddAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.AddAsync(station, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> UpdateAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.UpdateAsync(station, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> RemoveAsync(StationSerialNumber station, CancellationToken cancellationToken) => inner.RemoveAsync(station, cancellationToken);
+
+    public Task<RegistrationResult> AddAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.AddAsync(loader, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> UpdateAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.UpdateAsync(loader, availablePanels, cancellationToken);
+
+    public Task<RegistrationResult> RemoveAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => inner.RemoveAsync(loader, cancellationToken);
 }

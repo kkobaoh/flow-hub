@@ -1,5 +1,6 @@
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Tests;
@@ -60,6 +61,47 @@ public class RecipeTests
 
         await works.RemoveRecipeAsync(new RecipeId("R1"), Token);
         Assert.Equal(RegistrationResult.Saved, await devices.UpdateAsync(dc1 with { Kind = new DeviceKind("GR") }, panels, Token));
+    }
+
+    /// <summary>種類の組の置き換えか、レシピの保存を失敗させられるワークの管理（装置 DC0001 と DC0002 は、フレームのワークを加工する同じ種類の装置）。</summary>
+    private static async Task<(WorkSettingsService Works, KindGroupsFailingRegistry Devices, FailingSettingsRepository Repository)> FailingSetupAsync()
+    {
+        var devices = new KindGroupsFailingRegistry(FlowHub.Equipment.InMemoryEquipment.Create());
+        var repository = new FailingSettingsRepository();
+        var works = new WorkSettingsService(repository, devices, new IgnoringPublisher(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        foreach (var device in new[] { Dc1, Dc2 })
+        {
+            await devices.AddAsync(new DeviceRegistration(device, new PanelId(device.Value), new DeviceKind("DC")), new HashSet<PanelId> { new(device.Value) }, Token);
+            Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(device, WorkForm.Framed, WorkForm.Framed, 1), Token));
+        }
+
+        return (works, devices, repository);
+    }
+
+    [Fact]
+    public async Task 種類の組を置き換えられなければレシピを残さず何も変えない()
+    {
+        var (works, devices, repository) = await FailingSetupAsync();
+        using var _ = works;
+        devices.FailKindGroups = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => works.AddRecipeAsync(RecipeOf("R1", Step(Use(Dc1), Use(Dc2))), Token));
+
+        Assert.Empty(repository.SavedRecipes); // 組を置き換えてから、レシピを残す（docs/domain/system.md「状態を変える処理の順番」）
+        Assert.Empty(works.Recipes());
+    }
+
+    [Fact]
+    public async Task レシピを残せなければ置き換えた種類の組を戻して何も変えない()
+    {
+        var (works, devices, repository) = await FailingSetupAsync();
+        using var _ = works;
+        repository.FailRecipeSave = true;
+
+        await Assert.ThrowsAsync<IOException>(() => works.AddRecipeAsync(RecipeOf("R1", Step(Use(Dc1), Use(Dc2))), Token));
+
+        Assert.Empty(works.Recipes());
+        Assert.Empty(devices.KindConflicts(Dc1, new DeviceKind("GR"))); // 組は、前（組なし）に戻した
     }
 
     [Fact]
