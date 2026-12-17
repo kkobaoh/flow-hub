@@ -671,7 +671,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal((plated, 2, PlateRecoveryReason.DeviceInstruction), (recovery.Device, recovery.Place, recovery.Reason));
     }
 
-    // ---- 消耗品（PR-16。未決事項 #9） ----
+    // ---- 消耗品（PR-16。もとの未決事項 #9。2026-12-05 に決定） ----
 
     [Fact]
     public async Task 消耗品と補充待ちと指名と廃棄リクエストと出庫の頼みを保存し再起動したら戻すが予約は残さない()

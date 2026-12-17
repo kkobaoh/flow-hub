@@ -5,7 +5,7 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
-/// <summary>搬送計画が選んだわけ（ステーションの選び方、往復のまとめ方）の文のテスト（backlog #27）。</summary>
+/// <summary>搬送計画が選んだわけ（ステーションの選び方、往復のまとめ方）の文のテスト（もとのやることリストの #27）。</summary>
 public class PlanningReasonsTests
 {
     private static readonly DeviceSerialNumber D1 = new("D1");
