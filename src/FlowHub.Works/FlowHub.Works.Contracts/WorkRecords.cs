@@ -15,6 +15,15 @@ public sealed record WorkId
 
     public string Value { get; }
 
+    /// <summary>仮の ID の頭。このシステムが付ける仮の ID だけが使う（docs/domain/works.md「ローダーと入出庫」）。</summary>
+    public const string TemporaryPrefix = "TMP-";
+
+    /// <summary>
+    /// 仮の ID の頭（<see cref="TemporaryPrefix"/>。大文字と小文字は区別しない）で始まるか。人や相手が入れても、仮の ID と見分けがつかなくなるので、
+    /// 読めなかったのと同じに扱う（2026-12-17 に推奨で決定）。
+    /// </summary>
+    public bool HasTemporaryPrefix => Value.StartsWith(TemporaryPrefix, StringComparison.OrdinalIgnoreCase);
+
     public override string ToString() => Value;
 }
 
@@ -63,7 +72,12 @@ public abstract record ReadWorkId
     /// <summary>読めなかった。</summary>
     public static ReadWorkId Unreadable { get; } = new WorkIdUnreadable();
 
-    public static ReadWorkId Of(WorkId id) => new WorkIdRead(id);
+    /// <summary>読んだ ID。仮の ID の頭で始まる ID は、読めなかったのと同じに扱う（仮の ID と見分けがつかなくなるため）。</summary>
+    public static ReadWorkId Of(WorkId id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return id.HasTemporaryPrefix ? Unreadable : new WorkIdRead(id);
+    }
 }
 
 /// <summary>読めた。</summary>

@@ -25,7 +25,7 @@ internal static class WorkDesignations
     }
 
     /// <summary>仮の ID（決まった頭に、6桁の通し番号）。</summary>
-    public static WorkId TemporaryId(int number) => new($"TMP-{number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture)}");
+    public static WorkId TemporaryId(int number) => new($"{WorkId.TemporaryPrefix}{number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture)}");
 
     /// <summary>
     /// 入庫したワークに、レシピ・サイズ・優先度を指定する。断るわけは、ないワーク、もう指定した、上位システムが指定する現場、ないレシピ、ないサイズ、

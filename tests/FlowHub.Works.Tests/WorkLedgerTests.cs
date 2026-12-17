@@ -96,6 +96,30 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 仮のIDの頭TMPで始まるIDを読んだら読めなかったのと同じに仮のIDを付ける()
+    {
+        var f = await SetupAsync();
+
+        var entered = await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("TMP-000009")), Token);
+        var lower = await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("tmp-1")), Token);
+
+        Assert.Equal(new WorkId("TMP-000001"), Assert.IsType<WorkEnteredTemporarily>(entered).Work);
+        Assert.Equal(new WorkId("TMP-000002"), Assert.IsType<WorkEnteredTemporarily>(lower).Work);
+        Assert.All(f.Events.Published.OfType<WorkGivenTemporaryId>(), n => Assert.IsType<IdUnreadable>(n.Reason));
+    }
+
+    [Fact]
+    public async Task 仮のIDを直すときにTMPで始まるIDを入れたら形の誤りとして断る()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("TMP-000005"), Token));
+
+        Assert.Equal(new WorkId("TMP-000001"), Assert.Single(f.Ledger.Works()).Id);
+    }
+
+    [Fact]
     public async Task 置ける数を超えて入庫しても受け付けて食い違いを知らせる()
     {
         var f = await SetupAsync();
@@ -264,9 +288,9 @@ public class WorkLedgerTests
     }
 
     [Fact]
-    public async Task 直す前のIDと同じIDのワークがいまあればいまのIDのワークの知らせとして受ける()
+    public async Task 直す前の仮のIDと同じIDを読んでも別の仮のIDになり直す前のIDの知らせは直したワークの知らせとして受ける()
     {
-        // 実装で選んだ扱い（仕様は未定）：今の ID を先に見て、なければ直す前の ID で探す
+        // 2026-12-17 に書き直した：仮の ID の頭で始まる ID は読めなかったのと同じに扱うので、直す前の仮の ID と同じ ID のワークは、もうできない
         var f = await SetupAsync();
         await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
         await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
@@ -274,7 +298,7 @@ public class WorkLedgerTests
 
         Assert.Equal(TakenOutResult.Removed, await f.Ledger.ReportTakenOutAsync(Ld1, new WorkId("TMP-000001"), Token));
 
-        Assert.Equal(new WorkId("W-2"), Assert.Single(f.Ledger.Works()).Id);
+        Assert.Equal(new WorkId("TMP-000002"), Assert.Single(f.Ledger.Works()).Id); // 直す前の ID の知らせで、W-2 を取り出した
     }
 
     [Fact]

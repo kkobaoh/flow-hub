@@ -153,6 +153,12 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     {
         ArgumentNullException.ThrowIfNull(temporary);
         ArgumentNullException.ThrowIfNull(actual);
+        if (actual.HasTemporaryPrefix)
+        {
+            // 仮の ID の頭で始まる ID は、読めなかったのと同じ（仮の ID と見分けがつかなくなる）。入れ方の誤りとして断る（何も変えない）
+            throw new ArgumentException($"「{WorkId.TemporaryPrefix}」で始まる ID は、仮の ID だけが使います。本当の ID を入れてください。", nameof(actual));
+        }
+
         return ChangeAsync(current => WorkDesignations.ReplaceTemporaryId(current, temporary, actual), cancellationToken);
     }
 
