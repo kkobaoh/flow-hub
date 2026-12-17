@@ -16,13 +16,19 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
 {
     /// <summary>
     /// 装置が、消耗品を加工部に取り込んだ（照合は装置で済んでいる）。中古品にして、元のスロットを覚える。
+    /// 同じ装置で、もう取り込み中なら、同じ知らせが重なったものとして何も変えない（元のスロットを忘れない。基本の原則2）。
     /// </summary>
     public async Task<NotificationReport> ReportTakenIntoProcessingAsync(DeviceSerialNumber device, ConsumableId id, CancellationToken cancellationToken)
     {
-        var report = await state.LockedAsync(() =>
+        var (report, changed) = await state.LockedAsync(() =>
         {
             state.Layout(device);
             var consumable = state.Consumable(id);
+            if (consumable.Location is InProcessing processing && processing.Device == device)
+            {
+                return (new NotificationReport([]), false);
+            }
+
             var home = consumable.Location switch
             {
                 InStocker stocker when stocker.Device == device => ProcessingHome.AtSlot(stocker.Slot),
@@ -32,8 +38,13 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
 
             state.Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
             state.Ledger.ReleaseAll(id);
-            return new NotificationReport(home == ProcessingHome.Unknown ? [id] : []);
+            return (new NotificationReport(home == ProcessingHome.Unknown ? [id] : []), true);
         }, cancellationToken).ConfigureAwait(false);
+
+        if (!changed)
+        {
+            return report;
+        }
 
         await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);

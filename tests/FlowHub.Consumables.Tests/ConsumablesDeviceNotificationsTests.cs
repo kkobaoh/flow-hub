@@ -87,6 +87,21 @@ public class ConsumablesDeviceNotificationsTests
     }
 
     [Fact]
+    public async Task 同じ装置で取り込み中のものに同じ取り込みがもう一度届いても何も変えず元のスロットを忘れない()
+    {
+        var f = Setup();
+        var c1 = InStocker(f, "C-1", 1);
+        await f.Service.ReportTakenIntoProcessingAsync(Device, c1, None);
+        var published = f.Publisher.Published.Count;
+
+        var report = await f.Service.ReportTakenIntoProcessingAsync(Device, c1, None);
+
+        Assert.Equal(new InProcessing(Device, ProcessingHome.AtSlot(Slot(1))), f.Service.GetConsumable(c1).Location);
+        Assert.Empty(report.Mismatched);
+        Assert.Equal(published, f.Publisher.Published.Count); // 食い違いも在庫の変化も知らせない
+    }
+
+    [Fact]
     public async Task 取り込み中の元のスロットはふだんは入れ先にしない()
     {
         var f = Setup();
