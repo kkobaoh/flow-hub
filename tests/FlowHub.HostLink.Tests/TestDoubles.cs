@@ -109,7 +109,7 @@ internal sealed class FakeDispatching : IDispatchingService
         return Task.FromResult(TransferCompletionResult.Accepted);
     }
 
-    public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -251,6 +251,7 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
             TransportWaitReason.DesignatedStationUnreachable => "指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。",
             TransportWaitReason.NoStationForAllKinds => "積んだまま止まった AGV のものの種類をすべて扱うステーションがなく、返すステーションを決められません。積んだまま待ちます。ステーションの扱う消耗品の種類を確かめてください。",
             TransportWaitReason.NoStationForKind => "回収する消耗品の種類を扱うステーションがなく、返すステーションを決められません。回収を頼まずに待ちます。ステーションの扱う消耗品の種類を確かめてください。",
+            TransportWaitReason.HoldingAgvStopUnknown => "積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostAsync(
@@ -298,6 +299,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
             PlateWaitReason.NoStationForKind => "回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められません。ステーションの扱う消耗品の種類を確かめてください。",
             PlateWaitReason.ItemsInProcessing => "回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。",
             PlateWaitReason.PlaceNeedsCheck => "この置き場所に届けるプレートが所在不明になりました。置き場所を確かめてください。装置とストッカーの画面で確かめたことにするまで、プレートを頼まずに待ちます。",
+            PlateWaitReason.HoldingAgvStopUnknown => "プレートを積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostAsync(

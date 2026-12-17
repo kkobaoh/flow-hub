@@ -29,7 +29,7 @@ public class DispatchingFromAgvTests
         await CanceledWhileLoaded(service, traffic);
         var lowersBefore = traffic.Lowers.Count;
 
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
         var moved = traffic.Moves[^1];
         traffic.SetAgv(D);
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
@@ -45,11 +45,25 @@ public class DispatchingFromAgvTests
     }
 
     [Fact]
+    public async Task 積んだまま止まったAGVがどこで止まるかわからなければ推測せずに断り搬送を作らない()
+    {
+        var (service, traffic, _) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic);
+        var before = service.ListTransports().Count;
+        traffic.Agvs[Agv] = traffic.Agvs[Agv] with { StopsAt = AgvPosition.Unknown };
+
+        var result = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+
+        Assert.Equal(new AgvTransportRequestResult.Refused(AgvTransportRefusal.StopPositionUnknown), result);
+        Assert.Equal(before, service.ListTransports().Count);
+    }
+
+    [Fact]
     public async Task 届けたらほかの搬送を割り当てられるようになる()
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
         await CompleteTransport(service, traffic, id);
 
         var next = await service.RequestTransportAsync(Order(), None);
@@ -64,7 +78,7 @@ public class DispatchingFromAgvTests
         await CanceledWhileLoaded(service, traffic);
         await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
         var whilePaused = traffic.Moves.Count(m => m.CorrelationId == $"transport:{id}");
         await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
@@ -77,7 +91,7 @@ public class DispatchingFromAgvTests
     {
         var (service, _, _) = await Setup(A);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestFromAgvAsync(FromAgvOrder(), None));
     }
 
     [Fact]
@@ -86,9 +100,9 @@ public class DispatchingFromAgvTests
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
         await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
-        await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        await service.RequestFromAgvAsync(FromAgvOrder(), None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestFromAgvAsync(FromAgvOrder(), None));
     }
 
     [Fact]
@@ -96,7 +110,7 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, events) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
 
         await service.CancelAsync(id, None);
         var moves = traffic.Moves.Count;
@@ -111,13 +125,13 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder() with { CargoRemains = true }, None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder() with { CargoRemains = true }, None);
         await CompleteTransport(service, traffic, id);
         var moves = traffic.Moves.Count;
 
         await service.RequestTransportAsync(Order(), None); // ほかの搬送は割り当てない
         var assignedOther = traffic.Moves.Count > moves;
-        var back = await service.RequestTransportFromAgvAsync(FromAgvOrder() with { DestinationPanel = S, DestinationEndpoint = "station-1" }, None);
+        var back = await service.RequestFromAgvAsync(FromAgvOrder() with { DestinationPanel = S, DestinationEndpoint = "station-1" }, None);
 
         Assert.False(assignedOther);
         Assert.Equal((Agv, S, $"transport:{back}"), traffic.Moves[^1]); // 残りを返す
@@ -128,14 +142,14 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic); // 搬送 1 で積んだ
-        var delivered = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None); // 搬送 2
+        var delivered = await service.RequestFromAgvAsync(FromAgvOrder(), None); // 搬送 2
         await CompleteTransport(service, traffic, delivered);
         traffic.SetAgv(A);
         var again = await LoadedTransport(service, traffic); // 搬送 3 で、また積んだ
         await service.CancelAsync(again, None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
-        Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestFromAgvAsync(FromAgvOrder(), None));
+        Assert.NotEqual(default, await service.RequestFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
     }
 
     /// <summary>
@@ -143,7 +157,7 @@ public class DispatchingFromAgvTests
     /// </summary>
     private static async Task CanceledFromAgvDuringUnload(DispatchingService service, FakeTraffic traffic)
     {
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
         traffic.SetAgv(D, AgvState.Moving);
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
@@ -163,8 +177,8 @@ public class DispatchingFromAgvTests
         await service.CancelAsync(again, None);
 
         Assert.False(events.Of<TransportCanceled>().Single(c => c.Transport != LoadedBy && c.Transport != again).Loaded);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
-        Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestFromAgvAsync(FromAgvOrder(), None));
+        Assert.NotEqual(default, await service.RequestFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
     }
 
     [Fact]
@@ -182,7 +196,7 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder() with { CargoRemains = true }, None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder() with { CargoRemains = true }, None);
         await CompleteTransport(service, traffic, id);
 
         Assert.True(service.IsLoaded(Agv));
@@ -194,13 +208,13 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic); // 搬送 1 で積んだ
-        await service.RequestTransportFromAgvAsync(FromAgvOrder(), None); // 搬送 2
+        await service.RequestFromAgvAsync(FromAgvOrder(), None); // 搬送 2
         traffic.SetAgv(D, AgvState.Moving);
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
         await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None); // 中断
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestFromAgvAsync(FromAgvOrder(), None));
     }
 
     [Fact]
@@ -208,9 +222,9 @@ public class DispatchingFromAgvTests
     {
         var (service, traffic, _) = await Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        var id = await service.RequestFromAgvAsync(FromAgvOrder(), None);
         await service.CancelAsync(id, None); // 搬送先へ向かう途中で取りやめた（積んだまま）
 
-        Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+        Assert.NotEqual(default, await service.RequestFromAgvAsync(FromAgvOrder(), None));
     }
 }

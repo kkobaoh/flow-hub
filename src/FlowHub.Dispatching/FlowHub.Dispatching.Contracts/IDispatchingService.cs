@@ -11,8 +11,9 @@ public interface IDispatchingService
 
     /// <summary>
     /// AGV 自身を搬送元にした搬送を頼む（ものを積んだまま止まっている AGV に、届けるか返すかさせる）。積み込みを飛ばして、搬送先へ向かう。
+    /// その AGV がどこで止まるかがわからなければ、断る（<see cref="AgvTransportRefusal.StopPositionUnknown"/>）。
     /// </summary>
-    Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken);
+    Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken);
 
     /// <summary>
     /// 割り当て前の搬送を取りやめる。割り当てたあとなら取りやめずに false を返す（そのまま運ぶ）。

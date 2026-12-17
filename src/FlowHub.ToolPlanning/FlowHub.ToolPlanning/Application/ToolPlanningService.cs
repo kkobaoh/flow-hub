@@ -922,7 +922,14 @@ public sealed class ToolPlanningService(
                     continue;
                 }
 
-                var returned = await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), CarriedDestination.Return), consumables.StationEndpoint(station.Station), now, cancellationToken).ConfigureAwait(false);
+                if (await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), CarriedDestination.Return), consumables.StationEndpoint(station.Station), now, cancellationToken).ConfigureAwait(false)
+                    is not AgvTransportRequestResult.Requested { Transport: var returned })
+                {
+                    // どこで止まるかわからないと、配車が断った。積んだまま待つ（わかったら、次の判断で頼む）
+                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 await DecidedAsync(
                     $"transport:{returned}",
                     Text($"搬送 #{returned}：搬送 #{loadedBy} で積んだまま止まった {carried.Length}個を {station.Station} へ返す"),
@@ -938,7 +945,12 @@ public sealed class ToolPlanningService(
 
             consumables.ReserveForDelivery(deliver.Device, deliver.Picks);
             var trip = new CarriedTrip(loadedBy, deliver.Picks, new CarriedDestination.Deliver(deliver.Device, deliver.CargoRemains));
-            await RequestCarriedAsync(trip, consumables.DeviceEndpoint(deliver.Device), deliver.NeededBy, cancellationToken).ConfigureAwait(false);
+            if (await RequestCarriedAsync(trip, consumables.DeviceEndpoint(deliver.Device), deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
+            {
+                // どこで止まるかわからないと、配車が断った。届ける予約を戻して、積んだまま待つ（わかったら、次の判断で頼む）
+                consumables.ReleaseReservations(deliver.Picks);
+                await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -966,15 +978,15 @@ public sealed class ToolPlanningService(
         {
             case HeldPlateDecision.DeliverTo { Destination: var destination }:
                 consumables.RedirectPlate(plate.Id, destination.Device, destination.Place);
-                await RequestCarriedAsync(
+                await WaitIfRefusedAsync(await RequestCarriedAsync(
                     new CarriedTrip(loadedBy, plate.Made, new CarriedDestination.Deliver(destination.Device, CargoRemains: false)),
                     consumables.DeviceEndpoint(destination.Device),
                     destination.NeededBy,
                     cancellationToken,
-                    cargo).ConfigureAwait(false);
+                    cargo).ConfigureAwait(false)).ConfigureAwait(false);
                 return;
             case HeldPlateDecision.ReturnToStation:
-                await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, CarriedDestination.Return), station, now, cancellationToken, cargo).ConfigureAwait(false);
+                await WaitIfRefusedAsync(await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, CarriedDestination.Return), station, now, cancellationToken, cargo).ConfigureAwait(false)).ConfigureAwait(false);
                 return;
             case HeldPlateDecision.Wait { Reason: var reason }:
                 // 行けるようになるまで、積んだまま待つ。待っていることは知らせる
@@ -982,6 +994,15 @@ public sealed class ToolPlanningService(
                 return;
             case var other:
                 throw new InvalidOperationException($"知らない積んだままのプレートの行き先です（{other}）。");
+        }
+
+        // どこで止まるかわからないと、配車が断った。積んだまま待つ（わかったら、次の判断で頼む）。待っていることは知らせる
+        async Task WaitIfRefusedAsync(AgvTransportRequestResult result)
+        {
+            if (result is not AgvTransportRequestResult.Requested)
+            {
+                await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -1002,18 +1023,28 @@ public sealed class ToolPlanningService(
     }
 
     /// <param name="cargoRefs">配車に渡す、運ぶものの参照。省略したら、消耗品の ID。プレートなら、プレートの参照。</param>
-    /// <returns>頼んだ搬送。</returns>
-    private async Task<TransportId> RequestCarriedAsync(
+    /// <returns>配車が受け付けたか（受け付けたら、頼んだ往復として覚える）。断られたら、何も覚えない（呼ぶ側が、わけを知らせて待つ）。</returns>
+    private async Task<AgvTransportRequestResult> RequestCarriedAsync(
         CarriedTrip trip, TransferEndpoint destination, DateTimeOffset neededBy, CancellationToken cancellationToken, IReadOnlyList<string>? cargoRefs = null)
     {
-        var id = await dispatching.RequestTransportFromAgvAsync(
+        var result = await dispatching.RequestTransportFromAgvAsync(
             new AgvTransportOrder(ConsumablesTransports.Requester, cargoRefs ?? trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
             {
                 CargoRemains = trip.CargoRemains,
             },
             cancellationToken).ConfigureAwait(false);
-        _trips.NoteRequested(id, trip);
-        return id;
+        switch (result)
+        {
+            case AgvTransportRequestResult.Requested { Transport: var id }:
+                _trips.NoteRequested(id, trip);
+                break;
+            case AgvTransportRequestResult.Refused:
+                break;
+            default:
+                throw new InvalidOperationException($"知らない、AGV 自身を搬送元にした搬送の頼みの結果です（{result}）。");
+        }
+
+        return result;
     }
 
     private Shortage[] ShortagesOf(DeviceSerialNumber device, DeviceNeeds needs, DateTimeOffset now)

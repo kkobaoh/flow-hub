@@ -280,6 +280,9 @@ public enum TransportWaitReason
 
     /// <summary>装置から回収する消耗品の種類を扱うステーションがなく、返すステーションを決められない（2026-12-10 に推奨で決定。扱うステーションはあるが行けないときは <see cref="ReturnStationUnreachable"/>）。</summary>
     NoStationForKind,
+
+    /// <summary>積んだまま止まった AGV が、どこで止まるかわからないので、配車が搬送を断った（位置がわかるまで、積んだまま待つ。2026-12-17）。</summary>
+    HoldingAgvStopUnknown,
 }
 
 /// <summary>
@@ -315,6 +318,9 @@ public enum PlateWaitReason
 
     /// <summary>置き場所が「確かめてください」（プレートが所在不明になった）。人が装置の画面で確かめて解くまで、プレートを頼まない（2026-12-11 に決定）。</summary>
     PlaceNeedsCheck,
+
+    /// <summary>プレートを積んだまま止まった AGV が、どこで止まるかわからないので、配車が搬送を断った（位置がわかるまで、積んだまま待つ。2026-12-17）。</summary>
+    HoldingAgvStopUnknown,
 }
 
 /// <summary>

@@ -228,8 +228,9 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
     /// AGV 自身を搬送元にした搬送を頼む（ものを積んだまま止まっている AGV に、届けるか返すかさせる）。
     /// 待ち行列に入れ、その AGV が割り当てられる状態なら割り当てる。積み込みを飛ばして、搬送先へ向かう。
     /// </summary>
+    /// <returns>受け付けたか。その AGV がどこで止まるかわからなければ、搬送元を推測で決めずに断る（何も変えない。基本の原則2）。</returns>
     /// <exception cref="InvalidOperationException">そのものを積んだまま止まっている AGV がいないとき。その AGV を搬送元にした搬送が、すでにあるとき。</exception>
-    public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken)
+    public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
         return RunAsync(async () =>
@@ -245,7 +246,12 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 throw new InvalidOperationException($"{holder} を搬送元にした搬送が、すでにあります。");
             }
 
-            var here = _traffic.GetAgv(holder).StopsAt is KnownAgvPosition stopsAt ? stopsAt.Panel : order.DestinationPanel;
+            if (_traffic.GetAgv(holder).StopsAt is not KnownAgvPosition { Panel: var here })
+            {
+                // どこで止まるかわからないので、搬送元（今いるところ）を推測で決めずに断る
+                return (AgvTransportRequestResult)new AgvTransportRequestResult.Refused(AgvTransportRefusal.StopPositionUnknown);
+            }
+
             var transport = Enqueue(new TransportRequest(
                 order.Requester,
                 order.CargoRefs,
@@ -259,7 +265,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ID
                 LoadedBy: order.LoadedBy));
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
-            return transport.Id;
+            return new AgvTransportRequestResult.Requested(transport.Id);
         });
     }
 

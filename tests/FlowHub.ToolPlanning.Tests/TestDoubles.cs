@@ -90,11 +90,19 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>AGV 自身を搬送元にした頼み（頼んだ順）。</summary>
     public List<(TransportId Id, AgvTransportOrder Order)> FromAgvOrders { get; } = [];
 
-    public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken)
+    /// <summary>設定すると、AGV 自身を搬送元にした頼みを「どこで止まるかわからない」で断る。</summary>
+    public bool RefuseFromAgvRequests { get; set; }
+
+    public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken)
     {
+        if (RefuseFromAgvRequests)
+        {
+            return Task.FromResult<AgvTransportRequestResult>(new AgvTransportRequestResult.Refused(AgvTransportRefusal.StopPositionUnknown));
+        }
+
         var id = new TransportId(_nextId++);
         FromAgvOrders.Add((id, order));
-        return Task.FromResult(id);
+        return Task.FromResult<AgvTransportRequestResult>(new AgvTransportRequestResult.Requested(id));
     }
 
     /// <summary>割り当てたあとでも取りやめるよう頼まれた搬送（頼まれた順）。</summary>

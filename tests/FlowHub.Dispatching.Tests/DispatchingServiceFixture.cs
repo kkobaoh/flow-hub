@@ -88,6 +88,14 @@ internal static class DispatchingServiceFixture
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
     }
 
+    /// <summary>AGV 自身を搬送元にした搬送を頼み、受け付けた搬送を返す（断られたら、テストの準備の誤りとして例外）。</summary>
+    public static async Task<TransportId> RequestFromAgvAsync(this DispatchingService service, AgvTransportOrder order, CancellationToken cancellationToken) =>
+        await service.RequestTransportFromAgvAsync(order, cancellationToken) switch
+        {
+            AgvTransportRequestResult.Requested requested => requested.Transport,
+            var other => throw new InvalidOperationException($"AGV 自身を搬送元にした搬送を断られました（{other}）。"),
+        };
+
     /// <summary>搬送を最後まで進める。</summary>
     public static async Task CompleteTransport(DispatchingService service, FakeTraffic traffic, TransportId id)
     {

@@ -201,6 +201,27 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 積んだまま止まったAGVがどこで止まるかわからないと配車に断られたら届ける予約を戻しわけを知らせて待つ()
+    {
+        var events = new RecordingEvents();
+        var f = Setup(events);
+        await SetAsync(f, (VarietyA, 1));
+        Carried(f, "A-1", VarietyA);
+        f.Dispatching.RefuseFromAgvRequests = true;
+
+        await CanceledAsync(f, Held, loaded: true);
+
+        Assert.Empty(f.Dispatching.ActiveFromAgvOrders);
+        var waiting = Assert.Single(events.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal([new ConsumableId("A-1")], waiting.Consumables);
+        Assert.Equal(TransportWaitReason.HoldingAgvStopUnknown, waiting.Reason);
+
+        f.Dispatching.RefuseFromAgvRequests = false; // どこで止まるかわかった。予約を戻してあるので、また頼める
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], CargoOf(Assert.Single(f.Dispatching.ActiveFromAgvOrders)));
+    }
+
+    [Fact]
     public async Task AGVが持っているものをステーションの在庫より先に使う()
     {
         var f = Setup();
