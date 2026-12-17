@@ -5,7 +5,7 @@
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
 - 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。搬送計画と同じ「頼み手」の層）にあります。消耗品の管理は、消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベントのために使います。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
-- 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」と「インテグレーテッドで上位と通信する（1台の装置として）」（確認の前に仮に決めて、まだ確認していないものは docs/open-issues.md の確認待ち C12・C13）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
+- 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」と「インテグレーテッドで上位と通信する（1台の装置として）」（確認の前に仮に決めていたもの＝もと確認待ち C12・C13 は、2026-12-17 に推奨で決定として、同じ文書の「確認待ちから推奨で決定したもの」へ移した）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
 

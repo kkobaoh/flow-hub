@@ -2,7 +2,7 @@
 
 [FlowHub.HostLink の README](README.md) から分けたファイルです（2026-12-16）。コンテキスト全体の説明、DB のテーブル、設定、テストは README にあります。
 
-消耗品のモードがスタンダード（`HostLink:ConsumableMode=Standard`）のときに、組み立てが組み込む窓口（`HostConsumableLinkService`。`IHostConsumableLink`）です（2026-12-16。M2c）。上位は、入れ物（プレート）を1つずつの ID で運ぶよう頼みます。仕様は docs/domain/host-link.md「消耗品のスタンダード」、通信の形は [docs/host-protocol.md](../../docs/host-protocol.md) の「消耗品の入れ物の搬送（消耗品のスタンダード）」です。仮に決めたものは、確認待ち C14 です。
+消耗品のモードがスタンダード（`HostLink:ConsumableMode=Standard`）のときに、組み立てが組み込む窓口（`HostConsumableLinkService`。`IHostConsumableLink`）です（2026-12-16。M2c）。上位は、入れ物（プレート）を1つずつの ID で運ぶよう頼みます。仕様は docs/domain/host-link.md「消耗品のスタンダード」、通信の形は [docs/host-protocol.md](../../docs/host-protocol.md) の「消耗品の入れ物の搬送（消耗品のスタンダード）」です。仮に決めたもの（もと確認待ち C14）は、2026-12-16 に推奨で決定として、同じ節へ移しました。
 
 - ワークの窓口とは別に組み込み、ワークのモードとは独立です（ワークがスタンダードでも、インテグレーテッドでも）。同じ報告の帳面（`HostReportChannel`）に足すので、連番は1つにつながります。
 - AGV の3つの警報と全体の状態の報告は、ワークの窓口が報告するとき（ワークがスタンダードかコネクテッド）は任せ（`HostSystemReporting.LeftToWorkLink`）、そうでなければ、この窓口が報告します（`Reports`）。

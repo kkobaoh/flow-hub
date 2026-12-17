@@ -330,12 +330,12 @@ classDiagram
   - `WorkCorrections`：所在の手直し（直してよいか、直したあとの形、予約を解く）
   - `WorkSignals`：受け入れできる（持てる数との食い違い）、加工が終わった、予約してよいか、予約を解く
   - `WorkMovements`：受け渡しの許可を出してよいか、積んだ・降ろした・要確認・加工中・所在不明、加工のリクエストに使うデバイスデータの名前
-- 受け入れる相手（装置、ローダー）の種類ごとの扱い（降ろしたあとの所在、積めるか、受け渡しの相手、知らせの流れの ID、相手の参照の読み方）は、`AcceptorKind` だけにあります。置き場（未決事項 #6）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します（DB に残す形は、`DbWorkLedgerRepository` にも足します）。
+- 受け入れる相手（装置、ローダー）の種類ごとの扱い（降ろしたあとの所在、積めるか、受け渡しの相手、知らせの流れの ID、相手の参照の読み方）は、`AcceptorKind` だけにあります。置き場（未決事項 #4）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します（DB に残す形は、`DbWorkLedgerRepository` にも足します）。
 - 保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
 - 指定のときにレシピを写して持つので、あとでレシピを直したり消したりしても、指定済みのワークは変わりません。
 - 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）、キャリアの種類は `WorkCarrierSet` か `WorkCarrierNotSet` で表し、`null` を使いません。
 - ワークには、ID（`WorkId`。仮の ID から本当の ID に直ることがある）とは別に、**変わらない内部の番号**（`WorkNumber`）を、入庫した順に 1 から付けます。配車への頼み（運ぶものの参照 `CargoRef`）、知らせの予約と予約を解くこと（`ReserveAsync`、`ReleaseAsync`）、受け渡しの窓口の覚え（`_pending`、`_retrying`）、ワークの搬送計画の覚えは、この番号でワークを覚えます。搬送の途中で ID を直しても、頼んだ搬送や出した許可は止まりません。出した許可は変えず（相手は、許可で伝えた ID で完了を知らせる）、これからの許可と加工のリクエストから新しい ID を伝えます。番号は DB に残し、再起動のときは、残した最後の番号と、残っているワークの番号の大きいほうから続けます（外したワークの番号も、使い直さない）。
-- ID を直したら、**直す前の ID**（`WorkRecord.PreviousIds`。`PreviousWorkIds`）も覚え、DB に残します（`work_previous_ids`）。装置の「加工が終わった」とローダーの「取り出された」は、伝えられた ID で届くので、今の ID のワークを先に探し、なければ直す前の ID のワークとして受けます（`WorkLedgerSnapshot.FindReported`）。画面からの頼み（指定、優先度、取り除く、所在を直す、など）は、今の ID だけで探します。直す前の ID と同じ ID の別のワークがいるときに今の ID を先に見るのは、実装で選んだ扱いです（仕様は確認待ち）。
+- ID を直したら、**直す前の ID**（`WorkRecord.PreviousIds`。`PreviousWorkIds`）も覚え、DB に残します（`work_previous_ids`）。装置の「加工が終わった」とローダーの「取り出された」は、伝えられた ID で届くので、今の ID のワークを先に探し、なければ直す前の ID のワークとして受けます（`WorkLedgerSnapshot.FindReported`）。画面からの頼み（指定、優先度、取り除く、所在を直す、など）は、今の ID だけで探します。直す前の ID と同じ ID の別のワークがいるときに今の ID を先に見るのは、実装で選んだ扱いです（確認待ちをまとめて推奨で決定とした 2026-12-17 に、これも推奨で決定。覆せます）。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
 - **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携しているとき（ワークの搬送のモードがスタンダードかコネクテッドのとき）に、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkLedger.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`DeviceEntryResult.AlreadyRegistered`）。
   - 上位が、知らない ID に搬送元の **ローダー** を添えた頼みを出したときは、`IWorkLedger.ReportFoundOnLoaderAsync`（判断は `WorkEntries.FoundOnLoader`。結果は `LoaderEntryResult`）で、ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作ります。ローダーの「入庫した」（`ReportEnteredAsync`）と違い、**置ける数を見ず、超えても知らせず**（`LoaderOverfilled` を出さない）、仮の ID も付けません（運ぶものと置く場所は上位が決めるため。2026-12-15 に決定。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
