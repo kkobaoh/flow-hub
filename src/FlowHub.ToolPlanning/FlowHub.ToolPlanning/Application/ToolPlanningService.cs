@@ -1054,6 +1054,7 @@ public sealed class ToolPlanningService(
 
     /// <summary>
     /// 要求を出す。消耗品を予約してから、配車に頼む。
+    /// 配車に頼めなかったら（例外）、その往復の予約を戻してから、例外をそのまま返す（ワークの搬送計画と同じ。次の判断で、また頼む）。
     /// </summary>
     private async Task RequestAsync(IEnumerable<Trip> trips, CancellationToken cancellationToken)
     {
@@ -1078,18 +1079,29 @@ public sealed class ToolPlanningService(
                 consumables.ReserveForRecovery(trip.Cargo);
             }
 
-            var id = await dispatching.RequestTransportAsync(
-                new TransportOrder(
-                    ConsumablesTransports.Requester,
-                    trip.Cargo.Select(c => c.Value).ToArray(),
-                    source.Panel,
-                    source.Endpoint,
-                    destination.Panel,
-                    destination.Endpoint,
-                    trip.Load.Carriage.Carrier,
-                    trip.Priority,
-                    trip.NeededBy),
-                cancellationToken).ConfigureAwait(false);
+            TransportId id;
+            try
+            {
+                id = await dispatching.RequestTransportAsync(
+                    new TransportOrder(
+                        ConsumablesTransports.Requester,
+                        trip.Cargo.Select(c => c.Value).ToArray(),
+                        source.Panel,
+                        source.Endpoint,
+                        destination.Panel,
+                        destination.Endpoint,
+                        trip.Load.Carriage.Carrier,
+                        trip.Priority,
+                        trip.NeededBy),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // 配車は受け付けていない（受け付けたあとの割り当ての失敗は、配車が成功として返す）。予約を戻して、例外はそのまま返す
+                consumables.ReleaseReservations(trip.Cargo);
+                throw;
+            }
+
             _trips.NoteRequested(id, trip);
             var what = trip.Kind == TripKind.Delivery ? "届ける" : "回収する";
             await DecidedAsync(

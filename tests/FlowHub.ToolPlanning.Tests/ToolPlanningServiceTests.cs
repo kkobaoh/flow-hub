@@ -67,6 +67,39 @@ public class ToolPlanningServiceTests
     private static string[] ActiveCargo(ToolPlanningFixture f) =>
         f.Dispatching.ActiveOrders.Select(o => string.Join(",", o.CargoRefs)).ToArray();
 
+    // ---- 配車に頼めなかったとき ----
+
+    [Fact]
+    public async Task 予約したあと配車に頼めなければ届ける予約を戻し次の判断でまた頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Dispatching.FailRequests = true; // 配車が受け付けない
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        Assert.Equal([new StationStock(new ConsumableId("A-1"), Station)], f.Consumables.GetStationStock(VarietyA)); // 予約を戻したので、届けられる在庫に戻る
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task 予約したあと配車に頼めなければ回収の予約を戻し次の判断でまた頼む()
+    {
+        var f = Setup();
+        InStocker(f, "Z-1", VarietyZ, 1); // 設定にない品種（回収する）
+        await SetAsync(f, (VarietyA, 0));
+        f.Dispatching.FailRequests = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["Z-1"], ActiveCargo(f));
+    }
+
     // ---- 頼んだ搬送の中身（画面の搬送の一覧に出す） ----
 
     [Fact]
