@@ -107,21 +107,16 @@ internal sealed class RecordingStations : IStationGateway
 /// <summary>補充の頼みを無視する。</summary>
 internal sealed class IgnoringReplenishment : IUpstreamGateway
 {
-    public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
     public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
-/// <summary>上位システムへの頼みと知らせ（補充、段取りの誤り、空のプレートの不足）を覚える。</summary>
+/// <summary>上位システムへの頼みと知らせ（補充、段取りの誤り）を覚える。</summary>
 internal sealed class RecordingUpstream : IUpstreamGateway
 {
     /// <summary>補充の頼み（頼まれた順）。</summary>
     public List<(VarietyId Variety, int Quantity)> Replenishments { get; } = [];
-
-    /// <summary>空のプレートが足りない知らせ（知らされた順）。</summary>
-    public List<(StationSerialNumber Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
 
     /// <summary>段取りの誤りの知らせ（知らされた順）。</summary>
     public List<(DeviceSerialNumber Device, VarietyId Variety)> SetupErrors { get; } = [];
@@ -135,12 +130,6 @@ internal sealed class RecordingUpstream : IUpstreamGateway
     public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
     {
         SetupErrors.Add((device, variety));
-        return Task.CompletedTask;
-    }
-
-    public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken)
-    {
-        EmptyShort.Add((station, plateType));
         return Task.CompletedTask;
     }
 }

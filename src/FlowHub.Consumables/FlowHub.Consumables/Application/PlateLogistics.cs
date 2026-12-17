@@ -15,7 +15,7 @@ namespace FlowHub.Consumables.Application;
 /// <remarks>
 /// ステーションへのプレートの頼みと、その記録の変わり方（<see cref="StationDesk.Apply"/>）、ステーションとの受け渡しの許可は、<see cref="StationDesk"/> を通す。
 /// </remarks>
-internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound outbound, StationDesk stationDesk, PlanningDesk planning, ITransferDesk transfers, IUpstreamGateway upstream)
+internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound outbound, StationDesk stationDesk, PlanningDesk planning, ITransferDesk transfers)
 {
     /// <summary>
     /// プレートの要る置き場所（設定の個数の合計が1個以上で、頼んでいる途中のプレートがない）。装置の ID と置き場所の番号の順。
@@ -28,7 +28,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
 
     /// <summary>
     /// どのステーションでも作れないことを知らせる（置き場所ごとに、足りなくなったときに1回）。足りない品種は補充を頼み、
-    /// 空のプレートが足りないステーションは上位システムに知らせる。
+    /// 空のプレートが足りないステーションは、画面で知らせるだけ（<see cref="PlateShortageNoticed"/>。上位システムへは送らない）。
     /// </summary>
     public Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, CancellationToken cancellationToken) =>
         ConsumablesOutbound.SendingAsync(outbox => NotifyPlateShortageAsync(need, lack, outbox, cancellationToken), cancellationToken);
@@ -40,12 +40,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         ArgumentNullException.ThrowIfNull(need);
         ArgumentNullException.ThrowIfNull(lack);
         ArgumentNullException.ThrowIfNull(outbox);
-        var (first, emptyShort) = await state.LockedAsync(() =>
-        {
-            var first = state.PlatePlaces.NoteShortage(need.Device, need.Place);
-            var emptyShort = lack.StationsWithoutEmptyPlate.Where(station => state.StationPlates.NoteShort(station, need.PlateType)).ToArray();
-            return (first, emptyShort);
-        }, cancellationToken).ConfigureAwait(false);
+        var first = await state.LockedAsync(() => state.PlatePlaces.NoteShortage(need.Device, need.Place), cancellationToken).ConfigureAwait(false);
 
         if (!first)
         {
@@ -57,16 +52,9 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             await planning.RequestReplenishmentAsync(variety.Variety, variety.Count, outbox, cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var station in emptyShort)
-        {
-            outbound.Defer(
-                outbox,
-                new OutboundCall(ExternalPartner.Upstream, ExternalCall.EmptyPlateShortage, ct => upstream.NotifyEmptyPlatesShortAsync(station, need.PlateType, ct)),
-                $"plate:{need.Device}:{need.Place}");
-        }
-
+        // 空のプレートの不足は、画面で知らせるだけ（上位へは送らない。上位とやり取りするのは、補充・段取り替えのエラー・出庫の指示の3つだけ）
         await outbound.PublishAsync(
-            new PlateShortageNoticed(EventMetadata.Start($"plate:{need.Device}:{need.Place}", state.Time), need.Device, need.Place, lack),
+            new PlateShortageNoticed(EventMetadata.Start($"plate:{need.Device}:{need.Place}", state.Time), need.Device, need.Place, need.PlateType, lack),
             cancellationToken).ConfigureAwait(false);
     }
 

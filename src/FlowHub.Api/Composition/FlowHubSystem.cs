@@ -349,6 +349,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
+        ApiSubscriptions.RegisterPartners(subscriptions, partners);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(

@@ -34,6 +34,12 @@ internal interface IExternalPartners : IDisposable
 
     /// <summary>知らせる時刻が来た知らせを、知らせ終えるまで待つ（時刻を手で進めるとき）。</summary>
     Task WhenIdleAsync();
+
+    /// <summary>
+    /// 画面で、ステーションの空のプレートが足りないと知らせた（外の相手には送らない。上位システムとやり取りするのは3つだけ）。
+    /// 仮の相手の組では、知らせを見た人が、空のプレートを足すまねをする。
+    /// </summary>
+    Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType);
 }
 
 /// <summary>外の相手からの知らせを渡す先。</summary>

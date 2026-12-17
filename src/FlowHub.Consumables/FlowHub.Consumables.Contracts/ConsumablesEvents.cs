@@ -203,9 +203,6 @@ public enum ExternalCall
 
     /// <summary>プレートの頼み（ステーション）。</summary>
     PlateRequest,
-
-    /// <summary>空のプレートが足りない知らせ（上位システム）。</summary>
-    EmptyPlateShortage,
 }
 
 /// <summary>通信の相手。</summary>
@@ -329,8 +326,12 @@ public enum PlateWaitReason
 /// </summary>
 public sealed record PlateTransportWaiting(EventMetadata Metadata, DeviceSerialNumber Device, int Place, PlateWaitReason Reason) : IIntegrationEvent;
 
-/// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回。画面で知らせる）。</summary>
-public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceSerialNumber Device, int Place, PlateLack Lack) : IIntegrationEvent;
+/// <summary>
+/// 置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回。画面で知らせる）。
+/// 空のプレートの不足も、画面で知らせるだけで、上位システムへは送らない（domain/host-link.md「上位システムとの連携」。2026-12-17 に決定）。
+/// </summary>
+/// <param name="PlateType">届けるプレートの種類（空のプレートが足りないのは、この種類）。</param>
+public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceSerialNumber Device, int Place, PlateTypeId PlateType, PlateLack Lack) : IIntegrationEvent;
 
 /// <summary>ステーションが知らせてきた、プレートに載せた消耗品が、頼んだ品種や個数と合わない（知らせを正として届ける。画面で知らせる）。</summary>
 /// <param name="Made">載せたと知らせてきた消耗品。</param>

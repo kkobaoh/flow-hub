@@ -199,14 +199,6 @@ internal sealed class NoStations : IStationGateway
 
 internal sealed class RecordingReplenishment : IUpstreamGateway
 {
-    public List<(StationSerialNumber Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
-
-    public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken)
-    {
-        EmptyShort.Add((station, plateType));
-        return Task.CompletedTask;
-    }
-
     public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
     /// <summary>設定すると、補充の頼みの応答を、これが終わるまで待たせる。</summary>

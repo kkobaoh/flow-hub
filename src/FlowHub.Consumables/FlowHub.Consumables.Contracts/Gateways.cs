@@ -20,9 +20,6 @@ public interface IUpstreamGateway
 
     /// <summary>段取り替えのエラー（リクエストされた品種が、ストッカーの設定に含まれていない）を知らせる。</summary>
     Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken);
-
-    /// <summary>ステーションの、そのプレートの種類の空のプレートが足りないことを知らせる。</summary>
-    Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken);
 }
 
 /// <summary>

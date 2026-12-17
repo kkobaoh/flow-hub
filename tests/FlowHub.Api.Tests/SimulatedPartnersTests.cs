@@ -40,8 +40,6 @@ public class SimulatedPartnersTests
     /// <summary>消耗品の管理を作るためだけの、使わないポート。</summary>
     private sealed class Unused : IDispatchingService, IStationGateway, IUpstreamGateway, IEventPublisher
     {
-        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => throw new NotSupportedException();
-
         public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => throw new NotSupportedException();

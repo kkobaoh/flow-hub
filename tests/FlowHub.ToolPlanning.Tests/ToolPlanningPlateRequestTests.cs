@@ -125,7 +125,8 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task どこでも作れなければ1回知らせて頼まず停止中とキャリアを決めていないときは何もしない()
     {
-        var f = await SetupAsync();
+        var publisher = new RecordingEvents();
+        var f = await SetupAsync(publisher: publisher);
         Stock(f, S1, "A-1");
         await SetAsync(f, Device, (1, 2, null));
 
@@ -133,8 +134,10 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
 
         Assert.Empty(f.Stations.PlateOrders);
-        Assert.Equal([(DicingBladeA, 1)], f.Replenishment.Requests);
-        Assert.Equal([(S1, Plate), (S2, Plate)], f.Replenishment.EmptyShort);
+        Assert.Equal([(DicingBladeA, 1)], f.Replenishment.Requests); // 上位へは、補充だけを頼む
+        var shortage = Assert.Single(publisher.Published.OfType<PlateShortageNoticed>()); // 空のプレートの不足は、画面で知らせるだけ（上位へは送らない）
+        Assert.Equal(Plate, shortage.PlateType);
+        Assert.Equal([S1, S2], shortage.Lack.StationsWithoutEmptyPlate);
 
         var stopped = await SetupAsync();
         stopped.Dispatching.IsRunning = false;

@@ -349,7 +349,7 @@ public class WarningSubscriptionsTests
     {
         var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), new DeviceSerialNumber("DD0001"), 2));
         var (_, shortage) = await PublishAsync(new PlateShortageNoticed(
-            EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [new StationSerialNumber("ST0002")])));
+            EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateTypeId("PL"), new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [new StationSerialNumber("ST0002")])));
         var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log1.Level);

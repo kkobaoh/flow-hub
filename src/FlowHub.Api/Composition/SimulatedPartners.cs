@@ -47,6 +47,9 @@ internal sealed class SimulatedPartners : IExternalPartners
 
     public IWorkProcessingGateway WorkProcessing => _works;
 
+    /// <summary>画面の空のプレートの不足の知らせを見た人が、補充の待ち時間のあとに空のプレートを1枚足す（仮のステーション）。</summary>
+    public Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType) => _consumables.NoticeEmptyPlatesShortAsync(station, plateType);
+
     public void Attach(ExternalPartnerTargets targets)
     {
         ArgumentNullException.ThrowIfNull(targets);

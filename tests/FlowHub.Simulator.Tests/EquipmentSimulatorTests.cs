@@ -581,12 +581,11 @@ public class EquipmentSimulatorTests
     }
 
     [Fact]
-    public async Task 空のプレートが足りない知らせには補充の待ち時間のあとに空のプレートを1枚足す()
+    public async Task 画面で空のプレートが足りないと知らせたら補充の待ち時間のあとに人が空のプレートを1枚足す()
     {
         var (simulator, target, clock, _) = Setup();
-        IUpstreamGateway upstream = simulator;
 
-        await upstream.NotifyEmptyPlatesShortAsync(Station1, Plate, Token);
+        await simulator.NoticeEmptyPlatesShortAsync(Station1, Plate);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(60));
 
         Assert.Equal(["空のプレート ST0001 PL 1 #振り直し"], target.Calls);

@@ -340,7 +340,7 @@ public class ConsumablesPlateRequestTests
     }
 
     [Fact]
-    public async Task 作れないことは置き場所ごとに1回だけ知らせ上位システムに補充と空のプレートの不足を知らせる()
+    public async Task 作れないことは置き場所ごとに1回だけ知らせ上位システムには補充だけを頼み空のプレートの不足は画面で知らせるだけにする()
     {
         var f = Setup();
         Stock(f, Near, DicingBladeA, "A-1");
@@ -352,9 +352,10 @@ public class ConsumablesPlateRequestTests
         await f.Service.NotifyPlateShortageAsync(need, lack, None);
 
         Assert.Equal(new PlateLack([new PlaceCount(DicingBladeA, 2)], [Near, Far]), lack);
-        Assert.Single(f.Events.Published.OfType<PlateShortageNoticed>());
-        Assert.Equal([(DicingBladeA, 2)], f.Upstream.Replenishments);
-        Assert.Equal([(Near, Plate), (Far, Plate)], f.Upstream.EmptyShort);
+        var shortage = Assert.Single(f.Events.Published.OfType<PlateShortageNoticed>()); // 画面で知らせる（空のプレートが足りないステーションと、プレートの種類も）
+        Assert.Equal((Plate, lack), (shortage.PlateType, shortage.Lack));
+        Assert.Equal([(DicingBladeA, 2)], f.Upstream.Replenishments); // 上位へは、補充だけ（空のプレートの不足を送る口はない。domain/host-link.md「上位システムとの連携」の3つだけ）
+        Assert.Empty(f.Upstream.SetupErrors);
     }
 
     [Fact]

@@ -385,7 +385,7 @@ classDiagram
 | `Composition/HistoryPurger.cs` | `HistoryPurger` | 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す |
 | `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗と、交通整理・配車のタイマーの処理の失敗を、ログと画面で知らせる |
 | `Composition/IExternalPartners.cs` | `IExternalPartners`・`ExternalPartnerTargets` | 外の相手の組（ポートの実装、知らせる先のつなぎ、起動の知らせ、知らせ終えるまで待つ。下の「仮の相手」） |
-| `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる） |
+| `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる）。画面で知らせた空のプレートの不足（`PlateShortageNoticed`）は、購読者 `EmptyPlatesShortToPartners` が `IExternalPartners.NoticeEmptyPlatesShortAsync` で伝え、仮のステーションが人の代わりに空のプレートを足す（上位へは送らない。2026-12-17） |
 | `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |
 | `Composition/WorkEquipmentSimulator.cs` | `WorkEquipmentSimulator` | ワークを扱う装置とローダーの仮の相手（下の「仮の相手」） |
 | `Composition/ConsumablesSimulationTarget.cs` | `ConsumablesSimulationTarget` | FlowHub.Simulator の通知（`ISimulationTarget`）を、消耗品の管理と受け渡しの窓口へ渡す |

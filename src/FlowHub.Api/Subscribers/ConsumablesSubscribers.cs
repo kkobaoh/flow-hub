@@ -170,7 +170,6 @@ internal sealed partial class ExternalCallFailedNotifier(ILogger<ExternalCallFai
             ExternalCall.Replenishment => "補充の頼み",
             ExternalCall.SetupError => "段取り替えのエラーの知らせ",
             ExternalCall.PlateRequest => "プレートの頼み",
-            ExternalCall.EmptyPlateShortage => "空のプレートが足りない知らせ",
             _ => throw new InvalidOperationException($"知らない通信の中身です（{integrationEvent.Call}）。"),
         };
         Log(logger, partner, call, m.EventId, m.CorrelationId, m.CausationId);
@@ -346,6 +345,21 @@ internal sealed partial class ReplenishmentOverdueNotifier(ILogger<Replenishment
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "品種 {Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数 {Outstanding}、待ちはじめ {WaitingSince}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string variety, int outstanding, DateTimeOffset waitingSince, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
+/// 画面で知らせた空のプレートの不足を、外の相手の組へ伝える（外の相手へは送らない。仮の相手の組では、知らせを見た人が空のプレートを足すまねをする）。
+/// </summary>
+internal sealed class EmptyPlatesShortToPartners(Composition.IExternalPartners partners) : IEventSubscriber<PlateShortageNoticed>
+{
+    public async Task HandleAsync(PlateShortageNoticed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        foreach (var station in integrationEvent.Lack.StationsWithoutEmptyPlate)
+        {
+            await partners.NoticeEmptyPlatesShortAsync(station, integrationEvent.PlateType).ConfigureAwait(false);
+        }
+    }
 }
 
 /// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回）。</summary>

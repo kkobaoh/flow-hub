@@ -27,6 +27,15 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new HostCellDecidedLogger(loggerFactory.CreateLogger<HostCellDecidedLogger>())); // セルとしての窓口の判断のわけ（上位とつなぐインテグレーテッド）
     }
 
+    /// <summary>外の相手の組へ伝えるイベントの購読（画面で知らせた空のプレートの不足。外の相手へは送らず、仮の相手の組では人が足すまねをする）。</summary>
+    public static void RegisterPartners(EventSubscriptions subscriptions, Composition.IExternalPartners partners)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(partners);
+
+        subscriptions.Subscribe(() => new EmptyPlatesShortToPartners(partners));
+    }
+
     public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
     {
         ArgumentNullException.ThrowIfNull(reloadFleet);

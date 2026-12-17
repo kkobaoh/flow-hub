@@ -80,6 +80,9 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// <summary>装置から回収したプレートを運んでいる搬送と、そのプレートの種類（ステーションで降ろしたら、空のプレートが1枚増える）。</summary>
     private readonly Dictionary<TransportId, PlateTypeId> _recoveredPlates = [];
 
+    /// <summary>画面の空のプレートの不足の知らせを見て、人が足しに行っているステーションとプレートの種類。</summary>
+    private readonly HashSet<(StationSerialNumber Station, PlateTypeId PlateType)> _emptyPlatesComing = [];
+
     /// <summary>取り違えて知らせる入れ物（許可の入れ物の ID → 知らせる ID。照合の確かめのため）。</summary>
     private readonly Dictionary<ContainerId, ContainerId> _containerSwaps = [];
     private ISimulationTarget? _target;
@@ -322,9 +325,31 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         return Task.FromResult<IReadOnlyList<ConsumableId>>(picked);
     }
 
-    /// <summary>空のプレートが足りない知らせ。補充の待ち時間のあとに、人が空のプレートを1枚足したことにする。</summary>
-    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) =>
-        Later(options.ReplenishmentDelay, (target, token) => ChangeEmptyPlatesAsync(target, station, plateType, +1, token));
+    /// <summary>
+    /// 画面で、空のプレートが足りないと知らせた（上位システムへは送らない）。補充の待ち時間のあとに、知らせを見た人が空のプレートを1枚足したことにする
+    /// （組み立てが、画面の知らせと同じイベントを受けて呼ぶ）。
+    /// </summary>
+    /// <remarks>足しに行っているあいだに、同じステーションとプレートの種類の知らせがまた来ても、重ねて足さない（足りなくなったら、また知らせが来る）。</remarks>
+    public Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType)
+    {
+        lock (_lock)
+        {
+            if (!_emptyPlatesComing.Add((station, plateType)))
+            {
+                return Task.CompletedTask;
+            }
+        }
+
+        return Later(options.ReplenishmentDelay, (target, token) =>
+        {
+            lock (_lock)
+            {
+                _emptyPlatesComing.Remove((station, plateType));
+            }
+
+            return ChangeEmptyPlatesAsync(target, station, plateType, +1, token);
+        });
+    }
 
     private ISimulationTarget Target => _target ?? throw new InvalidOperationException("シミュレーターの通知先がつながっていません。");
 

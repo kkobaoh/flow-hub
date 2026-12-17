@@ -201,9 +201,10 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new AgvFaulted(EventMetadata.Start("test", TimeProvider.System), new AgvSerialNumber("AG0001")), Token);
         await system.AfterWorkAsync(Token);
 
-        var reports = await DeliveredAsync(system, 4);
+        var reports = await DeliveredAsync(system, 5); // 起動したときの停止と、頼みの3つと、警報
         Assert.Equal(Enumerable.Range(1, reports.Count).Select(i => (long)i), reports.Select(r => r.Sequence));
         Assert.Single(reports, r => r.Content is HostAlarmReport { Alarm: HostAlarm.AgvError });
+        Assert.Equal(StoppedOnLaunch, Assert.Single(reports, r => r.Content is HostOperationReport).Content); // 運転の状態も1回だけ
         Assert.Equal(new HostLinkStatus("standard", "standard", "connected") { WorkLinked = true, ConsumableLinked = true, SendsReports = true }, system.ReadHostLink().ToStatus());
     }
 

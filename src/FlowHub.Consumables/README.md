@@ -53,7 +53,7 @@ flowchart LR
 
 - 装置・ステーション・上位システムとのやり取りは、すべてポートを通します。
   - 受け渡しの許可は、Equipment の受け渡しの窓口（`ITransferDesk.GrantAsync`）から出します。完了は、窓口が公開するイベント `TransferReported` で受けます（要求元が `consumables` のものだけ）。装置へ直接つなぐポート（`IDeviceGateway`）は、もうありません。
-  - ステーションのほかのやり取り（出庫を頼む、プレートを頼む、出す ID を頼む）は `IStationGateway`、上位システム（補充、段取り替えのエラー、空のプレートの不足）は `IUpstreamGateway` です。本物の通信ができるまでは、シミュレーターが実装しています。
+  - ステーションのほかのやり取り（出庫を頼む、プレートを頼む、出す ID を頼む）は `IStationGateway`、上位システム（補充、段取り替えのエラー）は `IUpstreamGateway` です（空のプレートの不足は、上位へは送らず、画面で知らせるだけ。`PlateShortageNoticed`。2026-12-17）。本物の通信ができるまでは、シミュレーターが実装しています。
 - 装置とステーションからの知らせ（取り込んだ、ストッカーに入れた、入庫した、など）は、`ConsumablesService` の `Report…Async` を呼んで渡します（中では、装置の知らせは `DeviceReports`、ステーションの知らせは `StationDesk` が受けます）。今は、組み立て（`FlowHub.Api` の `ConsumablesSimulationTarget`）がシミュレーターの知らせを渡しています。
 - 外への通信は、ロックを外してから送ります。届かなかったときは、頼んだものとして扱い、出し直さずに `ExternalCallFailed` で知らせます（基本の原則3、5）。
 - 装置・ステーションを加える・変える・消すときは、先に受け渡す相手の登録（`IDeviceRegistry`、`IStationRegistry`）へ書き、そのあと消耗品の設定を保存します。保存に失敗したら登録を戻します。戻すのにも失敗して、登録と消耗品の設定がずれたまま残ったときは、`DeviceRegistrationDiverged`・`StationRegistrationDiverged` を公開し、組み立てがログと画面で知らせます（消すときは、消耗品の設定を消したあと、登録から消せなかったとき）。
@@ -475,7 +475,7 @@ classDiagram
 ## 公開しているもの（Contracts）
 
 - **窓口**：`IConsumablesPlanning`（搬送計画に見せる口。構成、不足と回収の判断、在庫、予約、補充、指名、手入力、出庫、出す ID、プレート、待っている・詰まりの知らせ）。実装は `ConsumablesService` です。
-- **ポート**：`IStationGateway`（出庫を頼む、プレートを頼む、出す ID を頼む）、`IUpstreamGateway`（補充、段取り替えのエラー、空のプレートの不足）、`IConsumablesPersistence`・`IConsumableHistoryStore`・`IConsumablesStore`（保存先）。
+- **ポート**：`IStationGateway`（出庫を頼む、プレートを頼む、出す ID を頼む）、`IUpstreamGateway`（補充、段取り替えのエラー）、`IConsumablesPersistence`・`IConsumableHistoryStore`・`IConsumablesStore`（保存先）。
 - **受け渡しの中身**（Equipment の窓口に渡す）：`StockerTransferContents`、`StationTransferContents`、`DevicePlateTransferContents`、`StationPlateTransferContents`。完了で届く中身は `ConsumablesTransferred` です。
 - **通信をためる入れ物**：`OutboundCalls`。呼ぶ側（搬送計画）が自分のロックを外してから `SendAsync` で送ります。
 - **イベント**（どれも `ConsumablesEvents.cs` と `StationPicks.cs`）：

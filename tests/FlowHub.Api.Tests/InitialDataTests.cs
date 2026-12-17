@@ -377,6 +377,10 @@ public sealed class InitialDataTests : IDisposable
         Assert.True(arrived);
         Assert.Equal(new VarietyId("DR-8"), TryGet(system, "SIM-DR-8-1")!.Variety);
         Assert.NotNull(TryGet(system, "SIM-DR-5-1"));
+
+        // 同じ待ち時間で、画面の空のプレートの不足の知らせを見た人（仮のステーション）が空のプレートを足す。その続きの処理を終えてから閉じる
+        await system.WhenSimulatorIdleAsync();
+        await system.AfterWorkAsync(Token);
     }
 
     private static ConsumableView? TryGet(FlowHubSystem system, string id)

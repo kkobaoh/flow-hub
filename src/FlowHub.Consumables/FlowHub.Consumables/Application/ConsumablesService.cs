@@ -87,7 +87,7 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
         _state = new ConsumablesState(timeProvider, persistence ?? NoConsumablesPersistence.Instance, history ?? NoConsumableHistory.Instance, _outbound);
         _stationDesk = new StationDesk(_state, _outbound, stations, transfers);
         _planning = new PlanningDesk(_state, _outbound, upstream);
-        _plates = new PlateLogistics(_state, _outbound, _stationDesk, _planning, transfers, upstream);
+        _plates = new PlateLogistics(_state, _outbound, _stationDesk, _planning, transfers);
         _transfers = new TransferPermissions(_state, _outbound, dispatching, transfers, _stationDesk, _plates);
         _deviceReports = new DeviceReports(_state, _outbound, upstream, _plates);
         _configuration = new ConfigurationEditor(_state, _outbound, _stationDesk, _plates);

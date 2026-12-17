@@ -381,6 +381,8 @@ internal static partial class ModeRun
 
         public Task WhenIdleAsync() => inner.WhenIdleAsync();
 
+        public Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType) => inner.NoticeEmptyPlatesShortAsync(station, plateType);
+
         public void Dispose() => inner.Dispose();
 
         private sealed class Router(ITransferGateway others, FloorGateway works) : ITransferGateway
