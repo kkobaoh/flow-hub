@@ -150,8 +150,28 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         }
 
         _system?.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_directory, recursive: true);
+        await DeleteDirectoryAsync(_directory);
+    }
+
+    /// <summary>
+    /// 測り終えたあとの後片づけ。続きの処理（実時間のタイマーで動くもの）が、止めたあとも少しのあいだ DB のファイルを開いていることがあるので、
+    /// 消せるまで少し待って、やり直す（重い機械で、後片づけだけが落ちて、測った結果が読めなくなっていた）。
+    /// </summary>
+    private static async Task DeleteDirectoryAsync(string directory)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 100)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+            }
+        }
     }
 
     private async Task<TimeSpan> MeasureAsync(Func<Task> work)
