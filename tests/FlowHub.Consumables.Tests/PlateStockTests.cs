@@ -77,18 +77,6 @@ public class PlateStockTests
         Assert.False(plates.IsRefused(S2));
     }
 
-    [Fact]
-    public void 空のプレートが足りないことは増えるまでに1回だけ知らせる()
-    {
-        var plates = new StationPlateStock();
-
-        Assert.True(plates.NoteShort(S1, Plate));
-        Assert.False(plates.NoteShort(S1, Plate));
-
-        plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
-        Assert.True(plates.NoteShort(S1, Plate));
-    }
-
     // ---- 置き場所の様子 ----
 
     [Fact]

@@ -6,7 +6,7 @@ namespace FlowHub.Consumables.Domain;
 
 /// <summary>
 /// ステーションの、プレートを作るための様子（docs/domain/consumables.md「ステーション」「プレート」）。空のプレートの枚数（ステーションの知らせを正とする）、
-/// 作れないと応答したステーション、空のプレートが足りないと上位システムに知らせたところを持つ。
+/// 作れないと応答したステーションを持つ。
 /// </summary>
 internal sealed class StationPlateStock
 {
@@ -15,9 +15,6 @@ internal sealed class StationPlateStock
 
     /// <summary>作れないと応答したステーション（その在庫か空のプレートが増えるまで、頼まない）。</summary>
     private readonly HashSet<StationSerialNumber> _refused = [];
-
-    /// <summary>空のプレートが足りないことを、上位システムに知らせたステーションとプレートの種類（空のプレートが増えるまで、もう知らせない）。</summary>
-    private readonly HashSet<(StationSerialNumber Station, PlateTypeId PlateType)> _shortNoticed = [];
 
     /// <summary>ステーションごとの、最後に受け入れた空のプレートの知らせの番号（ないステーションは、何番でも受け入れる）。</summary>
     private readonly Dictionary<StationSerialNumber, long> _lastReport = [];
@@ -63,8 +60,7 @@ internal sealed class StationPlateStock
         [.. _empty.Where(e => e.Key.PlateType == plateType).OrderBy(e => e.Key.Station.Value, StringComparer.Ordinal).Select(e => new EmptyPlateCount(e.Key.Station, e.Value))];
 
     /// <summary>
-    /// ステーションが、空のプレートの枚数を知らせてきた。知らせを正とする。増えたら、そのステーションにまた頼めるようにし、
-    /// 足りないことも、また知らせられるようにする。
+    /// ステーションが、空のプレートの枚数を知らせてきた。知らせを正とする。増えたら、そのステーションにまた頼めるようにする。
     /// </summary>
     /// <returns>作れないと応答したステーションに、また頼めるようになったか。</returns>
     /// <exception cref="InvalidOperationException">古い知らせのとき（先に <see cref="IsStale"/> で確かめる）。</exception>
@@ -81,7 +77,6 @@ internal sealed class StationPlateStock
         if (count > Empty(station, plateType))
         {
             cleared = _refused.Remove(station);
-            _shortNoticed.Remove((station, plateType));
         }
 
         _empty[(station, plateType)] = count;
@@ -119,10 +114,6 @@ internal sealed class StationPlateStock
     public bool NoteStockArrived(StationSerialNumber station) => _refused.Remove(station);
 
     public bool IsRefused(StationSerialNumber station) => _refused.Contains(station);
-
-    /// <summary>空のプレートが足りないことを知らせる。</summary>
-    /// <returns>まだ知らせていなかったか（知らせるのは、空のプレートが増えるまでに1回）。</returns>
-    public bool NoteShort(StationSerialNumber station, PlateTypeId plateType) => _shortNoticed.Add((station, plateType));
 }
 
 /// <summary>
