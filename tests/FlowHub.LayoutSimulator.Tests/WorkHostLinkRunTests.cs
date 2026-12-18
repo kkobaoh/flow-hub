@@ -98,6 +98,17 @@ public sealed class WorkHostLinkRunTests
     }
 
     [Fact]
+    public async Task スタンダードで画面でスタートしてすぐ停止しスタートの知らせが遅れて届いても上位へはスタートと停止を起きた順に1回ずつ報告する()
+    {
+        await using var site = await WorkHostLinkSite.StartAsync("Standard");
+        await site.StartAndStopOnScreenWhileDeliveryHeldAsync();
+
+        Assert.Equal(
+            [HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped], // はじめの2つは、起動したときの停止とスタート
+            site.Reports.Select(r => r.Content).OfType<HostOperationReport>().Select(r => r.State));
+    }
+
+    [Fact]
     public async Task スタンダードでAGVが搬送元へ向かっている途中に上位が取りやめると取りやめたと報告しAGVは空きに戻る()
     {
         await using var site = await WorkHostLinkSite.StartAsync("Standard");

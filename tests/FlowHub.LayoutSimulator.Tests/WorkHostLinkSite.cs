@@ -445,6 +445,72 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         Assert.Equal(new NoFailure(), _errors.First); // システムがエラーのログを出したら、そこで失敗にする
     }
 
+    /// <summary>
+    /// ほかの処理が、イベントを届けている途中で重くなった形を作る（実時間には頼らない）：目印のイベントを届けている途中で待たせ、
+    /// 返した口で放すまで、そのあとに公開したイベントを届けない（そのあいだの後始末は、届けている側がいるので、何もせずに戻る）。
+    /// 放したら、ためたイベントを届け終えるまで流す（時刻は進めない）。
+    /// </summary>
+    public async Task<Func<Task>> HoldEventDeliveryAsync()
+    {
+        await SettleAsync();
+        var mark = new DeliveryHold(EventMetadata.Start("delivery-hold", Clock));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Server.Subscribe(() => new HoldingListener(mark, entered, release.Task));
+        await Server.Events.PublishAsync(mark, Token);
+        var delivering = Server.AfterWorkAsync(Token); // 目印を届けている途中で、待ったまま戻る
+        await entered.Task.WaitAsync(Token);
+        return async () =>
+        {
+            release.SetResult();
+            await delivering;
+            await SettleAsync();
+        };
+    }
+
+    /// <summary>
+    /// 画面で停止し（落ち着くまで流す）、そのあと、ほかの処理がイベントを届けている途中で重くなっているあいだに（<see cref="HoldEventDeliveryAsync"/>）、
+    /// 画面でスタートして、すぐ画面で停止する（スタートの知らせ（配車のイベント）は、停止を伝えたあとに、遅れて届く）。落ち着くまで流して終える。
+    /// </summary>
+    public async Task StartAndStopOnScreenWhileDeliveryHeldAsync()
+    {
+        await SettleAsync(); // 起動したときのスタートの知らせを、届け終える
+        await StopOnScreenAsync();
+        var release = await HoldEventDeliveryAsync();
+        Assert.Equal(FlowHub.Dispatching.Application.OperationStartResult.Accepted, await Server.Dispatching.StartAsync(Token));
+        await Server.AfterWorkAsync(Token); // 画面の操作のあとの後始末：ほかが届けている途中なので、何もせずに戻る
+        await StopOnScreenAsync();
+        await release(); // 遅れて、スタートの知らせが届く
+    }
+
+    /// <summary>画面の停止の口と同じ：配車を止めて、止まったら、停止する前にスタートしていたかを添えて、上位とつなぐ窓口へ伝える。</summary>
+    private async Task StopOnScreenAsync()
+    {
+        var wasRunning = Server.Dispatching.IsRunning;
+        await Server.Dispatching.StopAsync(Token);
+        Assert.False(Server.Dispatching.IsRunning);
+        await Server.WorkHostLink.NoticeOperationStoppedAsync(wasRunning, Token);
+        await Server.ConsumableHostLink.NoticeOperationStoppedAsync(wasRunning, Token);
+    }
+
+    /// <summary>届けるのを止めておくための目印のイベント（だれにも意味がない）。</summary>
+    private sealed record DeliveryHold(EventMetadata Metadata) : IIntegrationEvent;
+
+    /// <summary>決めた目印のイベントを受けたら、放されるまで待つ。</summary>
+    private sealed class HoldingListener(DeliveryHold mark, TaskCompletionSource entered, Task release) : IEventSubscriber<DeliveryHold>
+    {
+        public async Task HandleAsync(DeliveryHold integrationEvent, CancellationToken cancellationToken)
+        {
+            if (!ReferenceEquals(integrationEvent, mark))
+            {
+                return;
+            }
+
+            entered.SetResult();
+            await release.WaitAsync(cancellationToken);
+        }
+    }
+
     /// <summary>裏で進む処理（仮の相手の知らせ、タイマーの処理、イベントを届けること、上位への報告）を、終えるまで待つ。</summary>
     private async Task WhenBackgroundIdleAsync()
     {

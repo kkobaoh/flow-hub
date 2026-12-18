@@ -408,9 +408,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => HostScreenDesignation.OnScreen;
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) =>
-            wasRunning ? _service.NoticeOperationStoppedAsync(cancellationToken) : Task.CompletedTask; // もう停止だったなら、何も変わらないので、報告しない
+            _service.NoticeStoppedOnScreenAsync(wasRunning, cancellationToken); // もう停止だったなら、何も変わらないので、報告しない（窓口が決める）
 
-        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => _service.NoticeOperationStoppedAsync(cancellationToken);
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => _service.NoticeStoppedOnLaunchAsync(cancellationToken);
 
         /// <summary>窓口だけを閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
         public override void Dispose() => _service.Dispose();

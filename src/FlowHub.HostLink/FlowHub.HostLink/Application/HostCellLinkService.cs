@@ -65,14 +65,8 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     /// <summary>最後に停止にしたときに覚えた、だれが止めたか（<see cref="HostOperationHold"/> の値。起動のときは、人）。</summary>
     private volatile int _lastStop = (int)HostOperationHold.StoppedByPerson;
 
-    /// <summary>今のスタートを、もう上位へ報告したか（ロックの中で読み書きする。起動のときは停止なので、まだ）。</summary>
-    private bool _startReported;
-
-    /// <summary>
-    /// スタートの知らせ（配車のイベント）が届く前に停止になったので、先に「スタート → 停止」と報告したスタートの数（ロックの中で読み書きする）。
-    /// 遅れて届いた知らせは、この数だけ、報告を重ねない（運転状態の報告を、起きた順に、1回ずつにする）。
-    /// </summary>
-    private int _startsReportedAhead;
+    /// <summary>運転状態の報告を、起きた順に、1回ずつにする覚え（ロックの中で使う）。</summary>
+    private readonly HostOperationReportOrder _operationReports = new();
 
     internal HostCellLinkService(
         IHostDesignationRepository repository,
@@ -386,8 +380,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
             reports =>
             {
                 _lastStop = (int)HostOperationHold.StoppedByPerson;
-                _startReported = false;
-                reports.Add(new HostOperationReport(HostOperationState.Stopped));
+                reports.AddRange(_operationReports.OnStoppedOnLaunch());
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -583,16 +576,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
             started.Metadata,
             reports =>
             {
-                if (_startsReportedAhead > 0)
-                {
-                    _startsReportedAhead--;
-                }
-                else
-                {
-                    reports.Add(new HostOperationReport(HostOperationState.Started));
-                    _startReported = true;
-                }
-
+                reports.AddRange(_operationReports.OnStarted());
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -688,19 +672,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     {
         var after = HostOperationRules.AfterStop(before, by);
         _lastStop = (int)after;
-        if (before == HostOperationHold.Running)
-        {
-            if (!_startReported)
-            {
-                // スタートの知らせ（配車のイベント）が、まだ届いていない：起きた順（スタート → 停止）に報告し、遅れて届く知らせでは重ねない
-                reports.Add(new HostOperationReport(HostOperationState.Started));
-                _startsReportedAhead++;
-            }
-
-            reports.Add(new HostOperationReport(HostOperationState.Stopped));
-            _startReported = false;
-        }
-
+        reports.AddRange(_operationReports.OnStopped(wasRunning: before == HostOperationHold.Running)); // 知らせが届く前なら、スタート → 停止の順に
         return after;
     }
 

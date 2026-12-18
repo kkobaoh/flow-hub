@@ -28,6 +28,18 @@ public sealed class ConsumableHostLinkRunTests
     private static HostContainerProgressReport Progress(HostCommandId command, HostTransportProgress progress) => new(command, P1, progress);
 
     [Fact]
+    public async Task 画面でスタートしてすぐ停止しスタートの知らせが遅れて届いても上位へはスタートと停止を起きた順に1回ずつ報告する()
+    {
+        await using var site = await WorkHostLinkSite.StartConsumableAsync();
+
+        await site.StartAndStopOnScreenWhileDeliveryHeldAsync();
+
+        Assert.Equal(
+            [HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped], // はじめの2つは、起動したときの停止とスタート
+            site.Reports.Select(r => r.Content).OfType<HostOperationReport>().Select(r => r.State));
+    }
+
+    [Fact]
     public async Task 上位の頼みでAGVがステーションへ走って入れ物を積み装置へ走って降ろし進み具合と所在の変化を連番どおりに報告する()
     {
         await using var site = await WorkHostLinkSite.StartConsumableAsync();

@@ -42,6 +42,9 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
     private readonly HostSystemReporting _systemReporting;
     private readonly HostLinkLock _lock;
 
+    /// <summary>運転状態の報告を、起きた順に、1回ずつにする覚え（ロックの中で使う。この窓口が報告するときだけ）。</summary>
+    private readonly HostOperationReportOrder _operationReports = new();
+
     /// <summary>受けた頼み（終わったものも。同じコマンド ID の頼みに、前の答えを返すため）。</summary>
     private readonly Dictionary<HostCommandId, HostContainerCommand> _commands = [];
 
@@ -251,17 +254,17 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
     /// <summary>まだ終わっていない頼みの搬送と、運んでいる入れ物（画面の AGV と搬送の一覧に出す）。</summary>
     public IReadOnlyDictionary<TransportId, ContainerId> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Request.Container);
 
-    /// <summary>運転状態を、停止にした（画面の停止と、起動のときの停止。配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する（この窓口が報告するときだけ）。</summary>
-    public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
-        _systemReporting == HostSystemReporting.Reports
-            ? LockedAsync(
-                reports =>
-                {
-                    reports.Add(new HostOperationReport(HostOperationState.Stopped));
-                    return Task.CompletedTask;
-                },
-                cancellationToken)
-            : Task.CompletedTask;
+    /// <summary>
+    /// 運転状態を、画面で停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。スタートから停止に変わったときだけ、全体の状態として報告する
+    /// （この窓口が報告するときだけ。スタートの知らせがまだ届いていなければ、スタート → 停止の順に。<see cref="HostOperationReportOrder"/>）。
+    /// </summary>
+    /// <param name="wasRunning">停止にする前に、スタートしていたか。</param>
+    public Task NoticeStoppedOnScreenAsync(bool wasRunning, CancellationToken cancellationToken) =>
+        NoticeStoppedAsync(() => _operationReports.OnStopped(wasRunning), cancellationToken);
+
+    /// <summary>起動したときに、運転状態を停止にした（いつも停止から始める）。全体の状態として報告する（この窓口が報告するときだけ）。</summary>
+    public Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) =>
+        NoticeStoppedAsync(_operationReports.OnStoppedOnLaunch, cancellationToken);
 
     // ---- 配車のイベント ----
 
@@ -304,7 +307,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
                 cancellationToken);
 
     internal Task OnOperationStartedAsync(OperationStarted started, CancellationToken cancellationToken) =>
-        OnSystemReportAsync(started.Metadata, new HostOperationReport(HostOperationState.Started), cancellationToken);
+        OnSystemReportAsync(started.Metadata, _operationReports.OnStarted, cancellationToken); // 先に報告してあるスタートなら、重ねない
 
     // ---- 交通整理のイベント（AGV の警報。この窓口が報告するときだけ） ----
 
@@ -416,12 +419,28 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
 
     /// <summary>AGV の警報と全体の状態（この窓口が報告するときだけ）。</summary>
     private Task OnSystemReportAsync(EventMetadata metadata, HostReportContent report, CancellationToken cancellationToken) =>
+        OnSystemReportAsync(metadata, () => [report], cancellationToken);
+
+    /// <summary>AGV の警報と全体の状態（この窓口が報告するときだけ）。報告は、ロックの中で決める。</summary>
+    private Task OnSystemReportAsync(EventMetadata metadata, Func<IEnumerable<HostReportContent>> decide, CancellationToken cancellationToken) =>
         _systemReporting == HostSystemReporting.Reports
             ? _lock.OnEventAsync(
                 metadata,
                 reports =>
                 {
-                    reports.Add(report);
+                    reports.AddRange(decide());
+                    return Task.CompletedTask;
+                },
+                cancellationToken)
+            : Task.CompletedTask;
+
+    /// <summary>全体の状態（停止）を、ロックの中で決めて報告する（この窓口が報告するときだけ）。</summary>
+    private Task NoticeStoppedAsync(Func<IEnumerable<HostReportContent>> decide, CancellationToken cancellationToken) =>
+        _systemReporting == HostSystemReporting.Reports
+            ? LockedAsync(
+                reports =>
+                {
+                    reports.AddRange(decide());
                     return Task.CompletedTask;
                 },
                 cancellationToken)

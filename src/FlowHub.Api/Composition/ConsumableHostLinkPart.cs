@@ -163,9 +163,9 @@ internal abstract class ConsumableHostLinkPart : IDisposable
         public override void MapEndpoints(IEndpointRouteBuilder endpoints, ILogger logger) => endpoints.MapContainerEndpoints(ledger, logger);
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) =>
-            wasRunning ? service.NoticeOperationStoppedAsync(cancellationToken) : Task.CompletedTask; // もう停止だったなら、何も変わらないので、報告しない
+            service.NoticeStoppedOnScreenAsync(wasRunning, cancellationToken); // もう停止だったなら、何も変わらないので、報告しない（窓口が決める）
 
-        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => service.NoticeOperationStoppedAsync(cancellationToken);
+        public override Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) => service.NoticeStoppedOnLaunchAsync(cancellationToken);
 
         /// <summary>窓口と記録を閉じる（報告の帳面と送り先は、組み立てが閉じる）。</summary>
         public override void Dispose()

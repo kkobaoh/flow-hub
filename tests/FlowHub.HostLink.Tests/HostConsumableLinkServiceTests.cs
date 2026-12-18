@@ -199,7 +199,7 @@ public sealed class HostConsumableLinkServiceTests
         {
             await site.PublishAsync(new AgvFaulted(EventMetadata.Start("t", site.Time), new AgvSerialNumber("AG0001")), Token);
             await site.PublishAsync(new OperationStarted(EventMetadata.Start("t", site.Time)), Token);
-            await site.Link.NoticeOperationStoppedAsync(Token);
+            await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
             await site.SettleAsync(Token);
         }
 
@@ -207,6 +207,22 @@ public sealed class HostConsumableLinkServiceTests
             [typeof(HostAlarmReport), typeof(HostOperationReport), typeof(HostOperationReport)],
             alone.Received.Select(r => r.GetType()));
         Assert.Empty(withWorks.Received);
+    }
+
+    [Fact]
+    public async Task スタートの知らせが届く前に画面で停止してもスタートと停止を起きた順に1回ずつ報告する()
+    {
+        using var site = await HostConsumableSite.CreateAsync(Token);
+
+        // 起動のときの停止。そのあと、画面でスタートした（配車の知らせは、まだ届いていない）すぐあとに、画面で停止した
+        await site.Link.NoticeStoppedOnLaunchAsync(Token);
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
+        await site.PublishAsync(new OperationStarted(EventMetadata.Start("t", site.Time)), Token); // 遅れて届いた、スタートの知らせ
+        await site.SettleAsync(Token);
+
+        Assert.Equal(
+            [HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped],
+            site.Received.OfType<HostOperationReport>().Select(r => r.State));
     }
 
     [Fact]

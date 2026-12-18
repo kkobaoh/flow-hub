@@ -243,7 +243,7 @@ public class HostWorkLinkPrepositionTests
         await AdvanceAsync(site, Processing);
 
         site.Dispatching.IsRunning = false;
-        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
         await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
         await site.SettleAsync(Token);
         site.Dispatching.IsRunning = true;
@@ -263,7 +263,7 @@ public class HostWorkLinkPrepositionTests
         Assert.Single(site.Approaches.Requests);
 
         site.Dispatching.IsRunning = false;
-        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
         await site.SettleAsync(Token);
         site.Dispatching.IsRunning = true;
         await site.PublishAsync(new OperationStarted(site.Metadata(new TransportId(99))), Token);
@@ -482,7 +482,7 @@ public class HostWorkLinkPrepositionTests
         var (approach, _) = Assert.Single(site.Approaches.Requests);
 
         site.Dispatching.IsRunning = false;
-        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
         await site.SettleAsync(Token);
         Assert.Equal([approach], site.Approaches.Canceled);
         Assert.Empty(site.Link.TimingWatch().Prepositions);

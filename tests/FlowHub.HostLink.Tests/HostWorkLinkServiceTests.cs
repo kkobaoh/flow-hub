@@ -209,10 +209,42 @@ public class HostWorkLinkServiceTests
     {
         using var site = await HostLinkSite.CreateAsync(Token);
 
-        await site.Link.NoticeOperationStoppedAsync(Token);
+        // 起動のときの停止
+        await site.Link.NoticeStoppedOnLaunchAsync(Token);
         await site.SettleAsync(Token);
-
         Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
+
+        // 画面でスタートして（配車の知らせが届いてから）、画面で停止した
+        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
+        await site.SettleAsync(Token);
+        Assert.Equal(
+            [new HostOperationReport(HostOperationState.Stopped), new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped)],
+            site.Delivered);
+
+        // もう停止だったところで、画面で停止を押した：何も変わらないので、報告しない
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: false, Token);
+        await site.SettleAsync(Token);
+        Assert.Equal(3, site.Delivered.Count);
+    }
+
+    [Fact]
+    public async Task スタートの知らせが届く前に画面で停止してもスタートと停止を起きた順に1回ずつ報告する()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+
+        // 画面でスタートした（配車の知らせは、まだ届いていない）すぐあとに、画面で停止した
+        await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
+        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token); // 遅れて届いた、スタートの知らせ
+        await site.SettleAsync(Token);
+        Assert.Equal([new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
+
+        // 次のスタートは、知らせが届いたときに報告する
+        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+        await site.SettleAsync(Token);
+        Assert.Equal(
+            [new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped), new HostOperationReport(HostOperationState.Started)],
+            site.Delivered);
     }
 
     [Fact]

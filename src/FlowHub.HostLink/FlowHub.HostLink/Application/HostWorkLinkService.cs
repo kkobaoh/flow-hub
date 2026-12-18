@@ -64,6 +64,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>ロックの包み（ロックを取る入り口は、すべてここを通す。上位との連携の窓口で共通）。</summary>
     private readonly HostLinkLock _lock;
 
+    /// <summary>運転状態の報告を、起きた順に、1回ずつにする覚え（ロックの中で使う）。</summary>
+    private readonly HostOperationReportOrder _operationReports = new();
+
     /// <summary>装置とローダーの知らせを受けて覚えるか（コネクテッド）。スタンダードでは、受けずに捨て、どの頼みも待たせない。</summary>
     private readonly bool _watching;
 
@@ -745,13 +748,25 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     };
 
     /// <summary>
-    /// 運転状態を、停止にした（画面の停止と、起動のときの停止。配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
+    /// 運転状態を、画面で停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。スタートから停止に変わったときだけ、全体の状態として報告する
+    /// （スタートの知らせがまだ届いていなければ、スタート → 停止の順に。<see cref="HostOperationReportOrder"/>）。
     /// </summary>
-    public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
+    /// <param name="wasRunning">停止にする前に、スタートしていたか。</param>
+    public Task NoticeStoppedOnScreenAsync(bool wasRunning, CancellationToken cancellationToken) =>
         LockedAsync(
             reports =>
             {
-                reports.Add(new HostOperationReport(HostOperationState.Stopped));
+                reports.AddRange(_operationReports.OnStopped(wasRunning));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
+    /// <summary>起動したときに、運転状態を停止にした（いつも停止から始める）。画面の操作を通らない停止も、全体の状態として報告する。</summary>
+    public Task NoticeStoppedOnLaunchAsync(CancellationToken cancellationToken) =>
+        LockedAsync(
+            reports =>
+            {
+                reports.AddRange(_operationReports.OnStoppedOnLaunch());
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -807,7 +822,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             started.Metadata,
             reports =>
             {
-                reports.Add(new HostOperationReport(HostOperationState.Started));
+                reports.AddRange(_operationReports.OnStarted()); // 先に報告してあるスタートなら、重ねない
                 return Task.CompletedTask;
             },
             cancellationToken);

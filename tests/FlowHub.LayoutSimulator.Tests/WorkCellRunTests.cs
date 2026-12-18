@@ -154,6 +154,19 @@ public sealed class WorkCellRunTests
     }
 
     [Fact]
+    public async Task 画面でスタートしてすぐ停止しスタートの知らせが遅れて届いても上位へはスタートと停止を起きた順に1回ずつ報告する()
+    {
+        await using var site = await WorkHostLinkSite.StartCellAsync();
+
+        await site.StartAndStopOnScreenWhileDeliveryHeldAsync();
+
+        Assert.Equal(
+            [HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped], // はじめの2つは、起動したときの停止とスタート
+            ReportsOf<HostOperationReport>(site).Select(r => r.State));
+        Assert.Equal(HostOperationHold.StoppedByPerson, site.Cell.Link.Status().Hold);
+    }
+
+    [Fact]
     public async Task 人が画面で止めたら上位からはスタートできず上位が止めたものは上位からスタートできる()
     {
         await using var site = await WorkHostLinkSite.StartCellAsync();
