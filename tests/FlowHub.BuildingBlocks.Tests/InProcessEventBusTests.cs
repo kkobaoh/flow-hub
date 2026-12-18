@@ -204,6 +204,47 @@ public class InProcessEventBusTests
         }
     }
 
+    /// <summary>受け取ったイベントの名前を記録し、名前が "1" のイベントなら、届けている途中に、購読を1つ足すハンドラー（ほかのスレッドが、届けている途中に購読を足すのと同じ）。</summary>
+    private sealed class Subscribing(List<string> log, EventSubscriptions subscriptions) : IEventSubscriber<SomethingHappened>
+    {
+        public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add($"A{integrationEvent.Name}");
+            if (integrationEvent.Name == "1")
+            {
+                subscriptions.Subscribe(() => new Named(log, "B"));
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>受け取ったイベントの名前に、自分の名前を付けて記録するハンドラー。</summary>
+    private sealed class Named(List<string> log, string name) : IEventSubscriber<SomethingHappened>
+    {
+        public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add($"{name}{integrationEvent.Name}");
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 届けている途中に購読を足しても届けている途中のイベントは足す前の購読者に届け足した購読者には次のイベントから届ける()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        subscriptions.Subscribe(() => new Subscribing(log, subscriptions));
+        subscriptions.Subscribe(() => new Named(log, "C"));
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "2"), TestContext.Current.CancellationToken);
+
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["A1", "C1", "A2", "C2", "B2"], log);
+    }
+
     [Fact]
     public async Task ハンドラーが届けている途中に公開したイベントも同じFlushで届ける()
     {

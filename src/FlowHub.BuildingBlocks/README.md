@@ -16,7 +16,7 @@
 | `EventMetadata` | `Contracts/Events.cs` | イベントの ID（`EventId`）、一連の流れの ID（`CorrelationId`）、直接のきっかけの ID（`CausationId`）、起きた時刻（`OccurredAt`）。 |
 | `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
 | `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |
-| `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。 |
+| `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドが届けている途中に足されることがあるので、一覧は足すたびに作り直した写しで持ちます。届ける側は、そのイベントを届けはじめたときの写しを使い、足した購読には次のイベントから届きます（2026-12-18。それまでは、届けている途中に足すと「一覧が変わった」の例外で届けるのが失敗した）。 |
 | `InProcessEventBus` | `InProcessEventBus.cs` | `IEventPublisher` の実装。公開したイベントをためて、`FlushAsync` で届けます。 |
 | `EventDeliveryException`、`EventHandlingFailure` | `EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
 

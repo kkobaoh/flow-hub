@@ -7,9 +7,14 @@ namespace FlowHub.BuildingBlocks;
 /// <summary>
 /// 購読の一覧。コンテキストごとの Subscriptions.cs から、明示的に登録する（DI の自動スキャンは使わない）。
 /// </summary>
+/// <remarks>
+/// 組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドがイベントを届けている途中に足されることがある。
+/// 一覧は、足すたびに作り直した写しで持ち、届ける側は、そのイベントを届けはじめたときの写しを使う（足した購読は、次に届けはじめるイベントから届く）。
+/// </remarks>
 public sealed class EventSubscriptions
 {
-    private readonly List<Registration> _handlers = [];
+    private readonly Lock _adding = new();
+    private volatile Registration[] _handlers = [];
 
     /// <summary>
     /// イベントの購読を登録する。届けるときに、そのつどハンドラーを作る。
@@ -19,13 +24,17 @@ public sealed class EventSubscriptions
     {
         ArgumentNullException.ThrowIfNull(createHandler);
 
-        _handlers.Add(new Registration(typeof(TEvent), $"IEventSubscriber<{typeof(TEvent).Name}>", () =>
+        var registration = new Registration(typeof(TEvent), $"IEventSubscriber<{typeof(TEvent).Name}>", () =>
         {
             var handler = createHandler();
             return new SubscriberEntry(
                 handler.GetType().Name,
                 (integrationEvent, cancellationToken) => handler.HandleAsync((TEvent)integrationEvent, cancellationToken));
-        }));
+        });
+        lock (_adding)
+        {
+            _handlers = [.. _handlers, registration];
+        }
     }
 
     /// <summary>
@@ -33,8 +42,9 @@ public sealed class EventSubscriptions
     /// </summary>
     public IReadOnlyList<Type> SubscribedEventTypes => _handlers.Select(entry => entry.EventType).Distinct().ToArray();
 
-    internal IEnumerable<Registration> HandlersFor(Type eventType) =>
-        _handlers.Where(entry => entry.EventType == eventType);
+    /// <summary>そのイベントの種類の購読（登録した順。今の一覧の写しから選ぶので、届けている途中に足されても崩れない）。</summary>
+    internal IReadOnlyList<Registration> HandlersFor(Type eventType) =>
+        [.. _handlers.Where(entry => entry.EventType == eventType)];
 
     /// <summary>購読の登録。届けるときに <see cref="Create"/> でハンドラーを作る。</summary>
     /// <param name="Name">ハンドラーを作れなかったときに、失敗に添える名前（作れたら、ハンドラーの型の名前を使う）。</param>
