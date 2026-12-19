@@ -78,7 +78,7 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
     {
         ArgumentNullException.ThrowIfNull(notice);
         await using var context = createContext();
-        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = PermissionOf(notice.Audience) });
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = PermissionOf(notice.Audience) });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）

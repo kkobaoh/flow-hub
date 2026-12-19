@@ -94,6 +94,8 @@ flowchart LR
 - 本物のサーバーを使う E2E（`npm run e2e`）と応答時間のテストは、時間がかかるので含めません。画面やサーバーの流れを大きく変えたときに、別に流します。
 - Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
 - Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。
+- Linux（クラウドの開発環境）でも PowerShell 7 で流せます（2026-12-19 に確かめた）。Playwright の版と合う Chromium を `npx playwright install` で入れられない環境では、環境変数 **`PLAYWRIGHT_CHROMIUM_PATH`** に、入っている Chromium の場所を置きます（E2E と文書の図の両方が使う）。ヘッドレスの Chromium（headless shell）を指します。ふつうの Chromium だと、`favicon.ico` を取りに行って 404 が画面のエラーとして出て、E2E が落ちます。
+- 統合テストの接続文字列は、環境変数 `Postgres__ConnectionString` でも渡せます（ユーザーシークレットより優先。tests/FlowHub.IntegrationTests/README.md）。
 
 ## Node の版
 

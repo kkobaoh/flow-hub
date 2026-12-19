@@ -9,7 +9,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 | やること | コマンド |
 |---|---|
 | 初めに、パッケージを入れる | `npm ci` |
-| E2E テストのブラウザー（Chromium）を入れる（初めてのときだけ） | `npx playwright install chromium` |
+| E2E テストのブラウザー（Chromium）を入れる（初めてのときだけ。入れられない環境では、入っている Chromium の場所を環境変数 `PLAYWRIGHT_CHROMIUM_PATH` に置く。docs/development.md） | `npx playwright install chromium` |
 | 開発用のサーバーで画面を開く（先に、サーバーの Api を起こしておく。下の「サーバーとのつながり」） | `npm run dev` |
 | サーバーなしで画面を開く（通信の部品をモックにする。下の「通信の部品とモック」） | `npm run dev:mock` |
 | 型を確かめる | `npm run typecheck` |

@@ -73,7 +73,8 @@ function Invoke-Step {
 function Write-Summary {
     Write-Host ''
     Write-Host '=== まとめ ===' -ForegroundColor Cyan
-    $results | Format-Table -AutoSize | Out-String | Write-Host
+    # 画面のない端末（Linux の CI など）では、幅が 0 とみなされて表が空になるので、幅を決めておく
+    $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 }
 
 # Node の版を確かめる。Windows の v24.15.0 は、ときどきネイティブの異常（0xC0000409）で落ち、E2E の途中で Vite や

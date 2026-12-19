@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Chromium の場所を変える（PLAYWRIGHT_CHROMIUM_PATH）。Playwright の版と合う Chromium が、別の場所にしかない環境（クラウドの
+// 開発環境など）で使う。ないときは、npx playwright install で入れたものを使う（Node の型は入れていないので、process は自分で型を付ける）
+const chromiumPath = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PLAYWRIGHT_CHROMIUM_PATH;
+const launchOptions = chromiumPath ? { executablePath: chromiumPath } : {};
+
 // 開発で使う 5173 や、ほかの確かめで起こすサーバー（5174、5175 など）と重ならないポートにする
 const port = 5190;
 const apiPort = 5199;
@@ -19,7 +24,7 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   reporter: 'list',
-  use: { baseURL: `http://localhost:${port}`, trace: 'off' },
+  use: { baseURL: `http://localhost:${port}`, trace: 'off', launchOptions },
   projects: [
     { name: 'setup', use: { ...devices['Desktop Chrome'] }, testMatch: /setup\.spec\.ts/ },
     { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: screenSessionFile }, testIgnore: /(?:phone|setup)\.spec\.ts/ },
