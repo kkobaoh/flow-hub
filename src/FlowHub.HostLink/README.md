@@ -30,7 +30,7 @@ flowchart LR
         Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions"]
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
-        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>HostLinkDatabase（入り口）"]
+        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
         Entry["直下<br/>InMemoryHostLink（DB を使わない窓口を作る）"]
     end
 
@@ -452,13 +452,11 @@ classDiagram
 | `heard_equipment` | 知らせを受けたことのある相手（装置かローダー。種類とシリアルナンバーごと。コネクテッド）。まだ使っていない「受け入れできる」の知らせを受けた時刻（なければ空）と、受けたことのある知らせの種類（`HeardSignals`：`acceptance`・`work`・`both`。2026-12-15 に追加）。行がなければ、知らせをまだ一度も受けていません。 |
 | `signaled_works` | 相手が知らせてきたワーク（装置は「加工が終わった」、ローダーは「入庫した」。コネクテッド）。相手、ワークの ID、知らせの順。運び出したら（ローダーは、取り出されても）消します。 |
 | `process_runs` | 装置の加工の時間の実績（装置のシリアルナンバーと、古いほうからの順。コネクテッド）。始まり（AGV が降ろし終えた時刻）と終わり（「加工が終わった」を受けた時刻）。装置ごとに、直近 5回だけを残します（足すたびに、その装置のぶんを丸ごと入れ替える）。 |
+| `work_mode_marks` | 前の起動のときの、ワークの搬送のモードの印（1行。`standard`・`connected`・`integrated`・`integrated-linked`。2026-12-19 に追加）。起動のときに今のモードと比べ、違えば（印がなくても）、`heard_equipment`・`signaled_works` と、`designations` のうち入庫を待っているものを消し、ワークの管理の「受け入れできる」も捨てさせてから書き換えます（`HostLinkDatabase.SettleWorkModeAsync`。docs/domain/host-link.md「モードを変えたとき」）。どのモードでも、組み立てが起動のときに呼びます（上位とつながないインテグレーテッドでも、この表のために DB を開きます）。 |
 | `pickup_waits` | 装置から取りに来るまで待った実績（コネクテッド）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
-- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`、`HostLinkStage2`、`HostLinkPreposition`、`HostLinkHeardSignals`、`HostLinkCell`、`HostLinkContainerCommands`）。SQLite は、今のモデルからテーブルを作ります。
-  - `HostLinkContainerCommands`（2026-12-16）は、テーブル `container_commands` を作ります。
+- PostgreSQL のマイグレーションは `Infrastructure/Migrations` の `InitialHostLink` の1本です（本番に入れるまでは、最初の1本だけを持ちます）。SQLite は、今のモデルからテーブルを作ります。
 - 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`（DB を使わないときは `InMemoryHostLink.CreateReportsAsync`）で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません（`SharesReports`）。
-  - `HostLinkCell`（2026-12-15）は、テーブル `designations` を作り、`reports` に `Recipe`・`Step`・`TransportId` の列を足します（今ある行は、どれも空）。
-  - `HostLinkHeardSignals`（2026-12-15）は、`heard_equipment` に `HeardSignals` の列を足します。今ある行は、覚えている知らせから決めます：「受け入れできる」だけを覚えていれば `acceptance`、知らせてきたワークだけを覚えていれば `work`、両方を覚えているときと、どちらも覚えていない（決められない）ときは `both`（今までどおり、どちらの知らせも待つ）。
 - スタンダードで開いたときは、`heard_equipment`・`signaled_works`・`process_runs`・`pickup_waits` を読みません（コネクテッドで残した覚えがあっても、待たせず、先回りもしません）。
 - セルとしての窓口（`HostLinkDatabase.OpenCellAsync`）が読み書きするのは、`designations`・`reports`・`report_counters` だけです（`commands` と、コネクテッドのテーブルは使いません）。搬送の頼みの窓口（`OpenAsync`）は、`designations` を使いません。
 - `process_runs` と `pickup_waits` の時刻は、UTC の Ticks（整数）で残します（SQLite でも、時刻で絞れるようにするため）。起動のときに読む待ち時間は、直近 2日ぶんと、装置ごとの直近の1件だけです。
@@ -485,6 +483,7 @@ classDiagram
   - `HostProcessBookTests.cs`：コネクテッドの、時間の実績（加工の時間の数え方と直近 5回、真ん中の値、3回に足りなければ見積もらない、待ち時間の数え方とまとめ、今日の始まり）
   - `HostPrepositionRulesTests.cs`：コネクテッドの、先回りの判断の表（寄せ始める時刻、寄せられる AGV がいない、積む頼みがある、運転の停止、やめる時刻、「加工が終わった」の知らせで寄せるか・寄せたあとのやめる時刻、わけ）
   - `HostWorkLinkPrepositionTests.cs`：コネクテッドの窓口の先回り（実績が 3回たまるまでは「加工が終わった」の知らせで寄せる、見込みより早く終わったらその場で寄せる、積む頼みがもうあれば寄せない、見込みの前に寄せる、頼みが来たら終える、5分過ぎたらやめる、寄せ直し、運転の停止、取り除き、失敗、待ち時間の実績、再起動、スタンダードでは持たない。配車の寄せておく頼みは代わり `FakeApproaches`）
+  - `WorkModeChangeDatabaseTests.cs`：モードを変えて再起動したときに、前のモードの知らせの覚えとまだ当てていない指定を捨てる（同じモード、あいだに別のモード、上位とつなぐかを変えた、印がない）
   - `HostLinkDatabaseTests.cs`：受けた頼み（配車へ頼んでいないものも）と報告、装置とローダーの知らせの覚え、時間の実績、上位から受けた指定（入庫を待っているものも、使い終えたものも）、セルとしての報告を DB（SQLite）に残して読み直す
   - `HostCellRulesTests.cs`：セルとしての窓口の判断の表（指定を受けるか断るかと確かめる順、同じコマンド ID、ワークの記録の断りを通信の言葉にする、指定の取り消し、画面から指定できるか、だれが止めたか、所在の変化を報告にする決まり、ワークの様子、作れない報告）
   - `HostCellLinkServiceTests.cs`：セルとしての窓口（入庫のあとの指定と入庫の前の指定、再起動しても残る、入庫のときに当てられなかった指定、同じコマンド ID、画面で指定する現場、切れているあいだだけの画面からの指定、指定の取り消し、優先度の変更、工程を順に加工して取り出されるまでの報告の順、報告しない搬送と重なった知らせ、警報、スタートと停止とだれが止めたか、問い合わせ。ワークの管理は本物、運転状態のポートと交通整理と上位は代わり。現場は `HostCellSite.cs`、ワークの動かし方は `HostCellTestWorks.cs`）

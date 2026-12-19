@@ -193,6 +193,19 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     table.PrimaryKey("PK_signaled_works", x => new { x.Kind, x.SerialNumber, x.WorkId });
                 });
 
+            migrationBuilder.CreateTable(
+                name: "work_mode_marks",
+                schema: "hostlink",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    Code = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_work_mode_marks", x => x.Id);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_pickup_waits_LoadedAtUtcTicks",
                 schema: "hostlink",
@@ -243,6 +256,10 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "signaled_works",
+                schema: "hostlink");
+
+            migrationBuilder.DropTable(
+                name: "work_mode_marks",
                 schema: "hostlink");
         }
     }

@@ -10,6 +10,7 @@ using FlowHub.Equipment.Contracts;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.Gateway.Agv;
 using FlowHub.HostLink.Contracts;
+using FlowHub.Identity.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
@@ -147,7 +148,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task インテグレーテッドなら上位との連携を組み込まずDBも開かない()
+    public async Task インテグレーテッドなら上位との連携を組み込まない()
     {
         await SeedSiteAsync();
 
@@ -155,7 +156,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
         Assert.IsType<WorkPlanningPart.BuiltIn>(system.WorkPlanning);
         Assert.IsType<WorkHostLinkPart.NotLinked>(system.WorkHostLink);
-        Assert.False(File.Exists(Path.Combine(_directory, "hostlink.db")));
+        Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db"))); // 上位との連携の DB は、モードの印のために、どのモードでも開く（2026-12-19。窓口は組み込まない）
         Assert.Equal(2, system.WorkLedger.Acceptances().Count); // 装置とローダーの「受け入れできる」の知らせは、今までどおり受ける
     }
 
@@ -585,5 +586,36 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var dropped = Assert.Single(system.Notices.Recent, n => n.Title.Contains("上位への報告を捨てました", StringComparison.Ordinal));
         Assert.Contains("1 件", dropped.Detail, StringComparison.Ordinal);
         Assert.Contains("HostLink:ReportCapacity", dropped.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>モードを変えて再起動したときに出す知らせ（docs/domain/host-link.md「モードを変えたとき」）。</summary>
+    private static IReadOnlyList<Notice> ModeChangeNotices(FlowHubSystem system) =>
+        [.. system.Notices.Recent.Where(n => n.Title == FlowHubSystem.WorkModeChangedTitle)];
+
+    [Fact]
+    public async Task ワークの搬送のモードを変えて再起動したら前のモードの受け入れできるの知らせを捨て画面で1回知らせる()
+    {
+        await SeedSiteAsync();
+        var integrated = await StartAsync(workMode: null);
+        Assert.True(await TestWait.EventuallyAsync(() => integrated.WorkLedger.Acceptances().Count == 2)); // 装置とローダーの「受け入れできる」
+        Assert.Empty(ModeChangeNotices(integrated)); // 初めての起動では、捨てるものがないので知らせない
+        integrated.Dispose();
+        _system = null;
+
+        var standard = await StartAsync("Standard");
+
+        var notice = Assert.Single(ModeChangeNotices(standard));
+        Assert.Contains("インテグレーテッド", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("スタンダード", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("知らせの覚え（2 件）", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("入庫の前の指定（0 件）", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewWorks), notice.Audience);
+        Assert.Empty(standard.WorkLedger.Acceptances());
+        standard.Dispose();
+        _system = null;
+
+        var again = await StartAsync("Standard");
+
+        Assert.Single(ModeChangeNotices(again)); // 同じモードのまま再起動したら、もう知らせない（前の知らせが残っているだけ）
     }
 }

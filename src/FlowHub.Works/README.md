@@ -462,7 +462,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
-| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `LoaderEntryResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `LoaderEntryResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、まだ使っていない「受け入れできる」の知らせをすべて捨てる（`ForgetAcceptancesAsync`。ワークの搬送のモードを変えて再起動したときに、組み立てが上位との連携に渡して呼ばせる。2026-12-19）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |
@@ -515,7 +515,7 @@ classDiagram
 - enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、入庫のもとの種類は `loader`（入庫したローダー）、`device`（上位が知らせた装置）、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
 - 指定を待っているあいだは、`works` のレシピとサイズの列が null です（DB の行の中だけ。メモリでは `AwaitingDesignation`）。
 - DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組、記録から外したワークの外したときの ID（新しいほうから 1000 件まで。`WorkLedgerSnapshot.RemovedWorks`。許可を出さなかった知らせ `WorkTransferNotGranted` の運ぶものにも、外したときの ID に「（記録から外した）」を添えて出す）。
-- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。入庫のもとの列は、`WorkEntrySources`（2026-12-14）で足しました（`EntryLoader` の列の名前を `EntrySource` に変え、種類の列 `EntrySourceKind` を足す。これまでの行は `loader`）。SQLite は、今のモデルからテーブルを作ります。作り方は docs/architecture.md の「ルール」を見てください。
+- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` の `InitialWorks` の1本です（本番に入れるまでは、最初の1本だけを持ちます）。SQLite は、今のモデルからテーブルを作ります。作り方は docs/architecture.md の「ルール」を見てください。
 
 ## ロックと後始末の作り
 

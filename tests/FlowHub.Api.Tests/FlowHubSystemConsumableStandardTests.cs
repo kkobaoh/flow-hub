@@ -129,7 +129,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning);
         Assert.IsType<ConsumableHostLinkPart.NotLinked>(system.ConsumableHostLink);
         Assert.Empty(system.ReadContainers());
-        Assert.False(File.Exists(Path.Combine(_directory, "hostlink.db")));
+        Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db"))); // 上位との連携の DB は、モードの印のために、どのモードでも開く（2026-12-19。窓口は組み込まない）
     }
 
     [Fact]

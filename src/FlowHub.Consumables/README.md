@@ -502,7 +502,7 @@ classDiagram
 - 構成：`devices`・`stations`（シリアルナンバーだけ。受け渡しパネルと装置の種類は、スキーマ `equipment` から読む）、`device_stockers`、`device_slot_ranks`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
 - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
-- 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。マイグレーション `SetupErrors`。2026-12-17）
+- 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。2026-12-17）
 - 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）
 
 マイグレーションは `Infrastructure/Migrations` にあります（PostgreSQL 用だけ）。

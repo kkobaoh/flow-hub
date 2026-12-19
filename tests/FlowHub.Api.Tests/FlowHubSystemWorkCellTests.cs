@@ -388,7 +388,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         using var cell = await client.GetAsync(new Uri("/host/cell/status", UriKind.Relative), Token);
 
         Assert.DoesNotContain(system.Notices.Recent, notice => notice.Detail == FlowHubSystem.DesignationSourceWithoutHost);
-        Assert.False(File.Exists(Path.Combine(_directory, "hostlink.db")));
+        Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db"))); // 上位との連携の DB は、モードの印のために、どのモードでも開く（2026-12-19。窓口は組み込まない）
         Assert.Equal(HttpStatusCode.Unauthorized, cell.StatusCode); // キーを設定していないので、上位からの窓口は、すべて断る
         await EnterAsync(system, W1);
         Assert.Equal("onScreen", WorksSnapshot.From(1, system.ReadWorks()).ScreenDesignation);

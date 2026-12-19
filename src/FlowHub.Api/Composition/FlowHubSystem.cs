@@ -75,15 +75,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>上位システムとの連携の判定（種類ごとのモードと、ワークのインテグレーテッドで上位とつなぐか。起動のときの設定で決まる）。</summary>
     private HostLinkProfile _hostLinkProfile = new(new HostLinkModes(HostLinkMode.Integrated, HostLinkMode.Integrated), integratedWorkLinked: false);
 
-    /// <summary>起動のときに、いつも開くコンテキストの DB（スキーマ名）。</summary>
+    /// <summary>起動のときに、いつも開くコンテキストの DB（スキーマ名。死活監視の口で、つながるかを確かめる）。上位との連携の DB は、モードの印のために、どのモードでも開く。</summary>
     private static readonly string[] OpenedSchemas =
     [
         IdentityDatabase.Schema, MapDatabase.Schema, TrafficDatabase.Schema, DispatchingDatabase.Schema, EquipmentDatabase.Schema,
-        ConsumablesDatabase.Schema, WorksDatabase.Schema, NotificationsDatabase.Schema,
+        ConsumablesDatabase.Schema, WorksDatabase.Schema, NotificationsDatabase.Schema, HostLinkDatabase.Schema,
     ];
-
-    /// <summary>起動のときに開いた DB（受け付けられるかで、つながるかを確かめる）。</summary>
-    private IReadOnlyList<string> _openedSchemas = OpenedSchemas;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -240,6 +237,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, workUsage, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
         var seenMarks = NotificationsDatabase.OpenSeenMarks(b => Configure(b, NotificationsDatabase.Schema), notices);
+        // 前の起動とワークの搬送のモードが違えば、前のモードの知らせの覚えを捨てる（装置やローダーの知らせを受けはじめる前に。どのモードでも、上位との連携の DB に印を残す）
+        var workModeChange = await HostLinkDatabase.SettleWorkModeAsync(
+            b => Configure(b, HostLinkDatabase.Schema), Initialize, WorkModeMark.Of(hostLink.Work, workHost == WorkHostChoice.Linked), workLedger.ForgetAcceptancesAsync, cancellationToken).ConfigureAwait(false);
+        await WarnWorkModeChangedAsync(workModeChange, WorkModeMark.Of(hostLink.Work, workHost == WorkHostChoice.Linked), notices, logger, cancellationToken).ConfigureAwait(false);
         if (settings.InitialDataPath is { } initialData)
         {
             await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, workSettings, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
@@ -363,7 +364,6 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._hostKey = hostConnection.Key;
         system._hostLinkProfile = profile;
         // 受け付けられるか（/health/ready）で、つながるかを確かめる DB。上位との連携の DB は、開いたときだけ（上位への報告の帳面を開くのと同じとき）
-        system._openedSchemas = hostReporting is null ? OpenedSchemas : [.. OpenedSchemas, HostLinkDatabase.Schema];
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -688,7 +688,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
         }).RequireAuthorization(UserLoginEndpoints.Ready);
-        HealthEndpoints.Map(app, _openedSchemas);
+        HealthEndpoints.Map(app, OpenedSchemas);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
@@ -880,6 +880,63 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} は使わないキーなので、読みません（AGV との通信が切れたとみなす時間は Traffic:ContactLossAfter に書く）。")]
     private static partial void LogUnusedKey(ILogger logger, string key);
+
+    /// <summary>モードを変えて再起動して、前のモードの知らせの覚えを捨てたときの、画面のメッセージの題。</summary>
+    internal const string WorkModeChangedTitle = "ワークの搬送のモードが変わったので、前のモードの知らせの覚えを捨てました";
+
+    /// <summary>前の起動のモードがわからないまま、残っていた知らせの覚えを捨てたときの、画面のメッセージの題。</summary>
+    internal const string WorkModeUnrecordedTitle = "前の起動のワークの搬送のモードがわからないので、残っていた知らせの覚えを捨てました";
+
+    /// <summary>
+    /// モードを変えて再起動して前のモードの知らせの覚えを捨てたら、ログと画面で1回知らせる（docs/domain/host-link.md「モードを変えたとき」。基本の原則5）。
+    /// 前の起動のモードがわからない（初めての起動か、印を残す前の DB）ときは、捨てたものがあるときだけ知らせる。
+    /// </summary>
+    private static async Task WarnWorkModeChangedAsync(WorkModeChange change, WorkModeMark current, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        const string Kept = "ワークの記録（所在、レシピ、終わった工程の数など）は残しています。装置とローダーの知らせは「まだ受けていない」から始めます。";
+        switch (change)
+        {
+            case WorkModeChange.Same:
+                return;
+            case WorkModeChange.Changed(var previous, var signals, var designations):
+                LogWorkModeChanged(logger, LabelOf(previous), LabelOf(current), signals, designations);
+                await notices.PostAsync(
+                    WorkModeChangedTitle,
+                    $"前の起動は{LabelOf(previous)}、今の起動は{LabelOf(current)}です。前のモードで覚えていた、装置とローダーの知らせの覚え（{signals} 件）と、まだ当てていない入庫の前の指定（{designations} 件）を捨てました。{Kept}",
+                    NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken).ConfigureAwait(false);
+                return;
+            case WorkModeChange.Unrecorded(var signals, var designations):
+                if (signals == 0 && designations == 0)
+                {
+                    return;
+                }
+
+                LogWorkModeUnrecorded(logger, LabelOf(current), signals, designations);
+                await notices.PostAsync(
+                    WorkModeUnrecordedTitle,
+                    $"今の起動は{LabelOf(current)}です。どのモードで覚えたかわからない、装置とローダーの知らせの覚え（{signals} 件）と、まだ当てていない入庫の前の指定（{designations} 件）を捨てました。{Kept}",
+                    NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken).ConfigureAwait(false);
+                return;
+            default:
+                throw new InvalidOperationException($"知らない、モードを比べた結果です（{change}）。");
+        }
+    }
+
+    /// <summary>画面とログに出す、ワークの搬送のモードの名前。</summary>
+    private static string LabelOf(WorkModeMark mark) => (mark.Work, mark.IntegratedLinked) switch
+    {
+        (HostLinkMode.Standard, _) => "スタンダード",
+        (HostLinkMode.Connected, _) => "コネクテッド",
+        (HostLinkMode.Integrated, false) => "インテグレーテッド（上位とつながない）",
+        (HostLinkMode.Integrated, true) => "インテグレーテッド（上位とつなぐ）",
+        _ => throw new InvalidOperationException($"知らないモードです（{mark.Work}）。"),
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ワークの搬送のモードが {Previous} から {Current} に変わったので、前のモードの知らせの覚え {Signals} 件と、まだ当てていない入庫の前の指定 {Designations} 件を捨てました。")]
+    private static partial void LogWorkModeChanged(ILogger logger, string previous, string current, int signals, int designations);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "前の起動のワークの搬送のモードがわからないので（今は {Current}）、残っていた知らせの覚え {Signals} 件と、まだ当てていない入庫の前の指定 {Designations} 件を捨てました。")]
+    private static partial void LogWorkModeUnrecorded(ILogger logger, string current, int signals, int designations);
 
     /// <summary>起動のときに、上位とつながないのに入庫の指定をするもとが「上位」になっていることを知らせる、画面のメッセージの文。</summary>
     internal const string DesignationSourceWithoutHost =

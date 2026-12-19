@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.HostLink.Infrastructure.Migrations
 {
     [DbContext(typeof(HostLinkDbContext))]
-    [Migration("20261219025525_InitialHostLink")]
+    [Migration("20261219115521_InitialHostLink")]
     partial class InitialHostLink
     {
         /// <inheritdoc />
@@ -396,6 +396,21 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.HasKey("Kind", "SerialNumber", "WorkId");
 
                     b.ToTable("signaled_works", "hostlink");
+                });
+
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostWorkModeMarkRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_mode_marks", "hostlink");
                 });
 #pragma warning restore 612, 618
         }

@@ -394,6 +394,21 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
 
                     b.ToTable("signaled_works", "hostlink");
                 });
+
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostWorkModeMarkRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_mode_marks", "hostlink");
+                });
 #pragma warning restore 612, 618
         }
     }

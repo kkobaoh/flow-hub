@@ -40,6 +40,32 @@ public class HostLinkDatabaseTests
     }
 
     [Fact]
+    public async Task マイグレーションを当ててモードの印を残しモードを変えたら知らせの覚えとまだ当てていない指定を捨てる()
+    {
+        var open = await MigrateAsync();
+        var options = LocalPostgres.Options();
+        Task<WorkModeChange> SettleAsync(HostLinkMode mode) => HostLinkDatabase.SettleWorkModeAsync(
+            b => Databases.Configure(b, options, HostLinkDatabase.Schema),
+            (context, token) => Databases.InitializeAsync(context, options, token),
+            WorkModeMark.Of(mode, integratedLinked: false),
+            _ => Task.FromResult(0),
+            Token);
+
+        Assert.Equal(new WorkModeChange.Unrecorded(0, 0), await SettleAsync(HostLinkMode.Connected));
+        await new DbHostEquipmentRepository(open).SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(Device), HostHeardSignals.Both, HostAcceptance.OpenSince(Now), [Work]), Token);
+        await new DbHostDesignationRepository(open).SaveAsync(
+            new HostDesignation(new HostDesignationRequest(Command, Work, new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None), HostDesignationState.AwaitingEntry, HostDesignationStatus.AwaitingEntry, Now),
+            Token);
+        Assert.Equal(new WorkModeChange.Same(), await SettleAsync(HostLinkMode.Connected));
+
+        var change = await SettleAsync(HostLinkMode.Standard);
+
+        Assert.Equal(new WorkModeChange.Changed(WorkModeMark.Of(HostLinkMode.Connected, integratedLinked: false), ForgottenSignals: 2, ForgottenDesignations: 1), change);
+        Assert.Empty(await new DbHostEquipmentRepository(open).LoadAsync(Token));
+        Assert.Empty(await new DbHostDesignationRepository(open).LoadAsync(Token));
+    }
+
+    [Fact]
     public async Task マイグレーションを当てて加工の時間と待った時間の実績を残して読み直せる()
     {
         var open = await MigrateAsync();
