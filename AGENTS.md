@@ -145,9 +145,9 @@ flowchart LR
 - ほかのコンテキストと、つなぎ（Gateway、Simulator）は、**相手の Contracts だけ** を参照します。公開するもの以外は `internal` にします。
 - **安全（衝突の防止）は、ルーティングに頼りません。** 交通整理が、経路上のパネルをすべて予約できたときだけ走行の指示を出します。
 - **頼みごとは呼び出し、結果の知らせはイベント** です。イベントは最小限にし、過去形の名前の `record`（C# の `event` は使わない）、購読は `IEventSubscriber<T>` を実装して `Subscriptions.cs` に明示的に登録、公開は Application の層だけ、購読は冪等、イベントを受けて別のイベントを連鎖させません。
-- **DB**：コンテキストごとに PostgreSQL のスキーマを分け、EF Core を使います。本番は PostgreSQL、テストとデバッグは SQLite です。マイグレーションは PostgreSQL 用だけ作ります（本番に入れるまでは、最初の1本にまとめ直してよい。作り方は docs/architecture.md）。
+- **DB**：コンテキストごとに PostgreSQL のスキーマを分け、EF Core を使います。本番は PostgreSQL、テストとデバッグは SQLite です。マイグレーションは PostgreSQL 用だけで、本番に入れるまでは **ふだんの作業では作りません**（コンテキストごとに最初の1本だけ。PostgreSQL の統合テストを流す前と本番に入れる前に、今のモデルから作り直す。本番に入れたあとは足すだけ。作り方は docs/architecture.md）。
 - **テスト**：xUnit v3（Microsoft Testing Platform）。`dotnet test` で全体、`dotnet test --project tests/FlowHub.<名前>.Tests` で1つ。警告はエラーです。NuGet のバージョンは `Directory.Packages.props` で一元管理します。
-  - PostgreSQL の統合テスト（DB の部分を変えたとき、push の前）：`dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true`
+  - PostgreSQL の統合テスト（DB の部分を変えたとき、push の前。モデルとマイグレーションのずれも確かめる）：`dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true`
   - 応答時間のテスト（全台の計画や AGV・画面の処理を変えたとき、push の前）：`dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true`
 - **プルリクエストの前に `scripts/check.ps1` を流します。**
 - **画面** は `frontend/`（React + TypeScript、Vite、Tailwind CSS、Vitest、Playwright、Storybook。リアルタイム更新は SignalR）。仕様は docs/screens.md、使い方は `frontend/README.md` です。デザインの試作は Artifact「FlowHub 画面デザイン」（https://claude.ai/artifact/WCtJNB5UUes8dXfkJBKxXf）。

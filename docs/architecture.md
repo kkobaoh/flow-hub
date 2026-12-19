@@ -146,16 +146,21 @@ flowchart TD
 - DB とのやり取りには **EF Core** を使います。本番は **PostgreSQL**、テストとデバッグは **SQLite** で、設定で切り替えます。
   - SQLite にはスキーマがないので、**コンテキストごとに別の DB ファイル** にします。
   - マイグレーションは **PostgreSQL 用だけ** 作ります。SQLite は、今のモデルからテーブルを作ります（`EnsureCreated`）。
-    - **本番の DB に入れるまでは、マイグレーションを、今のモデルから作る最初の1本にまとめ直してかまいません**（当てた DB がなければ、履歴に意味がないため。2026-12-08）。まとめ直したら、ローカルの PostgreSQL の統合テストで確かめます。**本番に入れたあとは、足すだけ** にし、まとめ直しません。
+    - **本番の DB に入れるまでは、ふだんの作業ではマイグレーションを作りません**（モデルだけを直す。ユーザーが決定、2026-12-19）。コンテキストごとに、今のモデルから作る **最初の1本（`Initial<コンテキスト>`）だけ** を持ちます（当てた DB がなければ、履歴に意味がないため。2026-12-08）。
+    - 最初の1本を作り直すのは、**PostgreSQL の統合テストを流す前** と、**本番に入れる前** です。統合テストの `MigrationsUpToDateTests` が、モデルとマイグレーションのずれ（`HasPendingModelChanges()`）をコンテキストごとに確かめるので、落ちたコンテキストだけ作り直します。作り直したら、統合テストで確かめます。
+    - **本番に入れたあとは、足すだけ** にし、まとめ直しません（運用は製品化の P5）。
     - SQLite の開発用の DB は、モデルを変えたら作り直します（前の版の DB を移す処理は書きません）。
     - マイグレーションを作る道具（`dotnet-ef`）は、リポジトリのローカルツールです（初めて使うときは `dotnet tool restore`）。
-    - 作り方：`dotnet ef migrations add <名前> --project src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations`
+    - 作り直し方（コンテキストごと。リポジトリのルートで）：
+      1. `src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト>/Infrastructure/Migrations/` を消し、`dotnet build src/FlowHub.Api` でビルドし直す（消す前のビルドが残っていると、古いマイグレーションを見てしまう）。
+      2. `dotnet ef migrations add Initial<コンテキスト> --project src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations --no-build`
+      3. コード分析の指摘（CA1861。定数の配列を引数に渡す）が出たら、配列を `private static readonly string[]` の欄に出します（振る舞いは同じ）。
     - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）だけを公開します。
   - DB に頼む検索は単純に保ちます（DB の種類による違いを避けるため）。
   - DB を使うテストは、基本的に **SQLite** で流します。テストは、できるだけ **軽く、たくさん回せる** ように保ちます。
   - **ローカルの PostgreSQL** を使うのは、**最後の統合テストだけ** です。
     - 統合テストは `tests/FlowHub.IntegrationTests` に置きます。ふだんの `dotnet test` には **含めません**（PostgreSQL なしで軽く回せるようにするため）。
-    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします（`scripts/check.ps1 -Integration` でも流せます）。DB の部分（マイグレーションやテーブルの作り）を変えたとき、push する前に流します。CI では流しません（社内で Docker を使えないため）。
+    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします（`scripts/check.ps1 -Integration` でも流せます）。DB の部分（テーブルの作り）を変えたとき、push する前に、最初の1本を作り直してから流します。CI では流しません（社内で Docker を使えないため）。
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
   - **応答時間を測るテスト**（`tests/FlowHub.PerformanceTests`）も、ふだんの `dotnet test` には含めません。全台の計画や AGV・画面の処理を変えたとき、push する前に `dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true` で流します（目標は docs/domain/system.md の「応答時間」）。

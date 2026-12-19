@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Dispatching.Infrastructure.Migrations
 {
     [DbContext(typeof(DispatchingDbContext))]
-    [Migration("20261207161615_InitialDispatching")]
+    [Migration("20261219025522_InitialDispatching")]
     partial class InitialDispatching
     {
         /// <inheritdoc />
@@ -79,6 +79,19 @@ namespace FlowHub.Dispatching.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("agv_types", "dispatching");
+                });
+
+            modelBuilder.Entity("FlowHub.Dispatching.Infrastructure.TransportNumberRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("NextNumber")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("transport_numbers", "dispatching");
                 });
 
             modelBuilder.Entity("FlowHub.Dispatching.Infrastructure.DispatchingAgvRow", b =>

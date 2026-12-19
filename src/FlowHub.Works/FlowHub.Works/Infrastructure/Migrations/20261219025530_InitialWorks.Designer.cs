@@ -11,8 +11,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Works.Infrastructure.Migrations
 {
     [DbContext(typeof(WorksDbContext))]
-    [Migration("20261209011309_WorkAcceptanceSignals")]
-    partial class WorkAcceptanceSignals
+    [Migration("20261219025530_InitialWorks")]
+    partial class InitialWorks
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -153,6 +153,69 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("temporary_numbers", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkCarrierRow", b =>
+                {
+                    b.Property<string>("Form")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Carrier")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Form");
+
+                    b.ToTable("work_carriers", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkNumberRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Last")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_numbers", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkOptionsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DesignationSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_options", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkPreviousIdRow", b =>
+                {
+                    b.Property<string>("WorkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PreviousId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("WorkId", "Position");
+
+                    b.ToTable("work_previous_ids", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
                 {
                     b.Property<string>("WorkId")
@@ -196,10 +259,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.Property<long>("EnteredAtUtcTicks")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("EntryLoader")
+                    b.Property<string>("EntrySource")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("EntrySourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Form")
                         .IsRequired()
@@ -218,6 +286,16 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.Property<string>("LocationLoader")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("LocationTransport")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LostReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Origin")
                         .IsRequired()
@@ -240,6 +318,9 @@ namespace FlowHub.Works.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Number")
+                        .IsUnique();
+
                     b.ToTable("works", "works");
                 });
 
@@ -259,6 +340,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.HasOne("FlowHub.Works.Infrastructure.RecipeRow", null)
                         .WithMany()
                         .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkPreviousIdRow", b =>
+                {
+                    b.HasOne("FlowHub.Works.Infrastructure.WorkRow", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

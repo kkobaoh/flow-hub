@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
@@ -59,6 +60,24 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "containers",
+                schema: "consumables",
+                columns: table => new
+                {
+                    Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Kind = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Location = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Place = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    LoadedBy = table.Column<long>(type: "bigint", nullable: true),
+                    LostReason = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    RegisteredAtUtcTicks = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_containers", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "devices",
                 schema: "consumables",
                 columns: table => new
@@ -78,7 +97,8 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 columns: table => new
                 {
                     VarietyId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    Count = table.Column<int>(type: "integer", nullable: false)
+                    Count = table.Column<int>(type: "integer", nullable: false),
+                    WaitingSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -255,6 +275,26 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     table.PrimaryKey("PK_plate_places_to_check", x => new { x.DeviceSerialNumber, x.Place });
                     table.ForeignKey(
                         name: "FK_plate_places_to_check_devices_DeviceSerialNumber",
+                        column: x => x.DeviceSerialNumber,
+                        principalSchema: "consumables",
+                        principalTable: "devices",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "setup_errors",
+                schema: "consumables",
+                columns: table => new
+                {
+                    DeviceSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    VarietyId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_setup_errors", x => new { x.DeviceSerialNumber, x.VarietyId });
+                    table.ForeignKey(
+                        name: "FK_setup_errors_devices_DeviceSerialNumber",
                         column: x => x.DeviceSerialNumber,
                         principalSchema: "consumables",
                         principalTable: "devices",
@@ -617,6 +657,10 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 schema: "consumables");
 
             migrationBuilder.DropTable(
+                name: "containers",
+                schema: "consumables");
+
+            migrationBuilder.DropTable(
                 name: "device_slot_ranks",
                 schema: "consumables");
 
@@ -666,6 +710,10 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "settings",
+                schema: "consumables");
+
+            migrationBuilder.DropTable(
+                name: "setup_errors",
                 schema: "consumables");
 
             migrationBuilder.DropTable(

@@ -42,6 +42,19 @@ namespace FlowHub.Dispatching.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "transport_numbers",
+                schema: "dispatching",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    NextNumber = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_transport_numbers", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "agvs",
                 schema: "dispatching",
                 columns: table => new
@@ -78,6 +91,10 @@ namespace FlowHub.Dispatching.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "charging_defaults",
+                schema: "dispatching");
+
+            migrationBuilder.DropTable(
+                name: "transport_numbers",
                 schema: "dispatching");
 
             migrationBuilder.DropTable(

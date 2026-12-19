@@ -29,6 +29,19 @@ namespace FlowHub.Notifications.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_notices", x => x.Sequence);
                 });
+
+            migrationBuilder.CreateTable(
+                name: "seen_marks",
+                schema: "notifications",
+                columns: table => new
+                {
+                    Reader = table.Column<string>(type: "text", nullable: false),
+                    UpTo = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_seen_marks", x => x.Reader);
+                });
         }
 
         /// <inheritdoc />
@@ -36,6 +49,10 @@ namespace FlowHub.Notifications.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "notices",
+                schema: "notifications");
+
+            migrationBuilder.DropTable(
+                name: "seen_marks",
                 schema: "notifications");
         }
     }

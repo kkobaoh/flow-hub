@@ -74,7 +74,7 @@ flowchart LR
 
 ```powershell
 ./scripts/check.ps1                # ふだん
-./scripts/check.ps1 -Integration   # DB の部分（マイグレーションやテーブル）を変えたとき
+./scripts/check.ps1 -Integration   # DB の部分（テーブル）を変えたとき（先に最初の1本のマイグレーションを作り直す）
 ./scripts/check.ps1 -Install       # まっさらな環境（CI など）で、先に道具と部品を入れる
 ```
 
