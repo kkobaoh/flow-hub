@@ -1,8 +1,6 @@
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -25,7 +23,7 @@ public class TransportQueueTests
         NeededBy: BaseTime.AddMinutes(neededInMinutes));
 
     private static AgvCandidate IdleAgv(string id) =>
-        new(new AgvSerialNumber(id), new Pose("A", 0), IsIdle: true, BatteryPercent: 100, RecoveringCharge: false, Policy, CarrierX, CumulativeDistanceMm: 0);
+        new(new AgvSerialNumber(id), new KnownAgvPosition(new PanelId("A"), new Heading(0)), IsIdle: true, BatteryPercent: 100, RecoveringCharge: false, Policy, CarrierX, CumulativeDistanceMm: 0);
 
     private static TimeSpan? AnyCost(AgvCandidate candidate, PanelId source) => TimeSpan.FromSeconds(10);
 

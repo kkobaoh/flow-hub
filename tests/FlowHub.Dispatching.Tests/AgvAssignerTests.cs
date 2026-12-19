@@ -1,8 +1,6 @@
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -26,7 +24,7 @@ public class AgvAssignerTests
         CarrierTypeId? carrier = null,
         long cumulativeDistanceMm = 0,
         ChargingPolicy? policy = null) =>
-        new(new AgvSerialNumber(id), new Pose("A", 0), isIdle, battery, recoveringCharge, policy ?? Policy, carrier ?? CarrierX, cumulativeDistanceMm);
+        new(new AgvSerialNumber(id), new KnownAgvPosition(new PanelId("A"), new Heading(0)), isIdle, battery, recoveringCharge, policy ?? Policy, carrier ?? CarrierX, cumulativeDistanceMm);
 
     [Fact]
     public void 充電の設定値はAGVごとに見る()

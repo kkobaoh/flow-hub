@@ -56,7 +56,8 @@ internal static class ContextRules
         Rule("Notifications", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Identity", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map"),
-        Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Routing", "Map"),
+        // ルーティングの型（速さ、姿勢）は、交通整理の公開の形とマップの型で受け取る（2026-12-17 に決定。backlog #14）
+        Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Map"),
         // 受け渡す相手（装置、ステーション、ローダー）の登録と、受け渡しのやり取り。消耗品の管理とワークの管理が参照する（2026-12-07）
         Rule("Equipment", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
         Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),

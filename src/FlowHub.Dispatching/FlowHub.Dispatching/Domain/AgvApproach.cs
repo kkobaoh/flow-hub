@@ -81,7 +81,7 @@ internal static class AgvApproachRules
         // もう、その受け渡しパネルにいる（降ろしたまま、空で止まっている）AGV は、動かさず、寄せ終えたものとして扱う（2026-12-15 に決定）。
         // 手前のパネルへ下がらせて、積む頼みが来たら入り直す、という無駄な動きをさせない。
         var staying = usable
-            .Where(agv => agv.Position.NodeId == near.Value)
+            .Where(agv => agv.Position.Panel == near)
             .OrderBy(agv => agv.CumulativeDistanceMm)
             .ThenBy(agv => agv.Id.Value, StringComparer.Ordinal)
             .FirstOrDefault();

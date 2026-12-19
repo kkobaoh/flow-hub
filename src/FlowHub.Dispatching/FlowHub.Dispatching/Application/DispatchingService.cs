@@ -3,8 +3,6 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;

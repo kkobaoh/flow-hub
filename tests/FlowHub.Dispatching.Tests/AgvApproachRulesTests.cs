@@ -1,7 +1,6 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
@@ -23,7 +22,7 @@ public class AgvApproachRulesTests
             [new Connection(A, B, 800, new Heading(90), false), new Connection(B, D, 800, new Heading(0), false), new Connection(A, W, 800, new Heading(180), false)]).Snapshot;
 
     private static AgvCandidate Agv(string id, bool isIdle = true, int battery = 100, CarrierTypeId? carrier = null, long distance = 0, bool loaded = false, string at = "A") =>
-        new(new AgvSerialNumber(id), new Pose(at, 0), isIdle, battery, RecoveringCharge: false, Policy, carrier ?? CarrierX, distance, loaded);
+        new(new AgvSerialNumber(id), new KnownAgvPosition(new PanelId(at), new Heading(0)), isIdle, battery, RecoveringCharge: false, Policy, carrier ?? CarrierX, distance, loaded);
 
     [Fact]
     public void 寄せる先は受け渡しパネルに隣り合う通常パネル()

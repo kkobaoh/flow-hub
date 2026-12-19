@@ -1,7 +1,5 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -58,7 +56,7 @@ internal sealed record ChargingPolicy
 /// <param name="CanTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。</param>
 internal sealed record AgvCandidate(
     AgvSerialNumber Id,
-    Pose Position,
+    KnownAgvPosition Position,
     bool IsIdle,
     int BatteryPercent,
     bool RecoveringCharge,

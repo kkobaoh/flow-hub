@@ -1,6 +1,5 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Dispatching.Domain;
@@ -105,7 +104,7 @@ internal sealed class AgvDispatch
 
         return new AgvCandidate(
             Id,
-            new Pose(position.Panel.Value, position.Heading.Degrees),
+            position,
             isIdle,
             Charging.BatteryPercent ?? 100,
             Charging.RecoveringCharge,
