@@ -2,8 +2,6 @@ using FlowHub.Dispatching.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
@@ -55,7 +53,7 @@ internal static partial class AgvOperationEndpoints
         group.MapGroup("").RequireScreenCommand(PermissionName.PositionReset).MapPost("/position-reset", (string agvSerialNumber, PositionBody body, CancellationToken cancellationToken) =>
             Run(agvSerialNumber, "位置リセット", async id =>
             {
-                var position = body.ToPose() ?? throw new ArgumentException("位置（パネルと向き）を指定してください。", nameof(body));
+                var position = body.ToPosition() ?? throw new ArgumentException("位置（パネルと向き）を指定してください。", nameof(body));
                 return await traffic.ResetPositionAsync(id, position, cancellationToken).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
@@ -64,8 +62,8 @@ internal static partial class AgvOperationEndpoints
             Run(agvSerialNumber, "コントロールステータスの切り替え", async id =>
             {
                 var target = ParseControl(body.Status);
-                var position = new PositionBody(body.Panel, body.Heading).ToPose() is { } pose
-                    ? PositionReset.To(new PanelId(pose.NodeId), new Heading(pose.Heading))
+                var position = new PositionBody(body.Panel, body.Heading).ToPosition() is { } known
+                    ? PositionReset.To(known.Panel, known.Heading)
                     : PositionReset.None;
                 var permissions = http.Features.Get<CurrentAccount>()!.Permissions;
                 void CheckPermission(ControlStatus current)
@@ -192,10 +190,10 @@ internal static partial class AgvOperationEndpoints
     /// <summary>位置（パネルと向き）。どちらもないときは「位置なし」、片方だけのときは形の誤り。</summary>
     private sealed record PositionBody(string? Panel, int? Heading)
     {
-        public Pose? ToPose() => (Panel, Heading) switch
+        public KnownAgvPosition? ToPosition() => (Panel, Heading) switch
         {
             (null, null) => null,
-            ({ } panel, { } heading) when !string.IsNullOrWhiteSpace(panel) => new Pose(panel, heading),
+            ({ } panel, { } heading) when !string.IsNullOrWhiteSpace(panel) => new KnownAgvPosition(new PanelId(panel), new Heading(heading)),
             _ => throw new ArgumentException("位置は、パネルと向きの両方を指定してください。"),
         };
     }

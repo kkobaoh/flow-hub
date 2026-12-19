@@ -19,7 +19,7 @@ namespace FlowHub.Traffic.Tests;
 internal static class TrafficFactory
 {
     /// <summary>テストの AGV の速さ。どのテストも同じ値を使う。</summary>
-    public static readonly MotionProfile Motion = new(500, 250, 90);
+    public static readonly AgvMotion Motion = new(500, 250, 90);
 
     /// <summary>時刻を気にしないテストの時計の、始めの時刻。</summary>
     public static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
@@ -113,7 +113,7 @@ internal static class TrafficFactory
         this TrafficService service, AgvSerialNumber agv, Pose pose, bool canTravelSpecialTransfer = false, ControlStatus? control = null)
     {
         service.RegisterAgv(agv, Motion, canTravelSpecialTransfer);
-        if (!await service.ResetPositionAsync(agv, pose, CancellationToken.None))
+        if (!await service.ResetPositionAsync(agv, new KnownAgvPosition(new PanelId(pose.NodeId), new Heading(pose.Heading)), CancellationToken.None))
         {
             throw new InvalidOperationException($"{agv} を {pose} に位置リセットできません（テストの準備の誤り）。");
         }

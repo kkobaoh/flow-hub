@@ -11,6 +11,7 @@ using FlowHub.HostLink.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
@@ -58,7 +59,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
                 [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
             })).Snapshot!);
         var traffic = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, Token);
-        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         var dispatching = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, Token);
         await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
 

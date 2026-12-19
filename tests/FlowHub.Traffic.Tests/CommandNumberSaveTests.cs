@@ -85,7 +85,7 @@ public class CommandNumberSaveTests
         var events = new RecordingPublisher();
         using var service = TrafficFactory.Create(TrafficFactory.Crossroads(), events, new FakeTimeProvider(Start), commandNumbers: numbers);
         service.RegisterAgv(Agv1, TrafficFactory.Motion);
-        await service.ResetPositionAsync(Agv1, new Pose("N", 180), None); // 番号 1
+        await service.ResetPositionAsync(Agv1, new KnownAgvPosition(new PanelId("N"), new Heading(180)), None); // 番号 1
 
         var commands = await service.HandleCommandRequestAsync(Agv1, 57, None); // AGV は 57 まで受け取っている
 

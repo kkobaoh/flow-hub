@@ -5,8 +5,6 @@ using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
@@ -266,7 +264,7 @@ internal sealed partial class FleetCatalog(
             throw new ArgumentException("残量は 0〜100 で、割り当てに戻す残量は充電に向かう残量以上にしてください。", nameof(input));
         }
 
-        return new AgvTypeSettings(input.Id, input.Name.Trim(), new MotionProfile(input.Forward, input.Backward, input.Rotation), input.Special);
+        return new AgvTypeSettings(input.Id, input.Name.Trim(), new AgvMotion(input.Forward, input.Backward, input.Rotation), input.Special);
     }
 
     private async Task<AgvTypeOperationResult> RunAsync(Func<Task<AgvTypeOperationResult>> operation, CancellationToken cancellationToken)

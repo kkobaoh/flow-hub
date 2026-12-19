@@ -23,7 +23,7 @@ public class TrafficAndDispatchingDatabaseTests
     {
         var options = LocalPostgres.Options();
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
-        var motion = new MotionProfile(500, 250, 90);
+        var motion = new AgvMotion(500, 250, 90);
 
         var store = await OpenTrafficAsync(options);
         await store.AddAgvTypeAsync("small", motion, Token);
@@ -41,7 +41,7 @@ public class TrafficAndDispatchingDatabaseTests
     {
         var options = LocalPostgres.Options();
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
-        var motion = new MotionProfile(500, 250, 90);
+        var motion = new AgvMotion(500, 250, 90);
 
         var store = await OpenTrafficAsync(options);
         await store.AddAgvTypeAsync(new AgvTypeSettings("small", "小さい", motion, false), Token);
@@ -62,7 +62,7 @@ public class TrafficAndDispatchingDatabaseTests
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
 
         var store = await OpenTrafficAsync(options);
-        await store.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await store.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         await store.AddAgvAsync(Agv, "small", Token);
         var registered = store.StatusOf(Agv);
         store.Save(Agv, ControlStatus.Locked);
@@ -80,7 +80,7 @@ public class TrafficAndDispatchingDatabaseTests
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
 
         var store = await OpenTrafficAsync(options);
-        await store.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await store.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         await store.AddAgvAsync(Agv, "small", Token);
         store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"A\"]}" });
         store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"B\"]}" });

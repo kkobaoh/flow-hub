@@ -295,7 +295,7 @@ public class WaitCycleWatchTests
         clock.Advance(Delay);
         clock.Advance(Delay); // AG0002 を S へ逃がす（区間はまだ取りに来ていない）
 
-        Assert.True(await service.ResetPositionAsync(Agv2, new Pose("P2", 90), None));
+        Assert.True(await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("P2"), new Heading(90)), None));
         var reset = (await service.HandleCommandRequestAsync(Agv2, 1, None)).OfType<PositionResetCommand>().Single();
         await service.HandlePositionResetCompletedAsync(Agv2, reset.Number, None);
 

@@ -88,7 +88,6 @@ flowchart TD
     Consumables --> Dispatching
     Consumables --> Map
     Dispatching --> Traffic
-    Dispatching --> Routing
     Dispatching --> Map
     Traffic --> Routing
     Traffic --> PathPlanning

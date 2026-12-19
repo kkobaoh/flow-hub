@@ -17,7 +17,7 @@ namespace FlowHub.Traffic.Tests;
 public sealed class TrafficStoreTests : IDisposable
 {
     private static readonly AgvSerialNumber Agv = new("AG0001");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvMotion Motion = new(500, 250, 90);
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
@@ -46,7 +46,7 @@ public sealed class TrafficStoreTests : IDisposable
 
     // ---- AGV の種類 ----
 
-    private static AgvTypeSettings TypeOf(string id, string name, double forward = 500, bool special = false) => new(id, name, new MotionProfile(forward, 250, 90), special);
+    private static AgvTypeSettings TypeOf(string id, string name, double forward = 500, bool special = false) => new(id, name, new AgvMotion(forward, 250, 90), special);
 
     [Fact]
     public async Task 種類をIDと名前で加えて読み同じIDや同じ名前は断る()
@@ -95,10 +95,10 @@ public sealed class TrafficStoreTests : IDisposable
         var service = Service(await OpenAsync());
         var before = service.GetAgv(Agv);
 
-        service.UpdateAgvMotion(Agv, new MotionProfile(1000, 500, 180), canTravelSpecialTransfer: true);
+        service.UpdateAgvMotion(Agv, new AgvMotion(1000, 500, 180), canTravelSpecialTransfer: true);
 
         Assert.Equal(before with { CanTravelSpecialTransfer = true }, service.GetAgv(Agv)); // 位置や状態は変えない
-        Assert.Equal(new MotionProfile(1000, 500, 180), service.MotionOf(Agv));
+        Assert.Equal(new AgvMotion(1000, 500, 180).ToMotionProfile(), service.MotionOf(Agv));
     }
 
     [Fact]
@@ -154,12 +154,12 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenAsync();
         using (var first = Service(store))
         {
-            await first.ResetPositionAsync(Agv, new Pose("A", 0), Token);
+            await first.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(0)), Token);
             Assert.Equal(1, Assert.Single(await first.HandleCommandRequestAsync(Agv, -1, Token)).Number);
         }
 
         using var second = Service(await OpenAsync());
-        await second.ResetPositionAsync(Agv, new Pose("A", 0), Token);
+        await second.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(0)), Token);
 
         Assert.Equal(2, Assert.Single(await second.HandleCommandRequestAsync(Agv, -1, Token)).Number);
     }

@@ -92,7 +92,7 @@ public class TravelRestoreTests
         after.RegisterAgv(Agv1, TrafficFactory.Motion);
         after.RegisterAgv(Agv2, TrafficFactory.Motion);
 
-        Assert.False(await after.ResetPositionAsync(Agv2, new Pose("S", 180), None));
+        Assert.False(await after.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("S"), new Heading(180)), None));
     }
 
     [Fact]

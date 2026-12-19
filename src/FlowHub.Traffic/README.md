@@ -94,7 +94,7 @@ flowchart LR
 - **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
 - **AGV とやり取りする形**：渡すコマンド `AgvOutgoingCommand`（`AgvMotionCommand`、`AgvEmergencyStopCommand`、`AgvAlarmClearCommand`、`AgvPositionResetCommand`、`AgvLowerCarrierCommand`、`AgvRaiseCarrierCommand`）、動作 `AgvStep`、通知 `AgvReport`（受信、移動、回転、キャリア、高さの測定、アラームクリア、位置リセット、エラー、充電残量）。
 - **マニュアルの形**：`ManualStep`（`ManualForward`、`ManualBackward`、`ManualRotate`、`ManualFreeRotate`）、`ManualMoveResult`、`ManualStepResult`。
-- **登録の形**：`AgvTypeSettings`、`AgvConfiguration`、`TrafficAgvRegistration`、`AgvTypeChoice`、`AgvTypeSaveResult`、`AgvTypeDeleteResult`、`AgvUnregisterResult`。
+- **登録の形**：`AgvMotion`（AGV の動きの速さ。ルーティングの `MotionProfile` を外へ出さないための自前の型で、交通整理の中で写す。2026-12-19）、`AgvTypeSettings`、`AgvConfiguration`、`TrafficAgvRegistration`、`AgvTypeChoice`、`AgvTypeSaveResult`、`AgvTypeDeleteResult`、`AgvUnregisterResult`。
 
 `TrafficService` には、インターフェースにない公開の入り口もあります（組み立てが呼びます）。
 

@@ -8,8 +8,6 @@ using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
@@ -290,7 +288,7 @@ internal static partial class InitialDataSeeder
         var agvTypes = Each(file.AgvTypes, errors, "AGV の種類", t =>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(t.Id, "id");
-            var motion = new MotionProfile(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
+            var motion = new AgvMotion(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
             var goBelow = t.GoChargeBelowPercent ?? ChargingDefaults.InitialGoChargeBelowPercent;
             var resumeAt = t.ResumeAtPercent ?? ChargingDefaults.InitialResumeAtPercent;
             if (goBelow is < 0 or > 100 || resumeAt is < 0 or > 100 || goBelow >= resumeAt)
@@ -514,7 +512,7 @@ internal static partial class InitialDataSeeder
     private static void Unique(IEnumerable<string> ids, List<string> errors, string what) =>
         errors.AddRange(ids.GroupBy(id => id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => $"{what}の ID {g.Key} が重なっています。"));
 
-    private sealed record AgvTypeSeed(string Id, string Name, MotionProfile Motion, int? GoChargeBelowPercent, int? ResumeAtPercent, bool CanTravelSpecialTransfer);
+    private sealed record AgvTypeSeed(string Id, string Name, AgvMotion Motion, int? GoChargeBelowPercent, int? ResumeAtPercent, bool CanTravelSpecialTransfer);
 
     private sealed record AgvSeed(AgvSerialNumber Id, string Type, CarrierTypeId Carrier);
 

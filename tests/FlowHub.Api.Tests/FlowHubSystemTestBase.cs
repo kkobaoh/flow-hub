@@ -135,7 +135,7 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
             })).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         foreach (var agv in trafficAgvs)
         {
             await traffic.AddAgvAsync(agv, "small", Token);

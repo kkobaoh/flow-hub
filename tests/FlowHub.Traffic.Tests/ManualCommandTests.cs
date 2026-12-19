@@ -194,7 +194,7 @@ public class ManualCommandTests
 
         // 回転を終える前に、W に AG0002 を置いて塞ぐ（W は計画にないので、AG0002 は M を通らずに W へ位置リセットできる）
         await service.ChangeControlStatusAsync(Agv2, ControlStatus.Locked, PositionReset.None, None);
-        await service.ResetPositionAsync(Agv2, new Pose("W", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None);
         await service.HandleRotationCompletedAsync(Agv1, first.Number, 270, None);
         var whileBlocked = await MotionOf(service, Agv1, first.Number);
         await service.ChangeControlStatusAsync(Agv2, ControlStatus.Detached, PositionReset.None, None);

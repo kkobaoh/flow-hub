@@ -230,14 +230,14 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// AGV の種類の値が変わったので、その AGV の速さと、特殊消耗品受け渡しパネルを走れるかを置き換える。
     /// 次の経路の計算と移動コストの見積もりから効く（もう渡した指示や、立てた計画はそのまま）。
     /// </summary>
-    public void UpdateAgvMotion(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer)
+    public void UpdateAgvMotion(AgvSerialNumber id, AgvMotion motion, bool canTravelSpecialTransfer)
     {
         ArgumentNullException.ThrowIfNull(motion);
         _gate.Wait();
         try
         {
             var entry = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
-            entry.Motion = motion;
+            entry.Motion = motion.ToMotionProfile();
             entry.CanTravelSpecialTransfer = canTravelSpecialTransfer;
         }
         finally
@@ -266,13 +266,13 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// （docs/domain/system.md「外部とのやり取りと、再起動の決まり」。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したまま）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか（AGV の種類ごとの設定。既定は走れない）。</param>
-    public void RegisterAgv(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer = false)
+    public void RegisterAgv(AgvSerialNumber id, AgvMotion motion, bool canTravelSpecialTransfer = false)
     {
         ArgumentNullException.ThrowIfNull(motion);
         _gate.Wait();
         try
         {
-            var entry = new AgvEntry(new AgvTravel(id, _reservations, _commandNumbers.NextNumberOf(id), _fleet.TurnGate()), motion)
+            var entry = new AgvEntry(new AgvTravel(id, _reservations, _commandNumbers.NextNumberOf(id), _fleet.TurnGate()), motion.ToMotionProfile())
             {
                 Control = _controlStatuses.StatusOf(id),
                 CanTravelSpecialTransfer = canTravelSpecialTransfer,
@@ -516,7 +516,13 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// </summary>
     /// <exception cref="InvalidOperationException">切り離し中のとき（切り離しから切り替える操作で、位置を指定する）。</exception>
     /// <exception cref="ArgumentException">位置のパネルが、今のマップにないとき。</exception>
-    public Task<bool> ResetPositionAsync(AgvSerialNumber id, Pose position, CancellationToken cancellationToken) =>
+    public Task<bool> ResetPositionAsync(AgvSerialNumber id, KnownAgvPosition position, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        return ResetPositionAsync(id, new Pose(position.Panel.Value, position.Heading.Degrees), cancellationToken);
+    }
+
+    private Task<bool> ResetPositionAsync(AgvSerialNumber id, Pose position, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             RefuseWhenDetached(entry);

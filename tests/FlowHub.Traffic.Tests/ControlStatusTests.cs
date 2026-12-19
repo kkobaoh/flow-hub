@@ -177,7 +177,7 @@ public class ControlStatusTests
         await service.EmergencyStopAsync(Agv2, None);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ClearAlarmAsync(Agv2, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RaiseCarrierAsync(Agv2, "raise", None));
-        Assert.True(await service.ResetPositionAsync(Agv2, new Pose("W", 270), None));
+        Assert.True(await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None));
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class ControlStatusTests
         await ChangeAsync(service, Agv2, ControlStatus.Detached);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.EmergencyStopAsync(Agv2, None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new Pose("W", 270), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
     }
 

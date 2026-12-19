@@ -16,7 +16,7 @@ public class TrafficServiceTests
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
     private static readonly PanelId X = new("X");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvMotion Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -300,7 +300,7 @@ public class TrafficServiceTests
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
         var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
-        await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None); // B を予約している
+        await service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("B"), new Heading(0)), CancellationToken.None); // B を予約している
 
         var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
@@ -314,7 +314,7 @@ public class TrafficServiceTests
         var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
-        Assert.False(await service.ResetPositionAsync(other, new Pose("A", 0), CancellationToken.None));
+        Assert.False(await service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("A"), new Heading(0)), CancellationToken.None));
     }
 
     [Fact]
@@ -324,7 +324,7 @@ public class TrafficServiceTests
         var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("NOWHERE", 0), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("NOWHERE"), new Heading(0)), CancellationToken.None));
         Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
     }
 
@@ -336,10 +336,10 @@ public class TrafficServiceTests
         var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
-        var refused = await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("T", 180), CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("T"), new Heading(180)), CancellationToken.None));
         Assert.Contains("0度", refused.Message, StringComparison.Ordinal);
         Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
-        Assert.True(await service.ResetPositionAsync(other, new Pose("T", 0), CancellationToken.None));
+        Assert.True(await service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("T"), new Heading(0)), CancellationToken.None));
     }
 
     [Fact]
@@ -410,7 +410,7 @@ public class TrafficServiceTests
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
         var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
-        await service.ResetPositionAsync(other, new Pose("T", 0), CancellationToken.None);
+        await service.ResetPositionAsync(other, new KnownAgvPosition(new PanelId("T"), new Heading(0)), CancellationToken.None);
 
         Assert.True(service.IsReservedByOther(T, Agv));
         Assert.False(service.IsReservedByOther(T, other)); // 自分の予約
@@ -424,7 +424,7 @@ public class TrafficServiceTests
         var events = new RecordingPublisher();
         using var service = TrafficFactory.Create(map, events, new FakeTimeProvider(Now));
         service.RegisterAgv(Agv, Motion);
-        await service.ResetPositionAsync(Agv, new Pose("A", 0), CancellationToken.None);
+        await service.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(0)), CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
 
         await service.HandlePositionResetCompletedAsync(Agv, 1, CancellationToken.None);

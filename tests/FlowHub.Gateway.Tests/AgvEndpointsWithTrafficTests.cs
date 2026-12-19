@@ -21,7 +21,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
     private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvMotion Motion = new(500, 250, 90);
     private static readonly CancellationToken None = CancellationToken.None;
 
     private readonly IMapEditor _map = InMemoryMap.Create();
@@ -95,7 +95,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
     /// </summary>
     private async Task ReadyAtAsync(string panel, int heading)
     {
-        await _service.ResetPositionAsync(Agv, new Pose(panel, heading), None);
+        await _service.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId(panel), new Heading(heading)), None);
         await new AgvLink(_service).TakeCommandsAsync(Agv, -1, None);
         await new AgvLink(_service).ReportAsync(Agv, new AgvPositionResetCompletedReport(1), None);
     }
@@ -106,7 +106,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
     public async Task 位置リセットのコマンドを番号とパネルと角度で返す()
     {
         var host = await StartAsync();
-        await _service.ResetPositionAsync(Agv, new Pose("A", 90), None);
+        await _service.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(90)), None);
 
         var commands = await host.CommandsAsync(-1);
 

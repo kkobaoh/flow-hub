@@ -12,9 +12,7 @@
 flowchart LR
     subgraph callers["使う側"]
         Traffic["FlowHub.Traffic<br/>（RouteGraphFactory でグラフを作り、<br/>経路と移動コストを求める）"]
-        TrafficC["FlowHub.Traffic.Contracts<br/>（AGV の設定に MotionProfile を使う）"]
-        Dispatching["FlowHub.Dispatching<br/>（AGV の割り当てで Pose を使う）"]
-        Api["FlowHub.Api<br/>（RoutePlanner を作って渡す。<br/>Pose、MotionProfile も使う）"]
+        Api["FlowHub.Api<br/>（RoutePlanner を作って渡すだけ）"]
     end
 
     subgraph routing["FlowHub.Routing"]
@@ -23,10 +21,7 @@ flowchart LR
     end
 
     Traffic -->|"IRoutePlanner.Plan"| Contracts
-    TrafficC --> Contracts
-    Dispatching --> Contracts
     Api --> Planner
-    Api --> Contracts
     Planner -.実装.-> Contracts
 ```
 
@@ -213,7 +208,7 @@ classDiagram
 - `IRoutePlanner.Plan(RouteRequest) : RouteResult` だけです。イベントとポートはありません。
 - 失敗の伝え方：頼みの誤り（範囲の外の角度、0 以下の速さや距離、重複したノード、ないノードを指す辺）は例外です。経路がない、出発かゴールがグラフにない、は `RouteFailure` で返します。
 - ID はただの文字列（ノードの ID）、角度はただの整数です。マップの型（`PanelId`、`Heading`）は使いません（マップに依存しないため）。変えるのは、呼び出す側です。
-- `Pose` と `MotionProfile` は、交通整理の公開の型や、配車、組み立てでも使われています。ルーティングを差し替えるときは、この2つの型の扱いも決めることになります。
+- ルーティングの型（`Pose`、`MotionProfile` など）を使うのは、交通整理の中だけです（2026-12-19。backlog #14）。交通整理の公開の形は、自前の速さ（`AgvMotion`）とマップの型（`PanelId`、`Heading`）で表し、交通整理の中で写します。配車はルーティングを参照せず、組み立ては `RoutePlanner` を作って交通整理に渡すだけです。ルーティングを差し替えても、配車から上は影響を受けません。
 
 ## ロックと後始末
 

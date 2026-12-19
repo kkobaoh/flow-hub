@@ -56,8 +56,8 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
         for (var index = 0; index < Agvs; index++)
         {
             var agv = agvs[index] = new Driven(new AgvSerialNumber($"AGV-{index + 1:D3}"), new PanelId(trips[index].Goal));
-            traffic.RegisterAgv(agv.Id, new MotionProfile(500, 250, 90));
-            await traffic.ResetPositionAsync(agv.Id, new Pose(trips[index].Start, 90), None);
+            traffic.RegisterAgv(agv.Id, new AgvMotion(500, 250, 90));
+            await traffic.ResetPositionAsync(agv.Id, new KnownAgvPosition(new PanelId(trips[index].Start), new Heading(90)), None);
             var reset = Assert.Single(await link.TakeCommandsAsync(agv.Id, agv.LastReceived, None));
             agv.LastReceived = reset.Number;
             await link.ReportAsync(agv.Id, new AgvPositionResetCompletedReport(reset.Number), None);

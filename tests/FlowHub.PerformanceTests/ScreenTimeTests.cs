@@ -94,7 +94,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             drawing: Drawing()).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         for (var i = 0; i < Count; i++)

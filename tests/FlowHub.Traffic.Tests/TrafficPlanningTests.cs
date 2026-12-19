@@ -118,7 +118,7 @@ public class TrafficPlanningTests
         // AG0002 が十字路の真ん中 M にいて、どかせない（行き先がない）
         var planner = new RecordingPlanner(new FakeTimeProvider(Early));
         var (service, _) = await TwoAgvsAsync(planner);
-        await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("M"), new Heading(270)), None);
         await service.HandleCommandRequestAsync(Agv2, 1, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 2, None);
         await service.MapPublishedAsync(None); // 全台の計画を一度立てておく
@@ -160,13 +160,13 @@ public class TrafficPlanningTests
     public async Task 塞がれて行けないあいだはAGVの様子に載せ空いて出発したら消す()
     {
         var (service, _) = await TwoAgvsAsync();
-        await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("M"), new Heading(270)), None);
         await service.HandleCommandRequestAsync(Agv2, 1, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 2, None);
 
         await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None);
         var whileBlocked = service.GetAgv(Agv1).Waiting;
-        await service.ResetPositionAsync(Agv2, new Pose("W", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None);
         await service.HandleCommandRequestAsync(Agv2, 2, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 3, None);
         await MotionOf(service, Agv1);
@@ -180,13 +180,13 @@ public class TrafficPlanningTests
     {
         // AG0002 が十字路の真ん中 M にいて、どかせない（行き先がない）
         var (service, _) = await TwoAgvsAsync();
-        await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("M"), new Heading(270)), None);
         await service.HandleCommandRequestAsync(Agv2, 1, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 2, None);
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None);
         var whileBlocked = await MotionOf(service, Agv1);
-        await service.ResetPositionAsync(Agv2, new Pose("W", 270), None);
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None);
         await service.HandleCommandRequestAsync(Agv2, 2, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 3, None);
         var afterReset = await MotionOf(service, Agv1);

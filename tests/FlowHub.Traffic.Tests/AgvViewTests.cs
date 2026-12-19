@@ -97,7 +97,7 @@ public class AgvViewTests
     public async Task 登録したすべてのAGVの様子をIDの順に返す()
     {
         var service = await ReadyAsync();
-        service.RegisterAgv(new AgvSerialNumber("AG0000"), new MotionProfile(500, 250, 90));
+        service.RegisterAgv(new AgvSerialNumber("AG0000"), new AgvMotion(500, 250, 90));
 
         var all = service.ListAgvs();
 

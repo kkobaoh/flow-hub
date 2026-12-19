@@ -59,7 +59,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         var rows = await context.AgvTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new AgvTypeSettings(r.Id, r.Name, new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
+            .Select(r => new AgvTypeSettings(r.Id, r.Name, new AgvMotion(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
             .ToArray();
     }
 
@@ -144,7 +144,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
 
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new AgvConfiguration(new AgvSerialNumber(r.Id), new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
+            .Select(r => new AgvConfiguration(new AgvSerialNumber(r.Id), new AgvMotion(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
             .ToArray();
     }
 

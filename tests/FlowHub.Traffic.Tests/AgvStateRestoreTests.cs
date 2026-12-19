@@ -133,7 +133,7 @@ public class AgvStateRestoreTests
         using (var before = stores.Start())
         {
             before.RegisterAgv(Agv1, TrafficFactory.Motion);
-            Assert.True(await before.ResetPositionAsync(Agv1, new Pose("E", 270), None));
+            Assert.True(await before.ResetPositionAsync(Agv1, new KnownAgvPosition(new PanelId("E"), new Heading(270)), None));
             reset = (await before.HandleCommandRequestAsync(Agv1, -1, None)).OfType<PositionResetCommand>().Single();
         }
 
@@ -151,7 +151,7 @@ public class AgvStateRestoreTests
         using (var before = stores.Start())
         {
             before.RegisterAgv(Agv1, TrafficFactory.Motion);
-            Assert.True(await before.ResetPositionAsync(Agv1, new Pose("E", 270), None)); // 番号 1。AGV が取りに来る前に再起動する
+            Assert.True(await before.ResetPositionAsync(Agv1, new KnownAgvPosition(new PanelId("E"), new Heading(270)), None)); // 番号 1。AGV が取りに来る前に再起動する
         }
 
         using var after = stores.Restart();

@@ -55,7 +55,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
                 [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
             })).Snapshot!);
         var traffic = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, Token);
-        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         await traffic.AddAgvAsync(Agv1, "small", Token);
         var dispatching = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, Token);
         await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);

@@ -56,7 +56,7 @@ public class TrafficStopHandlingTests
         var (service, _) = await Agv1WaitingBehindStoppedAgv2Async();
         await service.HandleAgvErrorAsync(Agv2, AgvErrorKind.CrossMissed, None);
 
-        await service.ResetPositionAsync(Agv2, new Pose("E", 270), None); // 番号 3
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("E"), new Heading(270)), None); // 番号 3
         await service.HandleCommandRequestAsync(Agv2, 2, None);
         await service.HandlePositionResetCompletedAsync(Agv2, 3, None);
 
