@@ -6,6 +6,21 @@ namespace FlowHub.Works.Domain;
 /// <summary>装置とローダーの知らせ（受け入れできる、加工が終わった）と、知らせの予約の決まり（副作用のない計算）。docs/domain/works.md「装置とのやり取り（ワーク）」。</summary>
 internal static class WorkSignals
 {
+    /// <summary>まだ使っていない「受け入れできる」の知らせを、すべて捨てる（モードを変えて再起動したとき）。結果は、捨てた数。</summary>
+    public static LedgerDecision<int> ForgetAcceptances(WorkLedgerSnapshot current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (current.Acceptances.Count == 0)
+        {
+            return LedgerDecision.Unchanged(0, current);
+        }
+
+        return new LedgerDecision<int>(current.Acceptances.Count, current with { Acceptances = [] })
+        {
+            Writes = [.. current.Acceptances.Select(a => new LedgerWrite.DeleteAcceptance(a.Acceptor))],
+        };
+    }
+
     /// <summary>「受け入れできる」の知らせを覚える。まだ使っていない同じ知らせがあれば、1回とみなす（時刻も変えない）。</summary>
     public static LedgerDecision<SignalResult> RecordAcceptance(WorkLedgerSnapshot current, WorkAcceptor acceptor, DateTimeOffset now)
     {

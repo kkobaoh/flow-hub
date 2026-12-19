@@ -235,6 +235,28 @@ public sealed class WorksDatabaseTests : IDisposable
         Assert.Equal([onDevice], reopened.Works());
     }
 
+    [Fact]
+    public async Task 受け入れできるの知らせを捨てると捨てた数を返し開き直しても残らずワークの記録は残る()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        var ledger = await OpenLedgerAsync(settings);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await ledger.ReportDeviceAcceptingAsync(Dr1, Token);
+        await ledger.ReportLoaderAcceptingAsync(loader, Token);
+
+        Assert.Equal(2, await ledger.ForgetAcceptancesAsync(Token));
+
+        Assert.Empty(ledger.Acceptances());
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+        Assert.Empty(reopened.Acceptances());
+        Assert.Equal(ledger.Works(), reopened.Works());
+        Assert.Equal(0, await reopened.ForgetAcceptancesAsync(Token)); // 何もなければ 0
+    }
+
     /// <summary>テーブルを作った、ワークの記録の保存先（DB）。</summary>
     private async Task<DbWorkLedgerRepository> LedgerRepositoryAsync()
     {

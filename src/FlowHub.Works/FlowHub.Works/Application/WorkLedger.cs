@@ -75,6 +75,9 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
     public IReadOnlyList<AcceptanceSignal> Acceptances() => _ledger.Acceptances;
 
+    public Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken) =>
+        ChangeAsync((current, _) => Task.FromResult(WorkSignals.ForgetAcceptances(current)), cancellationToken);
+
     public IReadOnlyList<WorkReservation> Reservations() => _ledger.Reservations;
 
     public IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks() => _ledger.RemovedWorks.ToDictionary(r => r.Number, r => r.LastId);

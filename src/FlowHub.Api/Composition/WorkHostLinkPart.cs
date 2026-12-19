@@ -471,6 +471,8 @@ internal sealed class WorkEntriesToldToCell(IWorkLedger ledger, HostCellLinkServ
 
     public IReadOnlyList<AcceptanceSignal> Acceptances() => ledger.Acceptances();
 
+    public Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken) => ledger.ForgetAcceptancesAsync(cancellationToken);
+
     public IReadOnlyList<WorkReservation> Reservations() => ledger.Reservations();
 
     public Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken) => ledger.ReserveAsync(work, acceptor, cancellationToken);
@@ -592,6 +594,8 @@ internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger, IHostEquipmentSi
         ledger.CorrectPlaceAsync(work, place, cancellationToken);
 
     public IReadOnlyList<AcceptanceSignal> Acceptances() => ledger.Acceptances();
+
+    public Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken) => ledger.ForgetAcceptancesAsync(cancellationToken);
 
     public IReadOnlyList<WorkReservation> Reservations() => ledger.Reservations();
 

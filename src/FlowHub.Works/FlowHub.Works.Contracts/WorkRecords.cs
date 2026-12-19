@@ -683,6 +683,13 @@ public interface IWorkLedger
     /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
     IReadOnlyList<AcceptanceSignal> Acceptances();
 
+    /// <summary>
+    /// まだ使っていない「受け入れできる」の知らせを、すべて捨てる（ワークの搬送のモードを変えて再起動したとき。docs/domain/host-link.md「モードを変えたとき」）。
+    /// ワークの記録（所在、レシピ、終わった工程の数など）は変えない。
+    /// </summary>
+    /// <returns>捨てた知らせの数（なければ 0）。</returns>
+    Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken);
+
     /// <summary>装置の「受け入れできる」を受ける（知らせ1回で1個）。</summary>
     Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
 
