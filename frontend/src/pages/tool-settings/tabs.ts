@@ -1,7 +1,8 @@
 import type { Permission, Permissions } from '../../features/auth/permissions';
+import type { ConfigurationTab } from '../../features/tool/api/configurationSnapshot';
 
-/** 消耗品の構成のタブ。 */
-export type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'loader' | 'recipe' | 'workSize' | 'frameType';
+/** 消耗品の構成のタブ（版を持つ単位でもある。サーバーと同じ名前）。 */
+export type Tab = ConfigurationTab;
 
 /** タブと、画面に出す名前（並べる順）。 */
 export const TABS: readonly (readonly [Tab, string])[] = [

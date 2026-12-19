@@ -26,12 +26,13 @@ const NAMES = {
 export function NamesTab({ data, context, which }: TabProps & { readonly which: keyof typeof NAMES }) {
   const { what, note, names: namesOf, add, remove: removeCommand } = NAMES[which];
   const names = namesOf(data);
-  const [adding, setAdding] = useState(false);
+  // 加える画面（開いたときのタブの版を覚え、保存するときに添える。null なら閉じている）
+  const [adding, setAdding] = useState<{ readonly revision: string } | null>(null);
   const remove = useDeleteConfirm(context, (name) => (names.includes(name) ? null : 'gone'));
   const { canAdd } = context.actions;
   return (
     <>
-      <Table note={note} addLabel={`${what}を加える`} allowed={canAdd && context.serverEnabled} onAdd={() => setAdding(true)} columns={[what]} notice={context.notice}>
+      <Table note={note} addLabel={`${what}を加える`} allowed={canAdd && context.serverEnabled} onAdd={() => setAdding({ revision: context.revision })} columns={[what]} notice={context.notice}>
         {names.map((name) => (
           <tr key={name} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{name}</td>
@@ -42,15 +43,15 @@ export function NamesTab({ data, context, which }: TabProps & { readonly which: 
         ))}
       </Table>
       {remove.dialog}
-      {adding && context.serverEnabled && canAdd && (
+      {adding !== null && context.serverEnabled && canAdd && (
         <NameDialog
           what={what}
           existing={names}
           onSave={(name) => {
-            setAdding(false);
-            context.operate(add(name));
+            setAdding(null);
+            context.operate(add(name), adding.revision);
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={() => setAdding(null)}
         />
       )}
     </>

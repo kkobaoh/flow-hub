@@ -7,7 +7,7 @@ import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, ty
 export function LoaderTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [editing, setEditing] = useEditDialog(context, (id) => data.loaders.find((x) => x.id === id), (x) => x.id);
+  const [editing, setEditing, save] = useEditDialog(context, (id) => data.loaders.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => (data.loaders.some((l) => l.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (
@@ -47,7 +47,7 @@ export function LoaderTab({ data, context }: TabProps) {
           onSave={(loader) => {
             const adding = editing.target === null;
             setEditing(null);
-            context.operate({ kind: adding ? 'addLoader' : 'editLoader', loader });
+            save({ kind: adding ? 'addLoader' : 'editLoader', loader });
           }}
           onCancel={() => setEditing(null)}
         />

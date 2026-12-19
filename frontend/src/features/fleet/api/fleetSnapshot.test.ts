@@ -10,6 +10,7 @@ const wire = {
   ],
   defaults: { chargeAt: 20, resumeAt: 80 },
   carriers: ['X', 'Y'],
+  revisions: { agv: 'b-1', agvType: 'b-2' },
 };
 
 describe('parseFleet', () => {
@@ -23,6 +24,7 @@ describe('parseFleet', () => {
       ],
       defaults: { chargeAt: 20, resumeAt: 80 },
       carriers: ['X', 'Y'],
+      revisions: { agv: 'b-1', agvType: 'b-2' },
     });
   });
 
@@ -38,6 +40,8 @@ describe('parseFleet', () => {
     ['知らないコントロールステータス', { ...wire, agvs: [{ ...wire.agvs[0], control: 'flying' }] }],
     ['知らない登録', { ...wire, agvs: [{ ...wire.agvs[0], registration: 'maybe' }] }],
     ['既定値がない', { ...wire, defaults: null }],
+    ['版がない', { ...wire, revisions: undefined }],
+    ['種類の版がない', { ...wire, revisions: { agv: 'b-1' } }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseFleet(value)).toThrow();
   });
@@ -63,16 +67,25 @@ describe('sendAgvTypeCommand', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(Response.json({ result: 'nameTaken' }));
     vi.stubGlobal('fetch', fetch);
-    await expect(sendAgvTypeCommand('', { kind: 'add', type }, 10_000)).resolves.toBe('nameTaken');
+    await expect(sendAgvTypeCommand('', { kind: 'add', type }, 'b-2', 10_000)).resolves.toBe('nameTaken');
     expect(fetch).toHaveBeenLastCalledWith('/agv-types', expect.objectContaining({
-      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'b-2' }),
     }));
     fetch.mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 }));
-    expect(agvTypeNotice(await sendAgvTypeCommand('', { kind: 'delete', id: 'small' }, 10_000))).toBe('AGV の種類を変更する権限がありません（何も変えていません）。表示を確かめてください。');
+    expect(agvTypeNotice(await sendAgvTypeCommand('', { kind: 'delete', id: 'small' }, 'b-2', 10_000))).toBe('AGV の種類を変更する権限がありません（何も変えていません）。表示を確かめてください。');
 
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 400 })));
-    await expect(sendAgvTypeCommand('', { kind: 'add', type }, 10_000)).resolves.toBe('failed');
+    await expect(sendAgvTypeCommand('', { kind: 'add', type }, 'b-2', 10_000)).resolves.toBe('failed');
+  });
+
+  it('読んだあとに、ほかの人が保存していたら（stale）、そう知らせる', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'stale' })));
+    const result = await sendAgvTypeCommand('', { kind: 'delete', id: 'small' }, 'b-2', 10_000);
+    expect(agvTypeNotice(result)).toBe('読んだあとに、ほかの人が AGV の種類を変えたので、保存しませんでした（何も変えていません）。表示は新しくなっています。確かめてから、もう一度直してください。');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'stale' })));
+    const registration = await sendAgvRegistrationCommand('', { kind: 'delete', id: 'AG0001' }, 'b-1', 10_000);
+    expect(agvRegistrationNotice(registration)).toBe('読んだあとに、ほかの人が AGV の登録を変えたので、保存しませんでした（何も変えていません）。表示は新しくなっています。確かめてから、もう一度直してください。');
   });
 });
 
@@ -83,9 +96,9 @@ describe('agvRegistrationRequest', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    const result = await sendAgvRegistrationCommand('', { kind: 'align', id: 'AG0001', type: null, carrier: 'X' }, 1000);
+    const result = await sendAgvRegistrationCommand('', { kind: 'align', id: 'AG0001', type: null, carrier: 'X' }, 'b-1', 1000);
     expect(fetch).toHaveBeenLastCalledWith('/agv-registrations/AG0001/align', expect.objectContaining({
-      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'b-1' }),
     }));
     expect(agvRegistrationNotice(result)).toBe('AGV の登録を変更する権限がありません（何も変えていません）。表示を確かめてください。');
   });

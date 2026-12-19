@@ -3,7 +3,7 @@ import { consumableCommandRequest, consumableNotice, sendConsumableCommand } fro
 
 describe('consumableCommandRequest（消耗品の操作を、サーバーの窓口へ送る形にする）', () => {
   it('ストッカーの設定は、品種ごとの個数と装置ごとの優先度を送る', () => {
-    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
+    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 2, priority: 1 }], revision: 'b-1' })).toEqual({
       path: '/devices/AA0001/stocker-setting',
       body: { counts: [{ variety: 'DR-5', count: 2, priority: 1 }] },
     });
@@ -16,6 +16,7 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
         device: 'BB0001',
         counts: [],
         places: [{ place: 1, priority: null, counts: [{ variety: 'DB-1', count: 2 }] }],
+        revision: 'b-1',
       }),
     ).toEqual({
       path: '/devices/BB0001/stocker-setting',
@@ -102,15 +103,24 @@ describe('sendConsumableCommand', () => {
     expect(consumableNotice('resetReplenishment', result)).toBe('補充の待ちを 0 に戻す権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
-  it('ストッカー設定は CSRF トークンを付け、権限不足を画面に伝える', async () => {
+  it('ストッカー設定は CSRF トークンと読んだときの版を付け、権限不足を画面に伝える', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [] }, 10_000);
+    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [], revision: 'b-1' }, 10_000);
     expect(fetch).toHaveBeenLastCalledWith('/devices/AA0001/stocker-setting', expect.objectContaining({
-      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'b-1' }),
     }));
     expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+
+  it('ストッカーの設定は、ほかの人が先に保存していたら stale を返す。ほかの操作には版を付けない', async () => {
+    respond(200, { result: 'stale' });
+    await expect(sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [], revision: 'b-1' }, 10_000)).resolves.toBe('stale');
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'requested' }));
+    vi.stubGlobal('fetch', fetch);
+    await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
+    expect(fetch.mock.lastCall?.[1].headers).not.toHaveProperty('X-FlowHub-Revision');
   });
 
   it('知らない結果、断られた、応答がないときは failed（やり直さない）', async () => {
@@ -129,7 +139,7 @@ describe('sendConsumableCommand', () => {
     expect(consumableNotice('ship', invalid)).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
 
     respond(404);
-    const unknown = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0009', counts: [] }, 10_000);
+    const unknown = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0009', counts: [], revision: 'b-1' }, 10_000);
     expect(consumableNotice('stockerSetting', unknown)).toBe('その装置が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
@@ -141,6 +151,7 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['correct', 'corrected', null],
     ['designate', 'designated', null],
     ['cancelDesignation', 'canceled', null],
+    ['stockerSetting', 'stale', '読んだあとに、ほかの人がストッカーの設定を変えたので、保存しませんでした（何も変えていません）。表示は新しくなっています。確かめてから、もう一度直してください。'],
     ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。'],
     ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした（何も変えていません）。表示を確かめてください。'],
     ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できるので、保存できませんでした（何も変えていません）。品種を選び直してください。'],

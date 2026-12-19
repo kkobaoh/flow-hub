@@ -64,6 +64,8 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
   emitUnreadable(kind: SnapshotKind): void;
   /** 消耗品の構成へ送られた操作。 */
   readonly configurationCommands: readonly ConfigurationCommand[];
+  /** 設定の保存（消耗品の構成、AGV の種類、AGV の登録）に添えられた版（送られた順）。 */
+  readonly settingRevisions: readonly string[];
   /** 消耗品の構成の操作の結果を決める（既定は saved）。 */
   respondToConfiguration(result: ConfigurationResult): void;
   /** 保存を頼まれたマップの下書き（読んだときの番号と、中身）。 */
@@ -168,6 +170,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   };
 
   const configurationCommands: ConfigurationCommand[] = [];
+  const settingRevisions: string[] = [];
   const workCommands: WorkCommand[] = [];
   const savedMapDrafts: { revision: number; draft: MapDraft }[] = [];
   let mapDraftLoad: MapDraftLoad | 'failed' = { revision: 0, savedAt: null, publishedVersion: 1, draft: demoMapDraft, heights: {} };
@@ -208,8 +211,9 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
     respondToAgvRegistrations(next) {
       agvRegistrationResult = next;
     },
-    operateAgvRegistrations(command) {
+    operateAgvRegistrations(command, revision) {
       agvRegistrationCommands.push(command);
+      settingRevisions.push(revision);
       const answer = agvRegistrationResult ?? (command.kind === 'delete' ? 'deleted' : 'saved');
       if (!holding) {
         return Promise.resolve(answer);
@@ -219,8 +223,9 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
     respondToAgvTypes(next) {
       agvTypeResult = next;
     },
-    operateAgvTypes(command) {
+    operateAgvTypes(command, revision) {
       agvTypeCommands.push(command);
+      settingRevisions.push(revision);
       const answer = agvTypeResult ?? (command.kind === 'delete' ? 'deleted' : 'saved');
       if (!holding) {
         return Promise.resolve(answer);
@@ -265,6 +270,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
       consumableResult = next;
     },
     configurationCommands,
+    settingRevisions,
     savedMapDrafts,
     respondToMapDraftLoad(next) {
       mapDraftLoad = next;
@@ -340,8 +346,9 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
       containerCommands.push(command);
       return Promise.resolve(containerResult ?? (command.kind === 'place' ? 'corrected' : 'saved'));
     },
-    operateConfiguration(command) {
+    operateConfiguration(command, revision) {
       configurationCommands.push(command);
+      settingRevisions.push(revision);
       const answer = configurationResult;
       if (!holding) {
         return Promise.resolve(answer);

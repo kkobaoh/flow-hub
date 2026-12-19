@@ -6,7 +6,7 @@ import { num, RowButtons, Table, useEditDialog, type TabProps } from './parts';
 /** 消耗品の種類のタブ（種類はサーバーのコードで決まる。加工の種類と運び方の設定を決める・変える）。 */
 export function KindTab({ data, context }: TabProps) {
   // 変える種類は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [open, setOpen] = useEditDialog(context, (id) => data.kinds.find((k) => k.id === id), (k) => k.id, (k) => k.name);
+  const [open, setOpen, save] = useEditDialog(context, (id) => data.kinds.find((k) => k.id === id), (k) => k.id, (k) => k.name);
   const editing = open?.target ?? null;
   return (
     <>
@@ -40,7 +40,7 @@ export function KindTab({ data, context }: TabProps) {
           onSave={(setup) => {
             const consumableKind = editing.id;
             setOpen(null);
-            context.operate({ kind: 'editKind', consumableKind, setup });
+            save({ kind: 'editKind', consumableKind, setup });
           }}
           onCancel={() => setOpen(null)}
         />

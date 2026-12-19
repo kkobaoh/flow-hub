@@ -18,7 +18,7 @@ import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type Ta
 export function StationTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [editing, setEditing] = useEditDialog(context, (id) => data.stations.find((x) => x.id === id), (x) => x.id);
+  const [editing, setEditing, save] = useEditDialog(context, (id) => data.stations.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const s = data.stations.find((x) => x.id === id);
     return s === undefined ? 'gone' : stationDeleteBlockedReason(s);
@@ -33,7 +33,7 @@ export function StationTab({ data, context }: TabProps) {
           options={STATION_SELECTIONS}
           unselected={false}
           disabled={!context.serverEnabled || !context.permissions.has('stationSelection')}
-          onChange={(rule) => context.operate({ kind: 'setStationSelection', rule: rule as StationSelection })}
+          onChange={(rule) => context.operate({ kind: 'setStationSelection', rule: rule as StationSelection }, context.revision)}
         />
         <p className="m-0 text-[13px] text-ink-muted">同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。</p>
       </div>
@@ -73,7 +73,7 @@ export function StationTab({ data, context }: TabProps) {
           onSave={(station) => {
             const adding = editing.target === null;
             setEditing(null);
-            context.operate({ kind: adding ? 'addStation' : 'editStation', station });
+            save({ kind: adding ? 'addStation' : 'editStation', station });
           }}
           onCancel={() => setEditing(null)}
         />

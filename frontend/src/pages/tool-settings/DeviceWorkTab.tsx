@@ -6,9 +6,9 @@ import { CarrierField, num, RowButtons, Table, type TabProps } from './parts';
 
 /**
  * 開いているダイアログ（ワークの設定を決める・変える、外す）。装置は ID だけ持ち、描くたびと送るときに今の様子から引き直す
- * （決めるか変えるかも、送るときの設定のあるなしで決める）。
+ * （決めるか変えるかも、送るときの設定のあるなしで決める）。revision は、開いたときのタブの版（送るときに添える）。
  */
-type Dialog = { readonly kind: 'edit' | 'remove'; readonly device: string };
+type Dialog = { readonly kind: 'edit' | 'remove'; readonly device: string; readonly revision: string };
 
 /** 装置のワークのタブ（ワークの形ごとの運ぶキャリアの種類と、装置ごとのワークの設定）。 */
 export function DeviceWorkTab({ data, context }: TabProps) {
@@ -49,14 +49,14 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           missing="まだ決めていないので、フレームに載っているワークを運べません。"
           current={data.workCarriers.framed}
           disabled={!serverEnabled || !canEdit}
-          onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'framed', carrier })}
+          onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'framed', carrier }, context.revision)}
         />
         <CarrierField
           label="そのまま搬送するワークを運ぶキャリアの種類"
           missing="まだ決めていないので、そのまま搬送するワークを運べません。"
           current={data.workCarriers.bare}
           disabled={!serverEnabled || !canEdit}
-          onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'bare', carrier })}
+          onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'bare', carrier }, context.revision)}
         />
       </div>
       <Table
@@ -78,7 +78,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
               <td className="px-3 py-1.5">
                 {setting === null ? (
                   <RowActions reason={null}>
-                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => setDialog({ kind: 'edit', device: d.id })} className={plainButton}>
+                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => setDialog({ kind: 'edit', device: d.id, revision: context.revision })} className={plainButton}>
                       決める
                     </button>
                   </RowActions>
@@ -86,10 +86,10 @@ export function DeviceWorkTab({ data, context }: TabProps) {
                   <RowButtons
                     context={context}
                     reason={null}
-                    onChange={() => setDialog({ kind: 'edit', device: d.id })}
+                    onChange={() => setDialog({ kind: 'edit', device: d.id, revision: context.revision })}
                     onDelete={null}
                     extra={
-                      <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => setDialog({ kind: 'remove', device: d.id })} className={plainButton}>
+                      <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => setDialog({ kind: 'remove', device: d.id, revision: context.revision })} className={plainButton}>
                         外す
                       </button>
                     }
@@ -106,8 +106,10 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           target={editingSetting}
           onSave={(setting) => {
             const adding = editingSetting === null;
+            const revision = dialog?.revision;
+            if (revision === undefined) return;
             close();
-            context.operate({ kind: adding ? 'addDeviceWork' : 'editDeviceWork', setting });
+            context.operate({ kind: adding ? 'addDeviceWork' : 'editDeviceWork', setting }, revision);
           }}
           onCancel={close}
         />
@@ -121,9 +123,9 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           blocked={removeBlocked}
           onConfirm={() => {
             if (removeBlocked !== null) return;
-            const device = dialog.device;
+            const { device, revision } = dialog;
             close();
-            context.operate({ kind: 'deleteDeviceWork', device });
+            context.operate({ kind: 'deleteDeviceWork', device }, revision);
           }}
           onCancel={close}
         />

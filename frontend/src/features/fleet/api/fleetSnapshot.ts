@@ -1,4 +1,5 @@
-import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
+import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
 import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvs';
@@ -12,7 +13,15 @@ export interface FleetSnapshot extends Versioned {
   readonly defaults: ChargeDefaults;
   /** AGV に付けられるキャリアの種類（加工の種類にあるもの）。 */
   readonly carriers: readonly string[];
+  /** 版（agv：AGV の登録、agvType：AGV の種類。保存するときに、読んだときの版を添える。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly revisions: Revisions<FleetTab>;
 }
+
+/** AGV と AGV の種類の登録の画面で、版を持つ単位（サーバーの SettingsRevisions.FleetTabs と同じ名前）。 */
+const FLEET_TABS = ['agv', 'agvType'] as const;
+
+/** AGV と AGV の種類の登録の画面で、版を持つ単位。 */
+export type FleetTab = (typeof FLEET_TABS)[number];
 
 const CONTROLS: readonly ControlStatus[] = ['auto', 'assignmentPaused', 'manual', 'locked', 'detached'];
 const REGISTRATIONS: readonly Registration[] = ['both', 'trafficOnly', 'dispatchOnly', 'unconfigured'];
@@ -84,6 +93,7 @@ export function parseFleet(value: unknown): FleetSnapshot {
     }),
     defaults: { chargeAt: number(value.defaults.chargeAt, '充電に向かう残量の既定値'), resumeAt: number(value.defaults.resumeAt, '割り当てに戻す残量の既定値') },
     carriers: value.carriers.map((c: unknown) => text(c, 'キャリアの種類')),
+    revisions: parseRevisions(value.revisions, FLEET_TABS, 'AGV と AGV の種類の登録'),
   };
 }
 
@@ -99,9 +109,10 @@ export type AgvRegistrationCommand =
 /**
  * AGV の登録の操作の結果（サーバーの AgvRegistrationEndpoints と同じ言葉）。
  * - saved・deleted：受け付けた。idTaken・notFound・notDetached・loaded：断った（何も変えていない）。
+ * - stale：読んだあとに、ほかの人が AGV の登録を保存していた（何も変えていない）。
  * - failed：片方の DB に書けず元に戻した、応答がない、または思わない応答（やり直さない）。
  */
-export type AgvRegistrationResult = 'saved' | 'deleted' | 'idTaken' | 'notFound' | 'notDetached' | 'loaded' | 'failed' | Rejection;
+export type AgvRegistrationResult = 'saved' | 'deleted' | 'idTaken' | 'notFound' | 'notDetached' | 'loaded' | 'stale' | 'failed' | Rejection;
 
 export function agvRegistrationRequest(command: AgvRegistrationCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   const base = `/agv-registrations/${encodeURIComponent(command.id)}`;
@@ -119,10 +130,18 @@ export function agvRegistrationRequest(command: AgvRegistrationCommand): { reado
   }
 }
 
-/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendAgvRegistrationCommand(baseUrl: string, command: AgvRegistrationCommand, timeoutMs: number): Promise<AgvRegistrationResult> {
+/**
+ * 操作を送る。revision は、AGV の登録の読んだときの版（ダイアログは開いたときの版）。
+ * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
+ */
+export async function sendAgvRegistrationCommand(baseUrl: string, command: AgvRegistrationCommand, revision: string, timeoutMs: number): Promise<AgvRegistrationResult> {
   const { path, body } = agvRegistrationRequest(command);
-  return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'notFound', 'notDetached', 'loaded', 'failed']);
+  return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'notFound', 'notDetached', 'loaded', 'stale', 'failed'], revisionHeader(revision));
+}
+
+/** 読んだあとに、ほかの人が保存していたときの知らせ。what は「AGV の登録」など。 */
+function staleText(what: string): string {
+  return refusalNotice(`読んだあとに、ほかの人が ${what}を変えたので、保存しませんでした`, '表示は新しくなっています。確かめてから、もう一度直してください。');
 }
 
 /** 画面に出す、AGV の登録の操作の結果の知らせ（受け付けたときは null）。 */
@@ -143,6 +162,8 @@ export function agvRegistrationNotice(result: AgvRegistrationResult): string | n
       return invalidText();
     case 'loaded':
       return 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。';
+    case 'stale':
+      return staleText('AGV の登録');
     case 'failed':
       return '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。';
     default:
@@ -156,9 +177,10 @@ export type AgvTypeCommand = { readonly kind: 'add' | 'edit'; readonly type: Agv
 /**
  * 操作の結果（サーバーの FleetEndpoints と同じ言葉）。
  * - saved・deleted：受け付けた。idTaken・nameTaken・notFound・inUse：断った（何も変えていない）。
+ * - stale：読んだあとに、ほかの人が AGV の種類を保存していた（何も変えていない）。
  * - failed：片方の DB に書けず元に戻した、応答がない、または思わない応答（やり直さない）。
  */
-export type AgvTypeCommandResult = 'saved' | 'deleted' | 'idTaken' | 'nameTaken' | 'notFound' | 'inUse' | 'failed' | Rejection;
+export type AgvTypeCommandResult = 'saved' | 'deleted' | 'idTaken' | 'nameTaken' | 'notFound' | 'inUse' | 'stale' | 'failed' | Rejection;
 
 export function agvTypeCommandRequest(command: AgvTypeCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   switch (command.kind) {
@@ -173,10 +195,13 @@ export function agvTypeCommandRequest(command: AgvTypeCommand): { readonly path:
   }
 }
 
-/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendAgvTypeCommand(baseUrl: string, command: AgvTypeCommand, timeoutMs: number): Promise<AgvTypeCommandResult> {
+/**
+ * 操作を送る。revision は、AGV の種類の読んだときの版（ダイアログは開いたときの版）。
+ * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
+ */
+export async function sendAgvTypeCommand(baseUrl: string, command: AgvTypeCommand, revision: string, timeoutMs: number): Promise<AgvTypeCommandResult> {
   const { path, body } = agvTypeCommandRequest(command);
-  return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'nameTaken', 'notFound', 'inUse', 'failed']);
+  return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'nameTaken', 'notFound', 'inUse', 'stale', 'failed'], revisionHeader(revision));
 }
 
 /** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
@@ -195,6 +220,8 @@ export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
       return 'その種類は、もうありません（何も変えていません）。表示を確かめてください。';
     case 'inUse':
       return 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。';
+    case 'stale':
+      return staleText('AGV の種類');
     case 'invalid':
       return invalidText();
     case 'failed':

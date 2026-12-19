@@ -12,6 +12,8 @@ import type { ServerMessage } from '../../../features/alarm/api/messages';
 import type { ContainerData } from '../../../features/tool/api/containers';
 import type { MapDraft } from '../../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../../features/routing/api/mapDraft';
+import type { ConfigurationTab } from '../../../features/tool/api/configurationSnapshot';
+import type { FleetTab } from '../../../features/fleet/api/fleetSnapshot';
 import { sampleEquipment, sampleLayout } from '../../demo/sampleLayout';
 
 /**
@@ -66,6 +68,16 @@ export interface MockWorld {
   nextMessage: number;
   /** 消耗品の入れ物（消耗品のスタンダード）。スタンダードでなければ、空。 */
   containers: ContainerData[];
+  /** 設定のタブごとの版の数（変えるたびに進む。ないタブは 0。サーバーの SettingsRevisions と同じ決まり）。 */
+  revisions: Partial<Record<SettingsTab, number>>;
+}
+
+/** 版を持つ設定のタブ（消耗品の構成の各タブ、AGV の登録、AGV の種類、ストッカーの設定）。 */
+export type SettingsTab = ConfigurationTab | FleetTab | 'stocker';
+
+/** そのタブの今の版（様子に添えて送り、保存のときに比べる）。 */
+export function revisionOf(world: MockWorld, tab: SettingsTab): string {
+  return `mock-${world.revisions[tab] ?? 0}`;
 }
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
@@ -355,6 +367,7 @@ function createIntegratedWorld(): MockWorld {
     ],
     nextMessage: 2,
     containers: [],
+    revisions: {},
   };
 
   function base(id: string, variety: string | null): ConsumableData {

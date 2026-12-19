@@ -134,7 +134,7 @@ flowchart LR
 | `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
 | `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成は `pages/tool-settings/` にタブごとの部品）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
 | `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts` の「保存できない理由」、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
-| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`utils/`。 | `features/`（参照しません） |
+| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
 
 - `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
@@ -285,7 +285,7 @@ flowchart LR
 - 図は、最初から用意する4つのロールです（`features/auth/permissions.ts` の `initialRoles`）。上のロールは、下のロールができることもできます（運用は閲覧のみの、保守は運用の、管理者は保守のぶんを含む）。閲覧のみも、設定の画面を開いて見ることはできます。
 - ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
-- 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
+- 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` と、添えるタブの版を `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。版は、ダイアログでは開いたとき（`useEditDialog`・`useDeleteConfirm` が覚える）、その場で決める操作では押したときのものです。
 - 入庫したワークへの指定を、画面でするか（「指定する」を出すか）は、サーバーが送る `works` の `screenDesignation`（`onScreen`・`byHost`・`standingIn`）で決めます（`WorksPage` の `screenDesignation`。設定の `designationSource` では決めません）。
   - `byHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
   - 読み方は `worksSnapshot.ts` の `parseWorks` です。項目がない（項目を足す前のサーバー）ときは、`designationSource` から今までどおりに決め（`standingIn` にはしません）、`designationSource` と食い違う値は、読めない様子（例外）にします。

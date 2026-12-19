@@ -71,8 +71,13 @@ export interface TabContext {
   readonly serverEnabled: boolean;
   /** 断られた理由など、表の上に出す知らせ。 */
   readonly notice: ReactNode;
-  /** 操作をサーバーへ送る（送っているあいだは押せなくし、断られたら理由を知らせに出す）。 */
-  readonly operate: (command: ConfigurationCommand) => void;
+  /**
+   * 今のタブの、今出ている版（docs/domain/system.md「設定を2人が同時に保存したとき」）。
+   * その場で決める操作（選び方、キャリアの種類など）は、押したときのこの版を添える。ダイアログは、開いたときの版を覚えて添える。
+   */
+  readonly revision: string;
+  /** 操作を、読んだときの版（revision）を添えてサーバーへ送る（送っているあいだは押せなくし、断られたら理由を知らせに出す）。 */
+  readonly operate: (command: ConfigurationCommand, revision: string) => void;
   /** 送らずにやめたわけなど、表の上に出す知らせを出す。 */
   readonly inform?: (text: string) => void;
 }
@@ -180,12 +185,13 @@ export type DeleteCheck = 'gone' | string | null;
  * 消す前に確かめる。ask で確かめる画面を開き（what は消すものの種類、name は名前）、確かめたら command を送る。
  * 消すパーミッションがあって、送れるときだけ開く。開いたあとに送れなくなったら、実行を押せなくして理由を出す。
  * check は、描くたびに今の様子から引き直す（なくなっていたら閉じて知らせる）。
+ * 送るときは、開いたときのタブの版を添える（開いているあいだにほかの人がタブを変えていたら、サーバーが断る）。
  */
 export function useDeleteConfirm(
   context: TabContext,
   check: (name: string) => DeleteCheck = () => null,
 ): { readonly ask: (what: string, name: string, command: ConfigurationCommand) => void; readonly dialog: ReactNode } {
-  const [pending, setPending] = useState<{ readonly what: string; readonly name: string; readonly command: ConfigurationCommand } | null>(null);
+  const [pending, setPending] = useState<{ readonly what: string; readonly name: string; readonly command: ConfigurationCommand; readonly revision: string } | null>(null);
   const close = () => setPending(null);
   const now = pending === null ? null : check(pending.name);
   const gone = pending !== null && now === 'gone' ? pending.name : null;
@@ -211,7 +217,7 @@ export function useDeleteConfirm(
       blocked={blocked}
       onConfirm={() => {
         if (blocked !== null) return;
-        context.operate(pending.command);
+        context.operate(pending.command, pending.revision);
         close();
       }}
       onCancel={close}
@@ -219,7 +225,7 @@ export function useDeleteConfirm(
   );
   return {
     ask: (what, name, command) => {
-      if (context.actions.canDelete && context.serverEnabled) setPending({ what, name, command });
+      if (context.actions.canDelete && context.serverEnabled) setPending({ what, name, command, revision: context.revision });
     },
     dialog,
   };
@@ -232,14 +238,15 @@ export type Editing<T> = { readonly target: T | null } | null;
  * 加える・変える入力の画面を開く。変える相手は key（と、なくなったときの知らせに使う開いたときの名前）だけ持ち、
  * 描くたびと送るときに、今届いている様子から引き直す（開いた時点の写しで送らない。確かめる画面と同じ決まり）。
  * 変える相手がなくなっていたら、送らずに閉じて知らせる。入れた値は、入力の画面が持っているので、引き直しても残る。
+ * 開いたときのタブの版を覚え、返す operate で、その版を添えて送る（開いているあいだにほかの人がタブを変えていたら、サーバーが断る）。
  */
 export function useEditDialog<T>(
   context: TabContext,
   find: (key: string) => T | undefined,
   keyOf: (target: T) => string,
   labelOf: (target: T) => string = keyOf,
-): readonly [Editing<T>, (next: Editing<T>) => void] {
-  const [open, setOpen] = useState<{ readonly target: { readonly key: string; readonly label: string } | null } | null>(null);
+): readonly [Editing<T>, (next: Editing<T>) => void, (command: ConfigurationCommand) => void] {
+  const [open, setOpen] = useState<{ readonly target: { readonly key: string; readonly label: string } | null; readonly revision: string } | null>(null);
   const current = open?.target == null ? undefined : find(open.target.key);
   const gone = open?.target != null && current === undefined ? open.target.label : null;
   const { inform } = context;
@@ -251,8 +258,14 @@ export function useEditDialog<T>(
     }
   }, [gone, inform]);
   const editing: Editing<T> = open === null ? null : open.target === null ? { target: null } : current === undefined ? null : { target: current };
-  const set = (next: Editing<T>) => setOpen(next === null ? null : { target: next.target === null ? null : { key: keyOf(next.target), label: labelOf(next.target) } });
-  return [editing, set];
+  const set = (next: Editing<T>) =>
+    setOpen(next === null ? null : { target: next.target === null ? null : { key: keyOf(next.target), label: labelOf(next.target) }, revision: context.revision });
+  // 開いていないときに送ることはない（呼ぶ側の誤り）
+  const operate = (command: ConfigurationCommand) => {
+    if (open === null) throw new Error('入力の画面を開いていないのに、送ろうとしました。');
+    context.operate(command, open.revision);
+  };
+  return [editing, set, operate];
 }
 
 /** 運ぶキャリアの種類（1つだけ。プレート、ワークの形ごと）。入れて「決める」で保存する。missing は、まだ決めていないときの知らせ。 */

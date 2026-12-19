@@ -93,8 +93,8 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.operateWorks({ kind: 'designate', work: 'W-0201', recipe: 'R-STD', size: '12インチ', priority: null })).toBe('hostRole');
     expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('hostRole');
     expect(await link.operateWorks({ kind: 'retryProcessing', work: 'W-0201' })).toBe('hostRole');
-    expect(await link.operateConfiguration({ kind: 'deleteRecipe', id: 'R-STD' })).toBe('hostRole');
-    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('hostRole');
+    expect(await link.operateConfiguration({ kind: 'deleteRecipe', id: 'R-STD' }, last('onConfiguration').revisions.recipe)).toBe('hostRole');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' }, last('onConfiguration').revisions.recipe)).toBe('hostRole');
 
     expect(await link.operateWorks({ kind: 'place', work: 'W-0201', place: { kind: 'loader', serialNumber: 'LD0001' } })).toBe('notAbnormal');
     expect(await link.operateWorks({ kind: 'place', work: 'W-0202', place: { kind: 'device', serialNumber: 'BB0001' } })).toBe('corrected');
@@ -102,10 +102,10 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   });
 
   it('上位とつながないインテグレーテッドの見本は、入庫の指定をするもとを「上位」にするのを断り、「画面」にはできる', async () => {
-    const { link } = connect(createMockWorld());
+    const { link, last } = connect(createMockWorld());
 
-    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('noHostLink');
-    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'screen' })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' }, last('onConfiguration').revisions.recipe)).toBe('noHostLink');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'screen' }, last('onConfiguration').revisions.recipe)).toBe('saved');
   });
 
   it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（hostRequested）、取りやめは受ける', async () => {
@@ -207,9 +207,9 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('AGV を加えると切り離しから始まり、種類を消すのは使う AGV があれば断る', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AG0009', type: 'standard', carrier: 'tool-carrier' })).toBe('saved');
+    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AG0009', type: 'standard', carrier: 'tool-carrier' }, last('onFleet').revisions.agv)).toBe('saved');
     expect(last('onFleet').entries.find((e) => e.id === 'AG0009')?.control).toBe('detached');
-    expect(await link.operateAgvTypes({ kind: 'delete', id: 'standard' })).toBe('inUse');
+    expect(await link.operateAgvTypes({ kind: 'delete', id: 'standard' }, last('onFleet').revisions.agvType)).toBe('inUse');
   });
 
   it('切り離しから位置を指定して戻すと、そのパネルに出る', async () => {
@@ -247,18 +247,43 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('消耗品の構成で、品種を加えて、使われている品種は消せない', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'grinderWheel' })).toBe('saved');
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'dicingBlade' })).toBe('notFound');
-    expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' })).toBe('inUse');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'grinderWheel' }, last('onConfiguration').revisions.variety)).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'dicingBlade' }, last('onConfiguration').revisions.variety)).toBe('notFound');
+    expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' }, last('onConfiguration').revisions.variety)).toBe('inUse');
 
     expect(last('onConfiguration').varieties.map((v) => v.name)).toContain('DR-9');
+  });
+
+  it('設定は、読んだときの版を添えて保存する。変えたらそのタブの版が進み、古い版での保存は何も変えずに stale で断る', async () => {
+    const { link, last } = connect();
+    const read = last('onConfiguration').revisions;
+
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'grinderWheel' }, read.variety)).toBe('saved');
+    expect(last('onConfiguration').revisions.variety).not.toBe(read.variety);
+    // ほかのタブの版は進まない（タブごとに1つ）
+    expect(last('onConfiguration').revisions.device).toBe(read.device);
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'grinderWheel' }, read.variety)).toBe('stale');
+    expect(last('onConfiguration').varieties.map((v) => v.name)).not.toContain('DR-10');
+    // 断った保存では、版は進まない
+    const now = last('onConfiguration').revisions.variety;
+    expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' }, now)).toBe('inUse');
+    expect(last('onConfiguration').revisions.variety).toBe(now);
+
+    const fleet = last('onFleet').revisions;
+    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AG0009', type: 'standard', carrier: 'tool-carrier' }, fleet.agv)).toBe('saved');
+    expect(await link.operateAgvRegistrations({ kind: 'delete', id: 'AG0009' }, fleet.agv)).toBe('stale');
+    expect(last('onFleet').revisions.agvType).toBe(fleet.agvType);
+
+    const stocker = last('onEquipment').revisions.stocker;
+    expect(await link.operateConsumables({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }], revision: stocker })).toBe('saved');
+    expect(await link.operateConsumables({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 2, priority: null }], revision: stocker })).toBe('stale');
   });
 
   it('装置の入れるスロットの優先順位を変えられる', async () => {
     const { link, last } = connect();
 
     const slotRanks = [{ stocker: 1, slot: 2, rank: 1 }];
-    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'CC0001', panel: 'SP', slots: [2], slotRanks, platePlaces: 0, kind: '' } })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'CC0001', panel: 'SP', slots: [2], slotRanks, platePlaces: 0, kind: '' } }, last('onConfiguration').revisions.device)).toBe('saved');
 
     expect(last('onConfiguration').devices.find((d) => d.id === 'CC0001')?.ranks).toEqual(slotRanks);
   });

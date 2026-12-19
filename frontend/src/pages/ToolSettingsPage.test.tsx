@@ -5,6 +5,7 @@ import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, 
 import { ToolSettingsPage, type ToolSettingsPageProps } from './ToolSettingsPage';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import { initialRoles } from '../features/auth/permissions';
+import { configurationRevisions } from '../testing/revisions';
 
 const processKinds: ProcessKind[] = [{ name: '[加工A]' }, { name: '[加工B]' }];
 const kinds: ConsumableKindConfig[] = [
@@ -184,6 +185,7 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
+      revisions={configurationRevisions}
       onOperate={operateWith(handlers, (pageOverrides.varieties as readonly Variety[] | undefined) ?? varieties)}
       {...pageOverrides}
       {...more}
@@ -766,6 +768,21 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     const viewer = setup({ permissions: new Set(['stationEdit']) });
     click(tab(viewer.container, 'ステーション'));
     expect(select(viewer.container, '届ける元のステーションの選び方').disabled).toBe(true);
+  });
+
+  it('開いているタブの版を添えて送る（その場で決める操作は、押したときに出ている版）', async () => {
+    const onOperate = vi.fn(() => Promise.resolve<string | null>(null));
+    const { container, rerender, page } = setup();
+    rerender(page({ onOperate }));
+    click(tab(container, 'ステーション'));
+    rerender(page({ onOperate, revisions: { ...configurationRevisions, station: 'r-station-2' } }));
+
+    await act(async () => {
+      change(select(container, '届ける元のステーションの選び方'), 'oldest');
+      await Promise.resolve();
+    });
+
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'setStationSelection', rule: 'oldest' }, 'r-station-2');
   });
 
   it('ステーションの一覧に、扱える消耗品の種類の名前を出す', () => {

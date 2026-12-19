@@ -34,10 +34,12 @@ export interface DevicesPageProps {
   /** サーバーとつながっていない（操作を送れない）。 */
   readonly offline: boolean;
   readonly onSelect: (id: EquipmentId) => void;
-  /** 設定を保存する。受け付けたら null、断られたら理由の文を返す。 */
-  readonly onSaveSetting: (id: EquipmentId, setting: readonly SavedRow[]) => Promise<string | null>;
-  /** 置き場所ごとの設定を保存する（品種ごとの設定は、いまのまま送る）。受け付けたら null、断られたら理由の文を返す。 */
-  readonly onSavePlaces: (id: EquipmentId, setting: readonly SavedRow[], places: readonly SavedPlace[]) => Promise<string | null>;
+  /** ストッカーの設定の今の版（すべての装置で1つ。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly stockerRevision: string;
+  /** 設定を保存する。revision は、設定を変え始めたときの版。受け付けたら null、断られたら理由の文を返す。 */
+  readonly onSaveSetting: (id: EquipmentId, setting: readonly SavedRow[], revision: string) => Promise<string | null>;
+  /** 置き場所ごとの設定を保存する（品種ごとの設定は、いまのまま送る。revision は、変え始めたときの版）。受け付けたら null、断られたら理由の文を返す。 */
+  readonly onSavePlaces: (id: EquipmentId, setting: readonly SavedRow[], places: readonly SavedPlace[], revision: string) => Promise<string | null>;
   /** 置き場所の「確かめてください」を、確かめたことにする（確かめる画面で選んだあと）。受け付けたら null、断られたら理由の文を返す。 */
   readonly onResolvePlaceCheck: (id: EquipmentId, place: number) => Promise<string | null>;
 }
@@ -50,7 +52,7 @@ const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
-export function DevicesPage({ devices, selected, varieties, permissions, offline, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
+export function DevicesPage({ devices, selected, varieties, permissions, offline, stockerRevision, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
   const device = chooseDevice(devices, selected);
   if (device === null) {
     return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
@@ -76,7 +78,15 @@ export function DevicesPage({ devices, selected, varieties, permissions, offline
       </label>
       <Inside key={`${device.id}-inside`} device={device} permissions={permissions} offline={offline} onResolveCheck={(place) => onResolvePlaceCheck(device.id, place)} />
       {(slotCapacity(device) > 0 || device.setting.length > 0) && (
-        <SettingSection key={device.id} device={device} varieties={varieties} permissions={permissions} offline={offline} onSave={(rows) => onSaveSetting(device.id, rows)} />
+        <SettingSection
+          key={device.id}
+          device={device}
+          varieties={varieties}
+          permissions={permissions}
+          offline={offline}
+          revision={stockerRevision}
+          onSave={(rows, revision) => onSaveSetting(device.id, rows, revision)}
+        />
       )}
       {device.places.length > 0 && (
         <PlaceSettingSection
@@ -85,7 +95,8 @@ export function DevicesPage({ devices, selected, varieties, permissions, offline
           varieties={varieties}
           permissions={permissions}
           offline={offline}
-          onSave={(places) => onSavePlaces(device.id, toSaved(draftOf(device.setting)), places)}
+          revision={stockerRevision}
+          onSave={(places, revision) => onSavePlaces(device.id, toSaved(draftOf(device.setting)), places, revision)}
         />
       )}
     </>
@@ -294,15 +305,21 @@ function SettingSection({
   varieties,
   permissions,
   offline,
+  revision,
   onSave,
 }: {
   readonly device: DeviceInside;
   readonly varieties: readonly string[];
   readonly permissions: Permissions;
   readonly offline: boolean;
-  readonly onSave: (rows: readonly SavedRow[]) => Promise<string | null>;
+  /** ストッカーの設定の今の版。 */
+  readonly revision: string;
+  /** 保存する（revision は、変え始めたときの版）。 */
+  readonly onSave: (rows: readonly SavedRow[], revision: string) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState<DraftRow[] | null>(null);
+  // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
+  const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -312,7 +329,7 @@ function SettingSection({
     setSaving(true);
     setNotice(null);
     try {
-      const refused = await onSave(rows);
+      const refused = await onSave(rows, opened);
       if (refused === null) {
         setDraft(null);
       } else {
@@ -337,7 +354,10 @@ function SettingSection({
           ストッカーの設定
         </h2>
         {draft === null && (
-          <button type="button" disabled={blocked !== null} onClick={() => setDraft(draftOf(device.setting))} className={plainButton}>
+          <button type="button" disabled={blocked !== null} onClick={() => {
+              setOpened(revision);
+              setDraft(draftOf(device.setting));
+            }} className={plainButton}>
             設定を変える（段取り替え）
           </button>
         )}
@@ -499,15 +519,21 @@ function PlaceSettingSection({
   varieties,
   permissions,
   offline,
+  revision,
   onSave,
 }: {
   readonly device: DeviceInside;
   readonly varieties: readonly string[];
   readonly permissions: Permissions;
   readonly offline: boolean;
-  readonly onSave: (places: readonly SavedPlace[]) => Promise<string | null>;
+  /** ストッカーの設定の今の版。 */
+  readonly revision: string;
+  /** 保存する（revision は、変え始めたときの版）。 */
+  readonly onSave: (places: readonly SavedPlace[], revision: string) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState<PlaceDraft[] | null>(null);
+  // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
+  const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState<Readonly<Record<number, string>>>({});
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -523,7 +549,7 @@ function PlaceSettingSection({
     setSaving(true);
     setNotice(null);
     try {
-      const refused = await onSave(places);
+      const refused = await onSave(places, opened);
       if (refused === null) {
         setDraft(null);
       } else {
@@ -541,7 +567,10 @@ function PlaceSettingSection({
           ストッカーの設定（置き場所ごと）
         </h2>
         {draft === null && (
-          <button type="button" disabled={blocked !== null} onClick={() => setDraft(placeDraftOf(device.places))} className={plainButton}>
+          <button type="button" disabled={blocked !== null} onClick={() => {
+              setOpened(revision);
+              setDraft(placeDraftOf(device.places));
+            }} className={plainButton}>
             置き場所の設定を変える（段取り替え）
           </button>
         )}

@@ -5,6 +5,7 @@ import { change, click, render } from '../testing/render';
 import type { AgvEntry, AgvType } from '../features/fleet/agvs';
 import { FleetPage, type FleetPageProps } from './FleetPage';
 import { initialRoles } from '../features/auth/permissions';
+import { fleetRevisions } from '../testing/revisions';
 
 const entries: AgvEntry[] = [
   { id: agvId('AG0001'), type: 'type-a', carrier: '[キャリアA]', control: 'auto', registration: 'both' },
@@ -29,6 +30,7 @@ function setup(overrides: Partial<FleetPageProps> = {}) {
   };
   const view = render(
     <FleetPage
+      revisions={fleetRevisions}
       entries={entries}
       types={types}
       carriers={['[キャリアA]', '[キャリアB]']}
@@ -66,7 +68,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     click(byText(agvRow(container, 'AG0002'), '消す'));
     const confirm = () => container.querySelector('[role="alertdialog"]')!;
     const page = (o: Partial<FleetPageProps>) => (
-      <FleetPage entries={entries} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} {...o} />
+      <FleetPage revisions={fleetRevisions} entries={entries} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} {...o} />
     );
 
     rerender(page({ entries: entries.map((e) => (e.id === 'AG0002' ? { ...e, control: 'auto' } : e)) }));
@@ -87,7 +89,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     click(byText(agvRow(container, id), open));
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
-    rerender(<FleetPage entries={entries.filter((e) => e.id !== id)} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
+    rerender(<FleetPage revisions={fleetRevisions} entries={entries.filter((e) => e.id !== id)} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     expect(container.textContent).toContain(text);
@@ -99,7 +101,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     const { container, rerender, ...handlers } = setup();
     click(byText(typeRow(container, '[種類B]'), '変える'));
     change(dialog(container).querySelector<HTMLInputElement>('input[aria-label="前進の速さ"]')!, '900');
-    const page = (t: AgvType[]) => <FleetPage entries={entries} types={t} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />;
+    const page = (t: AgvType[]) => <FleetPage revisions={fleetRevisions} entries={entries} types={t} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />;
 
     // ほかの画面で名前だけ変えられた：入力は残し、見出しは今の名前で出す
     rerender(page([types[0]!, { ...types[1]!, name: '[種類B2]' }]));
@@ -117,7 +119,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     const { container, rerender, ...handlers } = setup();
     click(byText(typeRow(container, '[種類B]'), '消す'));
 
-    rerender(<FleetPage entries={entries} types={types.slice(0, 1)} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
+    rerender(<FleetPage revisions={fleetRevisions} entries={entries} types={types.slice(0, 1)} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
 
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
     expect(container.textContent).toContain('[種類B] は、もう種類にありません（ほかの画面で消されたかもしれません）。消しませんでした。');
@@ -145,7 +147,30 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onAddAgv).toHaveBeenCalledWith({ id: 'AG0005', type: 'type-b', carrier: '[キャリアB]' });
+    expect(onAddAgv).toHaveBeenCalledWith({ id: 'AG0005', type: 'type-b', carrier: '[キャリアB]' }, 'r-agv');
+  });
+
+  it('AGV と種類の画面は、開いたあとに新しい版が届いても、開いたときの版を添えて送る', async () => {
+    const { container, rerender, ...handlers } = setup();
+    const page = (revisions: FleetPageProps['revisions']) => (
+      <FleetPage revisions={revisions} entries={entries} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />
+    );
+    click(byText(agvRow(container, 'AG0002'), '消す'));
+    rerender(page({ agv: 'r-agv-2', agvType: 'r-agvType-2' }));
+    await act(async () => {
+      click(byText(container.querySelector('[role="alertdialog"]')!, 'AGV を消す'));
+      await Promise.resolve();
+    });
+    expect(handlers.onDeleteAgv).toHaveBeenCalledWith('AG0002', 'r-agv');
+
+    // 開き直したら、そのときの版
+    click(byText(typeRow(container, '[種類B]'), '消す'));
+    rerender(page({ agv: 'r-agv-3', agvType: 'r-agvType-3' }));
+    await act(async () => {
+      click(byText(container.querySelector('[role="alertdialog"]')!, '種類を消す'));
+      await Promise.resolve();
+    });
+    expect(handlers.onDeleteType).toHaveBeenCalledWith('type-b', 'r-agvType-2');
   });
 
   it('切り離しでない AGV は、変えたり消したりできず、理由を出す', () => {
@@ -165,7 +190,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onDeleteAgv).toHaveBeenCalledWith('AG0002');
+    expect(onDeleteAgv).toHaveBeenCalledWith('AG0002', 'r-agv');
   });
 
   it('登録が食い違っている AGV は、足りない側の項目を入れてそろえる', async () => {
@@ -179,7 +204,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onAlignAgv).toHaveBeenCalledWith('AG0004', { type: 'type-a', carrier: '[キャリアA]' });
+    expect(onAlignAgv).toHaveBeenCalledWith('AG0004', { type: 'type-a', carrier: '[キャリアA]' }, 'r-agv');
   });
 
   it('種類を加える：ID と名前を入れ、充電の値は空なら既定値で埋める', async () => {
@@ -199,7 +224,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onSaveType).toHaveBeenCalledWith(null, { id: 'type-c', name: '[種類C]', forward: 900, backward: 450, rotation: 40, chargeAt: 20, resumeAt: 80, special: true });
+    expect(onSaveType).toHaveBeenCalledWith(null, { id: 'type-c', name: '[種類C]', forward: 900, backward: 450, rotation: 40, chargeAt: 20, resumeAt: 80, special: true }, 'r-agvType');
   });
 
   it('種類を変える：ID は変えられず、名前と値を変えて保存する', async () => {
@@ -215,7 +240,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onSaveType).toHaveBeenCalledWith('type-b', { id: 'type-b', name: '[種類B2]', forward: 800, backward: 400, rotation: 30, chargeAt: 25, resumeAt: 85, special: true });
+    expect(onSaveType).toHaveBeenCalledWith('type-b', { id: 'type-b', name: '[種類B2]', forward: 800, backward: 400, rotation: 30, chargeAt: 25, resumeAt: 85, special: true }, 'r-agvType');
   });
 
   it('サーバーが断ったら、理由を出す', async () => {
@@ -243,7 +268,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       await Promise.resolve();
     });
 
-    expect(onChangeAgv).toHaveBeenCalledWith('AG0009', { type: 'type-b', carrier: '[キャリアA]' });
+    expect(onChangeAgv).toHaveBeenCalledWith('AG0009', { type: 'type-b', carrier: '[キャリアA]' }, 'r-agv');
   });
 
   it('AGV の登録をサーバーが断ったら、AGV の欄に理由を出す', async () => {
@@ -280,7 +305,7 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
       click(byText(container.querySelector('[role="alertdialog"]')!, '種類を消す'));
       await Promise.resolve();
     });
-    expect(onDeleteType).toHaveBeenCalledWith('type-b');
+    expect(onDeleteType).toHaveBeenCalledWith('type-b', 'r-agvType');
   });
 
   it('登録の作業権限がなければ、どの操作も使えず、理由を出す', () => {

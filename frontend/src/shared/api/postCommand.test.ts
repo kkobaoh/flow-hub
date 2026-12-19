@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forbiddenText, invalidText, notFoundText, postCommand, postOperation, postSessionOperation, refusalNotice } from './postCommand';
+import { forbiddenText, invalidText, notFoundText, postCommand, postOperation, postSessionOperation, refusalNotice, revisionHeader } from './postCommand';
 
 describe('断りの文の形（docs/screens.md「断りの文の形」：わけ ＋（何も変えていません）＋ 次にすること）', () => {
   it('次にすることは、ふつうは「表示を確かめてください。」', () => {
@@ -132,5 +132,23 @@ describe('postCommand', () => {
 
     expect(timeout).toHaveBeenCalledWith(10_000);
     expect(fetch.mock.calls[1]![1].signal).toBe(fetch.mock.calls[0]![1].signal);
+  });
+});
+
+describe('設定の保存には、読んだときの版を添える（docs/domain/system.md「設定を2人が同時に保存したとき」）', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('postSessionOperation：版を X-FlowHub-Revision に入れて送る', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'stale' }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(postSessionOperation('', '/x', 10_000, {}, ['saved', 'stale'], revisionHeader('boot-3'))).resolves.toBe('stale');
+    expect(fetch).toHaveBeenLastCalledWith('/x', expect.objectContaining({ headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'boot-3' }) }));
+  });
+
+  it('版を渡さなければ、ヘッダーを付けない（設定の保存でない操作）', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'saved' }));
+    vi.stubGlobal('fetch', fetch);
+    await postSessionOperation('', '/x', 10_000, {}, ['saved']);
+    expect(fetch.mock.lastCall?.[1].headers).not.toHaveProperty('X-FlowHub-Revision');
   });
 });

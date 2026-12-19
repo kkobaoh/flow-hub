@@ -58,12 +58,23 @@ export function rejectionOf(status: number): Rejection | null {
   }
 }
 
-export async function postWithSession(baseUrl: string, path: string, timeoutMs: number, body?: unknown): Promise<Response> {
+/** 設定の保存に添える、読んだときのタブの版のヘッダー（サーバーの SettingsRevisions.Header）。 */
+export const REVISION_HEADER = 'X-FlowHub-Revision';
+
+/** 設定の保存に添えるヘッダー（読んだときのタブの版）。 */
+export function revisionHeader(revision: string): Readonly<Record<string, string>> {
+  return { [REVISION_HEADER]: revision };
+}
+
+/** CSRF トークン付きで POST する。extraHeaders は、添えるヘッダー（設定の保存の版など）。 */
+export async function postWithSession(
+  baseUrl: string, path: string, timeoutMs: number, body?: unknown, extraHeaders: Readonly<Record<string, string>> = {},
+): Promise<Response> {
   const signal = AbortSignal.timeout(timeoutMs);
   const session = await screenFetch(`${baseUrl}/identity/user/session`, { cache: 'no-store', signal });
   if (!session.ok) throw new Error(`ログイン状態を確認できませんでした（${session.status}）。`);
   const { requestToken } = await session.json();
-  const headers: Record<string, string> = { 'X-FlowHub-CSRF': requestToken };
+  const headers: Record<string, string> = { ...extraHeaders, 'X-FlowHub-CSRF': requestToken };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   return screenFetch(`${baseUrl}${path}`, { method: 'POST', headers, signal, body: JSON.stringify(body) });
 }
@@ -79,9 +90,10 @@ export async function sendPost<T>(
   timeoutMs: number,
   body: unknown,
   read: (response: Response) => Promise<T | 'failed'>,
+  extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<T | Rejection | 'failed'> {
   try {
-    const response = await postWithSession(baseUrl, path, timeoutMs, body);
+    const response = await postWithSession(baseUrl, path, timeoutMs, body, extraHeaders);
     const rejection = rejectionOf(response.status);
     if (rejection !== null) {
       if (rejection !== 'forbidden') console.warn(`${path} は断られました（${response.status}）。`);
@@ -104,9 +116,12 @@ async function resultOf<T extends string>(response: Response, path: string, know
   return 'failed';
 }
 
-/** CSRF トークン付きで操作を送り、業務上の結果を返す。断られたときは、そのわけ（Rejection）。 */
+/**
+ * CSRF トークン付きで操作を送り、業務上の結果を返す。断られたときは、そのわけ（Rejection）。
+ * extraHeaders は、添えるヘッダー（設定の保存では revisionHeader で、読んだときの版）。
+ */
 export async function postSessionOperation<T extends string>(
-  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[],
+  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[], extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<T | Rejection | 'failed'> {
   return sendPost(baseUrl, path, timeoutMs, body, async (response) => {
     if (!response.ok) {
@@ -114,7 +129,7 @@ export async function postSessionOperation<T extends string>(
       return 'failed';
     }
     return resultOf(response, path, (result): result is T => (results as readonly string[]).includes(result));
-  });
+  }, extraHeaders);
 }
 
 /** HTTP の窓口へ POST で送る（運転状態の切り替え）。応答がない・つながらないときは failed にして、やり直さない。 */

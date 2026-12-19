@@ -37,7 +37,7 @@ const data: ToolSettingsData = {
 
 function context(tab: Tab): TabContext {
   const permissions = initialRoles.管理者;
-  return { actions: tabActions(tab, permissions), permissions, serverEnabled: true, notice: null, operate: vi.fn() };
+  return { actions: tabActions(tab, permissions), permissions, serverEnabled: true, notice: null, revision: `r-${tab}`, operate: vi.fn() };
 }
 
 const button = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
@@ -53,7 +53,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     change(container.querySelector<HTMLInputElement>('input[aria-label="ワークのサイズの名前"]')!, ' 12インチ ');
     await act(async () => click(button(container, 'ワークのサイズを保存する')));
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'addWorkSize', name: '12インチ' });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'addWorkSize', name: '12インチ' }, 'r-workSize');
   });
 
   it('加工の種類を、確かめてから消す', () => {
@@ -63,7 +63,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     click(button(row(container, 'saw'), '消す'));
     click(button(confirm(container), '加工の種類を消す'));
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteProcessKind', name: 'saw' });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteProcessKind', name: 'saw' }, 'r-process');
   });
 
   it('装置のワークの設定を外す', () => {
@@ -73,7 +73,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     click(button(row(container, 'BB0001'), '外す'));
     click(button(confirm(container), 'ワークの設定を外す'));
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteDeviceWork', device: 'BB0001' });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteDeviceWork', device: 'BB0001' }, 'r-deviceWork');
   });
 
   it('品種の ID の対応を外す（送るのは ID だけ）', () => {
@@ -84,7 +84,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const ids = container.querySelector('[role="dialog"]')!;
     click([...ids.querySelectorAll('li')].find((li) => li.textContent?.includes('T-0901'))!.querySelector('button')!);
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'removeId', id: 'T-0901' });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'removeId', id: 'T-0901' }, 'r-variety');
   });
 
   it('在庫にある ID を隠した品種は、ないとせず「（閲覧の権限がありません）」と出す', () => {
@@ -108,8 +108,35 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     change(container.querySelector<HTMLInputElement>('input[aria-label="プレートを運ぶキャリアの種類"]')!, 'pc');
     click(button(container, '決める'));
 
-    expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 });
-    expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' });
+    expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 }, 'r-plate');
+    expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' }, 'r-plate');
+  });
+
+  it('変える画面は開いたときの版を、その場で決める操作（プレートを運ぶキャリア）は押したときに出ている版を添える', () => {
+    const c = context('plate');
+    const { container, rerender } = render(<PlateTab data={data} context={c} />);
+    click(button(row(container, 'P-1'), '変える'));
+    change(container.querySelector<HTMLInputElement>('input[aria-label="1枚に載る個数"]')!, '6');
+
+    // 開いているあいだに、ほかの人がこのタブを変えて、新しい版が届いた
+    rerender(<PlateTab data={data} context={{ ...c, revision: 'r-plate-2' }} />);
+    click(button(container, 'プレートの種類を保存する'));
+    change(container.querySelector<HTMLInputElement>('input[aria-label="プレートを運ぶキャリアの種類"]')!, 'pc');
+    click(button(container, '決める'));
+
+    expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 }, 'r-plate');
+    expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' }, 'r-plate-2');
+  });
+
+  it('装置のワークの設定を外す確かめる画面も、開いたときの版を添える', () => {
+    const c = context('deviceWork');
+    const { container, rerender } = render(<DeviceWorkTab data={data} context={c} />);
+    click(button(row(container, 'BB0001'), '外す'));
+
+    rerender(<DeviceWorkTab data={data} context={{ ...c, revision: 'r-deviceWork-2' }} />);
+    click(button(confirm(container), 'ワークの設定を外す'));
+
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteDeviceWork', device: 'BB0001' }, 'r-deviceWork');
   });
 });
 
@@ -159,6 +186,6 @@ describe('消耗品の構成のタブの入力の画面は、開いたあとに�
     rerender(<DeviceWorkTab data={full} context={c} />);
     click(button(d(), 'ワークの設定を保存する'));
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'editDeviceWork', setting: { device: 'BB0001', input: 'bare', output: 'bare', capacity: 1 } });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'editDeviceWork', setting: { device: 'BB0001', input: 'bare', output: 'bare', capacity: 1 } }, 'r-deviceWork');
   });
 });

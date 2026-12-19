@@ -17,6 +17,7 @@ const meta = {
     offline: false,
     workHostRole: false,
     onOperate: () => Promise.resolve(null),
+    revisions: { process: 'r', kind: 'r', plate: 'r', variety: 'r', device: 'r', station: 'r', deviceWork: 'r', loader: 'r', recipe: 'r', workSize: 'r', frameType: 'r' },
     plateTypes: demoPlateTypes,
     plateCarrier: '[キャリアの種類P]',
     workCarriers: { framed: '[キャリアの種類F]', bare: null },

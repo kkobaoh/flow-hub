@@ -5,7 +5,8 @@ import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
 
 /** 加工の種類のタブ（名前だけを登録する。変えられない）。 */
 export function ProcessTab({ data, context }: TabProps) {
-  const [adding, setAdding] = useState(false);
+  // 加える画面（開いたときのタブの版を覚え、保存するときに添える。null なら閉じている）
+  const [adding, setAdding] = useState<{ readonly revision: string } | null>(null);
   const remove = useDeleteConfirm(context, (name) =>
     data.processKinds.some((k) => k.name === name) ? processKindDeleteBlockedReason(name, data.kinds) : 'gone',
   );
@@ -16,7 +17,7 @@ export function ProcessTab({ data, context }: TabProps) {
         note="加工の種類は、名前だけを登録します。どの消耗品の種類（ダイシングブレード、プリカットボード、グラインダーホイール）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
         addLabel="加工の種類を加える"
         allowed={canAdd && context.serverEnabled}
-        onAdd={() => setAdding(true)}
+        onAdd={() => setAdding({ revision: context.revision })}
         columns={['加工の種類', '入れている消耗品の種類']}
         notice={context.notice}
       >
@@ -36,14 +37,14 @@ export function ProcessTab({ data, context }: TabProps) {
         ))}
       </Table>
       {remove.dialog}
-      {adding && context.serverEnabled && canAdd && (
+      {adding !== null && context.serverEnabled && canAdd && (
         <ProcessKindDialog
           existing={data.processKinds.map((k) => k.name)}
           onSave={(name) => {
-            setAdding(false);
-            context.operate({ kind: 'addProcessKind', name });
+            setAdding(null);
+            context.operate({ kind: 'addProcessKind', name }, adding.revision);
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={() => setAdding(null)}
         />
       )}
     </>

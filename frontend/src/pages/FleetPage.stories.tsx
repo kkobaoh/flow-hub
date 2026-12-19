@@ -19,6 +19,7 @@ const meta = {
     onDeleteAgv: () => Promise.resolve(null),
     onSaveType: () => Promise.resolve(null),
     onDeleteType: () => Promise.resolve(null),
+    revisions: { agv: 'r', agvType: 'r' },
   },
   decorators: [
     (Story) => (

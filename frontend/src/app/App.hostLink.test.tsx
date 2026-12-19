@@ -9,6 +9,7 @@ import type { WorksSnapshot } from '../features/work/api/worksSnapshot';
 import type { ConfigurationSnapshot } from '../features/tool/api/configurationSnapshot';
 import type { ContainersSnapshot } from '../features/tool/api/containers';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+import { configurationRevisions } from '../testing/revisions';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -50,6 +51,7 @@ const works: WorksSnapshot = {
 
 const configuration: ConfigurationSnapshot = {
   version: 1,
+  revisions: configurationRevisions,
   processKinds: [{ name: 'drill' }],
   kinds: [],
   plateTypes: [],

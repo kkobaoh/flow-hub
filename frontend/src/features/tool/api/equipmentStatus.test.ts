@@ -33,7 +33,7 @@ const station = {
     { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', deviceSerialNumber: null, reason: 'unregisteredId' } },
   ],
 };
-const snapshot = { version: 4, devices: [device], stations: [station], varieties: ['DR-5', 'DR-6'] };
+const snapshot = { version: 4, devices: [device], stations: [station], varieties: ['DR-5', 'DR-6'], revisions: { stocker: 'b-1' } };
 
 describe('parseEquipmentStatus', () => {
   it('サーバーから届いた装置とステーションの様子を、型にする', () => {
@@ -41,6 +41,7 @@ describe('parseEquipmentStatus', () => {
 
     expect(parsed.version).toBe(4);
     expect(parsed.varieties).toEqual(['DR-5', 'DR-6']);
+    expect(parsed.revisions).toEqual({ stocker: 'b-1' });
     const [dev] = parsed.devices;
     expect(dev).toMatchObject({ id: 'AA0001', panel: 'D1', shortage: 2, stocker: device.stocker, slots: device.slots });
     expect(dev?.processing).toEqual([{ id: 'T-0', variety: 'DR-5', condition: 'used', mismatched: false, discardRequested: false, recovery: { state: 'none' } }]);
@@ -128,6 +129,7 @@ describe('parseEquipmentStatus', () => {
   it.each([
     ['装置の並びがない', { version: 1, stations: [], varieties: [] }],
     ['品種の並びがない', { version: 1, devices: [], stations: [] }],
+    ['ストッカーの設定の版がない', { ...snapshot, revisions: {} }],
     ['数が負', { ...snapshot, devices: [{ ...device, shortage: -1 }] }],
     ['スロットの番号が 0', { ...snapshot, devices: [{ ...device, mismatchedSlots: [{ stocker: 1, slot: 0 }] }] }],
     ['品種が空', { ...snapshot, devices: [{ ...device, setupErrors: [''] }] }],

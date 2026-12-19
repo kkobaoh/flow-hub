@@ -7,7 +7,8 @@ import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import type { Preposition, WorkWatch } from '../../../features/work/api/workWatch';
 import type { ContainerData } from '../../../features/tool/api/containers';
 import type { SnapshotKind } from '../../realtime/snapshotKinds';
-import type { MockWorld } from './mockWorld';
+import { CONFIGURATION_TABS } from '../../../features/tool/api/configurationSnapshot';
+import { revisionOf, type MockWorld } from './mockWorld';
 
 /**
  * 画面の中だけの世界から、サーバーが送るのと同じ形の様子（JSON。項目の名前も日時の文字列もサーバーと同じ）を作る。
@@ -224,7 +225,7 @@ function equipmentJson(world: MockWorld, version: number) {
       plateRequests: [],
     };
   });
-  return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort() };
+  return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort(), revisions: { stocker: revisionOf(world, 'stocker') } };
 }
 
 function stationStateJson(c: ConsumableData): { readonly kind: string; readonly deviceSerialNumber?: string; readonly reason?: string } {
@@ -312,6 +313,7 @@ function fleetJson(world: MockWorld, version: number) {
     agvs: world.agvEntries.map((e) => ({ serialNumber: e.id, type: e.type, carrier: e.carrier, control: world.agvs.find((a) => a.id === e.id)?.control ?? null, registration: e.registration })),
     defaults: { ...world.chargeDefaults },
     carriers: [...new Set(world.kinds.flatMap((k) => (k.setup?.carriage === 'carrier' ? [k.setup.carrier] : [])))].sort(),
+    revisions: { agv: revisionOf(world, 'agv'), agvType: revisionOf(world, 'agvType') },
   };
 }
 
@@ -372,6 +374,7 @@ function configurationJson(world: MockWorld, version: number, contentsHeldByHost
     upstreamDesignation: upstreamDesignationOf(world),
     framedWorkCarrier: world.workCarriers.framed,
     bareWorkCarrier: world.workCarriers.bare,
+    revisions: Object.fromEntries(CONFIGURATION_TABS.map((tab) => [tab, revisionOf(world, tab)])),
   };
 }
 

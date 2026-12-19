@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { click, render } from '../../testing/render';
-import { RowButtons, useDeleteConfirm, type DeleteCheck, type TabContext } from './parts';
+import { RowButtons, useDeleteConfirm, useEditDialog, type DeleteCheck, type TabContext } from './parts';
 
 function context(overrides: Partial<TabContext> = {}): TabContext {
   return {
@@ -8,6 +8,7 @@ function context(overrides: Partial<TabContext> = {}): TabContext {
     permissions: new Set(),
     serverEnabled: true,
     notice: null,
+    revision: 'r-1',
     operate: vi.fn(),
     ...overrides,
   };
@@ -65,8 +66,19 @@ describe('useDeleteConfirm（消す前に確かめる）', () => {
     expect(dialog.textContent).toContain('DR-5 を消しますか？');
     click(button(dialog, '品種を消す'));
 
-    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteVariety', name: 'DR-5' });
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteVariety', name: 'DR-5' }, 'r-1');
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('確かめる画面を開いたあとに新しい版が届いても、開いたときの版を添えて送る（そのあいだにほかの人が変えていたら、サーバーが断る）', () => {
+    const c = context({ revision: 'r-1' });
+    const { container, rerender } = render(<DeleteProbe context={c} />);
+    click(button(container, '頼む'));
+
+    rerender(<DeleteProbe context={{ ...c, revision: 'r-2' }} />);
+    click(button(container.querySelector('[role="alertdialog"]')!, '品種を消す'));
+
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteVariety', name: 'DR-5' }, 'r-1');
   });
 
   it('消すパーミッションがないか、サーバーへ送れなければ、確かめる画面を出さない', () => {
@@ -109,5 +121,53 @@ describe('useDeleteConfirm（消す前に確かめる）', () => {
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
     expect(inform).toHaveBeenCalledWith('DR-5 は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。');
     expect(c.operate).not.toHaveBeenCalled();
+  });
+});
+
+function EditProbe({ context: c }: { readonly context: TabContext }) {
+  const [editing, setEditing, save] = useEditDialog(c, (name) => (name === 'DR-5' ? { name } : undefined), (v) => v.name);
+  return (
+    <>
+      <button type="button" onClick={() => setEditing({ target: { name: 'DR-5' } })}>
+        開く
+      </button>
+      {editing !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(null);
+            save({ kind: 'editVariety', name: 'DR-5', consumableKind: 'grinderWheel' });
+          }}
+        >
+          保存する
+        </button>
+      )}
+    </>
+  );
+}
+
+describe('useEditDialog（加える・変える入力の画面）', () => {
+  it('開いたあとに新しい版が届いても、開いたときの版を添えて送る', () => {
+    const c = context({ revision: 'r-1' });
+    const { container, rerender } = render(<EditProbe context={c} />);
+    click(button(container, '開く'));
+
+    rerender(<EditProbe context={{ ...c, revision: 'r-2' }} />);
+    click(button(container, '保存する'));
+
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'editVariety', name: 'DR-5', consumableKind: 'grinderWheel' }, 'r-1');
+  });
+
+  it('閉じて開き直したら、開き直したときの版を添える', () => {
+    const c = context({ revision: 'r-1' });
+    const { container, rerender } = render(<EditProbe context={c} />);
+    click(button(container, '開く'));
+    click(button(container, '保存する'));
+
+    rerender(<EditProbe context={{ ...c, revision: 'r-2' }} />);
+    click(button(container, '開く'));
+    click(button(container, '保存する'));
+
+    expect(c.operate).toHaveBeenLastCalledWith({ kind: 'editVariety', name: 'DR-5', consumableKind: 'grinderWheel' }, 'r-2');
   });
 });

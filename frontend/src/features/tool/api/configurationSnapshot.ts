@@ -1,4 +1,5 @@
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
+import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
@@ -39,7 +40,15 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly workDesignationSource: DesignationSource | 'heldByHost';
   /** 入庫したワークに指定するのを「上位システム」にできるか（noHostLink：上位システムとつながないインテグレーテッドなので、できない）。 */
   readonly upstreamDesignation: UpstreamDesignation;
+  /** タブごとの版（保存するときに、読んだときの版を添える。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly revisions: Revisions<ConfigurationTab>;
 }
+
+/** 消耗品の構成の画面のタブ（版を持つ単位。サーバーの SettingsRevisions.ConfigurationTabs と同じ名前）。 */
+export const CONFIGURATION_TABS = ['process', 'kind', 'plate', 'variety', 'device', 'station', 'deviceWork', 'loader', 'recipe', 'workSize', 'frameType'] as const;
+
+/** 消耗品の構成の画面のタブ。 */
+export type ConfigurationTab = (typeof CONFIGURATION_TABS)[number];
 
 /** 入庫したワークに指定するのはだれか（画面から選べるもの）。 */
 export type DesignationSource = 'screen' | 'upstream';
@@ -273,6 +282,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       framed: value.framedWorkCarrier === null ? null : text(value.framedWorkCarrier, 'フレームに載っているワークを運ぶキャリアの種類'),
       bare: value.bareWorkCarrier === null ? null : text(value.bareWorkCarrier, 'そのまま搬送するワークを運ぶキャリアの種類'),
     },
+    revisions: parseRevisions(value.revisions, CONFIGURATION_TABS, '消耗品の構成'),
   };
 }
 
@@ -333,6 +343,7 @@ export type ConfigurationCommand =
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
  * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks・hostRole・noHostLink：断った（何も変えていない）。
+ * - stale：読んだあとに、ほかの人が同じタブを保存していた（何も変えていない）。
  * - failed：応答がない、または思わない応答（やり直さない）。
  */
 export type ConfigurationResult =
@@ -351,6 +362,7 @@ export type ConfigurationResult =
   | 'usedByWorks'
   | 'hostRole'
   | 'noHostLink'
+  | 'stale'
   | Rejection
   | 'failed';
 
@@ -370,6 +382,7 @@ const SERVER_RESULTS = [
   'usedByWorks',
   'hostRole',
   'noHostLink',
+  'stale',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -477,11 +490,20 @@ function stepsBody(recipe: RecipeConfig) {
   return recipe.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data })));
 }
 
-/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendConfigurationCommand(baseUrl: string, command: ConfigurationCommand, timeoutMs: number): Promise<ConfigurationResult> {
+/**
+ * 操作を送る。revision は、そのタブの読んだときの版（ダイアログは開いたとき、その場で決める操作は押したときに出ている版）。
+ * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
+ */
+export async function sendConfigurationCommand(baseUrl: string, command: ConfigurationCommand, revision: string, timeoutMs: number): Promise<ConfigurationResult> {
   const { path, body } = configurationRequest(command);
-  return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
+  return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS, revisionHeader(revision));
 }
+
+/** 読んだあとに、ほかの人が同じタブを保存していたときの知らせ（docs/screens.md「設定の保存」）。 */
+const STALE_CONFIGURATION = refusalNotice(
+  '読んだあとに、ほかの人がこのタブの設定を変えたので、保存しませんでした',
+  '表示は新しくなっています。確かめてから、もう一度直してください。',
+);
 
 /** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
 export function configurationNotice(command: ConfigurationCommand, result: ConfigurationResult): string | null {
@@ -527,6 +549,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。';
     case 'transferInProgress':
       return refusalNotice('その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', '搬送が終わってから変えてください。');
+    case 'stale':
+      return STALE_CONFIGURATION;
     case 'invalid':
       return invalidText();
     case 'failed':

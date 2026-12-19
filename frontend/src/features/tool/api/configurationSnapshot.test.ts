@@ -26,6 +26,7 @@ const wire = {
   framedWorkCarrier: 'frame-carrier',
   bareWorkCarrier: null,
   workDesignationSource: 'upstream',
+  revisions: { process: 'b-1', kind: 'b-2', plate: 'b-3', variety: 'b-4', device: 'b-5', station: 'b-6', deviceWork: 'b-7', loader: 'b-8', recipe: 'b-9', workSize: 'b-10', frameType: 'b-11' },
 };
 
 describe('parseConfiguration', () => {
@@ -59,7 +60,13 @@ describe('parseConfiguration', () => {
       workCarriers: { framed: 'frame-carrier', bare: null },
       workDesignationSource: 'upstream',
       upstreamDesignation: 'selectable',
+      revisions: { process: 'b-1', kind: 'b-2', plate: 'b-3', variety: 'b-4', device: 'b-5', station: 'b-6', deviceWork: 'b-7', loader: 'b-8', recipe: 'b-9', workSize: 'b-10', frameType: 'b-11' },
     });
+  });
+
+  it('タブごとの版がないか、足りなければ、例外にする（保存に添える版がないと保存できないため）', () => {
+    expect(() => parseConfiguration({ ...wire, revisions: undefined })).toThrow(TypeError);
+    expect(() => parseConfiguration({ ...wire, revisions: { ...wire.revisions, recipe: undefined } })).toThrow(TypeError);
   });
 
   it('入庫の指定をするもとに「上位」を選べるかを読む（古い形で項目がなければ、選べる）', () => {
@@ -297,13 +304,23 @@ describe('sendConfigurationCommand', () => {
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(await sendConfigurationCommand('', { kind: 'deleteVariety', name: 'DR-5' }, 1000)).toBe('inUse');
+    expect(await sendConfigurationCommand('', { kind: 'deleteVariety', name: 'DR-5' }, 'b-4', 1000)).toBe('inUse');
     expect(fetch).toHaveBeenLastCalledWith('/configuration/varieties/DR-5/delete', expect.objectContaining({
-      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'b-4' }),
     }));
     const command = { kind: 'deleteVariety', name: 'DR-5' } as const;
-    expect(configurationNotice(command, await sendConfigurationCommand('', command, 1000))).toBe('消耗品の構成を変更する権限がありません（何も変えていません）。表示を確かめてください。');
-    expect(await sendConfigurationCommand('', { kind: 'deleteVariety', name: 'DR-5' }, 1000)).toBe('failed');
+    expect(configurationNotice(command, await sendConfigurationCommand('', command, 'b-4', 1000))).toBe('消耗品の構成を変更する権限がありません（何も変えていません）。表示を確かめてください。');
+    expect(await sendConfigurationCommand('', { kind: 'deleteVariety', name: 'DR-5' }, 'b-4', 1000)).toBe('failed');
+  });
+
+  it('読んだあとに、ほかの人が同じタブを保存していたら（stale）、そう知らせる', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'stale' })));
+    const command = { kind: 'setStationSelection', rule: 'oldest' } as const;
+    const result = await sendConfigurationCommand('', command, 'b-6', 1000);
+    expect(result).toBe('stale');
+    expect(configurationNotice(command, result)).toBe(
+      '読んだあとに、ほかの人がこのタブの設定を変えたので、保存しませんでした（何も変えていません）。表示は新しくなっています。確かめてから、もう一度直してください。',
+    );
   });
 });
 

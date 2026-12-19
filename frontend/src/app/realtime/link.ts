@@ -44,7 +44,7 @@ export interface ServerLink {
   stopSystem(): Promise<CommandResult>;
   /** AGV へ操作を送る（応答がなければ、あきらめて failed。やり直さない）。 */
   operateAgv(id: AgvId, command: AgvCommand): Promise<AgvCommandResult>;
-  /** 消耗品の操作を送る（ストッカーの設定、出庫、要確認を直す。応答がなければ、あきらめて failed。やり直さない）。 */
+  /** 消耗品の操作を送る（ストッカーの設定（読んだときの版を添える）、出庫、要確認を直す。応答がなければ、あきらめて failed。やり直さない）。 */
   operateConsumables(command: ConsumableCommand): Promise<ConsumableCommandResult>;
   /** 搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
   cancelTransport(number: number): Promise<TransportCancelResult>;
@@ -56,12 +56,21 @@ export interface ServerLink {
   cancelHeldRequest(commandId: string): Promise<HeldCancelResult>;
   /** 受け渡しの許可を断った搬送の、許可を頼み直す（応答がなければ、あきらめて failed。やり直さない）。 */
   retryTransferPermission(number: number): Promise<PermissionRetryResult>;
-  /** AGV の種類を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateAgvTypes(command: AgvTypeCommand): Promise<AgvTypeCommandResult>;
-  /** AGV の登録を加える・変える・そろえる・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateAgvRegistrations(command: AgvRegistrationCommand): Promise<AgvRegistrationResult>;
-  /** 消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateConfiguration(command: ConfigurationCommand): Promise<ConfigurationResult>;
+  /**
+   * AGV の種類を加える・変える・消す（revision は AGV の種類の読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateAgvTypes(command: AgvTypeCommand, revision: string): Promise<AgvTypeCommandResult>;
+  /**
+   * AGV の登録を加える・変える・そろえる・消す（revision は AGV の登録の読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateAgvRegistrations(command: AgvRegistrationCommand, revision: string): Promise<AgvRegistrationResult>;
+  /**
+   * 消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す（revision はそのタブの読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateConfiguration(command: ConfigurationCommand, revision: string): Promise<ConfigurationResult>;
   /** ワークに指定し、優先度を変え、手直しする（応答がなければ、あきらめて failed。やり直さない）。 */
   operateWorks(command: WorkCommand): Promise<WorkResult>;
   /** 消耗品の入れ物の所在を直し、取り除いたにする（消耗品のスタンダード。応答がなければ、あきらめて failed。やり直さない）。 */

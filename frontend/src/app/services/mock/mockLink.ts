@@ -14,7 +14,8 @@ import type { ConsumableLocation } from '../../../features/tool/consumables';
 import { demoValidate } from '../../demo/demo';
 import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
 import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf } from './mockSnapshots';
-import { createMockWorld, hasPanel, type MockWorld } from './mockWorld';
+import { createMockWorld, hasPanel, revisionOf, type MockWorld, type SettingsTab } from './mockWorld';
+import type { ConfigurationTab } from '../../../features/tool/api/configurationSnapshot';
 
 /**
  * サーバーなしで画面を動かすつながり（standalone）。操作は、画面の中だけの世界（{@link MockWorld}）を変え、
@@ -49,6 +50,23 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     return Promise.resolve(result);
   };
 
+  /**
+   * 設定を保存する（サーバーの SettingsRevisions と同じ決まり）。読んだときの版が今の版と違えば、何も変えずに stale。
+   * 変えたら（changed）、そのタブの版を進めてから様子を送り直す。
+   */
+  const saveSetting = <T>(tab: SettingsTab, revision: string, operation: () => T, changed: (result: T) => boolean, accepted: (result: T) => boolean = changed): Promise<T | 'stale'> => {
+    if (revision !== revisionOf(world, tab)) {
+      return Promise.resolve('stale');
+    }
+    return change(() => {
+      const result = operation();
+      if (changed(result)) {
+        world.revisions[tab] = (world.revisions[tab] ?? 0) + 1;
+      }
+      return result;
+    }, accepted);
+  };
+
   const notice = (title: string, detail: string) => {
     world.messages.push({ sequence: world.nextMessage++, at: new Date(), title, detail });
   };
@@ -63,7 +81,12 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     startSystem: () => change(() => { world.running = true; return 'ok' as const; }, () => true),
     stopSystem: () => change(() => { world.running = false; return 'ok' as const; }, () => true),
     operateAgv: (id, command) => change(() => operateAgv(world, id, command), (r) => r === 'accepted'),
-    operateConsumables: (command) => change(() => operateConsumables(world, command), (r) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r)),
+    operateConsumables: (command) => {
+      const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
+      return command.kind === 'stockerSetting'
+        ? saveSetting('stocker', command.revision, () => operateConsumables(world, command), (r) => r === 'saved', accepted)
+        : change(() => operateConsumables(world, command), accepted);
+    },
     cancelTransport: (number) =>
       change(
         (): TransportCancelResult => {
@@ -145,9 +168,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
         },
         (r) => r === 'canceled',
       ),
-    operateAgvTypes: (command) => change(() => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
-    operateAgvRegistrations: (command) => change(() => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
-    operateConfiguration: (command) => change(() => operateConfiguration(world, command), (r) => r === 'saved'),
+    operateAgvTypes: (command, revision) => saveSetting('agvType', revision, () => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
+    operateAgvRegistrations: (command, revision) => saveSetting('agv', revision, () => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
+    operateConfiguration: (command, revision) => saveSetting(configurationTabOf(command), revision, () => operateConfiguration(world, command), (r) => r === 'saved'),
     operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'),
     operateContainers: (command) => change(() => operateContainers(world, command), (r) => r === 'saved' || r === 'corrected'),
     // 見本では、これまでの動きを記録しない
@@ -523,6 +546,59 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
 
 /** 上位の役割の設定（レシピ、入庫の指定をするもと）。ワークの搬送が上位と連携しているときは、サーバーと同じく断る。 */
 const HOST_ROLE_SETTINGS: ReadonlySet<ConfigurationCommand['kind']> = new Set(['addRecipe', 'editRecipe', 'deleteRecipe', 'setDesignationSource']);
+
+/** 消耗品の構成の操作が、どのタブの設定か（サーバーの SettingsRevisions の、保存の口とタブの表と同じ）。 */
+function configurationTabOf(command: ConfigurationCommand): ConfigurationTab {
+  switch (command.kind) {
+    case 'addProcessKind':
+    case 'deleteProcessKind':
+      return 'process';
+    case 'editKind':
+      return 'kind';
+    case 'addPlateType':
+    case 'editPlateType':
+    case 'deletePlateType':
+    case 'setPlateCarrier':
+      return 'plate';
+    case 'addVariety':
+    case 'editVariety':
+    case 'deleteVariety':
+    case 'addId':
+    case 'removeId':
+      return 'variety';
+    case 'addDevice':
+    case 'editDevice':
+    case 'deleteDevice':
+      return 'device';
+    case 'addStation':
+    case 'editStation':
+    case 'deleteStation':
+    case 'setStationSelection':
+      return 'station';
+    case 'addDeviceWork':
+    case 'editDeviceWork':
+    case 'deleteDeviceWork':
+    case 'setWorkCarrier':
+      return 'deviceWork';
+    case 'addLoader':
+    case 'editLoader':
+    case 'deleteLoader':
+      return 'loader';
+    case 'addRecipe':
+    case 'editRecipe':
+    case 'deleteRecipe':
+    case 'setDesignationSource':
+      return 'recipe';
+    case 'addWorkSize':
+    case 'deleteWorkSize':
+      return 'workSize';
+    case 'addFrameType':
+    case 'deleteFrameType':
+      return 'frameType';
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+  }
+}
 
 function operateConfiguration(world: MockWorld, command: ConfigurationCommand): ConfigurationResult {
   if (world.hostLink.workMode !== 'integrated' && HOST_ROLE_SETTINGS.has(command.kind)) {

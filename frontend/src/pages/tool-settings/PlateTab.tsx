@@ -7,7 +7,7 @@ import { CarrierField, num, RowButtons, Table, useDeleteConfirm, useEditDialog, 
 export function PlateTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [editing, setEditing] = useEditDialog(context, (id) => data.plateTypes.find((x) => x.id === id), (x) => x.id);
+  const [editing, setEditing, save] = useEditDialog(context, (id) => data.plateTypes.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const p = data.plateTypes.find((x) => x.id === id);
     return p === undefined ? 'gone' : plateTypeDeleteBlockedReason(p, data.kinds);
@@ -20,7 +20,7 @@ export function PlateTab({ data, context }: TabProps) {
         missing="まだ決めていないので、プレートの搬送を頼めません。"
         current={data.plateCarrier}
         disabled={!context.serverEnabled || !canEdit}
-        onSave={(carrier) => context.operate({ kind: 'setPlateCarrier', carrier })}
+        onSave={(carrier) => context.operate({ kind: 'setPlateCarrier', carrier }, context.revision)}
       />
       <Table
         note="1枚のプレートに載る個数は、プレートの種類で決まります（どの品種でも同じ）。兼用 AGV のキャリアには、プレートが1枚入ります。"
@@ -55,7 +55,7 @@ export function PlateTab({ data, context }: TabProps) {
           onSave={(plate) => {
             const adding = editing.target === null;
             setEditing(null);
-            context.operate({ kind: adding ? 'addPlateType' : 'editPlateType', ...plate });
+            save({ kind: adding ? 'addPlateType' : 'editPlateType', ...plate });
           }}
           onCancel={() => setEditing(null)}
         />

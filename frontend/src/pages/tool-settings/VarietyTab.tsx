@@ -11,7 +11,7 @@ const HIDDEN_STOCK = '在庫にある ID（閲覧の権限がありません）'
 export function VarietyTab({ data, context }: TabProps) {
   // 品種を加える・変える画面と、ID の対応の画面。品種は名前だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
   const find = (name: string) => data.varieties.find((x) => x.name === name);
-  const [editing, setEditing] = useEditDialog(context, find, (v) => v.name);
+  const [editing, setEditing, save] = useEditDialog(context, find, (v) => v.name);
   const [ids, setIds] = useEditDialog(context, find, (v) => v.name);
   const remove = useDeleteConfirm(context, (name) => {
     const v = find(name);
@@ -71,7 +71,7 @@ export function VarietyTab({ data, context }: TabProps) {
           onSave={(v) => {
             const adding = editing.target === null;
             close();
-            context.operate({ kind: adding ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind });
+            save({ kind: adding ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind });
           }}
           onCancel={close}
         />
@@ -83,8 +83,9 @@ export function VarietyTab({ data, context }: TabProps) {
           canAdd={context.serverEnabled && canAddId}
           canRemove={context.serverEnabled && canRemoveId}
           notice={context.notice}
-          onAdd={(variety, id) => context.operate({ kind: 'addId', variety, id })}
-          onRemove={(id) => context.operate({ kind: 'removeId', id })}
+          // ID の対応は、画面を開いたまま1つずつ保存するので、その場で決める操作と同じく、押したときに出ている版を添える
+          onAdd={(variety, id) => context.operate({ kind: 'addId', variety, id }, context.revision)}
+          onRemove={(id) => context.operate({ kind: 'removeId', id }, context.revision)}
           onClose={close}
         />
       )}

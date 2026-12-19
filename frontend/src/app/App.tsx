@@ -207,12 +207,12 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   // 搬送の一覧も、届いた様子から出す
   const transportList = useMemo(() => (server.transports.kind === 'waiting' ? [] : toTransports(server.transports.snapshot.transports)), [server.transports]);
   /** AGV の登録の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
-  const operateAgvRegistrations = async (command: AgvRegistrationCommand) => agvRegistrationNotice(await link.operateAgvRegistrations(command));
+  const operateAgvRegistrations = async (command: AgvRegistrationCommand, revision: string) => agvRegistrationNotice(await link.operateAgvRegistrations(command, revision));
   const operateConsumables = async (command: ConsumableCommand) => consumableNotice(command.kind, await link.operateConsumables(command));
   // これまでの動きは、開いている消耗品が変わったときに読み直すので、同じ関数を渡し続ける
   const loadHistory = useCallback((id: string, skip: number) => link.loadConsumableHistory(id, skip), [link]);
   /** 消耗品の構成の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
-  const operateConfiguration = async (command: ConfigurationCommand) => configurationNotice(command, await link.operateConfiguration(command));
+  const operateConfiguration = async (command: ConfigurationCommand, revision: string) => configurationNotice(command, await link.operateConfiguration(command, revision));
   // AGV は、サーバーから届いた様子を、描いているマップに合わせて使う（まだ届いていなければ、いない）
   // 先回りで寄せている AGV（ワークのコネクテッド）には、どの装置のためかを付ける（AGV の様子には入っていないので、ID で突き合わせる）
   const agvs = useMemo(
@@ -346,9 +346,12 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onSelect={(id) => navigate('devices', id)}
-            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })) })}
-            onSavePlaces={(id, rows, places) =>
-              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places })
+            stockerRevision={equipmentStatus.revisions.stocker}
+            onSaveSetting={(id, rows, revision) =>
+              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), revision })
+            }
+            onSavePlaces={(id, rows, places, revision) =>
+              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places, revision })
             }
             onResolvePlaceCheck={(id, place) => operateConsumables({ kind: 'resolvePlaceCheck', device: id, place })}
           />
@@ -434,14 +437,15 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             defaults={server.fleet.snapshot.defaults}
             permissions={permissions}
             offline={offline}
-            onAddAgv={(draft) => operateAgvRegistrations({ kind: 'add', id: draft.id, type: draft.type, carrier: draft.carrier })}
-            onChangeAgv={(id, change) => operateAgvRegistrations({ kind: 'change', id, ...change })}
-            onAlignAgv={(id, change) =>
-              operateAgvRegistrations({ kind: 'align', id, type: change.type === '' ? null : change.type, carrier: change.carrier === '' ? null : change.carrier })
+            revisions={server.fleet.snapshot.revisions}
+            onAddAgv={(draft, revision) => operateAgvRegistrations({ kind: 'add', id: draft.id, type: draft.type, carrier: draft.carrier }, revision)}
+            onChangeAgv={(id, change, revision) => operateAgvRegistrations({ kind: 'change', id, ...change }, revision)}
+            onAlignAgv={(id, change, revision) =>
+              operateAgvRegistrations({ kind: 'align', id, type: change.type === '' ? null : change.type, carrier: change.carrier === '' ? null : change.carrier }, revision)
             }
-            onDeleteAgv={(id) => operateAgvRegistrations({ kind: 'delete', id })}
-            onSaveType={async (original, type) => agvTypeNotice(await link.operateAgvTypes({ kind: original === null ? 'add' : 'edit', type }))}
-            onDeleteType={async (id) => agvTypeNotice(await link.operateAgvTypes({ kind: 'delete', id }))}
+            onDeleteAgv={(id, revision) => operateAgvRegistrations({ kind: 'delete', id }, revision)}
+            onSaveType={async (original, type, revision) => agvTypeNotice(await link.operateAgvTypes({ kind: original === null ? 'add' : 'edit', type }, revision))}
+            onDeleteType={async (id, revision) => agvTypeNotice(await link.operateAgvTypes({ kind: 'delete', id }, revision))}
           />
         );
       case 'consumableConfig':
@@ -472,6 +476,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             upstreamDesignation={server.configuration.snapshot.upstreamDesignation}
             loaders={server.configuration.snapshot.loaders}
             recipes={server.configuration.snapshot.recipes}
+            revisions={server.configuration.snapshot.revisions}
             onOperate={operateConfiguration}
           />
         );

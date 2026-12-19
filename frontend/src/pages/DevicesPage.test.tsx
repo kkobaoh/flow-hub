@@ -56,6 +56,7 @@ function setup(overrides: Partial<DevicesPageProps> = {}) {
   const onResolvePlaceCheck = vi.fn<DevicesPageProps['onResolvePlaceCheck']>().mockResolvedValue(null);
   const view = render(
     <DevicesPage
+      stockerRevision="r-stocker"
       devices={[dev2, dev1]}
       selected={null}
       varieties={['[品種A]', '[品種B]', '[品種C]', '[品種D]']}
@@ -204,8 +205,37 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種B]', target: 2, priority: null }]);
+    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種B]', target: 2, priority: null }], 'r-stocker');
     expect(container.querySelector('input[type="number"]')).toBeNull();
+  });
+
+  it('設定を変え始めたあとに新しい版が届いても、変え始めたときの版を添えて保存する', async () => {
+    const { container, rerender, onSaveSetting, onSavePlaces, onSelect, onResolvePlaceCheck } = setup();
+    const page = (stockerRevision: string) => (
+      <DevicesPage
+        stockerRevision={stockerRevision}
+        devices={[dev2, dev1]}
+        selected={null}
+        varieties={['[品種A]', '[品種B]', '[品種C]', '[品種D]']}
+        permissions={initialRoles.運用}
+        offline={false}
+        onSelect={onSelect}
+        onSaveSetting={onSaveSetting}
+        onSavePlaces={onSavePlaces}
+        onResolvePlaceCheck={onResolvePlaceCheck}
+      />
+    );
+    click(byText(container, '設定を変える（段取り替え）'));
+    rerender(page('r-stocker-2'));
+    click(byText(container, '設定を保存する'));
+    await flush();
+    expect(onSaveSetting).toHaveBeenLastCalledWith('AA0001', expect.anything(), 'r-stocker');
+
+    // 変え直すときは、そのときの版
+    click(byText(container, '設定を変える（段取り替え）'));
+    click(byText(container, '設定を保存する'));
+    await flush();
+    expect(onSaveSetting).toHaveBeenLastCalledWith('AA0001', expect.anything(), 'r-stocker-2');
   });
 
   it('装置ごとの優先度を入れて保存する。空なら設定しない', async () => {
@@ -218,7 +248,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種A]', target: 2, priority: 3 }]);
+    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種A]', target: 2, priority: 3 }], 'r-stocker');
   });
 
   it('優先度が 1 以上の整数でなければ、保存できず理由を出す', () => {
@@ -322,7 +352,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], [
       { place: 1, priority: 1, counts: [{ variety: '[品種C]', count: 3 }] },
       { place: 2, priority: 2, counts: [{ variety: '[品種C]', count: 1 }] },
-    ]);
+    ], 'r-stocker');
   });
 
   it('置き場所から品種を外し、個数が 1 以上でなければ保存できず理由を出す', async () => {
@@ -338,7 +368,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '置き場所の設定を保存する'));
     await flush();
 
-    expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], []);
+    expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], [], 'r-stocker');
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。');
   });
 });

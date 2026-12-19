@@ -7,6 +7,7 @@ import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+import { configurationRevisions, equipmentRevisions, fleetRevisions } from '../testing/revisions';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -51,6 +52,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
 /** サーバーから届いたことにする装置とステーションの様子。 */
 const equipmentStatus: EquipmentStatusSnapshot = {
   version: 1,
+  revisions: equipmentRevisions,
   devices: [deviceStatus('AA0001'), deviceStatus('BB0001', { panel: 'D2' })],
   stations: [
     {
@@ -241,6 +243,7 @@ describe('App', () => {
     act(() =>
       link.emitFleet({
         version: 1,
+        revisions: fleetRevisions,
         types: [{ id: 'small', name: '小さい AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
         entries: [],
         defaults: { chargeAt: 20, resumeAt: 80 },
@@ -258,6 +261,7 @@ describe('App', () => {
     });
 
     expect(link.agvTypeCommands).toEqual([{ kind: 'delete', id: 'small' }]);
+    expect(link.settingRevisions).toEqual([fleetRevisions.agvType]);
     expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
@@ -269,6 +273,7 @@ describe('App', () => {
     act(() =>
       link.emitFleet({
         version: 1,
+        revisions: fleetRevisions,
         types: [{ id: 'small', name: '小さい AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
         entries: [],
         defaults: { chargeAt: 20, resumeAt: 80 },
@@ -287,6 +292,7 @@ describe('App', () => {
     });
 
     expect(link.agvRegistrationCommands).toEqual([{ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' }]);
+    expect(link.settingRevisions).toEqual([fleetRevisions.agv]);
     window.location.hash = '';
   });
 
@@ -317,7 +323,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }], revision: 'r-stocker' }]);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。');
     window.location.hash = '';
   });
@@ -472,6 +478,7 @@ describe('App', () => {
     act(() =>
       link.emitConfiguration({
         version: 1,
+        revisions: configurationRevisions,
         processKinds: [{ name: 'drill' }, { name: 'mill' }],
         kinds: [],
         plateTypes: [],
@@ -499,6 +506,7 @@ describe('App', () => {
     });
 
     expect(link.configurationCommands).toEqual([{ kind: 'deleteProcessKind', name: 'mill' }]);
+    expect(link.settingRevisions).toEqual([configurationRevisions.process]);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
@@ -513,6 +521,7 @@ describe('App', () => {
     act(() =>
       link.emitEquipment({
         version: 1,
+        revisions: equipmentRevisions,
         devices: [
           {
             id: 'AA0001',

@@ -7,7 +7,7 @@ import { RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } fro
 export function RecipeTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [editing, setEditing] = useEditDialog(context, (id) => data.recipes.find((x) => x.id === id), (x) => x.id);
+  const [editing, setEditing, save] = useEditDialog(context, (id) => data.recipes.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => (data.recipes.some((r) => r.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (
@@ -21,7 +21,7 @@ export function RecipeTab({ data, context }: TabProps) {
           disabled={!context.serverEnabled || !canEdit}
           // 上位システムとつながないインテグレーテッドでは、「上位システム」にすると、だれも指定できなくなるので、選ばせない（サーバーも断る）
           disabledOptions={data.upstreamDesignation === 'noHostLink' ? ['上位システム'] : []}
-          onChange={(source) => context.operate({ kind: 'setDesignationSource', source: source === '上位システム' ? 'upstream' : 'screen' })}
+          onChange={(source) => context.operate({ kind: 'setDesignationSource', source: source === '上位システム' ? 'upstream' : 'screen' }, context.revision)}
         />
         <p className="m-0 text-[13px] text-ink-muted">入庫したワークにレシピ・サイズ・優先度を指定するのは、現場ごとに画面か上位システムのどちらか1つです。上位システムにすると、「ワーク」の画面では指定できません。</p>
         {data.upstreamDesignation === 'noHostLink' && <p className="m-0 text-[13px] text-ink-muted">上位システムとつないでいないので、「上位システム」は選べません。</p>}
@@ -59,7 +59,7 @@ export function RecipeTab({ data, context }: TabProps) {
           onSave={(recipe) => {
             const adding = editing.target === null;
             setEditing(null);
-            context.operate({ kind: adding ? 'addRecipe' : 'editRecipe', recipe });
+            save({ kind: adding ? 'addRecipe' : 'editRecipe', recipe });
           }}
           onCancel={() => setEditing(null)}
         />

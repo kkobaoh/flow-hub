@@ -4,6 +4,7 @@ import type { DeviceStatus, EquipmentStatusSnapshot, StationStatus } from './api
 import { equipmentId, type EquipmentOnMap } from './equipment';
 import { equipmentDetails } from './equipmentDetails';
 import { EMPTY_WORK_WATCH } from '../work/api/workWatch';
+import { equipmentRevisions } from '../../testing/revisions';
 
 const onMap = (id: string, kind: 'device' | 'station', panel: string): EquipmentOnMap => ({
   id: equipmentId(id),
@@ -28,7 +29,7 @@ const device: DeviceStatus = {
   platePlaces: [],
 };
 const station: StationStatus = { id: 'ST0001', panel: 'ST', needsCheck: 1, replenishWaiting: 2, stock: [{ variety: 'DR-5', available: 3, reserved: 0, replenishWaiting: 2 }], items: [], emptyPlates: [], plateRequests: [] };
-const statuses = (devices: DeviceStatus[], stations: StationStatus[]): EquipmentStatusSnapshot => ({ version: 1, devices, stations, varieties: [] });
+const statuses = (devices: DeviceStatus[], stations: StationStatus[]): EquipmentStatusSnapshot => ({ revisions: equipmentRevisions, version: 1, devices, stations, varieties: [] });
 
 describe('equipmentDetails（マップに描き、カードに出す装置とステーション）', () => {
   it('位置と外形はマップの、気をつけることと中身は装置の様子のものを使う', () => {

@@ -22,7 +22,7 @@ type DeviceToSave = { readonly id: string; readonly panel: string; readonly slot
 export function DeviceTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
-  const [editing, setEditing] = useEditDialog(context, (id) => data.devices.find((x) => x.id === id), (x) => x.id);
+  const [editing, setEditing, save] = useEditDialog(context, (id) => data.devices.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const d = data.devices.find((x) => x.id === id);
     return d === undefined ? 'gone' : deviceDeleteBlockedReason(d, data.deviceWorkSettings.some((w) => w.device === d.id));
@@ -68,7 +68,7 @@ export function DeviceTab({ data, context }: TabProps) {
           onSave={(device) => {
             const adding = editing.target === null;
             setEditing(null);
-            context.operate({ kind: adding ? 'addDevice' : 'editDevice', device });
+            save({ kind: adding ? 'addDevice' : 'editDevice', device });
           }}
           onCancel={() => setEditing(null)}
         />

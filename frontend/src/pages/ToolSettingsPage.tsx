@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { Permissions } from '../features/auth/permissions';
+import type { Revisions } from '../shared/realtime/revisions';
 import { shownTabs, tabActions, type Tab } from './tool-settings/tabs';
 import type { TabContext, TabProps, ToolSettingsData } from './tool-settings/parts';
 import { ProcessTab } from './tool-settings/ProcessTab';
@@ -28,11 +29,13 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
    * 任せていれば、品種のタブ（品種と入庫の予定）を出さない。省くと、任せていない。
    */
   readonly consumableHostRole?: boolean;
+  /** タブごとの今の版（docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly revisions: Revisions<Tab>;
   /**
-   * 消耗品の構成とワークの設定の操作（加える・変える・消す）を、サーバーへ送る。断られたら、その理由の文を返す（受け付けたら null）。
-   * 加えるか変えるかは、操作の kind で分ける（addDevice・editDevice など）。
+   * 消耗品の構成とワークの設定の操作（加える・変える・消す）を、読んだときのタブの版（revision）を添えてサーバーへ送る。
+   * 断られたら、その理由の文を返す（受け付けたら null）。加えるか変えるかは、操作の kind で分ける（addDevice・editDevice など）。
    */
-  readonly onOperate: (command: ConfigurationCommand) => Promise<string | null>;
+  readonly onOperate: (command: ConfigurationCommand, revision: string) => Promise<string | null>;
 }
 
 const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
@@ -73,7 +76,7 @@ function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
  * 消耗品の構成（docs/screens.md の「8 消耗品の構成」）。加工の種類、品種、装置、ステーション、ワークの設定を登録する。
  * タブを選び、送っている途中か、断られた理由を持つ。タブの中身は、タブごとの部品（pages/tool-settings/）。
  */
-export function ToolSettingsPage({ permissions, offline, workHostRole, consumableHostRole = false, onOperate, ...data }: ToolSettingsPageProps) {
+export function ToolSettingsPage({ permissions, offline, workHostRole, consumableHostRole = false, revisions, onOperate, ...data }: ToolSettingsPageProps) {
   const [chosen, setTab] = useState<Tab>('process');
   const tabs = shownTabs(workHostRole, consumableHostRole);
   // 開いていたタブを出さなくなったら（上位に任せることになった）、最初のタブを出す
@@ -83,11 +86,11 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const send = async (command: ConfigurationCommand) => {
+  const send = async (command: ConfigurationCommand, revision: string) => {
     setSending(true);
     setNotice(null);
     try {
-      setNotice(await onOperate(command));
+      setNotice(await onOperate(command, revision));
     } finally {
       setSending(false);
     }
@@ -101,7 +104,8 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
         {notice}
       </p>
     ),
-    operate: (command) => void send(command),
+    revision: revisions[tab],
+    operate: (command, revision) => void send(command, revision),
     inform: setNotice,
   };
 

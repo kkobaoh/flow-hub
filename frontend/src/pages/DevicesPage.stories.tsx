@@ -12,6 +12,7 @@ const meta = {
     varieties: demoVarieties,
     permissions: initialRoles.運用,
     offline: false,
+    stockerRevision: 'r',
     onSelect: () => {},
     onSaveSetting: () => Promise.resolve(null),
     onSavePlaces: () => Promise.resolve(null),

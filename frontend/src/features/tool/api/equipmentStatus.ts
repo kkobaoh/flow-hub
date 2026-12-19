@@ -1,3 +1,4 @@
+import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。 */
@@ -152,6 +153,8 @@ export interface EquipmentStatusSnapshot extends Versioned {
   readonly stations: readonly StationStatus[];
   /** 登録してある品種（ID の順）。 */
   readonly varieties: readonly string[];
+  /** 版（stocker：ストッカーの設定。すべての装置で1つ。保存するときに、読んだときの版を添える。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly revisions: Revisions<'stocker'>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -429,5 +432,6 @@ export function parseEquipmentStatus(value: unknown): EquipmentStatusSnapshot {
     devices: records(value.devices, '装置').map(parseDevice),
     stations: records(value.stations, 'ステーション').map(parseStation),
     varieties: texts(value.varieties, '品種'),
+    revisions: parseRevisions(value.revisions, ['stocker'], '装置とステーションの様子'),
   };
 }
