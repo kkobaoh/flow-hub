@@ -1,4 +1,5 @@
 import type { Permissions } from '../auth/permissions';
+import type { ManualActivity } from './manual';
 
 /** コントロールステータス（docs/domain/traffic.md「コントロールステータス」）。 */
 export type ControlStatus = 'auto' | 'assignmentPaused' | 'manual' | 'locked' | 'detached';
@@ -23,6 +24,8 @@ export interface ControlInput {
   readonly operation: AgvOperation;
   /** 割り当て済みの搬送があるか。搬送の閲覧の権限がなくて隠されていれば、わからない（'unknown'）。 */
   readonly hasAssignedTransport: boolean | 'unknown';
+  /** マニュアルで、今走らせているもの（なければ 'none'）。走っている途中は、オートと割り当て停止へ切り替えない。 */
+  readonly manualActivity: ManualActivity;
   readonly permissions: Permissions;
 }
 
@@ -51,6 +54,10 @@ function denialReason(target: ControlStatus, input: ControlInput): string | null
   }
   if (input.current === 'detached') {
     return null; // 戻すときは、位置を指定してもらう
+  }
+  if ((target === 'auto' || target === 'assignmentPaused') && input.current === 'manual' && input.manualActivity !== 'none') {
+    // 渡した区間とシステムの計画が食い違うので、走り終えるまで断る（docs/domain/traffic.md「コントロールステータス」。緊急停止中で続きが残っているときも）
+    return 'マニュアルで走っている途中なので、走り終えてから切り替えてください。';
   }
   if (ADVANCED.has(target) && input.hasAssignedTransport === 'unknown') {
     // わからないものは、ないとみなさない（基本の原則2）

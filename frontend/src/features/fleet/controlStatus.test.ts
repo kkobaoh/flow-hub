@@ -6,6 +6,7 @@ const base: ControlInput = {
   current: 'auto',
   operation: 'idle',
   hasAssignedTransport: false,
+  manualActivity: 'none',
   permissions: initialRoles.保守,
 };
 
@@ -25,11 +26,23 @@ describe('controlOptions（コントロールステータスの切り替え）',
     expect(options.map((o) => o.current)).toEqual([true, false, false, false, false]);
   });
 
-  it('オートと割り当て停止は、いつでも選べる', () => {
-    const input: ControlInput = { ...base, current: 'manual', operation: 'traveling' };
+  it('オートと割り当て停止は、マニュアルで走っている途中でなければ、いつでも選べる', () => {
+    const input: ControlInput = { ...base, current: 'locked', operation: 'traveling' };
 
     expect(option(input, 'auto').allowed).toBe(true);
     expect(option(input, 'assignmentPaused').allowed).toBe(true);
+    expect(option({ ...base, current: 'manual', manualActivity: 'none' }, 'auto').allowed).toBe(true);
+  });
+
+  it('マニュアルで走っている途中（行き先か、並べた1つずつの動作）は、走り終えるまでオートと割り当て停止を選べない', () => {
+    for (const manualActivity of ['destination', 'steps'] as const) {
+      for (const operation of ['traveling', 'emergencyStopped'] as const) {
+        const input: ControlInput = { ...base, current: 'manual', operation, manualActivity };
+        for (const status of ['auto', 'assignmentPaused']) {
+          expect(option(input, status)).toMatchObject({ allowed: false, reason: 'マニュアルで走っている途中なので、走り終えてから切り替えてください。' });
+        }
+      }
+    }
   });
 
   it('マニュアルとロックは、走っていないとき（待機中か緊急停止中）だけ選べる', () => {

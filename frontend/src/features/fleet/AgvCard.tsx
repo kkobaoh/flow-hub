@@ -175,6 +175,7 @@ export function AgvCard({
     current: agv.control,
     operation: agv.operation,
     hasAssignedTransport: agv.transportHidden ? 'unknown' : agv.transport !== null,
+    manualActivity: agv.manualActivity ?? 'none',
     permissions,
   });
   const reasons = [...new Set(options.flatMap((o) => (o.reason ? [`${o.label}：${o.reason}`] : [])))];

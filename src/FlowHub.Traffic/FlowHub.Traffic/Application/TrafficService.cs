@@ -534,7 +534,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// コントロールステータスを切り替える。切り替えたら、全台の経路を計画し直す。
     /// </summary>
     /// <remarks>
-    /// オートと割り当て停止へは、いつでも切り替えられる。マニュアルとロックへは、待機中か緊急停止中のときだけで、行き先と残りの経路を捨てる。
+    /// オートと割り当て停止へは、マニュアルで走っている途中（行き先か並べた1つずつの動作が残っている）でなければ、いつでも切り替えられる。
+    /// マニュアルとロックへは、待機中か緊急停止中のときだけで、行き先と残りの経路を捨てる。
     /// 切り離しへは、ロック中のときだけで、予約を外す。切り離しからは、位置を指定してもらい、位置リセットの完了の通知を受けたら切り替わる。
     /// </remarks>
     public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
@@ -569,7 +570,14 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
                     break;
                 case ControlStatus.Auto or ControlStatus.AssignmentPaused:
-                    break; // いつでも切り替えられる
+                    // マニュアルで走っている AGV（行き先へ走っている、並べた1つずつの動作が残っている。緊急停止中で続きが残っているときも）は、
+                    // 走り終えるまで断る（渡した区間とシステムの計画が食い違うため。docs/domain/traffic.md「コントロールステータス」。2026-12-17 に決定）
+                    if (entry.ManualActivity != ManualActivity.None)
+                    {
+                        throw new InvalidOperationException($"{id} はマニュアルで走っている途中なので、走り終えてから切り替えてください（{target} に切り替えられません）。");
+                    }
+
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(target), target, "想定していないコントロールステータスです。");
             }

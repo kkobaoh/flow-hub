@@ -228,6 +228,54 @@ public class ManualCommandTests
         Assert.Equal(P("S"), ((ForwardCommand)(await MotionOf(service, Agv1, 4))!.Steps[^1]).To);
     }
 
+    // ---- マニュアルで走っている AGV の、オートと割り当て停止への切り替え（docs/domain/traffic.md「コントロールステータス」） ----
+
+    [Theory]
+    [InlineData(ControlStatus.Auto)]
+    [InlineData(ControlStatus.AssignmentPaused)]
+    public async Task 行き先へ走っている途中はオートと割り当て停止へ切り替えず走り終えたら切り替える(ControlStatus target)
+    {
+        var (service, _) = await OneManualAsync(new Pose("N", 180));
+        await service.ManualMoveAsync(Agv1, P("S"), arrival: null, None);
+        var motion = await MotionOf(service, Agv1);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv1, target, PositionReset.None, None));
+
+        Assert.Contains("マニュアルで走っている途中", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(ControlStatus.Manual, service.GetAgv(Agv1).Control);
+        await service.HandleMoveCompletedAsync(Agv1, motion!.Number, MoveDirection.Forward, P("M"), None);
+        await service.HandleMoveCompletedAsync(Agv1, motion.Number, MoveDirection.Forward, P("S"), None);
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, target, PositionReset.None, None));
+        Assert.Equal(target, service.GetAgv(Agv1).Control);
+    }
+
+    [Fact]
+    public async Task 並べた1つずつの動作が残っているあいだはオートへ切り替えない()
+    {
+        var (service, _) = await OneManualAsync(new Pose("N", 180));
+        await service.ManualStepAsync(Agv1, new ManualForward(), None);
+        var motion = await MotionOf(service, Agv1);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None));
+
+        await service.HandleMoveCompletedAsync(Agv1, motion!.Number, MoveDirection.Forward, P("M"), None);
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None));
+    }
+
+    [Fact]
+    public async Task 走っている途中に緊急停止して続きが残っているあいだもオートへ切り替えないがロックへは切り替えられる()
+    {
+        var (service, _) = await OneManualAsync(new Pose("N", 180));
+        await service.ManualMoveAsync(Agv1, P("S"), arrival: null, None);
+        await service.EmergencyStopAsync(Agv1, None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None));
+
+        // ロックへは、今までどおり切り替えられる（行き先と残りの経路を捨てる）。そのあとは、オートへも切り替えられる
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, ControlStatus.Locked, PositionReset.None, None));
+        Assert.True(await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None));
+    }
+
     // ---- 1つずつの動作 ----
 
     [Fact]
