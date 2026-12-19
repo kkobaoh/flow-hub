@@ -24,6 +24,25 @@ public static class HostLinkDatabase
     public const string Schema = "hostlink";
 
     /// <summary>
+    /// 起動のときに、前の起動のワークの搬送のモードと比べ、変えていたら前のモードの知らせの覚えを捨てて、今のモードの印を残す
+    /// （docs/domain/host-link.md「モードを変えたとき」）。ワークの搬送の窓口を開く前に、どのモードでも呼ぶ。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="current">今の起動のモードの印。</param>
+    /// <param name="forgetOtherSignals">ワークの管理が持つ「受け入れできる」の知らせを捨て、捨てた数を返す（変えていたときだけ呼ぶ）。</param>
+    public static async Task<WorkModeChange> SettleWorkModeAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        WorkModeMark current,
+        Func<CancellationToken, Task<int>> forgetOtherSignals,
+        CancellationToken cancellationToken)
+    {
+        var options = await PrepareAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
+        return await WorkModeSettlement.SettleAsync(new DbWorkModeMemoryRepository(() => new HostLinkDbContext(options)), current, forgetOtherSignals, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// 上位へ届く前の報告を DB に残す、報告の帳面を開く。DB を使える状態にしてから、残してある帳面を読み、間隔を待たずに、裏で送りはじめる。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
@@ -157,6 +176,48 @@ public static class HostLinkDatabase
         }
 
         return options;
+    }
+}
+
+/// <summary>前の起動のモードの印と、知らせの覚えを捨てる先（DB）。</summary>
+internal sealed class DbWorkModeMemoryRepository(Func<HostLinkDbContext> createContext) : IWorkModeMemoryRepository
+{
+    public async Task<(bool Found, WorkModeMark Mark)> LoadMarkAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var row = await context.WorkModeMarks.AsNoTracking().SingleOrDefaultAsync(m => m.Id == HostWorkModeMarkRow.OnlyId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return (false, WorkModeMark.Of(HostLinkMode.Integrated, integratedLinked: false));
+        }
+
+        var found = WorkModeMark.TryParse(row.Code, out var mark);
+        return (found, mark);
+    }
+
+    public async Task<(int Signals, int Designations)> ForgetAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var awaiting = nameof(HostDesignationStatus.AwaitingEntry);
+        var works = await context.SignaledWorks.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        var equipment = await context.HeardEquipment.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        var designations = await context.Designations.Where(d => d.Status == awaiting).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        return (works + equipment, designations);
+    }
+
+    public async Task SaveMarkAsync(WorkModeMark mark, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
+        await using var context = createContext();
+        var row = await context.WorkModeMarks.SingleOrDefaultAsync(m => m.Id == HostWorkModeMarkRow.OnlyId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new HostWorkModeMarkRow { Id = HostWorkModeMarkRow.OnlyId };
+            context.WorkModeMarks.Add(row);
+        }
+
+        row.Code = mark.Code;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 

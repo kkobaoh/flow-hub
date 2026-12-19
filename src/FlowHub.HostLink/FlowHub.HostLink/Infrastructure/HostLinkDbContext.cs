@@ -122,6 +122,18 @@ internal sealed class HostDesignationRow
     public DateTimeOffset ReceivedAt { get; set; }
 }
 
+/// <summary>前の起動のときの、ワークの搬送のモードの印（1行だけ。モードを変えて再起動したかを決めるため）。</summary>
+internal sealed class HostWorkModeMarkRow
+{
+    /// <summary>いつも <see cref="OnlyId"/>。</summary>
+    public int Id { get; set; }
+
+    /// <summary>前の起動のときの、ワークの搬送のモードの印（<c>WorkModeMark</c> の DB に残す形）。</summary>
+    public string Code { get; set; } = string.Empty;
+
+    public const int OnlyId = 1;
+}
+
 /// <summary>最後に付けた報告の連番（1行だけ。報告がすべて届いて消えても、続きから付けるため）。</summary>
 internal sealed class HostReportCounterRow
 {
@@ -261,6 +273,8 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
 
     public DbSet<HostHeardEquipmentRow> HeardEquipment => Set<HostHeardEquipmentRow>();
 
+    public DbSet<HostWorkModeMarkRow> WorkModeMarks => Set<HostWorkModeMarkRow>();
+
     public DbSet<HostSignaledWorkRow> SignaledWorks => Set<HostSignaledWorkRow>();
 
     public DbSet<HostProcessRunRow> ProcessRuns => Set<HostProcessRunRow>();
@@ -346,6 +360,14 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
             entity.ToTable("report_counters");
             entity.HasKey(c => c.Id);
             entity.Property(c => c.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<HostWorkModeMarkRow>(entity =>
+        {
+            entity.ToTable("work_mode_marks");
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Id).ValueGeneratedNever();
+            entity.Property(m => m.Code).HasMaxLength(CodeLength);
         });
 
         modelBuilder.Entity<HostHeardEquipmentRow>(entity =>
