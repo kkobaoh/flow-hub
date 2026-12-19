@@ -159,6 +159,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
     internal FleetCatalog Fleet { get; }
 
+    /// <summary>画面で直す設定の、タブごとの版（2人が同時に保存したら、あとを断る。docs/domain/system.md「設定を2人が同時に保存したとき」）。</summary>
+    internal SettingsRevisions SettingsRevisions { get; } = new();
+
     /// <summary>マップの下書きの検証と公開。</summary>
     internal MapPublisher MapPublisher { get; }
 
@@ -524,6 +527,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             DesignationSource = WorkSettings.DesignationSource(),
             WorkContents = WorkHostLink.WorkContents,
             UpstreamDesignation = WorkHostLink.UpstreamDesignation,
+            Revisions = SettingsRevisions.Of(SettingsRevisions.ConfigurationTabs),
         };
 
     /// <summary>
@@ -543,7 +547,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var fleet = Fleet.Current;
         var controls = Traffic.ListAgvs().ToDictionary(a => a.Id.Value, a => AgvSnapshot.ControlText(a.Control));
         var agvs = fleet.Agvs.Select(a => new FleetAgvView(a.SerialNumber, a.Type, a.Carrier, controls.GetValueOrDefault(a.SerialNumber), a.Registration)).ToArray();
-        return new FleetScreenState(fleet, agvs, [.. CarrierTypes(Consumables, WorkSettings).Select(c => c.Value)]);
+        return new FleetScreenState(fleet, agvs, [.. CarrierTypes(Consumables, WorkSettings).Select(c => c.Value)]) { Revisions = SettingsRevisions.Of(SettingsRevisions.FleetTabs) };
     }
 
     /// <summary>
@@ -660,6 +664,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             HostLink = ReadHostLink,
             WorkWatch = WorkHostLink.Watch,
             Containers = ReadContainers,
+            StockerRevisions = () => SettingsRevisions.Of([SettingsRevisions.StockerTab]),
         });
         _screen = screen;
 
@@ -701,23 +706,24 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
-        app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
-        app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));
+        app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"), SettingsRevisions);
+        app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"), SettingsRevisions);
         // 消耗品の画面の操作の出し分け：インテグレーテッドは、搬送計画を通る窓口（ストッカーの設定、出庫、指名、手入力など）。
         // スタンダードは、入れ物の現場の操作（所在を直す、取り除いた）の窓口（上位の役割の操作は、上位が持つので開かない）
-        ToolPlanning.MapEndpoints(app, Consumables, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
+        ToolPlanning.MapEndpoints(app, Consumables, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"), SettingsRevisions);
         ConsumableHostLink.MapEndpoints(app, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ContainerOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(
-            Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), consumableHostRoleOnScreen: !_hostLinkProfile.ConsumableLinked);
+            Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, consumableHostRoleOnScreen: !_hostLinkProfile.ConsumableLinked);
         app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
-        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
+        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
     }
 
     public void Dispose()
     {
         _partners?.Dispose(); // 外の相手の知らせ（入庫）を先に止める
+        SettingsRevisions.Dispose();
         _historyPurger?.Dispose();
         Fleet.Dispose();
         MapPublisher.Dispose();

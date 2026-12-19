@@ -21,13 +21,13 @@ namespace FlowHub.Api.Composition;
 /// </remarks>
 internal static partial class AgvRegistrationEndpoints
 {
-    public static void MapAgvRegistrationEndpoints(this IEndpointRouteBuilder endpoints, FleetCatalog catalog, ILogger logger)
+    public static void MapAgvRegistrationEndpoints(this IEndpointRouteBuilder endpoints, FleetCatalog catalog, ILogger logger, SettingsRevisions revisions)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage(PermissionName.ViewAgvs);
+        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage(PermissionName.ViewAgvs).RequireRevision(revisions);
         registrations.MapGroup("").RequireScreenCommand(PermissionName.AgvAdd).MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を加える", body.SerialNumber ?? "", () => catalog.AddAgvAsync(body.SerialNumber ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
@@ -75,7 +75,7 @@ internal static partial class AgvRegistrationEndpoints
     [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
     private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
 
-    private sealed record OperationResponse(string Result);
+    private sealed record OperationResponse(string Result) : IOperationOutcome;
 
     private sealed record AgvBody(string? SerialNumber, string? Type, string? Carrier);
 }

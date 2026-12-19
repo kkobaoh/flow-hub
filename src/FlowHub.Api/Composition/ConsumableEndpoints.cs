@@ -32,14 +32,14 @@ namespace FlowHub.Api.Composition;
 /// </remarks>
 internal static partial class ConsumableEndpoints
 {
-    public static void MapConsumableEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)
+    public static void MapConsumableEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger, SettingsRevisions revisions)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(consumables);
         ArgumentNullException.ThrowIfNull(toolPlanning);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequirePage(PermissionName.ViewDevices).RequireScreenCommand(PermissionName.StockerSetting);
+        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequirePage(PermissionName.ViewDevices).RequireRevision(revisions).RequireScreenCommand(PermissionName.StockerSetting);
         stockerSettings.MapPost("/stocker-setting", (string deviceId, StockerSettingBody body, CancellationToken cancellationToken) =>
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
@@ -242,7 +242,7 @@ internal static partial class ConsumableEndpoints
     [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
     private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
 
-    private sealed record OperationResponse(string Result);
+    private sealed record OperationResponse(string Result) : IOperationOutcome;
 
     /// <summary>画面から届いた置き場所ごとの設定にする。同じ置き場所が2回あるか、1 未満の優先度は頼みの誤り（400）。</summary>
     private static Dictionary<int, PlatePlaceSetting> ToPlaces(IReadOnlyList<PlaceBody> places) =>

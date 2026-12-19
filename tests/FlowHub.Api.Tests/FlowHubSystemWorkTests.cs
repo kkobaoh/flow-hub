@@ -199,10 +199,12 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
 
         var added = await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut-12" }]] }""");
         var edited = await OperateAsync(client, "/configuration/recipes/R1/edit", """{ "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut-8" }]] }""");
-        using var invalid = await client.PostAsync(
-            new Uri("/configuration/recipes", UriKind.Relative),
-            new StringContent("""{ "id": "R2", "steps": [[{ "serialNumber": "AA0001", "deviceData": "a" }], [{ "serialNumber": "AA0001", "deviceData": "b" }]] }""", System.Text.Encoding.UTF8, "application/json"),
-            Token);
+        using var invalidRequest = new HttpRequestMessage(HttpMethod.Post, new Uri("/configuration/recipes", UriKind.Relative))
+        {
+            Content = new StringContent("""{ "id": "R2", "steps": [[{ "serialNumber": "AA0001", "deviceData": "a" }], [{ "serialNumber": "AA0001", "deviceData": "b" }]] }""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        invalidRequest.Headers.Add(SettingsRevisions.Header, RevisionFor("/configuration/recipes"));
+        using var invalid = await client.SendAsync(invalidRequest, Token);
         using var invalidBody = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync(Token));
         var emptySteps = await OperateAsync(client, "/configuration/recipes", """{ "id": "R3", "steps": [] }""");
         var removeSetting = await OperateAsync(client, "/configuration/device-work-settings/AA0001/delete", "{}");
@@ -289,5 +291,41 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "notNeedsCheck"), notNeedsCheck);
         Assert.Equal((HttpStatusCode.OK, "saved"), removed);
         Assert.Equal((HttpStatusCode.OK, "notFound"), missing);
+    }
+
+    // ---- 2人が同時に設定を保存したとき（docs/domain/system.md「設定を2人が同時に保存したとき」） ----
+
+    /// <summary>読んだときの版（省けば添えない）を添えて、設定を保存する。</summary>
+    private static async Task<(HttpStatusCode Status, string? Result)> SaveWithRevisionAsync(HttpClient client, string path, string body, string? revision)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        if (revision is not null)
+        {
+            request.Headers.Add(SettingsRevisions.Header, revision);
+        }
+
+        using var response = await client.SendAsync(request, Token);
+        var text = await response.Content.ReadAsStringAsync(Token);
+        return (response.StatusCode, (string?)JsonNode.Parse(text)!["result"]);
+    }
+
+    [Fact]
+    public async Task 読んだあとにほかの人が同じタブを保存していたらあとから保存したほうを断り何も変えない()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        var sizesRead = RevisionFor("/configuration/work-sizes");
+        var framesRead = RevisionFor("/configuration/frame-types");
+
+        // ほかの人が、先にサイズのタブを保存した
+        Assert.Equal((HttpStatusCode.OK, "saved"), await SaveWithRevisionAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""", sizesRead));
+
+        Assert.Equal((HttpStatusCode.OK, SettingsRevisions.Stale), await SaveWithRevisionAsync(client, "/configuration/work-sizes/12インチ/delete", "{}", sizesRead));
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid"), await SaveWithRevisionAsync(client, "/configuration/work-sizes/12インチ/delete", "{}", revision: null));
+        Assert.Equal([new WorkSizeId("12インチ")], system.WorkSettings.Sizes()); // 消していない
+        Assert.Equal((HttpStatusCode.OK, "saved"), await SaveWithRevisionAsync(client, "/configuration/frame-types", """{ "id": "FR" }""", framesRead)); // ほかのタブは断らない
+        Assert.Equal(system.SettingsRevisions.Current("workSize"), system.ReadScreenConfiguration().Revisions.Tokens["workSize"]); // 画面へ送る版も進んでいる
     }
 }

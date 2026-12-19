@@ -32,6 +32,9 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>入庫の指定をするもとに「上位」を、画面から選べるか。</summary>
     public UpstreamDesignationChoice UpstreamDesignation { get; init; } = UpstreamDesignationChoice.Selectable;
 
+    /// <summary>タブごとの版（2人が同時に保存したら、あとを断るため。<see cref="SettingsRevisions"/>）。</summary>
+    public TabRevisions Revisions { get; init; } = TabRevisions.Empty;
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
@@ -44,7 +47,8 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
         && BareCarrier == other.BareCarrier
         && DesignationSource == other.DesignationSource
         && WorkContents == other.WorkContents
-        && UpstreamDesignation == other.UpstreamDesignation;
+        && UpstreamDesignation == other.UpstreamDesignation
+        && Revisions == other.Revisions;
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -109,11 +113,15 @@ internal sealed record ConfigurationSnapshot(
     /// </summary>
     public string UpstreamDesignation { get; init; } = "selectable";
 
+    /// <summary>タブごとの版（タブの名前 → 版）。画面は、編集を始めたときの版を添えて保存する（docs/domain/system.md「設定を2人が同時に保存したとき」）。</summary>
+    public IReadOnlyDictionary<string, string> Revisions { get; init; } = TabRevisions.Empty.Tokens;
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var common = From(version, configuration.Consumables) with
         {
+            Revisions = configuration.Revisions.Tokens,
             WorkSizes = [.. configuration.WorkSizes.Select(s => s.Value)],
             FrameTypes = [.. configuration.FrameTypes.Select(f => f.Value)],
             DeviceWorkSettings = [.. configuration.DeviceWorkSettings.Select(d => new DeviceWorkSettingWire(
@@ -221,7 +229,8 @@ internal sealed record ConfigurationSnapshot(
         && FramedWorkCarrier == other.FramedWorkCarrier
         && BareWorkCarrier == other.BareWorkCarrier
         && WorkDesignationSource == other.WorkDesignationSource
-        && UpstreamDesignation == other.UpstreamDesignation;
+        && UpstreamDesignation == other.UpstreamDesignation
+        && new TabRevisions(Revisions) == new TabRevisions(other.Revisions);
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

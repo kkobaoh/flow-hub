@@ -47,14 +47,14 @@ internal static partial class WorkSettingsEndpoints
     /// 入庫の指定をするもとに「上位」を選べるか。上位とつながないインテグレーテッドでは、「上位」にするのを断って <c>noHostLink</c> を返す（何も変えていない。「画面」にはできる）。
     /// </param>
     public static void MapWorkSettingsEndpoints(
-        this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool hostRoleOnScreen, UpstreamDesignationChoice upstreamDesignation)
+        this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, SettingsRevisions revisions, bool hostRoleOnScreen, UpstreamDesignationChoice upstreamDesignation)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
         ArgumentNullException.ThrowIfNull(transferPanels);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig);
+        var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig).RequireRevision(revisions);
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkSizeAdd).MapPost("/work-sizes", (NameBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークのサイズの追加", body.Id ?? "", () => works.AddSizeAsync(new WorkSizeId(body.Id ?? ""), cancellationToken)));
@@ -163,7 +163,7 @@ internal static partial class WorkSettingsEndpoints
 
     private sealed record RecipeDeviceBody(string? SerialNumber, string? DeviceData);
 
-    private sealed record RecipeResponse(string Result, IReadOnlyList<ProblemWire> Problems);
+    private sealed record RecipeResponse(string Result, IReadOnlyList<ProblemWire> Problems) : IOperationOutcome;
 
     /// <summary>レシピの合わないところ。to は、形がつながらないときの、この工程の装置。</summary>
     private sealed record ProblemWire(string Kind, int Step, string? SerialNumber, string? To)
@@ -238,7 +238,7 @@ internal static partial class WorkSettingsEndpoints
 
     private sealed record DesignationSourceBody(string? Source);
 
-    private sealed record OperationResponse(string Result);
+    private sealed record OperationResponse(string Result) : IOperationOutcome;
 
     [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
     private static partial void LogDone(ILogger logger, string operation, string target, string result);

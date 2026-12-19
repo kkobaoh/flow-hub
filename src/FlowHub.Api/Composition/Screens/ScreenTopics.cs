@@ -21,7 +21,7 @@ internal static class ScreenTopics
             new ScreenTopic<IReadOnlyList<AgvSnapshot>>(ScreenFeed.AgvsMethod, sources.Agvs, (version, list) => new AgvsSnapshot(version, list), ListComparer<AgvSnapshot>.Instance),
             new ScreenTopic<IReadOnlyList<Notice>>(ScreenFeed.MessagesMethod, sources.Notices, ToMessages, NoticeListComparer.Instance),
             new ScreenTopic<ScreenMapState>(ScreenFeed.MapMethod, sources.Map, (version, state) => state.ToSnapshot(version), MapComparer.Instance),
-            new ScreenTopic<ConsumablesStatuses>(ScreenFeed.EquipmentMethod, sources.Equipment, EquipmentStatusSnapshot.From, StatusesComparer.Instance),
+            new ScreenTopic<EquipmentScreenState>(ScreenFeed.EquipmentMethod, () => new EquipmentScreenState(sources.Equipment(), sources.StockerRevisions()), EquipmentStatusSnapshot.From, StatusesComparer.Instance),
             new ScreenTopic<IReadOnlyList<TransportSnapshot>>(ScreenFeed.TransportsMethod, sources.Transports, (version, list) => new TransportsSnapshot(version, list), ListComparer<TransportSnapshot>.Instance),
             new ScreenTopic<IReadOnlyList<ConsumableSnapshot>>(ScreenFeed.ConsumablesMethod, sources.Consumables, (version, list) => new ConsumablesSnapshot(version, list), ListComparer<ConsumableSnapshot>.Instance),
             new ScreenTopic<FleetScreenState>(ScreenFeed.FleetMethod, sources.Fleet, FleetSnapshot.From, EqualityComparer<FleetScreenState>.Default),
@@ -50,14 +50,15 @@ internal static class ScreenTopics
     }
 
     /// <summary>装置とステーションの様子を、中身で比べる。</summary>
-    private sealed class StatusesComparer : IEqualityComparer<ConsumablesStatuses>
+    private sealed class StatusesComparer : IEqualityComparer<EquipmentScreenState>
     {
         public static readonly StatusesComparer Instance = new();
 
-        public bool Equals(ConsumablesStatuses? x, ConsumablesStatuses? y) =>
-            ReferenceEquals(x, y) || (x is not null && y is not null && x.Devices.SequenceEqual(y.Devices) && x.Stations.SequenceEqual(y.Stations) && x.Varieties.SequenceEqual(y.Varieties));
+        public bool Equals(EquipmentScreenState? x, EquipmentScreenState? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && x.Revisions == y.Revisions
+                && x.Statuses.Devices.SequenceEqual(y.Statuses.Devices) && x.Statuses.Stations.SequenceEqual(y.Statuses.Stations) && x.Statuses.Varieties.SequenceEqual(y.Statuses.Varieties));
 
-        public int GetHashCode(ConsumablesStatuses obj) => obj.Devices.Count;
+        public int GetHashCode(EquipmentScreenState obj) => obj.Statuses.Devices.Count;
     }
 
     /// <summary>マップの様子を比べる（版と、装置とステーションが同じなら同じ）。</summary>

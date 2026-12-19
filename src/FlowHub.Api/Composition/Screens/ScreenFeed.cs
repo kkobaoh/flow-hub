@@ -34,6 +34,9 @@ internal sealed record ScreenSources(
     /// <summary>上位システムとの連携の様子（今のモードと、上位との通信が切れているか）。つながなければ、どの種類も連携していない。</summary>
     public Func<HostLinkScreenState> HostLink { get; init; } = () => HostLinkScreenState.NotLinked;
 
+    /// <summary>ストッカーの設定の版（装置の様子と一緒に送る。<see cref="SettingsRevisions"/>）。つながなければ、ない。</summary>
+    public Func<TabRevisions> StockerRevisions { get; init; } = () => TabRevisions.Empty;
+
     /// <summary>ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）。つながなければ、何もない。</summary>
     public Func<HostWorkWatchState> WorkWatch { get; init; } = () => HostWorkWatchState.Nothing;
 

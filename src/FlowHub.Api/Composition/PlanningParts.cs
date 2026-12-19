@@ -34,7 +34,7 @@ internal abstract class ToolPlanningPart : IDisposable
     public abstract void Subscribe(EventSubscriptions subscriptions);
 
     /// <summary>消耗品の画面の操作の窓口を開く。</summary>
-    public abstract void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger);
+    public abstract void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger, SettingsRevisions revisions);
 
     public abstract void Dispose();
 
@@ -45,8 +45,8 @@ internal abstract class ToolPlanningPart : IDisposable
 
         public override void Subscribe(EventSubscriptions subscriptions) => ToolPlanningSubscriptions.Register(subscriptions, service);
 
-        public override void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger) =>
-            endpoints.MapConsumableEndpoints(consumables, service, logger);
+        public override void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger, SettingsRevisions revisions) =>
+            endpoints.MapConsumableEndpoints(consumables, service, logger, revisions);
 
         public override void Dispose() => service.Dispose();
     }
@@ -67,7 +67,7 @@ internal abstract class ToolPlanningPart : IDisposable
             // 搬送計画がないので、購読するものがない
         }
 
-        public override void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger)
+        public override void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger, SettingsRevisions revisions)
         {
             // 搬送計画を通る窓口は開かない（上の remarks）
         }

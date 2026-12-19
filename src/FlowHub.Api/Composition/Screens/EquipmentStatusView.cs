@@ -10,12 +10,24 @@ namespace FlowHub.Api.Composition.Screens;
 /// <param name="Varieties">登録してある品種（ID の順）。</param>
 internal sealed record EquipmentStatusSnapshot(long Version, IReadOnlyList<DeviceStatusView> Devices, IReadOnlyList<StationStatusView> Stations, IReadOnlyList<string> Varieties)
 {
+    /// <summary>ストッカーの設定の版（<c>stocker</c>）。画面は、設定を開いたときの版を添えて保存する（docs/domain/system.md「設定を2人が同時に保存したとき」）。</summary>
+    public IReadOnlyDictionary<string, string> Revisions { get; init; } = TabRevisions.Empty.Tokens;
+
     public static EquipmentStatusSnapshot From(long version, ConsumablesStatuses statuses)
     {
         ArgumentNullException.ThrowIfNull(statuses);
         return new EquipmentStatusSnapshot(version, [.. statuses.Devices.Select(DeviceStatusView.From)], [.. statuses.Stations.Select(StationStatusView.From)], [.. statuses.Varieties.Select(v => v.Value)]);
     }
+
+    public static EquipmentStatusSnapshot From(long version, EquipmentScreenState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return From(version, state.Statuses) with { Revisions = state.Revisions.Tokens };
+    }
 }
+
+/// <summary>画面へ送る、装置とステーションの様子のもと（消耗品の管理の様子と、ストッカーの設定の版）。</summary>
+internal sealed record EquipmentScreenState(ConsumablesStatuses Statuses, TabRevisions Revisions);
 
 /// <summary>画面へ送る装置の様子（中身の意味は <see cref="DeviceStatus"/>）。</summary>
 /// <param name="StockerSlots">すべてのスロットの中身。空いていれば、消耗品は null。</param>

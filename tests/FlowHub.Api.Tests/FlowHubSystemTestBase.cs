@@ -185,6 +185,11 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
         request.Headers.Add("X-FlowHub-CSRF", csrf);
+        if (RevisionFor(path) is { } revision)
+        {
+            request.Headers.Add(SettingsRevisions.Header, revision);
+        }
+
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         return await _client!.SendAsync(request, Token);
     }
@@ -269,11 +274,35 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
 
     private protected static AgvRegistrationView? RegistrationOf(FlowHubSystem system, string id) => system.Fleet.Current.Agvs.SingleOrDefault(a => a.SerialNumber == id);
 
-    private protected static async Task<(HttpStatusCode Status, string? Result)> OperateAsync(HttpClient client, string path, string body)
+    private protected async Task<(HttpStatusCode Status, string? Result)> OperateAsync(HttpClient client, string path, string body)
     {
-        using var response = await client.PostAsync(new Uri(path, UriKind.Relative), new StringContent(body, Encoding.UTF8, "application/json"), Token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        if (RevisionFor(path) is { } revision)
+        {
+            request.Headers.Add(SettingsRevisions.Header, revision); // 画面と同じく、今のタブの版を添える
+        }
+
+        using var response = await client.SendAsync(request, Token);
         var text = await response.Content.ReadAsStringAsync(Token);
         return (response.StatusCode, text.TrimStart().StartsWith('{') ? (string?)JsonNode.Parse(text)!["result"] : null);
+    }
+
+    /// <summary>設定の保存の口なら、今のタブの版（設定の保存の口でなければ null）。</summary>
+    private protected string? RevisionFor(string path)
+    {
+        if (_system is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _system.SettingsRevisions.Current(SettingsRevisions.TabOf(path));
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // 版を持たない口
+        }
     }
 
     private protected async Task<HubConnection> ConnectScreenAsync(HttpClient client, SnapshotQueue<SystemStatusSnapshot> received, SnapshotQueue<AgvsWire>? agvs = null, SnapshotQueue<MapViewSnapshot>? map = null)

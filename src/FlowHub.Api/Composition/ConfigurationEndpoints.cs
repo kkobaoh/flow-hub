@@ -35,8 +35,8 @@ namespace FlowHub.Api.Composition;
 internal static partial class ConfigurationEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
-    public static void MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger) =>
-        endpoints.MapConfigurationEndpoints(consumables, transferPanels, logger, consumableHostRoleOnScreen: true);
+    public static void MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, SettingsRevisions revisions) =>
+        endpoints.MapConfigurationEndpoints(consumables, transferPanels, logger, revisions, consumableHostRoleOnScreen: true);
 
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     /// <param name="consumableHostRoleOnScreen">
@@ -45,14 +45,14 @@ internal static partial class ConfigurationEndpoints
     /// プレートを運ぶキャリアの種類、装置、ステーション）は、どのモードでも変えられる。
     /// </param>
     public static void MapConfigurationEndpoints(
-        this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool consumableHostRoleOnScreen)
+        this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, SettingsRevisions revisions, bool consumableHostRoleOnScreen)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(consumables);
         ArgumentNullException.ThrowIfNull(transferPanels);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig);
+        var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig).RequireRevision(revisions);
         MapEquipmentEndpoints(commands, consumables, transferPanels, logger, consumableHostRoleOnScreen);
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ProcessTypeAdd).MapPost("/process-types", (ProcessTypeBody body, CancellationToken cancellationToken) =>
@@ -235,7 +235,7 @@ internal static partial class ConfigurationEndpoints
     [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
     private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
 
-    private sealed record OperationResponse(string Result);
+    private sealed record OperationResponse(string Result) : IOperationOutcome;
 
     private sealed record ProcessTypeBody(string? Id);
 

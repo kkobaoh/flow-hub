@@ -10,14 +10,21 @@ namespace FlowHub.Api.Composition.Screens;
 /// <param name="Carriers">AGV に付けられるキャリアの種類（加工の種類にあるもの。ID の順）。</param>
 internal sealed record FleetSnapshot(long Version, IReadOnlyList<AgvTypeView> Types, IReadOnlyList<FleetAgvView> Agvs, ChargeDefaultsView Defaults, IReadOnlyList<string> Carriers)
 {
+    /// <summary>タブ（<c>agv</c>・<c>agvType</c>）ごとの版。画面は、編集を始めたときの版を添えて保存する（docs/domain/system.md「設定を2人が同時に保存したとき」）。</summary>
+    public IReadOnlyDictionary<string, string> Revisions { get; init; } = TabRevisions.Empty.Tokens;
+
     public static FleetSnapshot From(long version, FleetScreenState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return new FleetSnapshot(version, state.Fleet.Types, state.Agvs, new ChargeDefaultsView(state.Fleet.DefaultChargeAt, state.Fleet.DefaultResumeAt), state.Carriers);
+        return new FleetSnapshot(version, state.Fleet.Types, state.Agvs, new ChargeDefaultsView(state.Fleet.DefaultChargeAt, state.Fleet.DefaultResumeAt), state.Carriers)
+        {
+            Revisions = state.Revisions.Tokens,
+        };
     }
 
     public bool Equals(FleetSnapshot? other) =>
-        other is not null && Version == other.Version && Types.SequenceEqual(other.Types) && Agvs.SequenceEqual(other.Agvs) && Defaults == other.Defaults && Carriers.SequenceEqual(other.Carriers);
+        other is not null && Version == other.Version && Types.SequenceEqual(other.Types) && Agvs.SequenceEqual(other.Agvs) && Defaults == other.Defaults && Carriers.SequenceEqual(other.Carriers)
+        && new TabRevisions(Revisions) == new TabRevisions(other.Revisions);
 
     public override int GetHashCode() => HashCode.Combine(Version, Types.Count, Agvs.Count);
 }
@@ -36,8 +43,11 @@ internal sealed record FleetScreenState(FleetState Fleet, IReadOnlyList<FleetAgv
 {
     public static readonly FleetScreenState Empty = new(new FleetState([], [], 0, 0), [], []);
 
+    /// <summary>タブごとの版（<see cref="SettingsRevisions"/>）。</summary>
+    public TabRevisions Revisions { get; init; } = TabRevisions.Empty;
+
     public bool Equals(FleetScreenState? other) =>
-        other is not null && Fleet == other.Fleet && Agvs.SequenceEqual(other.Agvs) && Carriers.SequenceEqual(other.Carriers);
+        other is not null && Fleet == other.Fleet && Agvs.SequenceEqual(other.Agvs) && Carriers.SequenceEqual(other.Carriers) && Revisions == other.Revisions;
 
     public override int GetHashCode() => HashCode.Combine(Fleet, Agvs.Count, Carriers.Count);
 }
