@@ -231,7 +231,7 @@ internal sealed class WaitCycleWatch(
     private (IReadOnlyList<TravelSection> Sections, TimeSpan Cost)? EscapeRoute(AgvEntry entry, PanelId standby)
     {
         var travel = entry.Travel;
-        var graph = RouteGraphFactory.FromMap(map.Current, entry.CanTravelSpecialTransfer);
+        var graph = map.RouteGraphFor(entry.CanTravelSpecialTransfer);
         var route = routePlanner.Plan(new RouteRequest(graph, travel.Position!, standby.Value, GoalHeading.Any, entry.Motion));
         if (!route.Found)
         {

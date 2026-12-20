@@ -1507,7 +1507,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
     private RouteResult Plan(AgvEntry entry, PanelId destination)
     {
-        var graph = RouteGraphFactory.FromMap(CurrentMap(), entry.CanTravelSpecialTransfer);
+        var graph = _map.RouteGraphFor(entry.CanTravelSpecialTransfer);
         return _planner.Plan(new RouteRequest(graph, entry.Travel.Position!, destination.Value, _fleet.GoalHeadingOf(entry, destination) is { } heading ? GoalHeading.Exactly(heading) : GoalHeading.Any, entry.Motion));
     }
 
