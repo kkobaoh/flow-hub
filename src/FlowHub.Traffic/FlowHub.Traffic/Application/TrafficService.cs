@@ -397,14 +397,41 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 return MoveEstimate.Unreachable;
             }
 
-            var route = Plan(entry, destination);
-            return route.Found ? MoveEstimate.Of(route.Cost) : MoveEstimate.Unreachable;
+            // 経路探索は、マップの版・走れるパネル・今の姿勢・行き先・着いたときの向き・速さだけで決まるので、同じなら覚えた答えを返す
+            // （配車は、割り当てのたびに、待っている搬送 × AGV で見積もるため。tests/FlowHub.PerformanceTests/README.md）
+            var map = CurrentMap();
+            if (!ReferenceEquals(_moveCostsMap, map) || _moveCosts.Count >= MaxRememberedMoveCosts)
+            {
+                _moveCosts.Clear(); // マップの版が変わった（覚えすぎたときも、捨てて覚え直す）
+                _moveCostsMap = map;
+            }
+
+            var key = new MoveCostKey(entry.CanTravelSpecialTransfer, entry.Travel.Position, destination, _fleet.GoalHeadingOf(entry, destination), entry.Motion);
+            if (!_moveCosts.TryGetValue(key, out var estimate))
+            {
+                var route = Plan(entry, destination);
+                estimate = route.Found ? MoveEstimate.Of(route.Cost) : MoveEstimate.Unreachable;
+                _moveCosts[key] = estimate;
+            }
+
+            return estimate;
         }
         finally
         {
             _gate.Release();
         }
     }
+
+    /// <summary>移動コストの見積もりを覚えておく数の上限（AGV が動くたびに姿勢が変わり、覚えるものが増えるので）。</summary>
+    private const int MaxRememberedMoveCosts = 100_000;
+
+    /// <summary>移動コストの見積もりの答えを決める入力（マップの版は別に持つ）。</summary>
+    private readonly record struct MoveCostKey(bool CanTravelSpecialTransfer, Pose Start, PanelId Destination, int? GoalHeading, MotionProfile Motion);
+
+    /// <summary>覚えた移動コストの見積もり（ロックの中で読み書きする）と、それを求めたマップの版。</summary>
+    private readonly Dictionary<MoveCostKey, MoveEstimate> _moveCosts = [];
+
+    private MapSnapshot? _moveCostsMap;
 
     /// <summary>
     /// ほかの AGV がそのパネルを予約しているか（充電ポートが使われているかの判断などに使う）。

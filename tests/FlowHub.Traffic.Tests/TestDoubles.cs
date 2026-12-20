@@ -1,6 +1,8 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.PathPlanning;
 using FlowHub.PathPlanning.Contracts;
+using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
@@ -54,6 +56,20 @@ internal sealed class IgnoringPublisher : IEventPublisher
 }
 
 /// <summary>全台の経路の計画の頼みを残す。計画は本物に任せる。</summary>
+/// <summary>本物の1台の経路探索に、頼まれた回数を数えるのを足したもの。</summary>
+internal sealed class CountingRoutePlanner : IRoutePlanner
+{
+    private readonly RoutePlanner _inner = new();
+
+    public int Calls { get; private set; }
+
+    public RouteResult Plan(RouteRequest request)
+    {
+        Calls++;
+        return _inner.Plan(request);
+    }
+}
+
 internal sealed class RecordingPlanner(TimeProvider timeProvider) : IPathPlanner
 {
     private readonly PrioritizedPlanner _inner = new(timeProvider);
