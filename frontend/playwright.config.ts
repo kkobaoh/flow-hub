@@ -16,6 +16,13 @@ export const screenSessionFile = 'test-results/.auth/screen.json';
 const database = '../../frontend/.e2e-data';
 
 /**
+ * E2E のあいだの Api のログを書き出すファイル（Api のフォルダーから見た場所）。テストの出力は増やさず、たまに落ちたときに、その回のログをあとから読む
+ * （設定の保存を版で断ったかなど。2026-12-20）。test-results は、テストの始めに Playwright が空にするので、使わない。流すたびに書き直す。
+ */
+const apiLogDirectory = '../../frontend/.e2e-logs';
+const apiLogFile = `${apiLogDirectory}/api.log`;
+
+/**
  * 画面を本物のブラウザーで開いて確かめる E2E テスト（npm run e2e）。
  * ふだんの npm test（Vitest）には含めない。サーバー（FlowHub.Api）と開発用のサーバーは、テストが自分で起こす。
  * PC の幅（chromium）と、スマートフォンの幅（phone。phone.spec.ts だけ）で流す。
@@ -32,8 +39,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // 前の回の状態（コントロールステータスなど）が残らないように、E2E 用の DB を消してから起こす
-      command: `node -e "require('fs').rmSync('${database}', { recursive: true, force: true })" && dotnet run --no-launch-profile`,
+      // 前の回の状態（コントロールステータスなど）が残らないように、E2E 用の DB を消してから起こす。ログのフォルダーは、なければ作る
+      // ログは、ファイルに書き出す（Windows の cmd でも、> と 2>&1 で同じに書ける）
+      command: `node -e "const fs = require('fs'); fs.rmSync('${database}', { recursive: true, force: true }); fs.mkdirSync('${apiLogDirectory}', { recursive: true })" && dotnet run --no-launch-profile > ${apiLogFile} 2>&1`,
       cwd: '../src/FlowHub.Api',
       url: `${api}/system/status`,
       timeout: 180_000,
