@@ -112,7 +112,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
     private static async Task EnterAsync(FlowHubSystem system, WorkId work)
     {
         Assert.IsType<WorkEntered>(await system.WorkHostLink.EquipmentSignalsTo(system.WorkLedger).ReportEnteredAsync(Ld1, ReadWorkId.Of(work), Token));
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
     }
 
     /// <summary>仮の上位に届いた報告の中身（届いた順）。裏で送るので、その件数が届くまで待つ。</summary>
@@ -308,7 +308,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         // 人が画面でスタートし、上位が止める：だれが止めたかを画面へ出す。上位からスタートできる
         using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
         Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
-        await system.AfterWorkAsync(Token); // 画面の操作は、続きの処理（配車のスタートの知らせを届ける）を待たずに返るので、届け終えるのを待つ
+        await SettleAsync(system); // 画面の操作は、続きの処理（配車のスタートの知らせを届ける）を待たずに返るので、届け終えるのを待つ
         Assert.Equal("none", system.ReadHostLink().ToStatus().StoppedBy);
         await host.StopOperationAsync(Token);
         Assert.False(system.Dispatching.IsRunning);

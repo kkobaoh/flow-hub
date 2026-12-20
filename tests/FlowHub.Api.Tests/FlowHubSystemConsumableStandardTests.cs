@@ -141,7 +141,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var answer = await LinkedOf(system).Link.RequestTransportAsync(IntoDevice(C1), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.OperationStopped), answer); // 起動したときは停止。受け付けて待たせる
         var transport = Assert.Single(system.Dispatching.ListTransports());
@@ -172,7 +172,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         Assert.IsType<HostRequestAccepted>(await LinkedOf(system).Link.RequestTransportAsync(IntoDevice(C1), Token));
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         var notLost = await OperateAsync(client, "/consumables/containers/P-1/location", """{ "kind": "device", "serialNumber": "AA0001" }""");
         var removed = await OperateAsync(client, "/consumables/containers/P-1/remove", "{}");
@@ -199,7 +199,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
 
         Assert.IsType<HostRequestAccepted>(await LinkedOf(system).Link.RequestTransportAsync(IntoDevice(C1), Token));
         await system.Events.PublishAsync(new AgvFaulted(EventMetadata.Start("test", TimeProvider.System), new AgvSerialNumber("AG0001")), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         var reports = await DeliveredAsync(system, 5); // 起動したときの停止と、頼みの3つと、警報
         Assert.Equal(Enumerable.Range(1, reports.Count).Select(i => (long)i), reports.Select(r => r.Sequence));
@@ -220,13 +220,49 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new ContainerLocationChanged(EventMetadata.Start("test", TimeProvider.System), P1, new ContainerAt(ContainerPlace.Station(St1)), new ContainerLost(ContainerLostReason.IdMismatch)), Token);
         await system.Events.PublishAsync(new ContainerTransferNotGranted(EventMetadata.Start("test", TimeProvider.System), transport, "P-1", "device:AA0001", ContainerTransferRefusal.ContainerNotThere), Token);
         await system.Events.PublishAsync(new ContainerTransferGrantFailed(EventMetadata.Start("test", TimeProvider.System), transport, P1, "ST0001", "つながらない"), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system); // 上位への報告などの裏の処理が届けている途中でも、届け終えてから読む
 
         var titles = system.Notices.Recent.Select(n => n.Title).ToArray();
         Assert.Contains("受け渡した入れ物の ID が約束と違います", titles);
         Assert.Contains("入れ物の所在がわからなくなりました", titles);
         Assert.Contains("入れ物の受け渡しの許可を出しませんでした", titles);
         Assert.Contains("入れ物の受け渡しの許可を送れませんでした", titles);
+    }
+
+    /// <summary>裏の処理の代わり：届け始めたことを知らせ、続けてよいと言われるまで待つ購読者。</summary>
+    private sealed record BackgroundHappened(EventMetadata Metadata) : IIntegrationEvent;
+
+    private sealed class BlockingBackground(TaskCompletionSource started, Task release) : IEventSubscriber<BackgroundHappened>
+    {
+        public async Task HandleAsync(BackgroundHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            started.TrySetResult();
+            await release;
+        }
+    }
+
+    [Fact]
+    public async Task 裏の処理が届けている途中の後始末はすぐ戻り知らせは裏の処理が届け終えてから出る()
+    {
+        // 上のテストがたまに落ちたわけ（2026-12-20 に調べた）：上位への報告やタイマーなどの裏の処理が届けている途中だと、後始末はすぐ戻るので、
+        // 戻った直後に読むと、まだ知らせが出ていない。届け終えるまで待てば（SettleAsync）出る
+        await SeedSiteAsync();
+        var system = await StartAsync(workMode: null, consumableMode: "Standard");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        system.Subscribe(() => new BlockingBackground(started, release.Task));
+        await system.Events.PublishAsync(new BackgroundHappened(EventMetadata.Start("background", TimeProvider.System)), Token);
+        var background = Task.Run(() => system.AfterWorkAsync(Token), Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+
+        await system.Events.PublishAsync(new ContainerTransferMismatched(EventMetadata.Start("test", TimeProvider.System), new TransportId(3), P1, new ContainerId("P-9")), Token);
+        await system.AfterWorkAsync(Token);
+
+        Assert.DoesNotContain(system.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います"); // まだ届いていない
+        release.SetResult();
+        await SettleAsync(system);
+        Assert.Contains(system.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います");
+        await background;
     }
 
     [Fact]
@@ -239,7 +275,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         // ワークの搬送計画が頼んだ搬送の知らせ（このシステムが決めるワークの搬送）
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start("test", TimeProvider.System), transport, WorkTransports.Requester), Token);
         await system.Events.PublishAsync(new TransportInterrupted(EventMetadata.Start("test", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         await LinkedOf(system).WhenReportsIdleAsync();
 
         Assert.DoesNotContain(LinkedOf(system).SimulatedHost.Received, r => r.Content is HostTransportProgressReport or HostContainerProgressReport);
@@ -257,7 +293,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         // 消耗品の搬送計画が頼んだ搬送の知らせ（このシステムが決める消耗品の搬送）
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start("test", TimeProvider.System), transport, ConsumablesTransports.Requester), Token);
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start("test", TimeProvider.System), transport, HostLinkTransports.ConsumableRequester), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         await works.WhenReportsIdleAsync();
 
         Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning);

@@ -74,6 +74,12 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
     /// <summary>届けている FlushAsync があるか（1 なら、ある）。</summary>
     private int _delivering;
 
+    /// <summary>
+    /// 手が空いているか（届けている FlushAsync がなく、たまっているイベントもない）。届けている途中に呼ばれた FlushAsync はすぐ戻るので、
+    /// 戻ったあとに、それまでに公開したイベントが届いたかを確かめたいとき（テスト）に読む。
+    /// </summary>
+    public bool IsIdle => Volatile.Read(ref _delivering) == 0 && _pending.IsEmpty;
+
     public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
         where TEvent : IIntegrationEvent
     {

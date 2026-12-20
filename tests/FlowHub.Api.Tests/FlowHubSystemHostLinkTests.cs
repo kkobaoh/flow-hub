@@ -135,9 +135,9 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
         // 交通整理の「異常になった」を、本物と同じ購読で受けて、警報として報告する
         await _system.Events.PublishAsync(Faulted("AG0001"), Token);
-        await _system.AfterWorkAsync(Token);
+        await SettleAsync(_system);
         await _system.Events.PublishAsync(Faulted("AG0002"), Token);
-        await _system.AfterWorkAsync(Token);
+        await SettleAsync(_system);
 
         Assert.True(await TestWait.EventuallyAsync(() => receiver.Reports.Count >= 3), $"上位に届いた報告が {receiver.Reports.Count} 件です。");
         Assert.Equal([1L, 2L, 3L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>()));
@@ -156,7 +156,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         var system = _system;
 
         await system.Events.PublishAsync(Faulted("AG0001"), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れません")));
@@ -261,7 +261,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         // 仮の上位に届かなくすると、画面に「切れている」が届く。戻すと、「届いている」が届く
         host.Fail = true;
         await system.Events.PublishAsync(Faulted("AG0001"), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(2, "standard", "integrated", "disconnected") { WorkLinked = true, SendsReports = true }, await received.NextAsync());
 
         host.Fail = false;

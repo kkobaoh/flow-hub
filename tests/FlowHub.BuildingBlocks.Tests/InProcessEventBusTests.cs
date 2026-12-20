@@ -348,6 +348,32 @@ public class InProcessEventBusTests
     }
 
     [Fact]
+    public async Task 届けている途中かたまっているイベントがあるあいだは手が空いていない()
+    {
+        // 届けている途中に呼ばれた Flush はすぐ戻るので、戻ったあとに読むテストは、手が空くまで待つ（tests/FlowHub.Api.Tests の SettleAsync）
+        var log = new List<string>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe(() => new Blocking(log, started, release.Task));
+        var bus = new InProcessEventBus(subscriptions);
+        Assert.True(bus.IsIdle);
+
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+        Assert.False(bus.IsIdle); // たまっている
+        var first = bus.FlushAsync(TestContext.Current.CancellationToken);
+        await started.Task;
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "2"), TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken); // 1 を届けている途中なので、すぐ戻る
+        Assert.False(bus.IsIdle); // まだ届けている途中（2 は届いていない）
+        Assert.DoesNotContain("2 終了", log);
+
+        release.SetResult();
+        await first;
+        Assert.True(bus.IsIdle);
+    }
+
+    [Fact]
     public async Task 複数のスレッドから同時に公開しても全部届ける()
     {
         var count = 0;

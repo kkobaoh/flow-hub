@@ -127,11 +127,11 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(
             new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [record.Number.CargoRef], endpoint, side),
             Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         Assert.True(
             await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single(w => w.Id == work).Location != record.Location),
             $"ワーク {work} の受け渡し（{endpoint}、{side}）が終わりません。");
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
     }
 
     /// <summary>
@@ -148,10 +148,10 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await TransferAsync(system, transport, work, "loader:LD0001", TransferSide.Load);
         await TransferAsync(system, transport, work, "device:AA0001", TransferSide.Unload);
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => LinkedOf(system).Link.Transports().All(t => t.Command != command)), $"{command} が終わりません。");
         await system.Dispatching.CancelAsync(transport, Token); // 割り当て待ちのまま残った搬送を、片づける
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
     }
 
     /// <summary>加工を1回：降ろして、仮の装置が「加工が終わった」と知らせるのを待ち、上位が「外へ出た」と知らせて片づける。</summary>
@@ -160,11 +160,11 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await UnloadAtDeviceAsync(system, work);
         Assert.True(await TestWait.EventuallyAsync(() => DeviceOf(system).Finished.Contains(work.Value)), $"{work} の加工が終わりません。");
         Assert.Equal(HostTakenOutResult.Removed, await LinkedOf(system).SimulatedHost.ReportTakenOutAsync(work, Token));
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         // 仮の装置は、AGV が積んだときにだけ「受け入れできる」と知らせるので、ここでは、装置の代わりに知らせる
         await system.WorkHostLink.EquipmentSignalsTo(system.WorkLedger).ReportDeviceAcceptingAsync(Aa1, Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
     }
 
     /// <summary>AG0001 を、ローダーの受け渡しパネル L に置いてオートにし、充電残量を知らせて、運転をスタートにする（搬送を割り当てられる AGV にする）。</summary>
@@ -180,7 +180,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         using var battery = await client.PostAsync(
             new Uri("/agv/AG0001/notifications", UriKind.Relative), new StringContent("""{ "type": "battery", "percent": 90 }""", Encoding.UTF8, "application/json"), Token);
         Assert.Equal(OperationStartResult.Accepted, await system.Dispatching.StartAsync(Token));
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
     }
 
     /// <summary>実績を <paramref name="runs"/> 回ためてから、AGV を用意して運転をスタートにし、次のワークを降ろす（加工の始まり）。</summary>
@@ -225,7 +225,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
             "W-4 の加工が終わらないか、終わる見込みが消えません。");
         var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-4"), w4, WorkAcceptor.Loader(Ld1)), Token);
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, TripOf(system, w4)), (assignment.Agv, assignment.Transport));
@@ -304,7 +304,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         // 上位の頼みが来たら、ふつうの割り当てで、近くにいる AG0001 が選ばれる。先回りは役目を終える
         var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-3"), w3, WorkAcceptor.Loader(Ld1)), Token);
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, TripOf(system, w3)), (assignment.Agv, assignment.Transport));
@@ -327,10 +327,10 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
             await UnloadAtDeviceAsync(system, work);
             time.Skip(TimeSpan.FromMinutes(10));
             await signals.ReportProcessingFinishedAsync(Aa1, work, Token);
-            await system.AfterWorkAsync(Token);
+            await SettleAsync(system);
             Assert.Equal(HostTakenOutResult.Removed, await LinkedOf(system).SimulatedHost.ReportTakenOutAsync(work, Token));
             await signals.ReportDeviceAcceptingAsync(Aa1, Token);
-            await system.AfterWorkAsync(Token);
+            await SettleAsync(system);
         }
 
         // 4回めの加工：見込みは 10 分あまり先なので、まだ寄せない
@@ -344,7 +344,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
 
         // 見込みより早く「加工が終わった」が来た：その場で寄せる（積む頼みは、まだない）
         await signals.ReportProcessingFinishedAsync(Aa1, w4, Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "見込みより早く終わったのに、AGV を寄せていません。");
         var preposition = WatchOf(system).Prepositions.Single();
@@ -373,7 +373,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
 
         // 加工が終わったら、待たせていた頼みを配車へ頼む。積む頼みがもうあるので、先回りでは寄せない
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListAssignments().Count == 1), "待たせていた頼みが、割り当たりません。");
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
         Assert.Empty(WatchOf(system).Prepositions);
         Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-2", "NotPlanned", "積む頼みがもうある")));
         Assert.DoesNotContain(_logs.Entries, e => e.Message.Contains("Approaching", StringComparison.Ordinal));
@@ -390,7 +390,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         // ほかの頼み手の搬送（ローダーから運ぶ。キャリア X）が来た：寄せている AG0001 を、そちらに使う
         var other = await system.Dispatching.RequestTransportAsync(
             new TransportOrder("test", ["C-1"], L, "loader:LD0001", D, "device:AA0001", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
-        await system.AfterWorkAsync(Token);
+        await SettleAsync(system);
 
         var assignment = Assert.Single(system.Dispatching.ListAssignments());
         Assert.Equal((Agv1, other), (assignment.Agv, assignment.Transport));

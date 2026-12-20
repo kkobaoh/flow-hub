@@ -287,6 +287,17 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
         return (response.StatusCode, text.TrimStart().StartsWith('{') ? (string?)JsonNode.Parse(text)!["result"] : null);
     }
 
+    /// <summary>
+    /// 後始末をして、それまでに公開したイベントを届け終えるまで待つ。裏の処理（タイマー、シミュレーター、上位への報告など）が
+    /// 届けている途中だと、後始末（<see cref="FlowHubSystem.AfterWorkAsync"/>）は待たずに戻り、イベントはその裏の処理があとで届けるため
+    /// （届けている側を待つと、購読者がシミュレーターの完了を待つときに、互いに待って止まる。2026-12-20 に調べた）。
+    /// </summary>
+    private protected static async Task SettleAsync(FlowHubSystem system)
+    {
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.Events.IsIdle), "イベントを届け終えませんでした。");
+    }
+
     /// <summary>設定の保存の口なら、今のタブの版（設定の保存の口でなければ null）。</summary>
     private protected string? RevisionFor(string path)
     {
