@@ -103,6 +103,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         TimeProvider timeProvider, IFirstAdministrator firstAdministrator, ILogger logger)
     {
         _logger = logger;
+        SettingsRevisions = new SettingsRevisions(logger);
         Fleet = fleet;
         Events = events;
         Traffic = traffic;
@@ -160,7 +161,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     internal FleetCatalog Fleet { get; }
 
     /// <summary>画面で直す設定の、タブごとの版（2人が同時に保存したら、あとを断る。docs/domain/system.md「設定を2人が同時に保存したとき」）。</summary>
-    internal SettingsRevisions SettingsRevisions { get; } = new();
+    internal SettingsRevisions SettingsRevisions { get; }
 
     /// <summary>マップの下書きの検証と公開。</summary>
     internal MapPublisher MapPublisher { get; }

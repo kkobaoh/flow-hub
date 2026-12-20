@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Composition;
 
@@ -20,7 +21,8 @@ internal interface IOperationOutcome
 /// 版は DB に残さない。起動のたびに、起動ごとに違う印から数え直すので、再起動の前に読んだ版の保存は断る（読み直してもらう）。
 /// 確かめてから保存し終えるまで、設定の保存は1つずつ行う（2人が同時に確かめて、両方とも通ることがないように）。
 /// </remarks>
-internal sealed class SettingsRevisions : IDisposable
+/// <param name="logger">断ったこと（版を添えていない、ほかの人が先に保存した）を残すログ（画面にも知らせる。基本の原則5）。</param>
+internal sealed partial class SettingsRevisions(ILogger logger) : IDisposable
 {
     /// <summary>読んだときの版を添える HTTP のヘッダー。</summary>
     public const string Header = "X-FlowHub-Revision";
@@ -133,14 +135,17 @@ internal sealed class SettingsRevisions : IDisposable
         ArgumentNullException.ThrowIfNull(save);
         if (string.IsNullOrWhiteSpace(presented))
         {
+            LogMissing(logger, tab);
             return Results.BadRequest(new Response("invalid"));
         }
 
         await _saving.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (presented != Current(tab))
+            var current = Current(tab);
+            if (presented != current)
             {
+                LogStale(logger, tab, presented, current);
                 return Results.Json(new Response(Stale));
             }
 
@@ -162,6 +167,12 @@ internal sealed class SettingsRevisions : IDisposable
     }
 
     public void Dispose() => _saving.Dispose();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの設定の保存（タブ {Tab}）を、版を添えていないので断りました（何も変えていません）。")]
+    private static partial void LogMissing(ILogger logger, string tab);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの設定の保存（タブ {Tab}）を、読んだあとにほかの人が同じタブを変えていたので断りました（何も変えていません。添えた版 {Presented}、今の版 {Current}）。")]
+    private static partial void LogStale(ILogger logger, string tab, string presented, string current);
 }
 
 /// <summary>画面へ送る、タブごとの版（タブの名前 → 版）。中身で比べる。</summary>

@@ -1,6 +1,7 @@
 using FlowHub.Api.Composition;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Tests;
 
@@ -9,9 +10,16 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public sealed class SettingsRevisionsTests : IDisposable
 {
-    private readonly SettingsRevisions _revisions = new();
+    private readonly RecordingLoggerProvider _logs = new();
+    private readonly SettingsRevisions _revisions;
 
-    public void Dispose() => _revisions.Dispose();
+    public SettingsRevisionsTests() => _revisions = new SettingsRevisions(_logs.CreateLogger("FlowHub.Api"));
+
+    public void Dispose()
+    {
+        _revisions.Dispose();
+        _logs.Dispose();
+    }
 
     private sealed record Outcome(string Result) : IOperationOutcome;
 
@@ -51,6 +59,33 @@ public sealed class SettingsRevisionsTests : IDisposable
 
         Assert.Equal(SettingsRevisions.Stale, ResultOf(response));
         Assert.Empty(calls);
+    }
+
+    [Fact]
+    public async Task 読んだあとにほかの人が保存していて断ったらタブと添えた版と今の版をログに残す()
+    {
+        // 画面には「ほかの人が変えました」と出す。ログにも残し、あとから断ったわけを追えるようにする（基本の原則5。2026-12-20）
+        var read = _revisions.Current("loader");
+        await _revisions.GuardAsync("loader", read, Answer("saved"));
+        var current = _revisions.Current("loader");
+
+        await _revisions.GuardAsync("loader", read, Answer("saved"));
+
+        var log = Assert.Single(_logs.Entries, e => e.Message.Contains("ほかの人", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Information, log.Level);
+        Assert.Contains("loader", log.Message, StringComparison.Ordinal);
+        Assert.Contains(read, log.Message, StringComparison.Ordinal);
+        Assert.Contains(current, log.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 版を添えずに断ったらそのことをログに残す()
+    {
+        await _revisions.GuardAsync("recipe", presented: null, Answer("saved"));
+
+        var log = Assert.Single(_logs.Entries);
+        Assert.Contains("版を添えていない", log.Message, StringComparison.Ordinal);
+        Assert.Contains("recipe", log.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -110,7 +145,7 @@ public sealed class SettingsRevisionsTests : IDisposable
     public async Task 起動し直したら前の起動で読んだ版の保存は断る()
     {
         var read = _revisions.Current("loader");
-        using var restarted = new SettingsRevisions();
+        using var restarted = new SettingsRevisions(_logs.CreateLogger("FlowHub.Api"));
 
         Assert.NotEqual(read, restarted.Current("loader"));
         Assert.Equal(SettingsRevisions.Stale, ResultOf(await restarted.GuardAsync("loader", read, Answer("saved"))));

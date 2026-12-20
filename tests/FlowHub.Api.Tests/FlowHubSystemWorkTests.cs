@@ -327,5 +327,7 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         Assert.Equal([new WorkSizeId("12インチ")], system.WorkSettings.Sizes()); // 消していない
         Assert.Equal((HttpStatusCode.OK, "saved"), await SaveWithRevisionAsync(client, "/configuration/frame-types", """{ "id": "FR" }""", framesRead)); // ほかのタブは断らない
         Assert.Equal(system.SettingsRevisions.Current("workSize"), system.ReadScreenConfiguration().Revisions.Tokens["workSize"]); // 画面へ送る版も進んでいる
+        Assert.Contains(_logs.Entries, e => e.Message.Contains("ほかの人", StringComparison.Ordinal) && e.Message.Contains("workSize", StringComparison.Ordinal)); // 断ったことはログにも残す
+        Assert.Contains(_logs.Entries, e => e.Message.Contains("版を添えていない", StringComparison.Ordinal));
     }
 }
