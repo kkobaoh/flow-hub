@@ -341,7 +341,7 @@ describe('configurationNotice', () => {
     expect(configurationNotice({ kind: 'deleteRecipe', id: 'R1' }, 'hostRole')).toBe(
       'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。',
     );
-    expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
+    expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('サーバーから応答がなく、保存できたかわかりません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['grinderWheel'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした（何も変えていません）。表示を確かめてください。',
     );

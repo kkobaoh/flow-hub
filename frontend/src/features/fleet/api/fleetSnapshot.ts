@@ -165,7 +165,7 @@ export function agvRegistrationNotice(result: AgvRegistrationResult): string | n
     case 'stale':
       return staleText('AGV の登録');
     case 'failed':
-      return '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。';
+      return '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -225,7 +225,7 @@ export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。';
+      return '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

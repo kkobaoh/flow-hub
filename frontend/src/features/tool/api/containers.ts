@@ -149,7 +149,7 @@ export function containerNotice(result: ContainerResult): string | null {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return '送れませんでした。サーバーから応答がありません。表示を確かめてください。';
+      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

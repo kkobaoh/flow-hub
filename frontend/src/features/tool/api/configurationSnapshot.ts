@@ -554,7 +554,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
     case 'invalid':
       return invalidText();
     case 'failed':
-      return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
+      return 'サーバーから応答がなく、保存できたかわかりません。表示を確かめてください。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

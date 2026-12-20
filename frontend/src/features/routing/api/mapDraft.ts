@@ -123,7 +123,7 @@ export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome
     case 'notFound':
       return notFoundText(`パネル ${panel} `, '公開中の版が変わったかもしれません。');
     case 'failed':
-      return 'キャリアの高さを保存できませんでした。サーバーから応答がありません。もう一度保存してください。';
+      return 'キャリアの高さを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（同じ高さで上書きします）。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(outcome satisfies never)}`);
   }
@@ -339,7 +339,7 @@ export function mapDraftNotice(outcome: MapDraftSaveOutcome): string | null {
     case 'notFound':
       return UNKNOWN_DRAFT;
     case 'failed':
-      return '下書きを保存できませんでした。サーバーから応答がありません。もう一度保存してください。';
+      return '下書きを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（保存できていたときは、読んだあとに変わったとして断られるので、「サーバーから読み直す」で確かめてください）。';
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(outcome satisfies never)}`);
   }

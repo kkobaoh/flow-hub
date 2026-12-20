@@ -41,7 +41,7 @@ describe('入れ物の一覧（消耗品のスタンダード）', () => {
     expect(containerNotice('notCorrectable')).toBe('その入れ物は、所在不明か AGV の中ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。');
     expect(containerNotice('placeNotRegistered')).toBe('そのステーションか装置は、登録にないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。');
     expect(containerNotice('notFound')).toBe('その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。');
-    expect(containerNotice('failed')).toBe('送れませんでした。サーバーから応答がありません。表示を確かめてください。');
+    expect(containerNotice('failed')).toBe('サーバーから応答がなく、届いたかわかりません。表示を確かめてください。');
     expect(containerNotice('forbidden')).toBe('入れ物を手直しする権限がありません（何も変えていません）。表示を確かめてください。');
   });
 });
