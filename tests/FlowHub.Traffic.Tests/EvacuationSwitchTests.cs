@@ -195,4 +195,45 @@ public class EvacuationSwitchTests
 
         Assert.Equal(Agv1, Assert.Single(events.Published.OfType<AgvDetoured>()).Agv);
     }
+
+    [Fact]
+    public async Task 搬送の移動を頼むと搬送があることを覚えて動かしその計画は移動だけのときと同じ回数で立てる()
+    {
+        var (moveOnly, movePlanner) = await BlockedCorridorAsync();
+        using var _1 = moveOnly;
+        movePlanner.Requests.Clear();
+        var expected = await MoveAgv1ToSouthAsync(moveOnly);
+        var expectedMotion = await MotionOf(moveOnly, Agv1);
+
+        var (service, planner) = await BlockedCorridorAsync();
+        using var _2 = service;
+        planner.Requests.Clear();
+
+        var result = await service.MoveAgvForTransportAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
+
+        Assert.Equal(expected, result);
+        Assert.Equal(movePlanner.Requests.Count, planner.Requests.Count); // 搬送があることを知らせるだけの、計画の立て直しをしない
+        Assert.Equal(expectedMotion, await MotionOf(service, Agv1));
+        planner.Requests.Clear();
+        await service.SetHasTransportAsync(Agv1, true, None);
+        Assert.Empty(planner.Requests); // 搬送があることは、もう覚えている（同じ値なので、立て直さない）
+    }
+
+    [Fact]
+    public async Task 搬送の移動でもう行き先にいたら搬送があることを覚えて計画を立て直す()
+    {
+        var (service, planner) = await BlockedCorridorAsync();
+        using var _1 = service;
+        planner.Requests.Clear();
+        var changed = service.NextChangeAsync(Agv2);
+
+        var result = await service.MoveAgvForTransportAsync(Agv2, new PanelId("M"), MoveDeadline.At(Start), "transport-2", None);
+
+        Assert.Equal(MoveResult.AlreadyThere, result);
+        Assert.NotEmpty(planner.Requests); // どかしてよいかが変わったので、立て直す（搬送があることを知らせたときと同じ）
+        planner.Requests.Clear();
+        await service.SetHasTransportAsync(Agv2, true, None);
+        Assert.Empty(planner.Requests);
+        Assert.False(changed.IsFaulted);
+    }
 }

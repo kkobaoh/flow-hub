@@ -53,6 +53,18 @@ public class DispatchingUnassignableTests
     }
 
     [Fact]
+    public async Task 割り当てて搬送元へ動かすときは搬送があることの知らせと動かすのを1回で頼む()
+    {
+        // 全台の経路の計画を、割り当て1件ごとに2回立て直さないため（tests/FlowHub.PerformanceTests/README.md「在庫が変わったときの続きの処理」）
+        var (service, traffic, _) = await Setup(A);
+
+        await service.RequestTransportAsync(Order(), None);
+
+        Assert.Equal([(Agv, S)], traffic.TransportMoves);
+        Assert.Equal([(Agv, true)], traffic.TransportHolds); // 搬送があることは、知らせている（移動と一緒に）
+    }
+
+    [Fact]
     public async Task AGVが空くのを待っているだけのときは知らせない()
     {
         var (service, _, events) = await Setup(A);

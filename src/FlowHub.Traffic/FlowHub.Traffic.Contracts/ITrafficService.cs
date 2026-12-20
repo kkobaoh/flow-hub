@@ -25,6 +25,15 @@ public interface ITrafficService
     Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// 搬送を割り当てた AGV を、搬送があることを覚えてから、パネルへ動かす（<see cref="SetHasTransportAsync"/> で <c>true</c> を知らせてから
+    /// <see cref="MoveAgvAsync"/> で動かすのと同じ。全台の経路の計画は1回で済ませる）。もう行き先にいて動かさないときは、搬送があることで
+    /// どかしてよいかが変わるので、全台の経路を計画し直す。
+    /// </summary>
+    /// <param name="neededBy">搬送の必要時刻（計画の順番に使う。早いほど先）。</param>
+    /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
+    Task<MoveResult> MoveAgvForTransportAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// AGV を止める（搬送の取りやめなど）。行き先とまだ渡していないコマンドを取り下げ、AGV が受け取ったコマンドを終えたところで止まる。
     /// 止まったパネル以外の予約を外す。着いたことは知らせない。
     /// </summary>

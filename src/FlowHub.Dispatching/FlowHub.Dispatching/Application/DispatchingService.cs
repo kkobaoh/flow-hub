@@ -774,16 +774,24 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// <summary>
     /// 搬送の状態遷移が返した、頼むことと知らせることを行う。
     /// </summary>
-    private async Task ExecuteAsync(Transport transport, IReadOnlyList<TransportAction> actions, CancellationToken cancellationToken)
+    /// <param name="firstMoveForTransport">
+    /// 最初の動作（AGV を動かす）で、搬送があることも交通整理に知らせるか（割り当てたときに、知らせと移動を1回で頼む）。
+    /// </param>
+    private async Task ExecuteAsync(Transport transport, IReadOnlyList<TransportAction> actions, CancellationToken cancellationToken, bool firstMoveForTransport = false)
     {
         var correlationId = $"transport:{transport.Id}";
         var request = transport.Request;
+        var first = true;
         foreach (var action in actions)
         {
+            var forTransport = first && firstMoveForTransport;
+            first = false;
             switch (action)
             {
                 case MoveAgv move:
-                    var result = await _traffic.MoveAgvAsync(move.Agv, move.To, MoveDeadline.At(request.NeededBy), correlationId, cancellationToken).ConfigureAwait(false);
+                    var result = forTransport
+                        ? await _traffic.MoveAgvForTransportAsync(move.Agv, move.To, MoveDeadline.At(request.NeededBy), correlationId, cancellationToken).ConfigureAwait(false)
+                        : await _traffic.MoveAgvAsync(move.Agv, move.To, MoveDeadline.At(request.NeededBy), correlationId, cancellationToken).ConfigureAwait(false);
                     switch (result)
                     {
                         case MoveResult.Started:
@@ -985,8 +993,14 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             Agv(agv).Assign(assignment.Transport, assignment.Released);
             // 寄せていた AGV なら、寄せは終わり（行き先は、このあと搬送が決め直すので、止めない）
             await _approaches.EndForAgvAsync(agv, ApproachEndReason.TakenByTransport, stop: false, cancellationToken).ConfigureAwait(false);
-            // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
-            await _traffic.SetHasTransportAsync(agv, true, cancellationToken).ConfigureAwait(false);
+            // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）。
+            // 最初にその AGV を動かすなら、動かすときに一緒に知らせる（全台の経路の計画を、知らせと移動で2回立て直さないため）
+            var movesFirst = assignment.Actions.Count > 0 && assignment.Actions[0] is MoveAgv { Agv: var mover } && mover == agv;
+            if (!movesFirst)
+            {
+                await _traffic.SetHasTransportAsync(agv, true, cancellationToken).ConfigureAwait(false);
+            }
+
             if (assignment.Released is { } released)
             {
                 await PublishAsync(to.ToString(), m => new TransportReassigned(m, agv, released.Id, to), cancellationToken).ConfigureAwait(false);
@@ -995,7 +1009,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             // 割り当てたことを、頼んだ側へ知らせる（このあとの、受け渡しの許可などの知らせより先に）
             await PublishAsync($"transport:{to}", m => new TransportAssigned(m, to, requester, agv), cancellationToken).ConfigureAwait(false);
 
-            await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken, firstMoveForTransport: movesFirst).ConfigureAwait(false);
         }
 
         await NoticeUnassignableAsync(specialPanels, estimated, cancellationToken).ConfigureAwait(false);

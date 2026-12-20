@@ -92,6 +92,17 @@ internal sealed class FakeTraffic : ITrafficService
         return Task.FromResult(NoRouteTo.Contains((id, destination)) ? MoveResult.NoRoute : NextMoveResult);
     }
 
+    /// <summary>搬送の移動（搬送があることを覚えて動かす）を頼まれた AGV と行き先（頼まれた順）。</summary>
+    public List<(AgvSerialNumber Agv, PanelId Destination)> TransportMoves { get; } = [];
+
+    /// <summary>本物と同じく、搬送があることを知らせてから動かしたのと同じに扱う（知らせと移動の両方に残す）。</summary>
+    public async Task<MoveResult> MoveAgvForTransportAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
+    {
+        TransportMoves.Add((id, destination));
+        await SetHasTransportAsync(id, true, cancellationToken);
+        return await MoveAgvAsync(id, destination, neededBy, correlationId, cancellationToken);
+    }
+
     public Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
     {
         Lowers.Add(id);

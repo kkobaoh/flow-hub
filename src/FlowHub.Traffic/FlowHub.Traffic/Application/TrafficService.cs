@@ -659,38 +659,59 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う）。搬送のない移動は null。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
     public Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken) =>
-        RunAsync(id, correlationId, entry =>
+        RunAsync(id, correlationId, entry => Move(entry, destination, neededBy, forTransport: false), cancellationToken);
+
+    public Task<MoveResult> MoveAgvForTransportAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken) =>
+        RunAsync(id, correlationId, entry => Move(entry, destination, neededBy, forTransport: true), cancellationToken);
+
+    /// <summary>
+    /// AGV をパネルへ動かす（ロックの中で）。forTransport なら、その前に搬送があることを覚える（どかしてよいかが変わる。動かすなら、
+    /// その計画に含まれるので、搬送があることのためだけに計画を立て直さない）。
+    /// </summary>
+    private MoveResult Move(AgvEntry entry, PanelId destination, MoveDeadline neededBy, bool forTransport)
+    {
+        ArgumentNullException.ThrowIfNull(neededBy);
+        RefuseUnlessSystemControlled(entry);
+        var id = entry.Travel.Id;
+        var transportNoticed = forTransport && !entry.HasTransport;
+        if (forTransport)
         {
-            ArgumentNullException.ThrowIfNull(neededBy);
-            RefuseUnlessSystemControlled(entry);
-            var travel = entry.Travel;
-            if (travel.Position?.NodeId == destination.Value && travel.RemainingSections.Count == 0 && travel.CommittedCommands.Count == 0)
+            entry.HasTransport = true;
+        }
+
+        var travel = entry.Travel;
+        if (travel.Position?.NodeId == destination.Value && travel.RemainingSections.Count == 0 && travel.CommittedCommands.Count == 0)
+        {
+            if (transportNoticed)
             {
-                entry.PendingEvents.Add(metadata => new AgvArrived(metadata, id, destination));
-                return MoveResult.AlreadyThere;
+                _fleet.ReplanAll(); // どかしてよいかが変わった（搬送があることを知らせたときと同じ）
             }
 
-            entry.Destination = destination;
-            entry.NeededBy = neededBy is MoveNeededBy deadline ? deadline.Time : null;
-            entry.RequestOrder = ++_requestOrder;
-            if (!_fleet.TryAddToPlan(entry))
-            {
-                _fleet.ReplanAll();
-            }
+            entry.PendingEvents.Add(metadata => new AgvArrived(metadata, id, destination));
+            return MoveResult.AlreadyThere;
+        }
 
-            switch (entry.PlanStatus)
-            {
-                case PlanStatus.NoRoute:
-                    entry.Destination = null;
-                    return MoveResult.NoRoute;
-                case PlanStatus.Blocked:
-                    return MoveResult.Waiting;
-                case PlanStatus.Planned or PlanStatus.Stays or null:
-                    return MoveResult.Started; // 計画できた。キャリアが下がっている（止まり続ける）か、障害物にしたときも、計画で動かすまで待つ
-                default:
-                    throw new InvalidOperationException($"想定していない計画の結果です：{entry.PlanStatus}");
-            }
-        }, cancellationToken);
+        entry.Destination = destination;
+        entry.NeededBy = neededBy is MoveNeededBy deadline ? deadline.Time : null;
+        entry.RequestOrder = ++_requestOrder;
+        if (!_fleet.TryAddToPlan(entry))
+        {
+            _fleet.ReplanAll();
+        }
+
+        switch (entry.PlanStatus)
+        {
+            case PlanStatus.NoRoute:
+                entry.Destination = null;
+                return MoveResult.NoRoute;
+            case PlanStatus.Blocked:
+                return MoveResult.Waiting;
+            case PlanStatus.Planned or PlanStatus.Stays or null:
+                return MoveResult.Started; // 計画できた。キャリアが下がっている（止まり続ける）か、障害物にしたときも、計画で動かすまで待つ
+            default:
+                throw new InvalidOperationException($"想定していない計画の結果です：{entry.PlanStatus}");
+        }
+    }
 
     /// <summary>
     /// AGV を止める（搬送の取りやめなど）。行き先とまだ渡していないコマンドを取り下げ、AGV が受け取ったコマンドを終えたところで止まる。
