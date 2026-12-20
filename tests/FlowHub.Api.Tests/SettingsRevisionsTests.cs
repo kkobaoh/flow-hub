@@ -83,6 +83,30 @@ public sealed class SettingsRevisionsTests : IDisposable
     }
 
     [Fact]
+    public async Task 画面へ送る様子は保存の途中には読まず保存して版を進め終えてから読む()
+    {
+        // 保存の途中に読むと「新しいデータ・古い版」を画面へ送ってしまい、保存した人がすぐ直すと、自分の保存で断られる（2026-12-20 に E2E で見つけた）
+        var read = _revisions.Current("device");
+        var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guarded = _revisions.GuardAsync("device", read, async () =>
+        {
+            saving.SetResult();
+            await release.Task;
+            return Results.Json(new Outcome("saved"));
+        }).AsTask();
+        await saving.Task;
+
+        var snapshot = Task.Run(() => _revisions.ReadConsistent(() => _revisions.Current("device")), TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(snapshot.IsCompleted); // 保存の途中は、読まずに待つ
+
+        release.SetResult();
+        await guarded;
+        Assert.NotEqual(read, await snapshot); // 読んだのは、版を進めたあと
+    }
+
+    [Fact]
     public async Task 起動し直したら前の起動で読んだ版の保存は断る()
     {
         var read = _revisions.Current("loader");

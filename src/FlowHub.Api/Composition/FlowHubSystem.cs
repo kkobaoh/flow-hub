@@ -516,8 +516,8 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 画面へ送る、構成（消耗品の構成と、ワークの設定）のもとを読む。ワークの中身を上位が持つなら、画面へ送る形にするときに、レシピの一覧と、
     /// 入庫の指定をするもとを落とす。
     /// </summary>
-    internal ScreenConfiguration ReadScreenConfiguration() =>
-        new(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes())
+    internal ScreenConfiguration ReadScreenConfiguration() => SettingsRevisions.ReadConsistent(() =>
+        new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes())
         {
             DeviceWorkSettings = WorkSettings.DeviceSettings(),
             Loaders = WorkSettings.Loaders(),
@@ -528,7 +528,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             WorkContents = WorkHostLink.WorkContents,
             UpstreamDesignation = WorkHostLink.UpstreamDesignation,
             Revisions = SettingsRevisions.Of(SettingsRevisions.ConfigurationTabs),
-        };
+        });
 
     /// <summary>
     /// 画面へ送る、すべての消耗品の記録を読む。予約の付いた消耗品には、入っている搬送の番号と、AGV を割り当て済みかを結び付ける（それぞれ別々に読む）。
@@ -542,7 +542,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// 画面へ送る、AGV と AGV の種類の登録を読む。登録（メモリに写したもの）に、動いている AGV のコントロールステータスと、選べるキャリアの種類を合わせる。
     /// </summary>
-    private FleetScreenState ReadFleet()
+    private FleetScreenState ReadFleet() => SettingsRevisions.ReadConsistent(ReadFleetNow);
+
+    private FleetScreenState ReadFleetNow()
     {
         var fleet = Fleet.Current;
         var controls = Traffic.ListAgvs().ToDictionary(a => a.Id.Value, a => AgvSnapshot.ControlText(a.Control));
@@ -664,7 +666,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             HostLink = ReadHostLink,
             WorkWatch = WorkHostLink.Watch,
             Containers = ReadContainers,
-            StockerRevisions = () => SettingsRevisions.Of([SettingsRevisions.StockerTab]),
+            EquipmentState = () => SettingsRevisions.ReadConsistent(() => new EquipmentScreenState(Consumables.ReadStatuses(), SettingsRevisions.Of([SettingsRevisions.StockerTab]))),
         });
         _screen = screen;
 

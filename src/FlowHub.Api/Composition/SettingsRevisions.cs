@@ -81,6 +81,25 @@ internal sealed class SettingsRevisions : IDisposable
         }
     }
 
+    /// <summary>
+    /// 画面へ送る様子（設定のデータとタブの版）を、保存の途中には読まず、保存して版を進め終えてから読む（データと版をそろえるため）。
+    /// 保存の途中に読むと「新しいデータ・古い版」を送ってしまい、保存した人がすぐ同じタブを直すと、自分の保存で断られる（2026-12-20 に E2E で見つけた）。
+    /// </summary>
+    /// <remarks>読むのは短いので、保存（DB に書く）が終わるまで、呼んだスレッドで待つ。読む関数の中から保存しない。</remarks>
+    public T ReadConsistent<T>(Func<T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        _saving.Wait();
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
     /// <summary>画面へ送る、タブごとの今の版。</summary>
     public TabRevisions Of(IReadOnlyList<string> tabs) => new(tabs.ToDictionary(tab => tab, Current, StringComparer.Ordinal));
 
