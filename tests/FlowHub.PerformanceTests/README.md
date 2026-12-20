@@ -44,4 +44,20 @@ docs/domain/system.md の「応答時間」の目標（AGV・装置100台の見�
 
   - 重いのは、配車に搬送を1件頼むたびの割り当て（約 440ms）で、移動コストの経路探索と、動かし始めるときの全台の計画が、およそ4対6です。続きの処理は、頼んだ件数に比例して長くなります。
   - 目標と、直すかどうかは、現場の件数がわかってから決めます。
+- **在庫が変わったときの続きの処理（`StockChangedSubscriber`）の原因**（2026-12-20。クラウドの開発環境の Linux、4コアで測った。手元の Windows では1回 約 2.8秒、この環境では1回 約 7秒（19回で 約 132秒）。どちらも、続きの処理のほぼすべてが `StockChanged` の処理）。`dotnet-trace` で CPU のサンプルを取り、`StockChangedSubscriber` の下の時間を関数ごとに集めました（道具はリポジトリに入れていない。取り方は下）。
+
+  | 区切り（`StockChanged` の処理を 100 として） | 割合 |
+  |---|---|
+  | 搬送を1件頼むたびの割り当て（`DispatchingService.AssignWaitingAsync`。消耗品の搬送計画が頼む件数だけ呼ばれる） | 約 97% |
+  | 　うち、全台の計画の立て直し（`FleetPlanning.ReplanAll` → `PrioritizedPlanner.Plan`）。**割り当て1件ごとに2回** 走る | 約 62% |
+  | 　　1回め：搬送があることを交通整理に知らせる（`SetHasTransportAsync`） | 約 37% |
+  | 　　2回め：その直後に、搬送元へ動かす（`MoveAgvAsync`） | 約 26% |
+  | 　　（全台の計画の中では、塞ぎ合いの解き方 `ResolveMutualBlocks` が 約 26%、安全な時間帯の探索 `SafeIntervalSearch` が 約 55%） | |
+  | 　うち、割り当ての移動コストの見積もり（`AgvAssigner.Choose` → `TrafficService.EstimateMoveCost` → `RoutePlanner.Plan`） | 約 34% |
+  | 　　うち、見積もりのたびに経路のグラフをマップから作り直す（`RouteGraphFactory.FromMap`。R17 の #91） | 約 6% |
+  | 消耗品の搬送計画の判断（ロックの中） | 約 2% |
+
+  - **原因は3つ** です。(1) 消耗品の搬送計画が搬送を1件ずつ頼み、頼むたびに配車が **待っているすべての搬送の割り当てをやり直す**（移動コストの見積もりの覚えは、その1回の中だけ）ので、見積もりが「頼む件数 × 待っている搬送 × AGV」で増える。(2) 割り当て1件ごとに、全台の計画を **2回** 立て直す（1回めのぶんは、すぐあとの2回めで上書きされる）。(3) 経路のグラフを、見積もりのたびに作り直す。
+  - 直し方の案（振る舞いは変えない）：(2) 搬送があることの知らせと、動かし始めることを、交通整理の1回の計画にまとめる。(3) 経路のグラフを、マップの版ごとに1回だけ作って持つ（R17 の #91）。(1) 消耗品の搬送計画が頼む搬送を、まとめて1回で頼む口を配車に作る（割り当ても1回）。効き目は (2) が大きく、(1) は口を変えるので大きい。
+  - 取り方：`dotnet tool install --global dotnet-trace` のあと、`tests/FlowHub.PerformanceTests` で `dotnet build -c Release -p:RunPerformanceTests=true` し、`dotnet-trace collect --format Speedscope -o screen.nettrace -- dotnet bin/Release/net10.0/FlowHub.PerformanceTests.dll -method "FlowHub.PerformanceTests.ScreenTimeTests.画面の操作の結果が返るまでが1秒以内"`。テストの出力（内訳）は、同じ dll を `-class FlowHub.PerformanceTests.ScreenTimeTests -showLiveOutput` で流すと見られます。
 - AGV の通知のテストは、時刻を進めないので、待ちの輪を逃がす処理（決まった時間のあと）は起きません。格子に100台を詰めているので、行き先に着く前に順番待ちで止まる AGV が多く、着いた通知は一部だけです。
