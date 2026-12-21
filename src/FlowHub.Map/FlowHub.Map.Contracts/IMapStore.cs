@@ -46,7 +46,7 @@ public interface IMapEditor : IMapStore
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
     CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
-    /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。</summary>
+    /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。空にした時刻を残し、それより古い AGV の測定は捨てる。</summary>
     CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt);
 
     /// <summary>今の下書き。</summary>

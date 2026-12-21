@@ -73,14 +73,20 @@ internal sealed class ConnectionRow
 /// <summary>受け渡しパネルごとのキャリアを下げる高さ（版とは別に持つ）。</summary>
 internal sealed class CarrierHeightRow
 {
+    /// <summary>
+    /// 人が手入力の高さを空にした行の出どころ。高さは持たず（0）、<see cref="SetAt"/> に空にした時刻を持つ
+    /// （それより古い AGV の測定を捨てるため。2026-12-21）。
+    /// </summary>
+    public const string ClearedSource = "Cleared";
+
     public string PanelId { get; set; } = string.Empty;
 
     public int HeightMm { get; set; }
 
-    /// <summary>出どころ（<see cref="CarrierHeightSource"/> の名前）。前からある行は、AGV が測ったものとする。</summary>
+    /// <summary>出どころ（<see cref="CarrierHeightSource"/> の名前か、<see cref="ClearedSource"/>）。前からある行は、AGV が測ったものとする。</summary>
     public string Source { get; set; } = nameof(CarrierHeightSource.Measured);
 
-    /// <summary>設定した時刻（UTC）。</summary>
+    /// <summary>設定した時刻（UTC。<see cref="ClearedSource"/> なら空にした時刻）。</summary>
     public DateTimeOffset SetAt { get; set; }
 }
 

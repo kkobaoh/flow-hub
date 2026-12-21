@@ -284,7 +284,7 @@ classDiagram
 | `versions` | `Version` | 公開した版（すべて残します）。パネルの一辺（mm）。 |
 | `panels` | `Version` + `PanelId` | 版ごとのパネル。並び順、種類（`PanelType` の名前）、充電ピン、キャリアを下ろす角度、格子の位置、十字のずれ、外形（4つの数。なければ null）。 |
 | `connections` | `Version` + `Order` | 版ごとのつながり。両端のパネル、距離、向き、一方通行。 |
-| `carrier_heights` | `PanelId` | 受け渡しパネルごとの高さ（版とは別）。高さ、出どころ（`CarrierHeightSource` の名前）、設定した時刻（UTC）。 |
+| `carrier_heights` | `PanelId` | 受け渡しパネルごとの高さ（版とは別）。高さ、出どころ（`CarrierHeightSource` の名前）、設定した時刻（UTC）。人が手入力の高さを空にしたパネルは、出どころ `Cleared`（高さは 0）の行に空にした時刻を残し、それより古い AGV の測定を捨てます（同じ時刻なら使う。受け渡しパネルでなくなったら行ごと消す。2026-12-21）。 |
 | `drafts` | `Id`（いつも 1） | 下書き。番号、保存した時刻、中身（JSON。消したあとは null）。 |
 
 - DB に残す版は、描く情報を必ず持ちます（ないスナップショットを公開すると例外です）。

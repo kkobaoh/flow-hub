@@ -11,6 +11,9 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<PanelId, CarrierHeightSetting> _heights = [];
+
+    // 人が手入力の高さを空にした時刻（高さの設定がないパネルだけ）。それより古い AGV の測定を捨てる
+    private readonly Dictionary<PanelId, DateTimeOffset> _clearedAt = [];
     private MapSnapshot? _current;
     private int _version;
 
@@ -81,6 +84,18 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                     repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
                 }
             }
+
+            foreach (var (panel, at) in stored.ClearedAt)
+            {
+                if (_current is { } map && IsTransferPanel(map, panel))
+                {
+                    _clearedAt[panel] = at;
+                }
+                else
+                {
+                    repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
+                }
+            }
         }
     }
 
@@ -96,7 +111,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         {
             // 受け渡しパネルでなくなるパネルの高さを、先に消す。消せなければ公開しない（版も番号も変えない）。
             // 消せたぶんの高さは戻さない（測り直せばよい。2026-12-10 に決定）
-            foreach (var panel in _heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
+            foreach (var panel in _heights.Keys.Concat(_clearedAt.Keys).Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
             {
                 Change(panel, new CarrierHeightCleared());
             }
@@ -118,7 +133,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     }
 
     /// <summary>
-    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使い、使うことにしたら残す。
+    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使い、使うことにしたら残す。人が空にした時刻より古い測定は捨てる（同じ時刻なら使う）。
     /// </summary>
     public void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
     {
@@ -136,6 +151,11 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 return; // すでに新しい設定がある
             }
 
+            if (_clearedAt.TryGetValue(panel, out var clearedAt) && clearedAt > setAt)
+            {
+                return; // 人が空にする前に測ったもの（遅れて届いた）
+            }
+
             Change(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Measured, setAt)));
         }
     }
@@ -147,7 +167,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     }
 
     public CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt) =>
-        ChangeManually(panel, new CarrierHeightCleared());
+        ChangeManually(panel, new CarrierHeightClearedAt(setAt));
 
     /// <summary>人が画面から入れた高さを、公開中の版の受け渡しパネルなら残して使う。</summary>
     private CarrierHeightSaveResult ChangeManually(PanelId panel, CarrierHeightChange change)
@@ -226,9 +246,15 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         {
             case CarrierHeightSet set:
                 _heights[panel] = set.Setting;
+                _clearedAt.Remove(panel);
                 break;
             case CarrierHeightCleared:
                 _heights.Remove(panel);
+                _clearedAt.Remove(panel);
+                break;
+            case CarrierHeightClearedAt cleared:
+                _heights.Remove(panel);
+                _clearedAt[panel] = cleared.At;
                 break;
             default:
                 throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}");

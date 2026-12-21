@@ -201,6 +201,52 @@ public sealed class MapDatabaseTests : SqliteMapTests
     }
 
     [Fact]
+    public async Task 手入力で空にした時刻より古いAGVの測定は捨てる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetManualCarrierHeight(T, 150, T0);
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1)); // 空にする前に測って、遅れて届いた
+
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
+        store.SetCarrierHeight(T, 131, T0.AddMinutes(2)); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
+        Assert.Equal(131, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
+    public async Task 空にした時刻は次に開いたときも覚えていて古い測定を捨てる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+
+        var reopened = await OpenAsync();
+        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
+        reopened.SetCarrierHeight(T, 132, T0.AddMinutes(3));
+        Assert.Equal(132, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
+    public async Task 受け渡しパネルでなくなったら空にした時刻も忘れる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+        store.Publish(TwoPanels()); // T がなくなった版
+        store.Publish(ThreePanels()); // 同じ ID の受け渡しパネルを置き直した
+
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
+        var reopened = await OpenAsync();
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
     public async Task 受け渡しパネルでないパネルとマップを公開する前は手入力の高さを断る()
     {
         var store = await OpenAsync();

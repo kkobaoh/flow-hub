@@ -11,6 +11,7 @@ internal sealed class InMemoryMapRepository : IMapRepository
     private readonly Lock _lock = new();
     private readonly SortedDictionary<int, MapSnapshot> _versions = [];
     private readonly Dictionary<PanelId, CarrierHeightSetting> _heights = [];
+    private readonly Dictionary<PanelId, DateTimeOffset> _clearedAt = [];
     private MapDraftState _draft = new(0, DraftContent.None);
 
     public Task<StoredMap> LoadAsync(CancellationToken cancellationToken)
@@ -20,7 +21,7 @@ internal sealed class InMemoryMapRepository : IMapRepository
             StoredVersion latest = _versions.Count == 0
                 ? new NoPublishedVersion()
                 : new PublishedVersion(_versions.Keys.Last(), _versions.Values.Last());
-            return Task.FromResult(new StoredMap(latest, new Dictionary<PanelId, CarrierHeightSetting>(_heights)));
+            return Task.FromResult(new StoredMap(latest, new Dictionary<PanelId, CarrierHeightSetting>(_heights), new Dictionary<PanelId, DateTimeOffset>(_clearedAt)));
         }
     }
 
@@ -40,9 +41,15 @@ internal sealed class InMemoryMapRepository : IMapRepository
             {
                 case CarrierHeightSet set:
                     _heights[panel] = set.Setting;
+                    _clearedAt.Remove(panel);
                     break;
                 case CarrierHeightCleared:
                     _heights.Remove(panel);
+                    _clearedAt.Remove(panel);
+                    break;
+                case CarrierHeightClearedAt cleared:
+                    _heights.Remove(panel);
+                    _clearedAt[panel] = cleared.At;
                     break;
                 default:
                     throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}");

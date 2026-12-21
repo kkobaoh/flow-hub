@@ -93,6 +93,17 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
                 row.Source = setting.Source.ToString();
                 row.SetAt = setting.SetAt.ToUniversalTime();
                 break;
+            case CarrierHeightClearedAt { At: var at }:
+                if (row is null)
+                {
+                    row = new CarrierHeightRow { PanelId = panel.Value };
+                    context.CarrierHeights.Add(row);
+                }
+
+                row.HeightMm = 0;
+                row.Source = CarrierHeightRow.ClearedSource;
+                row.SetAt = at.ToUniversalTime();
+                break;
             default:
                 throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}");
         }
@@ -135,13 +146,18 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
     public async Task<StoredMap> LoadAsync(CancellationToken cancellationToken)
     {
         await using var context = createContext();
-        var heights = (await context.CarrierHeights.ToListAsync(cancellationToken).ConfigureAwait(false))
+        var rows = await context.CarrierHeights.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var heights = rows
+            .Where(h => h.Source != CarrierHeightRow.ClearedSource)
             .ToDictionary(h => new PanelId(h.PanelId), h => new CarrierHeightSetting(h.HeightMm, Enum.Parse<CarrierHeightSource>(h.Source), h.SetAt));
+        var clearedAt = rows
+            .Where(h => h.Source == CarrierHeightRow.ClearedSource)
+            .ToDictionary(h => new PanelId(h.PanelId), h => h.SetAt);
 
         var latest = await context.Versions.OrderByDescending(v => v.Version).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (latest is null)
         {
-            return new StoredMap(new NoPublishedVersion(), heights);
+            return new StoredMap(new NoPublishedVersion(), heights, clearedAt);
         }
 
         var version = latest.Version;
@@ -154,7 +170,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
             connections.Select(c => DraftCopies.ToConnection(MapRows.ToDraft(c))),
             ReloadOptions,
             new MapDrawing(latest.PanelSizeMm, drafts.ToDictionary(p => new PanelId(p.Id), DraftCopies.ToPlacement)));
-        return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights);
+        return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights, clearedAt);
     }
 
     private static MapDraft Deserialize(string content) =>
