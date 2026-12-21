@@ -453,6 +453,16 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 降ろしたワークの記録がなく加工のリクエストを出せなかったことを警告として知らせる()
+    {
+        var (log, notice) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.WorkMissing, "ワークの記録がありません"));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("出せませんでした", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("ワークの記録と装置を確かめてください", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 警告のイベントを購読する()
     {
         var subscriptions = new EventSubscriptions();

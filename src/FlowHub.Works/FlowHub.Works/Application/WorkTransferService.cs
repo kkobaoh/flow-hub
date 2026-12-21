@@ -180,7 +180,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         // 装置で降ろし終えたら、加工をリクエストする（ロックの外で）。上位の頼みの搬送では出さない（加工のリクエストは上位が出す）
         if (result == WorkTransferReportResult.Recorded && pending is { Side: TransferSide.Unload, DirectedByHost: false, Partner: DeviceAcceptor { SerialNumber: var device } })
         {
-            await RequestProcessingAsync(device, pending.Work).ConfigureAwait(false);
+            await RequestProcessingAsync(device, pending.Work, pending.Granted).ConfigureAwait(false);
         }
 
         return result;
@@ -190,9 +190,10 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// 装置に加工をリクエストする（ワークの今の ID と、レシピのその工程のデバイスデータの名前）。断られた・返事がなかったら、ワークを装置の上で要確認にし、
     /// わけを知らせる。自動で出し直さない（基本の原則3）。
     /// </summary>
-    private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkNumber work)
+    /// <param name="granted">許可で伝えたワークの ID（リクエストの前にワークの記録がなくなったときに、知らせに使う）。</param>
+    private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkNumber work, WorkId granted)
     {
-        if (await AskProcessingAsync(device, work).ConfigureAwait(false) is { } f)
+        if (await AskProcessingAsync(device, work, granted).ConfigureAwait(false) is { } f)
         {
             await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
             await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{f.Work}", _timeProvider), device, f.Work, f.Failure, f.Detail)).ConfigureAwait(false);
@@ -260,7 +261,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
 
         // 結果は画面に返す（出し直した人が見る）。また断られた・返事がないときは、要確認のまま
-        switch (await AskProcessingAsync(device, work).ConfigureAwait(false))
+        switch (await AskProcessingAsync(device, work, record.Id).ConfigureAwait(false))
         {
             case null:
                 await _ledger.MarkProcessingAsync(work, device, cancellationToken).ConfigureAwait(false);
@@ -277,11 +278,16 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>
     /// 加工をリクエストする（ロックの外で。ワークは今の ID で伝える）。受けたら null、断られた・返事がないときは、そのわけと、伝えたワークの ID。
     /// </summary>
-    private async Task<(ProcessingFailure Failure, string Detail, WorkId Work)?> AskProcessingAsync(DeviceSerialNumber device, WorkNumber work)
+    /// <param name="known">ワークの記録がなくなっていたときに、知らせに使う ID。</param>
+    private async Task<(ProcessingFailure Failure, string Detail, WorkId Work)?> AskProcessingAsync(DeviceSerialNumber device, WorkNumber work, WorkId known)
     {
         if (_ledger.DeviceDataFor(work, device, out var current) is not { } data || current is not { } id)
         {
-            throw new InvalidOperationException($"ワーク（内部の番号 {work}）の今の工程に、装置 {device} がありません（デバイスデータの名前がわかりません）。");
+            // 降ろしたあと、リクエストを出す前に記録が消えたか、今の工程にその装置がない。推測で出さず、知らせる（基本の原則2。2026-12-21）。
+            // 記録があれば要確認にし、なければ（要確認にできないので）知らせるだけ
+            return (ProcessingFailure.WorkMissing,
+                current is null ? "ワークの記録がありません" : "ワークの今の工程に、この装置がありません（デバイスデータの名前がわかりません）",
+                current ?? known);
         }
 
         (ProcessingFailure Failure, string Detail, WorkId Work)? failure;

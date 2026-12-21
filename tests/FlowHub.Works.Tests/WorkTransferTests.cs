@@ -90,12 +90,20 @@ public class WorkTransferTests
     {
         public List<TransportId> Completed { get; } = [];
 
+        /// <summary>完了を受けたときに、あわせて行うこと（ワークの所在を書いたあと、加工をリクエストする前に起きることを作る）。</summary>
+        public Func<Task>? OnCompleted { get; set; }
+
         public bool IsRunning => true;
 
-        public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
+        public async Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
         {
             Completed.Add(id);
-            return Task.FromResult(TransferCompletionResult.Accepted);
+            if (OnCompleted is { } onCompleted)
+            {
+                await onCompleted();
+            }
+
+            return TransferCompletionResult.Accepted;
         }
 
         public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -268,6 +276,23 @@ public class WorkTransferTests
         var failed = Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>());
         Assert.Equal((ProcessingFailure.Refused, "デバイスデータがありません"), (failed.Failure, failed.Detail));
         Assert.Empty(Work(f, W2).NextAcceptors()); // 運ばない
+    }
+
+    [Fact]
+    public async Task 降ろしたあと加工をリクエストする前にワークの記録が消えたら例外にせずリクエストを出さずに知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Unload), Token);
+        f.Dispatching.OnCompleted = () => f.Ledger.RemoveAsync(W2, Token); // 降ろしの所在を書いたあとに、人が記録を消した
+
+        var result = await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal(WorkTransferReportResult.Recorded, result);
+        Assert.Empty(f.Gateway.ProcessingRequests);
+        var failed = Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>());
+        Assert.Equal((Fr1, W2, ProcessingFailure.WorkMissing), (failed.Device, failed.Work, failed.Failure));
     }
 
     [Fact]

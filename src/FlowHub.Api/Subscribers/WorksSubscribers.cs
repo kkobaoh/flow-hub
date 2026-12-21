@@ -89,12 +89,15 @@ internal sealed partial class ProcessingRequestFailedNotifier(ILogger<Processing
         {
             ProcessingFailure.Refused => "断られました",
             ProcessingFailure.NoReply => "返事がありませんでした（届いたかわかりません）",
+            ProcessingFailure.WorkMissing => "出せませんでした",
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Failure, "知らない、加工のリクエストの失敗です。"),
         };
         Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, what, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
             "加工のリクエストがうまくいきませんでした",
-            $"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。",
+            integrationEvent.Failure == ProcessingFailure.WorkMissing
+                ? $"装置 {integrationEvent.Device} で降ろしたワーク {integrationEvent.Work} の加工のリクエストを{what}（{integrationEvent.Detail}）。記録があれば要確認にしました。ワークの記録と装置を確かめてください。"
+                : $"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。",
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }

@@ -487,7 +487,7 @@ classDiagram
 | `WorkTransferMismatched` | 完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした） | 組み立て |
 | `WorkTransferNotGranted` | 記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる） | 組み立て |
 | `WorkTransferGrantFailed` | 許可を送れなかった（送り直さない） | 組み立て |
-| `ProcessingRequestFailed` | 加工のリクエストを断られたか、返事がなかった（ワークを要確認にした） | 組み立て |
+| `ProcessingRequestFailed` | 加工のリクエストを断られたか、返事がなかったか、降ろしたあとにワークの記録がなく出せなかった（`WorkMissing`。2026-12-21）。ワークを要確認にした（記録がなければ知らせるだけ） | 組み立て |
 | `LoaderRegistrationDiverged` | ローダーの登録と設定が、ずれたまま残った | 組み立て |
 
 - イベントの `CorrelationId` は、`work:…`、`device:…`、`loader:…`、`transport:…`、`work-entry:…` の形の文字です。

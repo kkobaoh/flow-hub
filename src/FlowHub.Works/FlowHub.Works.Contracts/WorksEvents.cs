@@ -86,7 +86,7 @@ public sealed record TakenOutMismatched(EventMetadata Metadata, LoaderSerialNumb
 /// <param name="Held">装置の上のワークと、届ける途中（予約した）ワークの数。</param>
 public sealed record DeviceAcceptanceOverCapacity(EventMetadata Metadata, DeviceSerialNumber Device, int Held, int Capacity) : IIntegrationEvent;
 
-/// <summary>加工のリクエストを断られたか、返事がなかった（ワークを装置の上で要確認にした。自動で出し直さない）。</summary>
+/// <summary>加工のリクエストを断られたか、返事がなかったか、出せなかった（ワークを装置の上で要確認にした。記録がなければ、知らせるだけ。自動で出し直さない）。</summary>
 /// <param name="Detail">装置が返したわけ、または送れなかったわけ。</param>
 public sealed record ProcessingRequestFailed(EventMetadata Metadata, DeviceSerialNumber Device, WorkId Work, ProcessingFailure Failure, string Detail) : IIntegrationEvent;
 
@@ -98,6 +98,12 @@ public enum ProcessingFailure
 
     /// <summary>返事がなかった（時間切れ、通信できない）。届いたかわからない。</summary>
     NoReply,
+
+    /// <summary>
+    /// 降ろしたあと、リクエストを出す前に、ワークの記録がなくなった（人が消したなど）か、今の工程にその装置がない。
+    /// リクエストは出していない（2026-12-21）。
+    /// </summary>
+    WorkMissing,
 }
 
 /// <summary>
