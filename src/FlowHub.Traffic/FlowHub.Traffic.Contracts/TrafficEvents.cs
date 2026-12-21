@@ -63,7 +63,7 @@ public sealed record AgvCommandNumbersRecounted(EventMetadata Metadata, AgvSeria
 /// AGV からの通知を、受け付けずに無視した。ログに残す（理由が意味のわからない通知か予期しない通知なら、画面でも警告する）。
 /// </summary>
 /// <param name="Report">無視した通知の種類。</param>
-/// <param name="Number">通知に載っていたコマンドの番号（エラーと充電残量は、番号がないので、通知の連番）。</param>
+/// <param name="Number">通知に載っていたコマンドの番号（エラーと充電残量は、番号がないので、通知の連番。連番もなければ 0）。</param>
 /// <param name="Reason">無視した理由。</param>
 public sealed record AgvReportIgnored(EventMetadata Metadata, AgvSerialNumber Agv, AgvReportKind Report, long Number, IgnoredReportReason Reason) : IIntegrationEvent;
 
@@ -115,6 +115,9 @@ public enum IgnoredReportReason
 
     /// <summary>異常のときに届いた、中身の合わない通知。ログに残すだけ。</summary>
     InError,
+
+    /// <summary>切り離し中の AGV からのエラー（マップの上にいないので、状態を変えない）。ログに残すだけ（2026-12-21）。</summary>
+    Detached,
 }
 
 /// <summary>

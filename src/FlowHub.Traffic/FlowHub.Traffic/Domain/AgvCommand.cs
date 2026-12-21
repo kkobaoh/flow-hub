@@ -125,6 +125,9 @@ internal enum NotificationOutcome
     /// <summary>異常のときに、中身の合わない通知が届いたので無視した。ログに残すだけ。</summary>
     IgnoredInError,
 
+    /// <summary>切り離し中の AGV からのエラーなので、状態を変えずに無視した。ログに残すだけ。</summary>
+    IgnoredDetached,
+
     /// <summary>意味のわからない通知（送っていない番号など）として受け付けなかった。ログに残して知らせる。</summary>
     Rejected,
 

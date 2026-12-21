@@ -277,7 +277,7 @@ flowchart LR
 | `AgvContactLost`、`AgvContactRestored` | 決めた時間 GET も通知も来ない（通信が切れているおそれ。なったときに1回）、また来た。組み立てが画面で知らせ、配車が割り当ての候補から外す・戻す。 |
 | `ManualStepsDropped` | マニュアルで並べた動作を、予約が取れないので捨てた。 |
 | `AgvAutoRegistered` | 未登録の AGV が初めて GET してきたので、種類を決めないまま登録した。 |
-| `AgvReportIgnored` | AGV からの通知を無視した（意味がわからない、予期しない、重複、古い、異常のとき）。 |
+| `AgvReportIgnored` | AGV からの通知を無視した（意味がわからない、予期しない、重複、古い、異常のとき、切り離し中の AGV からのエラー）。 |
 | `AgvCommandNumbersRecounted` | GET の「前回受け取った番号」に、まだ渡していない番号（今の番号より大きい）が載ってきたので、その次から数え直した（まだ一度も渡していないコマンドは、数え直した番号で渡す）。画面とログで知らせる。 |
 | `WaitCycleDetected`、`AgvEscaped`、`EscapeImpossible` | 待ちの輪が続いた、1台を逃がした、どれも逃がせない。 |
 | `AgvDetoured` | 全台の計画が、待機パネルへの寄り道を決めた（画面では知らせず、理由をログに残します）。 |

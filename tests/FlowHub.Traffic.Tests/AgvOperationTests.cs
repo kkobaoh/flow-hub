@@ -151,6 +151,7 @@ public class AgvOperationTests
         Assert.Equal(IgnoredReportReason.Stale, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredStale));
         Assert.Equal(IgnoredReportReason.Unexpected, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredUnexpected));
         Assert.Equal(IgnoredReportReason.InError, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredInError));
+        Assert.Equal(IgnoredReportReason.Detached, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredDetached));
     }
 
     [Fact]

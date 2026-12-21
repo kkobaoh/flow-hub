@@ -125,6 +125,9 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
             case IgnoredReportReason.InError:
                 LogInformation(logger, agv, report, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
+            case IgnoredReportReason.Detached:
+                LogInformation(logger, agv, report, integrationEvent.Number, "切り離し中の AGV からの通知（マップの上にいないので、状態を変えない）", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
             default:
                 throw new InvalidOperationException($"想定していない無視の理由です：{integrationEvent.Reason}");
         }

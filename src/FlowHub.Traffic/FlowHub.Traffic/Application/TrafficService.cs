@@ -1110,6 +1110,14 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             }
 
             entry.ReportSequences = next;
+            if (entry.IsDetachedForGood)
+            {
+                // 切り離し中（戻す先が決まっていない）の AGV は、マップの上にいないので、異常にせず、ログにだけ出す（2026-12-21）。
+                // 戻す位置リセットを待っている途中は、位置リセットを送っているので、今までどおり異常にする
+                var number = sequence is AgvReportSequence.Numbered { Value: var value } ? value : 0;
+                return Judge(entry, AgvReportKind.Error, number, NotificationOutcome.IgnoredDetached);
+            }
+
             return entry.Travel.OnAgvError(kind);
         }, cancellationToken, fromAgv: true);
 

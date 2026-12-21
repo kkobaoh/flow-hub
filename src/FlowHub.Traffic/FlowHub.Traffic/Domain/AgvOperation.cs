@@ -244,6 +244,7 @@ internal static class ReportJudgement
         NotificationOutcome.IgnoredDuplicate => IgnoredReportReason.Duplicate,
         NotificationOutcome.IgnoredStale => IgnoredReportReason.Stale,
         NotificationOutcome.IgnoredInError => IgnoredReportReason.InError,
+        NotificationOutcome.IgnoredDetached => IgnoredReportReason.Detached,
         _ => throw new InvalidOperationException($"想定していない通知の結果です：{outcome}"),
     };
 }

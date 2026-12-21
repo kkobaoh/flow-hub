@@ -498,7 +498,8 @@ public class WarningSubscriptionsTests
     [InlineData(IgnoredReportReason.Duplicate)]
     [InlineData(IgnoredReportReason.Stale)]
     [InlineData(IgnoredReportReason.InError)]
-    public async Task 重複と古い通知と異常のときの食い違いはログに残すだけ(IgnoredReportReason reason)
+    [InlineData(IgnoredReportReason.Detached)]
+    public async Task 重複と古い通知と異常のときの食い違いと切り離し中のエラーはログに残すだけ(IgnoredReportReason reason)
     {
         var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.Moved, 12, reason));
 
