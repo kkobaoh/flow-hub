@@ -81,6 +81,12 @@ internal sealed class ApproachCoordinator(
                         // 交通整理が受け付けなかった（向かっていない）。寄せない
                         _book.End(approach.Id);
                         return new ApproachNotStarted(ApproachRefusal.NoFreeAgv, $"{choice.Agv} を {spot} へ寄せようとしましたが、経路がありませんでした。");
+                    case MoveResult.NotSystemControlled:
+                        // マニュアルなどに切り替わった（入れ違い）。寄せず、わけを残す
+                        _book.End(approach.Id);
+                        var control = traffic.GetAgv(choice.Agv).Control;
+                        await notices.PublishAsync(correlationId, m => new AgvMoveRefused(m, choice.Agv, spot, control), cancellationToken).ConfigureAwait(false);
+                        return new ApproachNotStarted(ApproachRefusal.NoFreeAgv, $"{choice.Agv} は {control} に切り替わったので、システムの判断では動かせないため、寄せませんでした。");
                     default:
                         throw new InvalidOperationException($"知らない移動の結果です：{result}");
                 }

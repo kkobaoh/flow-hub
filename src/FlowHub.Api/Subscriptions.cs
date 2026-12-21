@@ -46,6 +46,7 @@ internal static class ApiSubscriptions
         // 配車から
         subscriptions.Subscribe(() => new TransportInterruptedNotifier(loggerFactory.CreateLogger<TransportInterruptedNotifier>(), notices));
         subscriptions.Subscribe(() => new MoveBlockedNotifier(loggerFactory.CreateLogger<MoveBlockedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvMoveRefusedLogger(loggerFactory.CreateLogger<AgvMoveRefusedLogger>()));
         subscriptions.Subscribe(() => new TransportUnassignableNotifier(loggerFactory.CreateLogger<TransportUnassignableNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferOverdueNotifier(loggerFactory.CreateLogger<TransferOverdueNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));

@@ -199,6 +199,19 @@ public class DispatchingServiceTests
     }
 
     [Fact]
+    public async Task 交通整理が計画に入らないAGVだと断ったら搬送を中断してわけを知らせる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        traffic.NextMoveResult = MoveResult.NotSystemControlled; // 割り当てたあと、マニュアルなどに切り替わった
+
+        var id = await service.RequestTransportAsync(Order(), None);
+
+        Assert.Equal(id, Assert.Single(events.Of<TransportInterrupted>()).Transport);
+        var refused = Assert.Single(events.Of<AgvMoveRefused>());
+        Assert.Equal((Agv, $"transport:{id}"), (refused.Agv, refused.Metadata.CorrelationId));
+    }
+
+    [Fact]
     public async Task 予約が取れずに待つときは警告する()
     {
         var (service, traffic, events) = await Setup(A);

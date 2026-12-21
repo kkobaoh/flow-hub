@@ -589,7 +589,16 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             if (ParkingPlanner.Choose(spots, panel => IsFree(id, panel), panel => Cost(id, panel)) is { } spot)
             {
                 taken.Add(spot);
-                if (await ParkAtAsync(id, spot, cancellationToken).ConfigureAwait(false) != MoveResult.NoRoute)
+                var parked = await ParkAtAsync(id, spot, cancellationToken).ConfigureAwait(false);
+                if (parked == MoveResult.NotSystemControlled)
+                {
+                    // マニュアルなどに切り替わった（入れ違い）。システムの判断では動かせないので、その場で止めようともしない。わけを残す
+                    taken.Remove(spot);
+                    await PublishAsync($"park:{id}", m => new AgvMoveRefused(m, id, spot, _traffic.GetAgv(id).Control), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (parked != MoveResult.NoRoute)
                 {
                     continue;
                 }
@@ -801,6 +810,11 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                             await PublishAsync(correlationId, m => new MoveBlocked(m, move.Agv, move.To), cancellationToken).ConfigureAwait(false);
                             break;
                         case MoveResult.NoRoute:
+                            await ExecuteAsync(transport, transport.Interrupt(), cancellationToken).ConfigureAwait(false);
+                            return;
+                        case MoveResult.NotSystemControlled:
+                            // 割り当てたあと、マニュアルなどに切り替わった（入れ違い）。経路がないときと同じく中断し、わけを残す
+                            await PublishAsync(correlationId, m => new AgvMoveRefused(m, move.Agv, move.To, _traffic.GetAgv(move.Agv).Control), cancellationToken).ConfigureAwait(false);
                             await ExecuteAsync(transport, transport.Interrupt(), cancellationToken).ConfigureAwait(false);
                             return;
                         default:

@@ -91,7 +91,7 @@ flowchart LR
   - `IAgvLink`：Gateway が使います。`ContactAsync`、`Sender`、`NextChangeAsync`、`TakeCommandsAsync`、`PositionAsync`、`ReportAsync`。
   - `ITrafficStore`：組み立てが使います。`ITrafficRegistry`（AGV の種類と AGV の登録）と、下の3つのポートをまとめたものです。
 - **ポート（残す先）**：`ICommandNumberStore`（次に付けるコマンドの番号）、`IControlStatusStore`（コントロールステータス）、`IAgvAutoRegistrationStore`（種類を決めないままの登録）、`IAgvTravelStore`（走行。中身の文字列の形は交通整理が決める）。
-- **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`（`KnownAgvPosition`：パネルと向きがわかっている位置。配車と組み立ては、位置をこの型で受け取る）、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
+- **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`（`KnownAgvPosition`：パネルと向きがわかっている位置。配車と組み立ては、位置をこの型で受け取る）、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`（全台の計画に入らない AGV への動かす頼みは、例外にせず `NotSystemControlled` で断る。2026-12-21）、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
 - **AGV とやり取りする形**：渡すコマンド `AgvOutgoingCommand`（`AgvMotionCommand`、`AgvEmergencyStopCommand`、`AgvAlarmClearCommand`、`AgvPositionResetCommand`、`AgvLowerCarrierCommand`、`AgvRaiseCarrierCommand`）、動作 `AgvStep`、通知 `AgvReport`（受信、移動、回転、キャリア、高さの測定、アラームクリア、位置リセット、エラー、充電残量）。
 - **マニュアルの形**：`ManualStep`（`ManualForward`、`ManualBackward`、`ManualRotate`、`ManualFreeRotate`）、`ManualMoveResult`、`ManualStepResult`。
 - **登録の形**：`AgvMotion`（AGV の動きの速さ。ルーティングの `MotionProfile` を外へ出さないための自前の型で、交通整理の中で写す。2026-12-19）、`AgvTypeSettings`、`AgvConfiguration`、`TrafficAgvRegistration`、`AgvTypeChoice`、`AgvTypeSaveResult`、`AgvTypeDeleteResult`、`AgvUnregisterResult`。

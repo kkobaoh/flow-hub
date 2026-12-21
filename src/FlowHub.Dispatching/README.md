@@ -89,6 +89,7 @@ flowchart LR
 | `TransportReportMismatched` | 搬送の段階と合わない知らせが届いた（状態は変えない） |
 | `UnknownTransportReported` | 知らない搬送（忘れた搬送など）に、遅れた取りやめか受け渡しの完了が届いたので捨てた（組み立てがログに残すだけ。画面には出さない） |
 | `MoveBlocked` | 予約が取れずに止まっている |
+| `AgvMoveRefused` | 動かそうとしたが、全台の計画に入らない AGV（マニュアル、ロック、切り離し）なので、交通整理が断った（切り替えと入れ違い。ログだけ。2026-12-21） |
 | `NoChargingPortAvailable` | 行ける充電ポートがない |
 | `LoadedAgvWaitingForCharge` | ものを積んだまま止まった AGV が、充電を先にして、積んだまま充電を待つ（待ちはじめに1回） |
 | `NoParkingSpace` | 停止にしたとき、止める先が空いていなかった |

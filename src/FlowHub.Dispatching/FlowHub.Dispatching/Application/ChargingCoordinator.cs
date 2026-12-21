@@ -59,6 +59,11 @@ internal sealed class ChargingCoordinator(
                 charging.OnRouteDiscarded();
                 await WaitForPortAsync(charging, id, correlationId, cancellationToken).ConfigureAwait(false);
                 break;
+            case MoveResult.NotSystemControlled:
+                // マニュアルなどに切り替わった（入れ違い）。向かっていないので「充電ポートを探す」に戻し（また動かせるようになったら探す）、わけを残す
+                charging.OnRouteDiscarded();
+                await notices.PublishAsync(correlationId, m => new AgvMoveRefused(m, id, chosen, traffic.GetAgv(id).Control), cancellationToken).ConfigureAwait(false);
+                break;
             default:
                 throw new InvalidOperationException($"知らない移動の結果です：{result}");
         }

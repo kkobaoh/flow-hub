@@ -189,7 +189,7 @@ public class ControlStatusTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.EmergencyStopAsync(Agv2, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
+        Assert.Equal(MoveResult.NotSystemControlled, await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None)); // 動かす頼みは、結果の型で断る（2026-12-21）
     }
 
     [Theory]
@@ -200,7 +200,12 @@ public class ControlStatusTests
         var service = await TwoAgvsAsync();
         await ChangeAsync(service, Agv2, status);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
+        var moved = await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
+        var forTransport = await service.MoveAgvForTransportAsync(Agv2, new PanelId("W"), MoveDeadline.None, "transport", None);
+
+        Assert.Equal((MoveResult.NotSystemControlled, MoveResult.NotSystemControlled), (moved, forTransport)); // 動かす頼みは、結果の型で断る（例外にしない。2026-12-21）
+        Assert.Equal(AgvPosition.At(new PanelId("M"), new Heading(270)), service.GetAgv(Agv2).Position);
+        Assert.Empty(await service.HandleCommandRequestAsync(Agv2, 1, None)); // 指示を出していない
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.LowerCarrierAsync(Agv2, "lower", None));
     }
 

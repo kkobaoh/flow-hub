@@ -138,6 +138,20 @@ public class DispatchingParkingTests
     }
 
     [Fact]
+    public async Task 交通整理が計画に入らないAGVだと断ったら止める先を空けて止めずにわけを知らせる()
+    {
+        var (service, traffic, events) = await Setup(Agv1);
+        traffic.Set(Agv1, A1, stopsAt: A2);
+        traffic.NextMoveResult = MoveResult.NotSystemControlled;
+
+        await service.StopAsync(None);
+
+        Assert.Equal([CP], ParkingOf(traffic, Agv1)); // その場で止めようともしない（システムの判断では動かせない）
+        Assert.Empty(events.Published.OfType<NoParkingSpace>());
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<AgvMoveRefused>()).Agv);
+    }
+
+    [Fact]
     public async Task 経路がなくて使わなかった止める先はほかのAGVが使える()
     {
         var (service, traffic, events) = await Setup(Agv1, Agv2);

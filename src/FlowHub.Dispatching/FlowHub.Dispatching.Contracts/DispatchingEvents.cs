@@ -120,6 +120,13 @@ public sealed record LoadedAgvWaitingForCharge(EventMetadata Metadata, AgvSerial
 /// <summary>AGV を動かそうとしたが、予約が取れずに止まっている。画面で警告する。</summary>
 public sealed record MoveBlocked(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Destination) : IIntegrationEvent;
 
+/// <summary>
+/// AGV を動かそうとしたが、全台の計画に入らない AGV（マニュアル、ロック、切り離し）なので、交通整理が断った（切り替えと入れ違いになった）。
+/// わけをログに残す（画面には、それぞれの流れの知らせ（搬送の中断など）で出す。2026-12-21）。
+/// </summary>
+/// <param name="Control">断られたときの、その AGV のコントロールステータス。</param>
+public sealed record AgvMoveRefused(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Destination, ControlStatus Control) : IIntegrationEvent;
+
 /// <summary>システムの運転状態がスタートになった（搬送計画は、不足と回収の判断を1回行う）。</summary>
 public sealed record OperationStarted(EventMetadata Metadata) : IIntegrationEvent;
 

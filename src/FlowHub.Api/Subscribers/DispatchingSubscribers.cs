@@ -44,6 +44,23 @@ internal sealed partial class MoveBlockedNotifier(ILogger<MoveBlockedNotifier> l
     private static partial void Log(ILogger logger, string agv, string destination, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>
+/// AGV を動かそうとしたが、全台の計画に入らない AGV なので、交通整理が断った（切り替えと入れ違い。ログだけ。画面には、搬送の中断などの知らせで出る。2026-12-21）。
+/// </summary>
+internal sealed partial class AgvMoveRefusedLogger(ILogger<AgvMoveRefusedLogger> logger) : IEventSubscriber<AgvMoveRefused>
+{
+    public Task HandleAsync(AgvMoveRefused integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Destination.ToString(), integrationEvent.Control.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} をパネル {Destination} へ動かそうとしましたが、{Control} なのでシステムの判断では動かせず、交通整理が断りました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string destination, string control, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>行ける充電ポートがない。</summary>
 internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoChargingPortAvailableNotifier> logger, INoticeBoard notices) : IEventSubscriber<NoChargingPortAvailable>
 {

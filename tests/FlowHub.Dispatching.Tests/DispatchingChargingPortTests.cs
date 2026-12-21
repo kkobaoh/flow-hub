@@ -142,6 +142,20 @@ public class DispatchingChargingPortTests
     }
 
     [Fact]
+    public async Task 交通整理が計画に入らないAGVだと断ったら充電ポートがないとは知らせずわけを知らせる()
+    {
+        var (service, traffic, events) = Setup();
+        traffic.ReservedByOthers.Remove(CP1);
+        traffic.NextMoveResult = MoveResult.NotSystemControlled;
+
+        await LowBatteryAsync(service, Agv1, 10);
+
+        Assert.Empty(events.Published.OfType<NoChargingPortAvailable>());
+        var refused = Assert.Single(events.Published.OfType<AgvMoveRefused>());
+        Assert.Equal((Agv1, CP1), (refused.Agv, refused.Destination));
+    }
+
+    [Fact]
     public async Task 停止中は充電ポートが空いても向かわせずスタートしたら向かわせる()
     {
         var (service, traffic, _) = Setup();

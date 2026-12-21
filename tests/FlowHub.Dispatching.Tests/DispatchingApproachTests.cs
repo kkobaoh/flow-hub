@@ -184,6 +184,21 @@ public class DispatchingApproachTests
     }
 
     [Fact]
+    public async Task 交通整理が計画に入らないAGVだと断ったら寄せずわけを返して知らせる()
+    {
+        var (service, traffic, events) = await SetupAsync();
+        traffic.NextMoveResult = MoveResult.NotSystemControlled;
+
+        var result = await service.RequestApproachAsync(NearD, None);
+
+        var notStarted = Assert.IsType<ApproachNotStarted>(result);
+        Assert.Equal(ApproachRefusal.NoFreeAgv, notStarted.Reason);
+        Assert.Contains("システムの判断では動かせない", notStarted.Detail, StringComparison.Ordinal);
+        Assert.Single(events.Of<AgvMoveRefused>());
+        Assert.Equal(ApproachCancelResult.AlreadyEnded, await service.CancelApproachAsync(new ApproachId(1), None));
+    }
+
+    [Fact]
     public async Task 寄せている途中のAGVにも搬送を割り当てて寄せは終わる()
     {
         var (service, traffic, events) = await SetupAsync();

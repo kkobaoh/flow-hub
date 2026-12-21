@@ -698,7 +698,12 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     private MoveResult Move(AgvEntry entry, PanelId destination, MoveDeadline neededBy, bool forTransport)
     {
         ArgumentNullException.ThrowIfNull(neededBy);
-        RefuseUnlessSystemControlled(entry);
+        if (!entry.IsSystemControlled)
+        {
+            // システムの判断からの頼み（配車の搬送・寄せ・充電・止める先）が、切り替えと入れ違いに届くことがある。例外にせず、結果で断る（2026-12-21）
+            return MoveResult.NotSystemControlled;
+        }
+
         var id = entry.Travel.Id;
         var transportNoticed = forTransport && !entry.HasTransport;
         if (forTransport)
