@@ -86,6 +86,43 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
+    public async Task 二つめの往復を配車に頼めなければ先に頼めた往復は残し二つめの予約だけを戻して次の判断で二つめだけ頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA); // 届ける
+        InStocker(f, "Z-1", VarietyZ, 1); // 設定にない品種（回収する）
+        await SetAsync(f, (VarietyA, 1));
+        var requests = 0;
+        f.Dispatching.FailWhen = _ => ++requests == 2; // 2つめの頼みだけ受け付けない
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        var first = Assert.Single(ActiveCargo(f));
+        f.Dispatching.FailWhen = null;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(2, ActiveCargo(f).Length);
+        Assert.Equal(first, ActiveCargo(f)[0]); // 先に頼めた往復は、頼み直さない
+        Assert.Equal(["A-1", "Z-1"], ActiveCargo(f).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task 届ける予約が失敗したら配車に頼まず例外を伝え次の判断でまた頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Intercept.Override(nameof(IConsumablesPlanning.ReserveForDelivery), _ => throw new InvalidOperationException("予約を残せない"));
+
+        Assert.Equal("予約を残せない", (await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None))).Message);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Equal([new StationStock(new ConsumableId("A-1"), Station)], f.Consumables.GetStationStock(VarietyA)); // 予約は付いていない
+        f.Intercept.Clear();
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
     public async Task 予約したあと配車に頼めなければ回収の予約を戻し次の判断でまた頼む()
     {
         var f = Setup();

@@ -1110,18 +1110,18 @@ public sealed class ToolPlanningService(
             var stationEnd = consumables.StationEndpoint(trip.Station);
             var (source, destination) = trip.Kind == TripKind.Delivery ? (stationEnd, deviceEnd) : (deviceEnd, stationEnd);
 
-            if (trip.Kind == TripKind.Delivery)
-            {
-                consumables.ReserveForDelivery(trip.Device, trip.Cargo);
-            }
-            else
-            {
-                consumables.ReserveForRecovery(trip.Cargo);
-            }
-
             TransportId id;
             try
             {
+                if (trip.Kind == TripKind.Delivery)
+                {
+                    consumables.ReserveForDelivery(trip.Device, trip.Cargo);
+                }
+                else
+                {
+                    consumables.ReserveForRecovery(trip.Cargo);
+                }
+
                 id = await dispatching.RequestTransportAsync(
                     new TransportOrder(
                         ConsumablesTransports.Requester,
@@ -1137,7 +1137,8 @@ public sealed class ToolPlanningService(
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                // 配車は受け付けていない（受け付けたあとの割り当ての失敗は、配車が成功として返す）。予約を戻して、例外はそのまま返す
+                // 予約を残せなかったか、配車が受け付けていない（受け付けたあとの割り当ての失敗は、配車が成功として返す）。
+                // その往復の予約を戻して（ステーションに出す ID を頼んだときに付けた予約も）、例外はそのまま返す（推奨で決定。2026-12-21）
                 consumables.ReleaseReservations(trip.Cargo);
                 throw;
             }

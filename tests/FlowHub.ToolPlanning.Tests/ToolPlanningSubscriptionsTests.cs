@@ -25,7 +25,7 @@ public class ToolPlanningSubscriptionsTests
         var bus = new InProcessEvents();
         var subscriptions = bus.Subscriptions;
         using var f = ToolPlanningFixture.Create(T0, consumablesPublisher: bus);
-        var (planning, consumables, dispatching, _, _, time) = f;
+        var (planning, consumables, dispatching, _, _, time, _) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
         var device = new DeviceSerialNumber("D1");
@@ -61,7 +61,7 @@ public class ToolPlanningSubscriptionsTests
         var bus = new InProcessEvents();
         var subscriptions = bus.Subscriptions;
         using var f = ToolPlanningFixture.Create(T0);
-        var (planning, consumables, _, replenishment, _, time) = f;
+        var (planning, consumables, _, replenishment, _, time, _) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
         var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");

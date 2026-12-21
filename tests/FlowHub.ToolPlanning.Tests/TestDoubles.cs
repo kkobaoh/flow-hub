@@ -56,9 +56,12 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>設定すると、搬送の頼みを受け付けずに失敗する。</summary>
     public bool FailRequests { get; set; }
 
+    /// <summary>設定すると、これが true を返した頼みだけを受け付けずに失敗する。</summary>
+    public Func<TransportOrder, bool>? FailWhen { get; set; }
+
     public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
     {
-        if (FailRequests)
+        if (FailRequests || FailWhen?.Invoke(order) == true)
         {
             throw new InvalidOperationException("配車が搬送の頼みを受け付けません。");
         }
