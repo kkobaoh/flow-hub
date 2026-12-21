@@ -48,6 +48,30 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 仮パスワードを出し直したらその人の画面だけを切る()
+    {
+        // 画面へ送るときは、つないだときに読んだ利用者の情報を使い回すので、利用者の情報が変わったら切る（R17。2026-12-21 にユーザーが決定）
+        await using var screens = await PrepareAsync();
+
+        using var issued = await AdminSendAsync("/identity/user/users/temporary-password", """{"userId":"operator1"}""");
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+
+        await screens.Operator.Closed;
+        Assert.Equal(HubConnectionState.Connected, screens.Viewer.Connection.State);
+    }
+
+    [Fact]
+    public async Task 自分のパスワードを変えたらその人の画面だけを切る()
+    {
+        await using var screens = await PrepareAsync();
+
+        await screens.Operator.PostAsync("/identity/user/password", """{"currentPassword":"changed-password","password":"changed-again"}""");
+
+        await screens.Operator.Closed;
+        Assert.Equal(HubConnectionState.Connected, screens.Viewer.Connection.State);
+    }
+
+    [Fact]
     public async Task 断られた保存では画面を切らない()
     {
         await using var screens = await PrepareAsync();
@@ -89,11 +113,13 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
     private async Task<Screen> ConnectAsAsync(string userId, string temporaryPassword)
     {
         var cookies = new CookieContainer();
-        using var client = new HttpClient(new HttpClientHandler { CookieContainer = cookies }) { BaseAddress = _client!.BaseAddress };
-        async Task<string> TokenAsync(string path) =>
-            JsonNode.Parse(await client.GetStringAsync(new Uri(path, UriKind.Relative), Token))!["requestToken"]!.GetValue<string>();
-        async Task PostAsync(string path, string json, string csrf)
+        var baseAddress = _client!.BaseAddress!;
+
+        // その端末として送る（CSRF のトークンは、tokenPath から読む）
+        async Task PostAsync(string path, string json, string tokenPath)
         {
+            using var client = new HttpClient(new HttpClientHandler { CookieContainer = cookies }) { BaseAddress = baseAddress };
+            var csrf = JsonNode.Parse(await client.GetStringAsync(new Uri(tokenPath, UriKind.Relative), Token))!["requestToken"]!.GetValue<string>();
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
             request.Headers.Add("X-FlowHub-CSRF", csrf);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -101,10 +127,10 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
             response.EnsureSuccessStatusCode();
         }
 
-        await PostAsync("/identity/user/login", new JsonObject { ["userId"] = userId, ["password"] = temporaryPassword }.ToJsonString(), await TokenAsync("/identity/user/form"));
-        await PostAsync("/identity/user/initial-password", """{"password":"changed-password"}""", await TokenAsync("/identity/user/session"));
+        await PostAsync("/identity/user/login", new JsonObject { ["userId"] = userId, ["password"] = temporaryPassword }.ToJsonString(), "/identity/user/form");
+        await PostAsync("/identity/user/initial-password", """{"password":"changed-password"}""", "/identity/user/session");
 
-        var connection = new HubConnectionBuilder().WithUrl(new Uri(client.BaseAddress!, "/hubs/screen"), options => options.Cookies = cookies).Build();
+        var connection = new HubConnectionBuilder().WithUrl(new Uri(baseAddress, "/hubs/screen"), options => options.Cookies = cookies).Build();
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Closed += _ =>
         {
@@ -112,10 +138,11 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
             return Task.CompletedTask;
         };
         await connection.StartAsync(Token);
-        return new Screen(connection, closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Token));
+        return new Screen(connection, closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Token), (path, json) => PostAsync(path, json, "/identity/user/session"));
     }
 
-    private sealed record Screen(HubConnection Connection, Task Closed);
+    /// <param name="PostAsync">その画面の端末として送る（パス、JSON）。</param>
+    private sealed record Screen(HubConnection Connection, Task Closed, Func<string, string, Task> PostAsync);
 
     private sealed record Screens(Screen Viewer, Screen Operator) : IAsyncDisposable
     {

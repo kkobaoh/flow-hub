@@ -192,12 +192,17 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のパスワード変更結果です。"),
             };
         }).RequireAuthorization(SignedIn);
-        group.MapPost("/password", async (OwnPassword input, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/password", async (OwnPassword input, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (input.CurrentPassword is null || input.Password is null || !await csrf.IsRequestValidAsync(context).ConfigureAwait(false))
                 return Results.BadRequest();
-            var result = await store.ChangeOwnPasswordAsync(ReadTicket(context.User)!, input.CurrentPassword, input.Password,
+            var session = ReadTicket(context.User)!;
+            var result = await store.ChangeOwnPasswordAsync(session, input.CurrentPassword, input.Password,
                 minimum, clock.GetUtcNow(), limit, duration, token).ConfigureAwait(false);
+
+            // 前のパスワードのログインの画面は、もう使えない。切って、つなぎ直させる（画面は、覚えた利用者の情報を読み直さないため。R17）
+            if (result is PasswordChangeResult.Changed)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { session.UserId });
             return result switch
             {
                 PasswordChangeResult.Changed changed => await SignInAsync(context, changed.Session, store, clock, token).ConfigureAwait(false),
@@ -233,10 +238,14 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のユーザー追加結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/users/temporary-password", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/users/temporary-password", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.ResetPasswordAsync(ReadTicket(context.User)!, request.UserId, token).ConfigureAwait(false);
+
+            // その人のログインは、もう使えない（仮パスワードを変えるまで）。画面を切る（画面は、覚えた利用者の情報を読み直さないため。R17）
+            if (result is PasswordResetResult.Issued)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { request.UserId });
             return result switch
             {
                 PasswordResetResult.Issued issued => Results.Json(new { result = "issued", issued.TemporaryPassword }),
