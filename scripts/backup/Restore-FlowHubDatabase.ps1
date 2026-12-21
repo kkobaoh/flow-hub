@@ -9,7 +9,7 @@
       3. 選んだフルを、データのフォルダーに写す
       4. recovery.signal を置き、postgresql.auto.conf に restore_command（と recovery_target_time）を書く
     このあと PostgreSQL を起動すると、WAL を当てて、その時点まで戻り、ふつうに動き始める（promote）。
-    戻ったことを確かめてから、FlowHub を起動する。
+    そのあと、FlowHub を起動する前に、Complete-FlowHubRestore.ps1 で番号を進める。
 
 .PARAMETER BackupRoot
     バックアップの置き場所（Backup-FlowHubDatabase.ps1 と同じ）。
@@ -85,4 +85,4 @@ if (-not $windows) {
 
 Write-Output "フル $($chosen.Name) を $DataDirectory に写しました。"
 if ($kept) { Write-Output "元のデータは $kept に残しました（戻ったことを確かめてから消してください）。" }
-Write-Output 'PostgreSQL を起動すると、WAL を当てて戻ります。戻ったことを確かめてから FlowHub を起動してください。'
+Write-Output 'PostgreSQL を起動すると、WAL を当てて戻ります。FlowHub を起動する前に、Complete-FlowHubRestore.ps1 を流してください。'

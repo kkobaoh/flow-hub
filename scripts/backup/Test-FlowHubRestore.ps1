@@ -8,7 +8,7 @@
       2. Backup-FlowHubDatabase.ps1 でフルを取る
       3. 行 B を足し、その時刻を覚え、行 C を足す
       4. 止めて、Restore-FlowHubDatabase.ps1 で覚えた時刻まで戻す
-      5. 起動し、A と B があり、C がないことを確かめる
+      5. 起動し、A と B があり、C がないことを確かめる。Complete-FlowHubRestore.ps1 が、報告の連番を進めることも確かめる
       6. もう一度フルを取り、行 D を足し、時刻を省いて戻して、A と B と D があることを確かめる
     成功なら終了コード 0、失敗なら 1。PostgreSQL を入れ替えた（版を上げた）ときと、半年に1回、現場のサーバーでも流す。
     Linux では root では動かない（initdb が断る）。postgres の利用者で流す。
@@ -101,6 +101,8 @@ try {
     Start-Server
     $started = $true
     Invoke-Sql "CREATE TABLE drill (value text NOT NULL); INSERT INTO drill VALUES ('A');" | Out-Null
+    # 上位への報告の連番の表（FlowHub の本物と同じ形）。今は 100 まで付けたことにする
+    Invoke-Sql 'CREATE SCHEMA hostlink; CREATE TABLE hostlink.report_counters ("Id" integer PRIMARY KEY, "LastSequence" bigint NOT NULL); INSERT INTO hostlink.report_counters VALUES (1, 100);' | Out-Null
 
     Invoke-Backup
     Invoke-Sql "INSERT INTO drill VALUES ('B');" | Out-Null
@@ -117,6 +119,10 @@ try {
     Start-Server
     $started = $true
     Assert-Rows 'A,B'
+    & (Join-Path $PSScriptRoot 'Complete-FlowHubRestore.ps1') -Database postgres -PgBin $PgBin -Port $Port
+    if ($LASTEXITCODE -ne 0) { throw '戻しの仕上げに失敗しました。' }
+    $sequence = (Invoke-Sql 'SELECT "LastSequence" FROM hostlink.report_counters;') | Select-Object -First 1
+    if ($sequence -ne '1000100') { throw "報告の連番が進んでいません。期待：1000100　実際：$sequence" }
     Write-Output "時刻を指定した戻しを確かめました：$target の時点に戻りました（A と B があり、C がない）。"
 
     # 戻したあとの DB からも、バックアップを取り、アーカイブの最後まで戻せる

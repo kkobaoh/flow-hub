@@ -9,6 +9,7 @@
 |---|---|
 | `Backup-FlowHubDatabase.ps1` | 毎日。フルを取り、確かめ、古いものを消す |
 | `Restore-FlowHubDatabase.ps1` | 戻すとき。データのフォルダーを、選んだフルに入れ替える（元のデータは残す） |
+| `Complete-FlowHubRestore.ps1` | 戻すとき。PostgreSQL を起動したあと、FlowHub を起動する前に流す。外へ出す番号を進める（`step-numbers.sql`） |
 | `Test-FlowHubRestore.ps1` | 試すとき。使い捨ての PostgreSQL で、取って戻すまでを通す。本番の DB には触らない |
 | `Test-FlowHubBackupModule.ps1` | 部品のテスト（`scripts/check.ps1` が流す） |
 | `FlowHubBackup.psm1` | 共通の部品 |
@@ -52,10 +53,11 @@ D:\flowhub-backup\
    & "$pg\psql.exe" -U postgres -c 'SELECT last_archived_wal, last_failed_wal, failed_count FROM pg_stat_archiver;'
    ```
 
-4. **パスワード** は、タスクを動かす利用者の `%APPDATA%\postgresql\pgpass.conf` に書きます（スクリプトやタスクには書かない）。つなぐ利用者には、`REPLICATION` の権限が要ります（`postgres` にはあります）。DB の欄は `replication` です。
+4. **パスワード** は、タスクを動かす利用者の `%APPDATA%\postgresql\pgpass.conf` に書きます（スクリプトやタスクには書かない）。つなぐ利用者には、`REPLICATION` の権限が要ります（`postgres` にはあります）。DB の欄は、取るときは `replication`、戻しの仕上げでは FlowHub の DB の名前です。
 
    ```text
    localhost:5432:replication:postgres:（パスワード）
+   localhost:5432:flowhub:postgres:（パスワード）
    ```
 
 5. **手で1回取って** みます。
@@ -111,13 +113,15 @@ Windows のイベントログ（Application、発生元 `FlowHub Backup`）を�
    - 元のデータは、`data.before-restore-<日時>` に名前を変えて残します。
    - できるだけ新しい時点へ戻すときに、元のデータが読めるなら、起動する前に、`data.before-restore-…\pg_wal` にあって `wal` にないファイル（名前が24文字のもの）を、`wal` に写します。まだ届いていなかった最後の数分も戻せます。
 
-3. **PostgreSQL を起動** します。WAL を当てて戻ります。`f` と出たら、終わりです。
+3. **PostgreSQL を起動し、戻しを仕上げます**。WAL を当て終わるのを待ち、外へ出す番号を大きく進めます。**FlowHub を起動する前に、必ず流します**（飛ばすと、戻したあとの報告を、上位が「もう受けた」として捨てます）。
 
    ```powershell
    Start-Service postgresql-x64-16
-   & 'C:\Program Files\PostgreSQL\16\bin\psql.exe' -U postgres -c 'SELECT pg_is_in_recovery();'
+   .\Complete-FlowHubRestore.ps1 -Database flowhub -PgBin 'C:\Program Files\PostgreSQL\16\bin'
    ```
 
+   - `-Database` は、FlowHub の接続文字列の `Database` と同じ名前です。パスワードは `pgpass.conf` から読みます（1 の 4。DB の欄が `flowhub` の行も要ります）。
+   - 「ほかのつなぎがあります」で断られたら、FlowHub（と、開いている pgAdmin など）を止めて、もう一度流します。
    - 起動しないときは、PostgreSQL のログを見ます。`requested recovery stop point is before consistent recovery point` なら、戻す時刻がフルを取っている最中です。少しあとの時刻で、2 からやり直します。
    - 版の違う PostgreSQL（15 と 16 など）には戻せません。
 
@@ -133,7 +137,8 @@ DB は過去に戻っても、**現場は戻りません**。戻した時点よ�
 
 - FlowHub は停止の状態で始めます（`System:StartOnLaunch` は `false` のまま）。
 - **AGV の位置と積んでいるもの**、**消耗品とワークの場所**、**装置とローダーの上** を、画面と現物で見比べて直します。直し終えるまで、スタートを押しません。
-- **上位とつないでいるときは、先に上位の担当に知らせます。** 上位への報告の連番も過去に戻るので、上位が覚えている「受けた一番大きい連番」を下げてもらわないと、**戻したあとの報告が捨てられます**。AGV への指示の番号も戻ります。システムがこれをどう扱うかは未決です（[docs/open-issues.md](../../docs/open-issues.md) の「DB を戻したあとの、番号の巻き戻り」）。
+- **上位とつないでいるときは、上位の担当に知らせます。** 上位に届く報告の連番が大きく飛ぶので、上位は、問い合わせて今の様子と突き合わせます（[docs/host-protocol.md](../../docs/host-protocol.md)「連番と重なりの扱い」）。
+- 「指示の番号を数え直した」という知らせが、AGV ごとに画面に出ることがあります。AGV が受け取った番号に合わせたもので、誤りではありません。渡したのに動いていない AGV は、位置リセットで整えます。
 
 ## 4. 戻す手順を試す
 
@@ -143,7 +148,7 @@ DB は過去に戻っても、**現場は戻りません**。戻した時点よ�
 .\Test-FlowHubRestore.ps1 -PgBin 'C:\Program Files\PostgreSQL\16\bin'
 ```
 
-一時フォルダーに使い捨ての PostgreSQL（ポート 54329）を作り、「時刻を決めて戻す」「戻した DB からもう一度取り、最後まで戻す」の2つを確かめます。終わったら片付けます。失敗したら終了コード 1 で、調べられるように一時フォルダーを残します。
+一時フォルダーに使い捨ての PostgreSQL（ポート 54329）を作り、「時刻を決めて戻し、番号を進める」「戻した DB からもう一度取り、最後まで戻す」の2つを確かめます。終わったら片付けます。失敗したら終了コード 1 で、調べられるように一時フォルダーを残します。
 
 - これが試すのは **手順とスクリプト** です。現場の本物のバックアップが読めるかは、別の PC の PostgreSQL に「3. 戻し方」で戻して確かめます。
 - Linux では、root ではない利用者で流します（PostgreSQL が root を断るため）。
