@@ -81,12 +81,12 @@ public sealed class FlowHubSystemAgvOperationTests : FlowHubSystemTestBase
         var unknownStatus = await OperateAsync(client, "/agvs/AG0001/control", """{ "status": "sleep" }""");
         var unknownAgv = await OperateAsync(client, "/agvs/AG0009/emergency-stop", "{}");
 
-        Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), notManual);
+        Assert.Equal((HttpStatusCode.OK, "notAllowed"), notManual); // 業務の断りは 200 と result（上位の窓口と同じ形。2026-12-21）
         Assert.Equal(HttpStatusCode.BadRequest, noPosition.Status);
         Assert.Equal(HttpStatusCode.BadRequest, offMap.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownStatus.Status);
-        Assert.Equal(HttpStatusCode.NotFound, unknownAgv.Status);
-        Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), await OperateAsync(client, stop, "{}"));
+        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownAgv);
+        Assert.Equal((HttpStatusCode.OK, "notAllowed"), await OperateAsync(client, stop, "{}"));
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var resetCompleted = await client.PostAsync(new Uri("/agv/AG0001/notifications", UriKind.Relative),

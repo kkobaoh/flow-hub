@@ -29,6 +29,12 @@ public static class AgvEndpoints
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         var group = endpoints.MapGroup("/agv/{agvSerialNumber}");
+
+        // URL の AGV のシリアルナンバーが空白だけなら、形の誤りとして 400 で断る（例外の 500 にしない。推奨で決定（2026-12-17））
+        group.AddEndpointFilter(async (context, next) =>
+            string.IsNullOrWhiteSpace(context.HttpContext.Request.RouteValues["agvSerialNumber"] as string)
+                ? Results.BadRequest()
+                : await next(context).ConfigureAwait(false));
         group.MapGet("/commands", (string agvSerialNumber, string? lastReceived, CancellationToken cancellationToken) =>
             GetCommandsAsync(traffic, options, timeProvider, agvSerialNumber, lastReceived, cancellationToken));
         group.MapGet("/position", (string agvSerialNumber, CancellationToken cancellationToken) =>

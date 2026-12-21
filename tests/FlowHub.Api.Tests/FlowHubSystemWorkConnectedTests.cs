@@ -226,7 +226,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         Assert.True(TransportSnapshot.From(listed, null, n => n).HostRequested); // 画面は「やり直す」を出さない
 
         // 知らない搬送のやり直しは、今までどおり 404
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await OperateAsync(client, "/transports/999/retry", "{}")).Status);
+        Assert.Equal((System.Net.HttpStatusCode.OK, "notFound"), await OperateAsync(client, "/transports/999/retry", "{}"));
     }
 
     [Fact]

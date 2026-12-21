@@ -184,7 +184,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         using var stoppedAgain = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
         var canceled = await OperateAsync(client, $"/transports/{transport.Transport.Value}/cancel", "{}");
 
-        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode); // スタートは 200 と started（2026-12-21）
         Assert.Equal(HttpStatusCode.NoContent, stopped.StatusCode);
         Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
         Assert.Equal(

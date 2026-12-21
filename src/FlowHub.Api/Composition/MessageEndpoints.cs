@@ -15,7 +15,7 @@ namespace FlowHub.Api.Composition;
 /// <item><c>GET /messages/seen</c>：<c>{ "seenUpTo": 番号 }</c>。まだ残していなければ 0（すべて「まだ見ていない」）。</item>
 /// <item><c>POST /messages/seen</c>（<c>{ "seenUpTo": 番号 }</c>、CSRF トークン）：進めて、残した番号を <c>{ "seenUpTo": 番号 }</c> で返す。
 /// 前より小さい番号なら、戻さずに前の番号を返す。負の番号とトークンが正しくないときは 400、
-/// まだ知らせていない番号は 409（<c>{ "result": "notYetPosted" }</c>）。</item>
+/// まだ知らせていない番号は 200 と <c>{ "result": "notYetPosted" }</c>（業務の断り。2026-12-21）。</item>
 /// </list>
 /// メッセージは、だれでも（ログインしていれば）見るので、パーミッションは確かめない。
 /// </remarks>
@@ -41,7 +41,7 @@ internal static class MessageEndpoints
             return await seenMarks.AdvanceAsync(ReaderOf(context), upTo, token).ConfigureAwait(false) switch
             {
                 SeenAdvanceResult.Advanced advanced => Results.Json(new { seenUpTo = advanced.SeenUpTo }),
-                SeenAdvanceResult.NotYetPosted => Results.Conflict(new { result = "notYetPosted" }),
+                SeenAdvanceResult.NotYetPosted => Results.Json(new { result = "notYetPosted" }), // 業務の断りは 200 と result（2026-12-21）
                 _ => throw new InvalidOperationException("未対応の、どこまで見たかを進めた結果です。"),
             };
         });

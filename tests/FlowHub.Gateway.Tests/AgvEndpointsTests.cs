@@ -50,6 +50,24 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
     // ---- コマンドを取りに来る ----
 
+    [Theory]
+    [InlineData("/agv/%20/commands?lastReceived=-1", "GET")]
+    [InlineData("/agv/%20/position", "GET")]
+    [InlineData("/agv/%20/notifications", "POST")]
+    public async Task URLのAGVのシリアルナンバーが空白だけなら形の誤りとして400で断る(string path, string method)
+    {
+        var host = await StartAsync();
+        using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(path, UriKind.Relative))
+        {
+            Content = method == "POST" ? new StringContent("""{ "type": "battery", "percent": 50 }""", System.Text.Encoding.UTF8, "application/json") : null,
+        };
+
+        using var response = await host.Client.SendAsync(request, Token);
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode); // 例外の 500 にしない（推奨で決定 2026-12-17）
+        Assert.Empty(_traffic.Contacts);
+    }
+
     [Fact]
     public async Task 位置リセットのコマンドを番号とパネルと角度で返す()
     {

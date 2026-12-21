@@ -35,9 +35,9 @@ describe('sendCancelTransport', () => {
     await expect(sendCancelTransport('', 12, 10_000)).resolves.toBe('failed');
   });
 
-  it('知らない搬送（404）は、届いたかわからないとせず、もうないと知らせる', async () => {
+  it('知らない搬送（200 と notFound。2026-12-21）は、届いたかわからないとせず、もうないと知らせる', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 404 })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'notFound' })));
 
     const result = await sendCancelTransport('', 12, 10_000);
 
@@ -45,12 +45,12 @@ describe('sendCancelTransport', () => {
     expect(cancelNotice(result)).toBe('その搬送が見つかりませんでした（何も変えていません）。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
   });
 
-  it('中断した搬送のやり直し・取りやめも、404・400・403 をそれぞれの文にする', async () => {
+  it('中断した搬送のやり直し・取りやめも、notFound・400・403 をそれぞれの文にする', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const reply = (status: number) =>
       vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status })));
 
-    reply(404);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'notFound' })));
     expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('その搬送が見つかりませんでした（何も変えていません）。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
     reply(400);
     expect(interruptedNotice(await sendCancelInterruptedTransport('', 12, 10_000))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');

@@ -60,8 +60,8 @@ describe('sendAgvCommand', () => {
     expect(commandNotice(result, command.kind)).toBe(message);
   });
 
-  it('今の状態で受け付けられなかった（409）ときは refused', async () => {
-    respond(409, { result: 'notAllowed' });
+  it('今の状態で受け付けられなかった（200 と notAllowed。2026-12-21）ときは refused', async () => {
+    respond(200, { result: 'notAllowed' });
 
     await expect(sendAgvCommand('', agv, { kind: 'alarmClear' }, 10_000)).resolves.toBe('refused');
   });

@@ -19,8 +19,9 @@ namespace FlowHub.Api.Composition;
 /// 返す形は <c>{ "result": "…" }</c>。
 /// - 受け付けた：200 と <c>accepted</c>（マニュアルの行き先は <c>alreadyThere</c>、<c>noRoute</c>、<c>blocked</c>、<c>arrivalHeadingNotAllowed</c> もある）。
 /// - 位置のパネルをほかの AGV が予約していた：200 と <c>reserved</c>。
-/// - 今の状態では受け付けられない（マニュアルでない、走っている途中など）：409 と <c>notAllowed</c>。状態は何も変えていない。
-/// - 頼みの形が正しくない（知らないステータス、マップにないパネルなど）：400。知らない AGV：404。
+/// - 今の状態では受け付けられない（マニュアルでない、走っている途中など）：200 と <c>notAllowed</c>。状態は何も変えていない。
+/// - 知らない AGV：200 と <c>notFound</c>（業務の断りは 200 と result。上位の窓口と同じ形。2026-12-21）。
+/// - 頼みの形が正しくない（知らないステータス、マップにないパネルなど）：400。
 /// すべての操作で通常ログイン・各操作の権限・CSRF トークンを確認する。
 /// </remarks>
 internal static partial class AgvOperationEndpoints
@@ -130,12 +131,13 @@ internal static partial class AgvOperationEndpoints
     private const string Accepted = "accepted";
     private const string Reserved = "reserved";
     private const string NotAllowed = "notAllowed";
+    private const string NotFound = "notFound";
 
     private static async Task<IResult> RunAsync(TrafficService traffic, ILogger logger, string agvSerialNumber, string operation, Func<AgvSerialNumber, Task<string>> action)
     {
         if (string.IsNullOrWhiteSpace(agvSerialNumber) || traffic.ListAgvs().All(a => a.Id.Value != agvSerialNumber))
         {
-            return Results.NotFound();
+            return Results.Json(new OperationResponse(NotFound));
         }
 
         var id = new AgvSerialNumber(agvSerialNumber);
@@ -158,7 +160,7 @@ internal static partial class AgvOperationEndpoints
         {
             // 今の状態では受け付けられない。交通整理と配車は、確かめてから状態を変えるので、何も変えていない
             LogRefused(logger, operation, agvSerialNumber, exception.Message);
-            return Results.Json(new OperationResponse(NotAllowed), statusCode: StatusCodes.Status409Conflict);
+            return Results.Json(new OperationResponse(NotAllowed));
         }
     }
 

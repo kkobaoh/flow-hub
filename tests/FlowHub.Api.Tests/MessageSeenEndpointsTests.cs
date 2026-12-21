@@ -48,7 +48,7 @@ public sealed class MessageSeenEndpointsTests : FlowHubSystemTestBase
         var latest = (await system.Notices.PostAsync("知らせ", string.Empty, NoticeAudience.Administrators, Token)).Sequence;
 
         using var beyond = await Send(SeenPath, new JsonObject { ["seenUpTo"] = latest + 1 }.ToJsonString(), await FormToken("/identity/user/session"));
-        Assert.Equal(HttpStatusCode.Conflict, beyond.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, beyond.StatusCode); // 業務の断りは 200 と result（2026-12-21）
         Assert.Equal("notYetPosted", JsonNode.Parse(await beyond.Content.ReadAsStringAsync(Token))!["result"]!.GetValue<string>());
         using var negative = await Send(SeenPath, """{"seenUpTo":-1}""", await FormToken("/identity/user/session"));
         Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);

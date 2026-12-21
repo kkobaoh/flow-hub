@@ -161,7 +161,7 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
         {
             await publishing.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
             using var response = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode); // 業務の断りは 200 と result（2026-12-21）
             Assert.Equal("mapPublishing", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!["result"]);
         }
         finally
@@ -172,7 +172,7 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
         Assert.Equal("published", (string?)(await publish)["result"]);
         Assert.Equal("stopped", await StatusAsync(client));
         using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
-        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode); // スタートは 200 と started（2026-12-21）
         Assert.Equal("started", await StatusAsync(client));
     }
 

@@ -47,6 +47,19 @@ describe('サーバーの断り（400・403・404）は、届いたかわから�
     await expect(postOperation('', '/agvs/AG0001/alarm-clear', {}, 10_000, new Set(['accepted']))).resolves.toBe(expected);
   });
 
+  it.each(['postSessionOperation', 'postOperation'] as const)('%s：200 と notFound（知らない相手。上位の窓口と同じ形。2026-12-21）も notFound', async (send) => {
+    reply(200, { result: 'notFound' });
+    const result = send === 'postSessionOperation'
+      ? postSessionOperation('', '/x', 10_000, {}, ['saved'])
+      : postOperation('', '/agvs/AG0001/alarm-clear', {}, 10_000, new Set(['accepted']));
+    await expect(result).resolves.toBe('notFound');
+  });
+
+  it('postOperation：200 と notAllowed（今の状態では受け付けられない）は refused', async () => {
+    reply(200, { result: 'notAllowed' });
+    await expect(postOperation('', '/agvs/AG0001/alarm-clear', {}, 10_000, new Set(['accepted']))).resolves.toBe('refused');
+  });
+
   it('ほかの失敗（500）は、今までどおり failed（届いたかわからない）', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     reply(500);
@@ -62,11 +75,13 @@ describe('postCommand', () => {
     vi.restoreAllMocks();
   });
 
-  it('POST で送り、受け付けられたら ok', async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'test-token' })).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  it('POST で送り、受け付けられたら ok（スタートは 200 と started、停止は中身なし）', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'test-token' })).mockResolvedValueOnce(Response.json({ result: 'started' }));
     vi.stubGlobal('fetch', fetch);
 
     await expect(postCommand('http://api', '/system/start', 10_000)).resolves.toBe('ok');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(new Response(null, { status: 204 })));
+    await expect(postCommand('http://api', '/system/stop', 10_000)).resolves.toBe('ok');
     expect(fetch).toHaveBeenCalledWith('http://api/system/start', expect.objectContaining({
       method: 'POST', headers: { 'X-FlowHub-CSRF': 'test-token' },
     }));
@@ -74,25 +89,25 @@ describe('postCommand', () => {
 
   it('マップ公開中にスタートを断られたら理由を返す', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
-      .mockResolvedValueOnce(Response.json({ result: 'mapPublishing' }, { status: 409 })));
+      .mockResolvedValueOnce(Response.json({ result: 'mapPublishing' })));
     await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('mapPublishing');
   });
 
   it('マップが今の決まりに合わずスタートを断られたら理由を返す', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
-      .mockResolvedValueOnce(Response.json({ result: 'mapNeedsRepublish' }, { status: 409 })));
+      .mockResolvedValueOnce(Response.json({ result: 'mapNeedsRepublish' })));
     await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('mapNeedsRepublish');
   });
 
   it('マップを公開する前でスタートを断られたら理由を返す', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
-      .mockResolvedValueOnce(Response.json({ result: 'mapNotPublished' }, { status: 409 })));
+      .mockResolvedValueOnce(Response.json({ result: 'mapNotPublished' })));
     await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('mapNotPublished');
   });
 
   it('スタートを知らないわけで断られたら failed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
-      .mockResolvedValueOnce(Response.json({ result: 'somethingElse' }, { status: 409 })));
+      .mockResolvedValueOnce(Response.json({ result: 'somethingElse' })));
     await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('failed');
   });
 

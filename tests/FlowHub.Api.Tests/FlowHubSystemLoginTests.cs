@@ -323,7 +323,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
             foreach (var (required, route, command) in manualRequests)
             {
                 using var response = await Send($"/agvs/AG0009/manual/{route}", command, viewerToken);
-                Assert.Equal(required == permission ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden, response.StatusCode);
+                Assert.Equal(required == permission ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode); // 権限があれば、知らない AGV（AG0009）として 200 と notFound（2026-12-21）
             }
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
             using var revokedManual = await Send(path, body, viewerToken);
@@ -345,7 +345,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
             foreach (var (required, route, command) in recoveryRequests)
             {
                 using var response = await Send(route, command, viewerToken);
-                Assert.Equal(required == permission ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden, response.StatusCode);
+                Assert.Equal(required == permission ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode); // 権限があれば、知らない AGV（AG0009）として 200 と notFound（2026-12-21）
             }
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
             using var revokedRecovery = await Send(path, body, viewerToken);
@@ -355,7 +355,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         using var deniedStop = await Send("/system/stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedStop.StatusCode);
         using var allowedStart = await Send("/system/start", "{}", viewerToken);
-        Assert.Equal(HttpStatusCode.NoContent, allowedStart.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, allowedStart.StatusCode);
         var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue);
         var transportId = await _system!.Dispatching.RequestTransportAsync(order, Token);
         var cancelPath = $"/transports/{transportId.Value}/cancel";

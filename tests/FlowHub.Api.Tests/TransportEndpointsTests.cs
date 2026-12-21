@@ -20,9 +20,9 @@ public sealed class TransportEndpointsTests
     }
 
     [Fact]
-    public void 知らない搬送の取りやめの結果は言葉にしない()
+    public void 知らない搬送の取りやめの結果はnotFound()
     {
-        // 知らない搬送は 404 で返すので、言葉はない
-        Assert.Throws<ArgumentOutOfRangeException>(() => TransportEndpoints.CancelResultText(TransportCancelResult.UnknownTransport));
+        // 業務の断りは 200 と result（上位の窓口と同じ形。2026-12-21）
+        Assert.Equal("notFound", TransportEndpoints.CancelResultText(TransportCancelResult.UnknownTransport));
     }
 }

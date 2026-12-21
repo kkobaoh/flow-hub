@@ -46,9 +46,8 @@ internal static class TransportEndpoints
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
         {
             var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
-            return result == TransportCancelResult.UnknownTransport
-                ? Results.NotFound() // 知らない搬送（忘れた搬送など）
-                : Results.Json(new { result = CancelResultText(result) });
+            // 知らない搬送（忘れた搬送など）も、業務の断りとして 200 と result（上位の窓口と同じ形。2026-12-21）
+            return Results.Json(new { result = CancelResultText(result) });
         });
 
         // 中断した搬送をやり直す・取りやめる（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
@@ -93,7 +92,7 @@ internal static class TransportEndpoints
         }
         catch (InvalidOperationException)
         {
-            return Results.NotFound(); // 知らない搬送
+            return Results.Json(new { result = "notFound" }); // 知らない搬送（200 と result。2026-12-21）
         }
     }
 
@@ -111,7 +110,7 @@ internal static class TransportEndpoints
     /// <summary>
     /// 画面へ返す、進んでいる搬送の取りやめの結果。上位の窓口の取りやめ（docs/host-protocol.md「2. 搬送を取りやめる」）と同じ言葉にする
     /// （<c>stoppingAfterTransfer</c>：受け渡しを終えてから止める、<c>completingTransport</c>：最後まで終えて完了にする）。
-    /// 知らない搬送は 404 で返すので、言葉にしない（例外）。
+    /// 知らない搬送は <c>notFound</c>（業務の断りは 200 と result。2026-12-21）。
     /// </summary>
     internal static string CancelResultText(TransportCancelResult result) => result switch
     {
@@ -119,6 +118,7 @@ internal static class TransportEndpoints
         TransportCancelResult.Canceling => "stoppingAfterTransfer",
         TransportCancelResult.Completing => "completingTransport",
         TransportCancelResult.NotCancelable => "notCancelable",
+        TransportCancelResult.UnknownTransport => "notFound",
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない取りやめの結果です。"),
     };
 }

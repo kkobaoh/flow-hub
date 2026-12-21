@@ -418,7 +418,9 @@ classDiagram
 
 ## HTTP の窓口
 
-窓口は、`Composition/` の `…Endpoints.cs` にあります。URL と返す言葉（`{ "result": "…" }`）は、それぞれのファイルの先頭のコメントに書いてあります。画面の仕様は [docs/screens.md](../../docs/screens.md) です。
+窓口は、`Composition/` の `…Endpoints.cs` にあります。URL と返す言葉（`{ "result": "…" }`）は、それぞれのファイルの先頭のコメントに書いてあります。
+
+**断りの形**（上位の窓口と同じ。docs/host-protocol.md「共通」。2026-12-16 に決定（D7）、2026-12-21 に直した）：業務の断り（相手の様子で断った）は **200 と `result`**、知らない相手（搬送、AGV、装置）も **200 と `notFound`**、形の誤りは 400、権限は 403 です。2026-12-21 に、運転のスタート（`started`・`mapPublishing` など）、AGV の操作（`notAllowed`・`notFound`）、搬送の操作（`notFound`）、消耗品の装置の操作（`notFound`）、画面のメッセージの既読（`notYetPosted`）を、409・404 から直しました。ログインとロール・利用者の窓口（`UserLoginEndpoints`）と初期設定（`SetupEndpoints`）は、まだ 404・409 です（docs/backlog.md の #11）。画面の仕様は [docs/screens.md](../../docs/screens.md) です。
 
 | ファイル | URL の始まり | 受け持ち | 見るためのパーミッション |
 |---|---|---|---|
@@ -456,10 +458,10 @@ classDiagram
 | 操作 | 窓口 | 確かめる権限 | 渡す先 | 補足 |
 |---|---|---|---|---|
 | 運転のスタート・停止 | `POST /system/start`、`/system/stop` | operation | 配車 | 成功は 204。未認証は 401、仮パスワードの変更待ちと権限不足は 403、トークン不正は 400。運転状態の取得（`GET /system/status`）は通常ログインだけを確かめる |
-| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す：`canceled`・`stoppingAfterTransfer`（受け渡しを終えてから止める）・`completingTransport`（最後まで終えて完了にする）・`notCancelable`。上位の窓口の取りやめ（docs/host-protocol.md）と同じ言葉（2026-12-16 にそろえた）。未知の搬送番号は 404 |
+| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す：`canceled`・`stoppingAfterTransfer`（受け渡しを終えてから止める）・`completingTransport`（最後まで終えて完了にする）・`notCancelable`。上位の窓口の取りやめ（docs/host-protocol.md）と同じ言葉（2026-12-16 にそろえた）。未知の搬送番号は 200 と `notFound`（2026-12-21） |
 | 待たせている上位の頼みの取りやめ（ワークのコネクテッド） | `POST /transports/held/cancel`（中身は `{ "commandId" }`） | transportCancel | 上位との連携 | `canceled`・`notHeld`（もう配車へ頼んだか、終わった）・`unknownCommand` を返す。コマンド ID がないか読めなければ 400（`invalid`）。取りやめたことは、上位へ報告する。`/transports` は Vite の設定ですでに渡している（2026-12-15） |
 | ストッカー設定の保存 | `POST /devices/{deviceId}/stocker-setting`（品種別個数） | stockerSetting | 消耗品の管理 | 権限不足のときは、設定を変えない |
-| 置き場所の「確かめてください」を解く | `POST /devices/{deviceId}/plate-places/{place}/resolve-check` | stockUpdate | 消耗品の管理 | `resolved` か `notNeedingCheck` を返す。知らない装置は 404、装置にない置き場所は 400。`/devices` は Vite の設定ですでに渡している |
+| 置き場所の「確かめてください」を解く | `POST /devices/{deviceId}/plate-places/{place}/resolve-check` | stockUpdate | 消耗品の管理 | `resolved` か `notNeedingCheck` を返す。知らない装置は 200 と `notFound`（2026-12-21）、装置にない置き場所は 400。`/devices` は Vite の設定ですでに渡している |
 | 消耗品の出庫・要確認の修正・指名・指名取消 | － | 消耗品操作権限 | 消耗品の管理・搬送計画 | － |
 | 在庫の手入力（登録・修正・削除） | － | 在庫手入力権限 | 消耗品の管理・搬送計画 | － |
 | キャリアの高さの設定・解除 | 対象パネルと高さ（解除時は null）を送る | 操作別の権限 | マップ | 公開中の版の受け渡しパネルに設定する。保存した高さ、解除結果、または変更できない理由を返す |
@@ -481,7 +483,7 @@ sequenceDiagram
     participant UI as 運転操作画面
     Map->>Dispatch: 停止を確認して公開を開始
     UI->>Dispatch: スタート要求
-    Dispatch-->>UI: 409 mapPublishing（公開後の再操作を案内）
+    Dispatch-->>UI: 200 mapPublishing（公開後の再操作を案内）
     Map->>Dispatch: 公開処理が終了
     Note over Dispatch: 停止を維持
     UI->>Dispatch: 利用者が再度スタート

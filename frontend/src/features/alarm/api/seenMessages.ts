@@ -42,7 +42,13 @@ export async function markMessagesSeen(baseUrl: string, upTo: number, timeoutMs:
       console.warn(`どこまで見たかを残せませんでした（${response.status}）。`);
       return 'failed';
     }
-    return parseSeen(await response.json());
+    const body: unknown = await response.json();
+    if ((body as { result?: unknown } | null)?.result === 'notYetPosted') {
+      // まだ知らせていない番号まで進めようとした（業務の断りは 200 と result。2026-12-21）
+      console.warn('どこまで見たかを残せませんでした（まだ知らせていない番号です）。');
+      return 'failed';
+    }
+    return parseSeen(body);
   } catch (error) {
     console.warn('どこまで見たかを残せませんでした。', error);
     return 'failed';

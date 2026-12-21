@@ -1,7 +1,7 @@
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
-/** 知らない搬送（404）で断られたときの知らせ。 */
+/** 知らない搬送（200 と notFound）で断られたときの知らせ。 */
 const UNKNOWN_TRANSPORT = notFoundText('その搬送', 'もう終わったか、ほかの画面で取りやめられたかもしれません。');
 
 /**

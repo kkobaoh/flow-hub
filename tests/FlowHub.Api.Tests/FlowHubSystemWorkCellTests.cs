@@ -307,7 +307,7 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
 
         // 人が画面でスタートし、上位が止める：だれが止めたかを画面へ出す。上位からスタートできる
         using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
-        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode); // スタートは 200 と started（2026-12-21）
         await SettleAsync(system); // 画面の操作は、続きの処理（配車のスタートの知らせを届ける）を待たずに返るので、届け終えるのを待つ
         Assert.Equal("none", system.ReadHostLink().ToStatus().StoppedBy);
         await host.StopOperationAsync(Token);

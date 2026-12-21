@@ -36,10 +36,11 @@ internal static class SystemEndpoints
         {
             return await dispatching.StartAsync(cancellationToken).ConfigureAwait(false) switch
             {
-                OperationStartResult.Accepted => Results.NoContent(),
-                OperationStartResult.MapPublishing => Results.Conflict(new { result = "mapPublishing" }),
-                OperationStartResult.MapNeedsRepublish => Results.Conflict(new { result = "mapNeedsRepublish" }),
-                OperationStartResult.MapNotPublished => Results.Conflict(new { result = "mapNotPublished" }),
+                // 業務の断りも、200 と result（上位の窓口と同じ形。docs/host-protocol.md「共通」。2026-12-21）
+                OperationStartResult.Accepted => Results.Json(new { result = "started" }),
+                OperationStartResult.MapPublishing => Results.Json(new { result = "mapPublishing" }),
+                OperationStartResult.MapNeedsRepublish => Results.Json(new { result = "mapNeedsRepublish" }),
+                OperationStartResult.MapNotPublished => Results.Json(new { result = "mapNotPublished" }),
                 _ => throw new InvalidOperationException("未対応の運転開始結果です。"),
             };
         });

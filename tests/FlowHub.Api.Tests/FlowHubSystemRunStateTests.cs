@@ -93,7 +93,8 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
         var afterStop = await StatusAsync(client);
 
         Assert.Equal("stopped", initial);
-        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode); // スタートは 200 と started（2026-12-21）
+        Assert.Equal("started", (string?)JsonNode.Parse(await started.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal("started", afterStart);
         Assert.Equal(HttpStatusCode.NoContent, stopped.StatusCode);
         Assert.Equal("stopped", afterStop);
@@ -107,7 +108,7 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
 
         using var started = await Send("/system/start", "{}", await FormToken("/identity/user/session"));
 
-        Assert.Equal(HttpStatusCode.Conflict, started.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode); // 業務の断りは 200 と result（2026-12-21）
         Assert.Equal("mapNotPublished", (string?)JsonNode.Parse(await started.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal("stopped", await StatusAsync(client));
     }
@@ -132,7 +133,7 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
 
         Assert.Equal(HttpStatusCode.OK, canceled.StatusCode);
         Assert.Equal("canceled", (string?)JsonNode.Parse(await canceled.Content.ReadAsStringAsync(Token))!["result"]);
-        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), (unknown.StatusCode, (string?)JsonNode.Parse(await unknown.Content.ReadAsStringAsync(Token))!["result"])); // 知らない搬送も 200 と result（2026-12-21）
     }
 
     [Fact]
@@ -157,6 +158,6 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
         Assert.Equal("notRefused", (string?)JsonNode.Parse(await retryPermission.Content.ReadAsStringAsync(Token))!["result"]); // 許可を断っていない
         Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await retry.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await cancel.Content.ReadAsStringAsync(Token))!["result"]);
-        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), (unknown.StatusCode, (string?)JsonNode.Parse(await unknown.Content.ReadAsStringAsync(Token))!["result"])); // 知らない搬送も 200 と result（2026-12-21）
     }
 }

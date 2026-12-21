@@ -52,7 +52,7 @@ const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed'
   'reserved',
 ]);
 
-/** 知らない AGV（404）で断られたときの知らせ。 */
+/** 知らない AGV（200 と notFound）で断られたときの知らせ。 */
 export const UNKNOWN_AGV = notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
 
 /** 送った内容の誤り（400）で断られたときの知らせ。 */

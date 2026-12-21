@@ -19,7 +19,7 @@ namespace FlowHub.Api.Composition;
 /// <remarks>
 /// 返す形は <c>{ "result": "…" }</c>。
 /// - ストッカーの設定（<c>POST /devices/{deviceId}/stocker-setting</c>）：<c>saved</c>、<c>exceedsSlots</c>（個数の合計がスロットの数を超えている。保存していない）。
-/// - 置き場所の「確かめてください」を解く（<c>POST /devices/{deviceId}/plate-places/{place}/resolve-check</c>）：<c>resolved</c>、<c>notNeedingCheck</c>（もう「確かめてください」ではない）。装置にない置き場所は 400、知らない装置は 404。
+/// - 置き場所の「確かめてください」を解く（<c>POST /devices/{deviceId}/plate-places/{place}/resolve-check</c>）：<c>resolved</c>、<c>notNeedingCheck</c>（もう「確かめてください」ではない）。装置にない置き場所は 400、知らない装置は 200 と <c>notFound</c>（2026-12-21）。
 /// - 出庫（<c>POST /consumables/{id}/ship</c>）：<c>requested</c>、<c>notAtStation</c>（ステーションにない）、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）、<c>alreadyRequested</c>（もう出庫を頼んで、まだ出ていない。ステーションへは2回頼まない）。
 /// - 要確認を直す（<c>POST /consumables/{id}/correct</c>）：<c>corrected</c>、<c>notNeedingCheck</c>（もうステーションにある要確認の消耗品ではない）。
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
@@ -27,7 +27,7 @@ namespace FlowHub.Api.Composition;
 /// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
 /// - 補充の待ちを 0 に戻す（<c>POST /consumables/replenishments/{variety}/reset</c>）：<c>reset</c>、<c>notWaiting</c>（その品種の補充を待っていない）。知らない品種は 400。
 /// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
-/// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：404。
+/// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：200 と <c>notFound</c>（2026-12-21）。
 /// ストッカー設定と消耗品操作では、ログイン・操作権限・CSRF トークンを確認する。
 /// </remarks>
 internal static partial class ConsumableEndpoints
@@ -44,7 +44,7 @@ internal static partial class ConsumableEndpoints
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
             {
-                return Task.FromResult(Results.NotFound());
+                return Task.FromResult(Results.Json(new { result = "notFound" })); // 知らない装置（200 と result。2026-12-21）
             }
 
             return RunAsync(logger, "ストッカーの設定", deviceId, async () =>
@@ -76,7 +76,7 @@ internal static partial class ConsumableEndpoints
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
             {
-                return Task.FromResult(Results.NotFound());
+                return Task.FromResult(Results.Json(new { result = "notFound" })); // 知らない装置（200 と result。2026-12-21）
             }
 
             return RunAsync(logger, "置き場所の確かめてくださいを解く", $"{deviceId} の置き場所{place}", async () =>

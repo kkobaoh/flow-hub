@@ -1,8 +1,9 @@
 import { screenFetch } from './screenSession';
 
 /**
- * サーバーが中身を見て断ったわけ（HTTP の状態。何も変えていない）。届いたかわからない（failed）とは分けて知らせる。
- * - forbidden（403）：権限がない。notFound（404）：知らない相手（搬送、AGV、装置など）。invalid（400）：送った内容の誤り。
+ * サーバーが中身を見て断ったわけ（何も変えていない）。届いたかわからない（failed）とは分けて知らせる。
+ * - forbidden（403）：権限がない。invalid（400）：送った内容の誤り。
+ * - notFound：知らない相手（搬送、AGV、装置など）。200 と `{ "result": "notFound" }`（上位の窓口と同じ形。2026-12-21）か、404（まだ直していない窓口）。
  */
 export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 
@@ -81,7 +82,7 @@ export async function postWithSession(
 
 /**
  * 画面からの POST の、ただ1つの送り口（timeoutMs まで待つ。やり直さない）。
- * - 400・403・404 は、断ったわけ（Rejection）にする。
+ * - 400・403・404 と、200 の `{ "result": "notFound" }` は、断ったわけ（Rejection）にする。
  * - ほかの応答は read で読む。応答がない・つながらない・読めないときは failed（届いたかわからない）。
  */
 export async function sendPost<T>(
@@ -94,7 +95,7 @@ export async function sendPost<T>(
 ): Promise<T | Rejection | 'failed'> {
   try {
     const response = await postWithSession(baseUrl, path, timeoutMs, body, extraHeaders);
-    const rejection = rejectionOf(response.status);
+    const rejection = rejectionOf(response.status) ?? (await notFoundIn(response) ? 'notFound' : null);
     if (rejection !== null) {
       if (rejection !== 'forbidden') console.warn(`${path} は断られました（${response.status}）。`);
       return rejection;
@@ -104,6 +105,15 @@ export async function sendPost<T>(
     console.warn(`${path} を送れませんでした。`, error);
     return 'failed';
   }
+}
+
+/** 200 の応答が、知らない相手の断り（`{ "result": "notFound" }`）か。中身は写しから読む（read がもう一度読めるように）。 */
+async function notFoundIn(response: Response): Promise<boolean> {
+  if (!response.ok || !(response.headers.get('Content-Type') ?? '').includes('json')) {
+    return false;
+  }
+  const body: unknown = await response.clone().json().catch(() => null);
+  return (body as { result?: unknown } | null)?.result === 'notFound';
 }
 
 /** 応答の `{ "result": "…" }` から、知っている結果を引く（知らなければ failed）。 */
@@ -135,8 +145,10 @@ export async function postSessionOperation<T extends string>(
 /** HTTP の窓口へ POST で送る（運転状態の切り替え）。応答がない・つながらないときは failed にして、やり直さない。 */
 export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
   const result = await sendPost<'ok' | StartRefusal>(baseUrl, path, timeoutMs, undefined, async (response) => {
-    if (path === '/system/start' && response.status === 409) {
-      return resultOf(response, path, (r): r is StartRefusal => (START_REFUSALS as readonly string[]).includes(r));
+    if (path === '/system/start' && response.ok) {
+      // スタートは、200 と結果（started か、断ったわけ。上位の窓口と同じ形。2026-12-21）
+      const result = await resultOf(response, path, (r): r is 'started' | StartRefusal => r === 'started' || (START_REFUSALS as readonly string[]).includes(r));
+      return result === 'started' ? 'ok' : result;
     }
     return response.ok ? 'ok' : 'failed';
   });
@@ -146,7 +158,7 @@ export async function postCommand(baseUrl: string, path: string, timeoutMs: numb
 
 /**
  * HTTP の窓口へ JSON を POST で送り、返ってきた `{ "result": "…" }` を受け取る（応答を待つのは timeoutMs まで。やり直さない）。
- * - 409（今の状態では受け付けられない）は refused。400・403・404 は、断ったわけ（Rejection）。
+ * - `notAllowed`（今の状態では受け付けられない。200 と result。2026-12-21）は refused。400・403・404 と notFound は、断ったわけ（Rejection）。
  * - results にない結果、ほかの応答、応答がない・つながらないときは failed（届いたかわからない）。
  */
 export async function postOperation<T extends string>(
@@ -157,13 +169,11 @@ export async function postOperation<T extends string>(
   results: ReadonlySet<T>,
 ): Promise<T | 'refused' | Rejection | 'failed'> {
   return sendPost<T | 'refused'>(baseUrl, path, timeoutMs, body, async (response) => {
-    if (response.status === 409) {
-      return 'refused';
-    }
     if (!response.ok) {
       console.warn(`${path} は受け付けられませんでした（${response.status}）。`);
       return 'failed';
     }
-    return resultOf(response, path, (result): result is T => (results as ReadonlySet<string>).has(result));
+    const result = await resultOf(response, path, (r): r is T | 'notAllowed' => r === 'notAllowed' || (results as ReadonlySet<string>).has(r));
+    return result === 'notAllowed' ? 'refused' : result;
   });
 }

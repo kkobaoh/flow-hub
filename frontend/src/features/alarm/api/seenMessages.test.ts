@@ -39,10 +39,11 @@ describe('どこまで見たかを、サーバーに残す（ログインした�
     await expect(loadSeenMessages('', 10_000)).resolves.toBe('failed');
   });
 
-  it('まだ知らせていない番号で断られたら（409）、failed にする', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(Response.json({ result: 'notYetPosted' }, { status: 409 })));
+  it('まだ知らせていない番号で断られたら（200 と notYetPosted。2026-12-21）、failed にする', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(Response.json({ result: 'notYetPosted' })));
 
     await expect(markMessagesSeen('', 99, 10_000)).resolves.toBe('failed');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('まだ知らせていない'));
   });
 });

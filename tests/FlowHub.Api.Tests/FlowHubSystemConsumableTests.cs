@@ -68,7 +68,7 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "exceedsSlots"), exceeds);
         Assert.Equal(HttpStatusCode.BadRequest, unknownVariety.Status);
         Assert.Equal(HttpStatusCode.BadRequest, negative.Status);
-        Assert.Equal(HttpStatusCode.NotFound, unknownDevice.Status);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownDevice);
         Assert.Equal([new StockerLine(new VarietyId("DR-5"), 2, 0)], system.Consumables.ReadStatuses().Devices.Single().Stocker);
     }
 
@@ -193,7 +193,7 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "resolved"), resolved);
         Assert.Equal((HttpStatusCode.OK, "notNeedingCheck"), again);
         Assert.Equal(HttpStatusCode.BadRequest, noPlace.Status);
-        Assert.Equal(HttpStatusCode.NotFound, unknownDevice.Status);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownDevice);
         Assert.All(system.Consumables.ReadStatuses().Devices.Single().PlatePlaces, p => Assert.False(p.NeedsCheck));
     }
 
