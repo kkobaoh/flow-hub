@@ -81,16 +81,24 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>設定すると、これが true を返した頼みだけを受け付けずに失敗する。</summary>
     public Func<TransportOrder, bool>? FailWhen { get; set; }
 
-    public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
+    /// <summary>受け付けた搬送の頼みごとの件数（頼まれた順）。</summary>
+    public List<int> TransportBatches { get; } = [];
+
+    public async Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) =>
+        (await RequestTransportsAsync([order], cancellationToken))[0];
+
+    /// <summary>本物と同じく、全部を受け付けるか、どれも受け付けないか。</summary>
+    public Task<IReadOnlyList<TransportId>> RequestTransportsAsync(IReadOnlyList<TransportOrder> orders, CancellationToken cancellationToken)
     {
-        if (FailRequests || FailWhen?.Invoke(order) == true)
+        if (FailRequests || (FailWhen is { } fail && orders.Any(fail)))
         {
             throw new InvalidOperationException("配車が搬送の頼みを受け付けません。");
         }
 
-        var id = new TransportId(_nextId++);
-        Orders.Add((id, order));
-        return Task.FromResult(id);
+        TransportBatches.Add(orders.Count);
+        var accepted = orders.Select(order => (Id: new TransportId(_nextId++), Order: order)).ToArray();
+        Orders.AddRange(accepted);
+        return Task.FromResult<IReadOnlyList<TransportId>>([.. accepted.Select(a => a.Id)]);
     }
 
     public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.FromResult(TransferCompletionResult.Accepted);

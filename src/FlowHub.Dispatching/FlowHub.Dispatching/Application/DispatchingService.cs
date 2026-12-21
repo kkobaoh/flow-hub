@@ -185,46 +185,59 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     public async Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        var (id, failure) = await RunAsync(async () =>
+        return (await RequestTransportsAsync([order], cancellationToken).ConfigureAwait(false))[0];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TransportId>> RequestTransportsAsync(IReadOnlyList<TransportOrder> orders, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        if (orders.Count == 0)
         {
-            var transport = Enqueue(new TransportRequest(
+            return [];
+        }
+
+        var (ids, failure) = await RunAsync(async () =>
+        {
+            var transports = Enqueue([.. orders.Select(order => new TransportRequest(
                 order.Requester,
                 order.CargoRefs,
                 new TransferPoint(order.SourcePanel, order.SourceEndpoint),
                 new TransferPoint(order.DestinationPanel, order.DestinationEndpoint),
                 order.Carrier,
                 order.Priority,
-                order.NeededBy));
+                order.NeededBy))]);
+            IReadOnlyList<TransportId> accepted = [.. transports.Select(t => t.Id)];
 
             try
             {
                 await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
-                return (transport.Id, (Exception?)null);
+                return (accepted, (Exception?)null);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException && _assignmentFailures is not null)
             {
                 // 受け付けた搬送は残す（失敗したところまでの状態は戻さない。タイマーの処理の失敗と同じ扱い）
-                return (transport.Id, exception);
+                return (accepted, exception);
             }
         }, cancellationToken).ConfigureAwait(false);
 
         if (failure is not null && _assignmentFailures is { } onFailure)
         {
-            await onFailure($"搬送 transport:{id} を受け付けたあとの AGV の割り当て", failure).ConfigureAwait(false);
+            var names = string.Join("、", ids.Select(id => $"transport:{id}"));
+            await onFailure($"搬送 {names} を受け付けたあとの AGV の割り当て", failure).ConfigureAwait(false);
         }
 
-        return id;
+        return ids;
     }
 
     /// <summary>
-    /// 頼まれた搬送に番号を付けて、待ち行列に入れる。番号を付ける前に次の番号を残す
-    /// （残せなければ、例外のまま頼みを受けない。再起動のあとに同じ番号を2度付けないため）。
+    /// 頼まれた搬送に番号を付けて、待ち行列に入れる。番号を付ける前に、全部のぶんの次の番号を1回で残す
+    /// （残せなければ、例外のまま、どれも受けない。再起動のあとに同じ番号を2度付けないため）。
     /// </summary>
-    private Transport Enqueue(TransportRequest request)
+    private IReadOnlyList<Transport> Enqueue(IReadOnlyList<TransportRequest> requests)
     {
-        _transportNumbers.SaveNextTransportNumber(_queue.NextId + 1);
-        var transport = _queue.Add(request);
-        return transport;
+        _transportNumbers.SaveNextTransportNumber(_queue.NextId + requests.Count);
+        return [.. requests.Select(_queue.Add)];
     }
 
     /// <summary>
@@ -255,7 +268,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 return (AgvTransportRequestResult)new AgvTransportRequestResult.Refused(AgvTransportRefusal.StopPositionUnknown);
             }
 
-            var transport = Enqueue(new TransportRequest(
+            var transport = Enqueue([new TransportRequest(
                 order.Requester,
                 order.CargoRefs,
                 new TransferPoint(here, $"agv:{holder}"),
@@ -265,7 +278,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 order.NeededBy,
                 FromAgv: holder,
                 CargoRemains: order.CargoRemains,
-                LoadedBy: order.LoadedBy));
+                LoadedBy: order.LoadedBy)])[0];
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
             return new AgvTransportRequestResult.Requested(transport.Id);

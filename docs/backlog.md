@@ -25,7 +25,7 @@
 |---|---|---|---|
 | #13 | 本物の E2E と、E2E の書き方 | 本物の E2E が `fullyParallel` のまま（状態を変える spec を直列に）。e2e-mock の `if (await dialog.isVisible())`。探し方の関数を `testing/queries.ts` に（もとレビューの残り） | frontend/README.md |
 | P2〜P8 | 製品化 | 下の「製品化」の P2（メトリクス）、P3（ログ）、P4（バックアップ）、P5（マイグレーションの運用）、P6（Windows サービス）、P7（セキュリティ）、P8（長時間の負荷試験） | |
-| R3、R17 | レビューの残り | 下の「レビューの残り」 | |
+| R3 | レビューの残り | 下の「レビューの残り」 | |
 
 ## C：あとで
 
@@ -98,5 +98,5 @@
 | R14 | C | 組み立ての整理 | <ul><li>もと #67（Notifications）：見せる相手とパーミッションの対応が3か所にある（`DbNoticeRepository`、`MessagesSnapshot`、`ScreenAccess`）。`PermissionAudience` は空でなければ何でも通る。`Notice.cs` の型とファイル名が合わない</li><li>もと #69（Api）：外の相手の組（`IExternalPartners`）を設定で選ぶ口がない（本物ができたら）。窓口は、システムを丸ごと起動しないと試せない</li><li>もと #70（Api）：`NotReadyOf` が配車の決まりを写している（配車の Contracts に口を）。`Identity:` の設定を窓口が直に読む。`ScreenFeed` に `TimeProvider.System` を渡している</li></ul> |
 | R15 | C | シミュレーターの整理 | <ul><li>もと #71（Api・Simulator）：「あとで知らせる／知らせ終えるまで待つ」仕組みが、`WorkEquipmentSimulator` と `EquipmentSimulator` の写し。`EquipmentSimulator` に止める口がない（閉じたあとの相手を呼びうる）。`ISimulationTarget` が大きい（16個）。選ぶ処理が2つ</li><li>もと #78（LayoutSimulator）：数字を1つ足すと何か所も直す（`Describe` を手で書く）。時刻を飛ばしたあとの待ちが、暗黙の約束に頼る（`SimulationRun`）。`Scenario` がファイルの形と「流す1回ぶん」を兼ねる</li></ul> |
 | R16 | C | 画面のコードの整理 | <ul><li>もと #72：ワークの設定のタブが `pages/tool-settings` に残る（`features/work` へ）。`BusinessScreen` の `switch` の `default` を `satisfies never` に</li><li>もと #74：時刻を `new Date()`・`Date.now()` で直に読む（`now` を引数に）</li><li>もと #75：パーミッションが手書きの union。本人情報を検証せずに `as AccountData` で受ける</li><li>もと #76：`isRecord` などの小さな関数を、api の約11ファイルに写している（`shared/api/wire.ts` に）。ワークの入力の判断が `WorksPage` の中にある（`features/work/work.ts` に）</li><li>もと #95（S9）：残りは、日時の形の関数2つを1つに、「送って結果の文を出す」形を `useCommand` に、POST の関数4つを1つに</li></ul> |
-| R17 | B | 応答時間 | <ul><li>もと #91・#96・#94：2026-12-21 に直した（#91：`TrafficMap`。#96：画面の利用者の情報を覚えて使い回し、変わったら切る。#94：距離の見積もりは配車の `EstimateDistancesAsync` でまとめて1回で頼み、配車は始まりごとに1回だけ経路を調べる。画面が読む搬送の一覧は、ワーク・消耗品のどちらの搬送計画も、ロックで待たない写し）</li><li>在庫が変わったときの続きの処理（`StockChangedSubscriber`）：2026-12-20 に、全台の計画を割り当て1件ごとに1回にし、経路のグラフと移動コストの見積もりを覚えるよう直した（tests/FlowHub.PerformanceTests/README.md）。残りは、消耗品の搬送計画が頼む搬送を、まとめて1回で頼む口。ステーションに出すものを頼んでいる途中の往復を、ロックの外で持たない作りにしてから（ステーションへ頼む時と配車へ頼む時の順番が変わるので、作りを決めるときにユーザーに確かめる）</li></ul> |
+| R17 | B | 応答時間 | 2026-12-21 に直した（#91：`TrafficMap`。#94：距離の見積もりは配車の `EstimateDistancesAsync` でまとめ、画面の搬送の一覧はロックで待たない写し。#96：画面の利用者の情報を覚えて使い回し、変わったら切る。在庫が変わったときの続きの処理：消耗品の搬送計画の回収とプレートの搬送を、配車の `RequestTransportsAsync` でまとめて1回で頼む。届ける搬送は、届くのを遅らせないよう1件ずつのまま。ユーザーが決定）。この行は、次に表を見直すときに消す |
 | R18 | C | 仕様の文書の表 | <ul><li>もと #87（S1）：外部への頼みごとごとに「失敗したとき」「返事がないとき」「知らせ」を並べた表を1つ作る（今は4通りの扱いが散っている）</li><li>もと #88（S2）：「頼めずに待っているわけを1回知らせる」の決まり（6か所）と、返す先のステーションの選び方（4か所）を、それぞれ1節にまとめる</li></ul> |

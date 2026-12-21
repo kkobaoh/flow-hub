@@ -539,6 +539,58 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal((Other, 1, PlateWaitReason.NoStationForKind), (waiting.Device, waiting.Place, waiting.Reason));
     }
 
+    /// <summary>プレートの回収と、キャリアで運ぶ消耗品の回収（装置 D3 の設定にない GA。2往復ぶん）が、同じ判断で要るところまで進める。</summary>
+    private static async Task<ToolPlanningFixture> WithRecoveriesAsync()
+    {
+        var f = await PlacedAsync();
+        var grinderWheel = new VarietyId("GA");
+        var stockerDevice = new DeviceSerialNumber("D3");
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("カット"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        f.Consumables.RegisterVariety(grinderWheel, ConsumableKind.GrinderWheel);
+        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S3"), new PanelId("P3"), [ConsumableKind.GrinderWheel]));
+        f.Consumables.RegisterDevice(new DeviceLayout(stockerDevice, new PanelId("F"), SlotsPerStocker: [3]));
+        foreach (var slot in new[] { 1, 2, 3 })
+        {
+            f.Consumables.RegisterConsumable(new ConsumableId($"G-{slot}"), grinderWheel, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(stockerDevice, new SlotRef(1, slot)));
+        }
+
+        var inSetting = new VarietyId("GB");
+        f.Consumables.RegisterVariety(inSetting, ConsumableKind.GrinderWheel);
+        await f.Consumables.SetStockerSettingAsync(stockerDevice, new Dictionary<VarietyId, int> { [inSetting] = 0 }, None);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Dispatching.TransportBatches.Clear();
+        return f;
+    }
+
+    [Fact]
+    public async Task 同じ判断の回収とプレートの搬送はまとめて1回で配車に頼む()
+    {
+        // 配車は、頼まれるたびに全台の割り当てをやり直すので、1回にまとめる（R17。2026-12-21 にユーザーが決定）
+        var f = await WithRecoveriesAsync();
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal([3], f.Dispatching.TransportBatches);
+        Assert.Equal(["G-1,G-2", "G-3", "placed-plate:1:D1"], f.Dispatching.Orders.Skip(1).Select(o => string.Join(",", o.Order.CargoRefs)));
+        Assert.Equal(3, f.Planning.DescribeTransports().Count); // どれも、番号を取り違えずに覚えている
+        Assert.Equal([new ConsumableId("A-1")], f.Planning.DescribeTransports()[f.Dispatching.Orders[^1].Id].CargoIds);
+    }
+
+    [Fact]
+    public async Task まとめた頼みを配車が受け付けなければ全部の予約を戻し次の判断でまた全部を頼む()
+    {
+        var f = await WithRecoveriesAsync();
+        f.Dispatching.FailRequests = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        Assert.All(f.Consumables.ReadConsumables(), c => Assert.IsType<NoReservation>(c.Reservation));
+        Assert.Empty(f.Planning.DescribeTransports());
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal([3], f.Dispatching.TransportBatches);
+    }
+
     [Fact]
     public async Task 判断が途中で失敗してもためた通信は送り頼んでいる途中の往復は忘れて次の判断でまた頼む()
     {

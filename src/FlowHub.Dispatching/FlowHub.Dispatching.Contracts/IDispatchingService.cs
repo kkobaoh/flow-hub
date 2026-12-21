@@ -10,6 +10,23 @@ public interface IDispatchingService
     Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken);
 
     /// <summary>
+    /// 搬送をまとめて頼む。全部を待ち行列に入れてから、AGV の割り当てを1回だけ行う（同じ束の中は、優先度と必要時刻の順に割り当てる。
+    /// R17。2026-12-21 にユーザーが決定）。番号は頼んだ順に返す。番号を残せなければ、どれも受け付けない（例外）。
+    /// 既定は1件ずつ頼む（テストの偽物のため）。
+    /// </summary>
+    async Task<IReadOnlyList<TransportId>> RequestTransportsAsync(IReadOnlyList<TransportOrder> orders, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        var ids = new List<TransportId>(orders.Count);
+        foreach (var order in orders)
+        {
+            ids.Add(await RequestTransportAsync(order, cancellationToken).ConfigureAwait(false));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
     /// AGV 自身を搬送元にした搬送を頼む（ものを積んだまま止まっている AGV に、届けるか返すかさせる）。積み込みを飛ばして、搬送先へ向かう。
     /// その AGV がどこで止まるかがわからなければ、断る（<see cref="AgvTransportRefusal.StopPositionUnknown"/>）。
     /// </summary>
