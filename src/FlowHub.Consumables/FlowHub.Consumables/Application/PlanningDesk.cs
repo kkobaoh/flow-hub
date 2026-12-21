@@ -94,6 +94,21 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     /// </remarks>
     public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => state.Locked(() => state.Evaluate(device));
 
+    /// <summary>
+    /// 出した要求がまだ要るかを判断するための様子を、1回のロックで写す：運ぶもののぶんの予約を外して判断した装置の不足と回収と、
+    /// 運ぶものの今の所在と品種。予約は元のとおりに戻す（そのあいだ、予約のない在庫はほかから見えない）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">登録されていない消耗品があるとき（予約は変えない）。</exception>
+    public RequestNeeds EvaluateWithoutRequest(DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo)
+    {
+        ArgumentNullException.ThrowIfNull(cargo);
+        return state.Locked(() =>
+        {
+            var states = cargo.Select(id => state.Consumable(id)).Select(c => new RequestCargoState(c.Id, c.Location, ConsumablesState.VarietyOf(c))).ToArray();
+            return new RequestNeeds(state.Ledger.WithoutPlanned(cargo, () => state.Evaluate(device)), states);
+        });
+    }
+
     // ---- ステーションの在庫と予約 ----
 
     /// <summary>

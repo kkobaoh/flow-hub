@@ -49,6 +49,16 @@ public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, 
     public bool StockerJammed { get; init; }
 }
 
+/// <summary>
+/// 出した要求が、まだ要るかを判断するための様子（1回で写したもの）。
+/// </summary>
+/// <param name="Needs">その要求で運ぶもののぶんの、届ける・回収する予約を外して判断した、装置の不足と回収。</param>
+/// <param name="Cargo">その要求で運ぶものの、今の所在と品種（渡した順）。</param>
+public sealed record RequestNeeds(DeviceNeeds Needs, IReadOnlyList<RequestCargoState> Cargo);
+
+/// <summary>要求で運ぶ消耗品の、今の所在と品種。</summary>
+public sealed record RequestCargoState(ConsumableId Id, ConsumableLocation Location, ConsumableVariety Variety);
+
 /// <summary>ストッカーが詰まって、届けられない装置と、届けられない品種と個数（品種の ID の順）。</summary>
 public sealed record StockerJam(DeviceSerialNumber Device, IReadOnlyList<LackingVariety> Lacking);
 

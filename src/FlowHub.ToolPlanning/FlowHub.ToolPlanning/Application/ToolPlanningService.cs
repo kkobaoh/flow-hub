@@ -826,8 +826,7 @@ public sealed class ToolPlanningService(
         foreach (var (id, trip) in _trips.Requests)
         {
             // 積み込んだあとの回収と、装置で降ろし終えた届ける要求は、取りやめない（UnneededRequests.Check）
-            if (UnneededRequests.Check(trip.Kind, trip.Cargo, consumables.LocationOf) != RequestCheck.Evaluate
-                || IsStillNeeded(trip.Kind, trip.Device, trip.Cargo))
+            if (!IsUnneeded(trip.Kind, trip.Device, trip.Cargo, checkStage: true))
             {
                 continue;
             }
@@ -846,7 +845,7 @@ public sealed class ToolPlanningService(
 
         foreach (var (id, carried) in _trips.CarriedTrips)
         {
-            if (carried.Destination is CarriedDestination.Deliver { Device: var device } && !IsStillNeeded(TripKind.Delivery, device, carried.Cargo))
+            if (carried.Destination is CarriedDestination.Deliver { Device: var device } && IsUnneeded(TripKind.Delivery, device, carried.Cargo, checkStage: false))
             {
                 await dispatching.CancelAsync(id, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
             }
@@ -854,22 +853,20 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
-    /// その要求のぶんの予約を外して判断し、要るものが1つでもあるか（<see cref="UnneededRequests.IsStillNeeded"/>）。予約は元に戻す。
+    /// その要求が、まるごと要らなくなったか（<see cref="UnneededRequests"/>）。判断に要る様子（その要求のぶんの予約を外した判断と、運ぶものの所在と品種）は、
+    /// 消耗品の管理から1回で写す（予約を解いて付け直すあいだに、予約のない在庫がほかから見えないように）。
     /// </summary>
-    private bool IsStillNeeded(TripKind kind, DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo)
+    /// <param name="checkStage">積み込んだあとの回収と、降ろし終えた届ける要求を、取りやめないものとするか（<see cref="UnneededRequests.Check"/>）。</param>
+    private bool IsUnneeded(TripKind kind, DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo, bool checkStage)
     {
-        consumables.ReleaseReservations(cargo);
-        var needs = consumables.EvaluateDevice(device);
-        if (kind == TripKind.Delivery)
+        var view = consumables.EvaluateWithoutRequest(device, cargo);
+        RequestCargoState StateOf(ConsumableId id) => view.Cargo.First(c => c.Id == id);
+        if (checkStage && UnneededRequests.Check(kind, cargo, id => StateOf(id).Location) != RequestCheck.Evaluate)
         {
-            consumables.ReserveForDelivery(device, cargo);
-        }
-        else
-        {
-            consumables.ReserveForRecovery(cargo);
+            return false;
         }
 
-        return UnneededRequests.IsStillNeeded(kind, cargo, needs, consumables.VarietyOf);
+        return !UnneededRequests.IsStillNeeded(kind, cargo, view.Needs, id => StateOf(id).Variety);
     }
 
     /// <summary>

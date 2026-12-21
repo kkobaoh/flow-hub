@@ -267,6 +267,37 @@ internal sealed class ConsumableLedger
         _recoveries.Remove(id);
     }
 
+    /// <summary>
+    /// その消耗品の届ける・回収する予約を外したまま <paramref name="evaluate"/> を計算し、予約を元のとおりに戻す
+    /// （計算が例外で終わっても戻す。待っていることを知らせた覚えは変えない）。
+    /// </summary>
+    public T WithoutPlanned<T>(IReadOnlyCollection<ConsumableId> ids, Func<T> evaluate)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(evaluate);
+        var deliveries = ids.Where(_deliveries.ContainsKey).Select(id => (Id: id, Device: _deliveries[id])).ToArray();
+        var recoveries = ids.Where(_recoveries.Contains).ToArray();
+        foreach (var id in ids)
+        {
+            _deliveries.Remove(id);
+            _recoveries.Remove(id);
+        }
+
+        try
+        {
+            return evaluate();
+        }
+        finally
+        {
+            foreach (var (id, device) in deliveries)
+            {
+                _deliveries[id] = device;
+            }
+
+            _recoveries.UnionWith(recoveries);
+        }
+    }
+
     /// <summary>届ける・回収する予約と、廃棄リクエスト、出庫の頼みを外す（所在が記録と変わったときなど）。</summary>
     public void ReleaseAll(ConsumableId id)
     {

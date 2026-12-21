@@ -334,6 +334,9 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlanningDesk.EvaluateDevice"/>
     public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => _planning.EvaluateDevice(device);
 
+    /// <inheritdoc cref="PlanningDesk.EvaluateWithoutRequest"/>
+    public RequestNeeds EvaluateWithoutRequest(DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo) => _planning.EvaluateWithoutRequest(device, cargo);
+
     /// <inheritdoc cref="PlanningDesk.GetStationStock"/>
     public IReadOnlyList<StationStock> GetStationStock(VarietyId variety) => _planning.GetStationStock(variety);
 

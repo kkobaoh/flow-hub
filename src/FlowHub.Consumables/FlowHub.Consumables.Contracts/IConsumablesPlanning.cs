@@ -67,6 +67,12 @@ public interface IConsumablesPlanning
 
     DeviceNeeds EvaluateDevice(DeviceSerialNumber device);
 
+    /// <summary>
+    /// 出した要求がまだ要るかを判断するための様子を、1回で写す（運ぶもののぶんの予約を外して判断した不足と回収と、運ぶものの所在と品種。予約は元のまま）。
+    /// 登録されていない消耗品があれば例外。
+    /// </summary>
+    RequestNeeds EvaluateWithoutRequest(DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo);
+
     IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
 
     /// <summary>その搬送で AGV に積んでいる消耗品。</summary>

@@ -493,6 +493,31 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task まだ要るかの判断では予約を解いて付け直さず1回で写して判断する()
+    {
+        // 予約を解いてから付け直すまでのあいだに、予約のない在庫がほかから見えないように（R1。もと #57）
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+        var released = new List<ConsumableId>();
+        f.Intercept.Override(nameof(IConsumablesPlanning.ReleaseReservations), args =>
+        {
+            var ids = (IReadOnlyList<ConsumableId>)args[0]!;
+            released.AddRange(ids);
+            f.Consumables.ReleaseReservations(ids);
+            return null;
+        });
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.CancelRequests);
+        Assert.Empty(released);
+        Assert.Equal(new DeliveryReservation(Device), Assert.Single(f.Consumables.ReadConsumables()).Reservation);
+    }
+
+    [Fact]
     public async Task 割り当て済みの届ける要求が一部だけ要らなくなっても取りやめない()
     {
         var f = Setup();

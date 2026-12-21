@@ -186,6 +186,50 @@ public class ConsumablesPlanningTests
     }
 
     [Fact]
+    public async Task 要求のぶんの予約を外して判断し運ぶものの所在と品種と一緒に返して予約は元に戻す()
+    {
+        var f = Setup();
+        var a = AtStation(f, "C-1", VarietyA);
+        await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
+        f.Service.ReserveForDelivery(Device, [a]);
+
+        var view = f.Service.EvaluateWithoutRequest(Device, [a]);
+
+        Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 1 }, view.Needs.Shortages);
+        var cargo = Assert.Single(view.Cargo);
+        Assert.Equal(a, cargo.Id);
+        Assert.IsType<AtStation>(cargo.Location);
+        Assert.Equal(ConsumableVariety.Of(VarietyA), cargo.Variety);
+        Assert.Empty(f.Service.EvaluateDevice(Device).Shortages);
+    }
+
+    [Fact]
+    public async Task 回収の要求のぶんの予約を外して判断し予約は元に戻す()
+    {
+        var f = Setup();
+        var z = InStocker(f, "C-Z", VarietyZ, 1);
+        await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
+        f.Service.ReserveForRecovery([z]);
+
+        var view = f.Service.EvaluateWithoutRequest(Device, [z]);
+
+        Assert.Equal([z], view.Needs.Recoveries.Select(r => r.Consumable));
+        Assert.Empty(f.Service.EvaluateDevice(Device).Recoveries);
+    }
+
+    [Fact]
+    public async Task 要求のぶんを外す判断で登録されていない消耗品があれば予約を変えずに例外()
+    {
+        var f = Setup();
+        var a = AtStation(f, "C-1", VarietyA);
+        await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
+        f.Service.ReserveForDelivery(Device, [a]);
+
+        Assert.Throws<InvalidOperationException>(() => f.Service.EvaluateWithoutRequest(Device, [a, new ConsumableId("C-NONE")]));
+        Assert.Empty(f.Service.EvaluateDevice(Device).Shortages);
+    }
+
+    [Fact]
     public async Task 回収の予約をした消耗品はもう一度回収を頼まない()
     {
         var f = Setup();
