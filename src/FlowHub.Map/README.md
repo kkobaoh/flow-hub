@@ -275,7 +275,7 @@ classDiagram
   - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
 - **値の型**：`PanelId`、`Heading`、`Panel`、`Connection`、`MapSnapshot`、`MapDrawing`、`MapDraft` と下書きの部品、`MapValidationOptions`、`MapValidationError`（`MapValidationErrorCode` は21種類）。
 - 時刻は、呼ぶ側が引数（`setAt`、`savedAt`）で渡します。マップは時計を持ちません。
-- 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。項目の名前を変えると、保存してある下書きが読めなくなります。
+- 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。DB には、形の版の印を付けて残します（`{"format":1,"draft":…}`。`Infrastructure/StoredDraft.cs`）。印のない前の形は版1として読み、知らない版は推測で読まずに例外にします（推奨で決定。2026-12-21。覆せます）。項目の名前を変えるときは、版を上げて、前の版を読む道を足します。
 
 ## DB のテーブル（スキーマ `map`）
 
@@ -293,7 +293,8 @@ classDiagram
 
 ## ロックと後始末
 
-- `MapService` は、1つの `Lock` で、今の版、番号、キャリアの高さ、下書きの読み書きを守ります。ロックの中で `await` はしません（残す先の呼び出しは同期です）。
+- `MapService` は、今の版、番号、キャリアの高さを、1つの不変の写し（`MapState`）で持ちます。書き換え（公開、高さ）は書き換えのロックで1つずつ順に行い、残してから、作り直した写しと差し替えます。読む側（`Current`、`CurrentVersion`、`CurrentProblems`、`CarrierHeightOf`）はロックを取らず、残している途中でも待ちません（2026-12-21）。
+- 下書きは、別のロックで順に読み書きします（下書きを残しているあいだも、版や高さを変えられます）。ロックの中で `await` はしません（残す先の呼び出しは同期です）。
 - **残してから、手元を変えます。** 残せなかったら（例外）、手元は変わりません。
 - 公開では、受け渡しパネルでなくなったパネルの高さを1つずつ消してから、版を残します（2026-12-10 に決定）。高さを消せなければ、公開しません（版も番号も変えません。消せたぶんの高さは戻さず、測り直します）。この2つは1つのトランザクションではありません。途中で落ちたときの残りは、次に開いたとき（`MapService.LoadAsync`）に、今の版の受け渡しパネルでない高さを消して片づけます。
 - ほかのコンテキストのロックは取りません。イベントも出しません。公開を交通整理へ知らせるのは、組み立ての `MapPublisher` です。

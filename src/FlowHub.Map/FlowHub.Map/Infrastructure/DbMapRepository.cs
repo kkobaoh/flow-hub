@@ -117,7 +117,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var row = context.Drafts.Find(MapDraftRow.SingleId);
         return row is null
             ? new MapDraftState(0, DraftContent.None)
-            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(Deserialize(content), savedAt) : DraftContent.None);
+            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(StoredDraft.Read(content), savedAt) : DraftContent.None);
     }
 
     public void WriteDraft(MapDraftState state)
@@ -133,7 +133,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
 
         row.Revision = state.Revision;
         row.SavedAt = (state.Saved as SavedMapDraft)?.SavedAt.ToUniversalTime();
-        row.Content = state.Saved is SavedMapDraft saved ? JsonSerializer.Serialize(saved.Draft) : null;
+        row.Content = state.Saved is SavedMapDraft saved ? StoredDraft.Write(saved.Draft) : null;
         context.SaveChanges();
     }
 
@@ -173,6 +173,4 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights, clearedAt);
     }
 
-    private static MapDraft Deserialize(string content) =>
-        JsonSerializer.Deserialize<MapDraft>(content) ?? throw new InvalidOperationException("保存してある下書きを読めません。");
 }

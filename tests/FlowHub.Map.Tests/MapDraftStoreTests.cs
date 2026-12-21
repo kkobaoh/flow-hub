@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FlowHub.Map.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Map.Tests;
 
@@ -43,6 +46,44 @@ public sealed class MapDraftStoreTests : SqliteMapTests
         var saved = Assert.IsType<SavedMapDraft>(reread.Saved);
         Assert.Equal(T0, saved.SavedAt);
         Assert.True(Draft().SameAs(saved.Draft));
+    }
+
+    [Fact]
+    public async Task 下書きは形の版の印を付けて残す()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+
+        await using var context = NewContext();
+        var content = JsonNode.Parse((await context.Drafts.SingleAsync(Token)).Content!)!;
+        Assert.Equal(1, content["format"]!.GetValue<int>());
+        Assert.Equal("Transfer", content["draft"]!["Panels"]![1]!["Type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task 版の印のない前の形の下書きは版1として読む()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await using (var context = NewContext())
+        {
+            var legacy = JsonSerializer.Serialize(Draft("OLD"));
+            await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, legacy), Token);
+        }
+
+        var saved = Assert.IsType<SavedMapDraft>((await OpenAsync()).ReadDraft().Saved);
+        Assert.True(Draft("OLD").SameAs(saved.Draft));
+    }
+
+    [Fact]
+    public async Task 知らない版の下書きは推測で読まずに例外にする()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await using (var context = NewContext())
+        {
+            await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, """{"format":2,"draft":{}}"""), Token);
+        }
+
+        var store = await OpenAsync();
+        Assert.Throws<InvalidOperationException>(() => store.ReadDraft());
     }
 
     [Fact]
