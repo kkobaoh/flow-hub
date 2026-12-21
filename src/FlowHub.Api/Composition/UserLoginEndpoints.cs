@@ -226,8 +226,8 @@ internal static class UserLoginEndpoints
             var result = await store.AddAsync(ReadTicket(context.User)!, request.UserId, token).ConfigureAwait(false);
             return result switch
             {
-                AddUserResult.Created created => Results.Ok(new { created.TemporaryPassword }),
-                AddUserResult.Duplicate => Results.Conflict(),
+                AddUserResult.Created created => Results.Json(new { result = "created", created.TemporaryPassword }),
+                AddUserResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 AddUserResult.InvalidId => Results.BadRequest(),
                 AddUserResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 _ => throw new InvalidOperationException("未対応のユーザー追加結果です。"),
@@ -239,9 +239,9 @@ internal static class UserLoginEndpoints
             var result = await store.ResetPasswordAsync(ReadTicket(context.User)!, request.UserId, token).ConfigureAwait(false);
             return result switch
             {
-                PasswordResetResult.Issued issued => Results.Ok(new { issued.TemporaryPassword }),
+                PasswordResetResult.Issued issued => Results.Json(new { result = "issued", issued.TemporaryPassword }),
                 PasswordResetResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                PasswordResetResult.NotFound => Results.NotFound(),
+                PasswordResetResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応の仮パスワード再発行結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -253,10 +253,10 @@ internal static class UserLoginEndpoints
                 await DisconnectRolesAsync(store, screens, [.. changes.Select(c => c.RoleId)], token).ConfigureAwait(false);
             return result switch
             {
-                SavePermissionsResult.Saved => Results.NoContent(),
+                SavePermissionsResult.Saved => Results.Json(new { result = "saved" }),
                 SavePermissionsResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 SavePermissionsResult.Invalid => Results.BadRequest(),
-                SavePermissionsResult.NotFound => Results.NotFound(),
+                SavePermissionsResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のパーミッション保存結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -276,13 +276,13 @@ internal static class UserLoginEndpoints
                 await DisconnectRolesAsync(store, screens, [saved], token).ConfigureAwait(false);
             return result switch
             {
-                SaveRoleResult.Saved => Results.NoContent(),
+                SaveRoleResult.Saved => Results.Json(new { result = "saved" }),
                 SaveRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 SaveRoleResult.InvalidPermissions => Results.BadRequest("選択したパーミッションを確認してください。"),
                 SaveRoleResult.InvalidName => Results.BadRequest("ロールの名前を確認してください。"),
                 SaveRoleResult.InvalidTimeout => Results.BadRequest("無操作期限を認証で扱える範囲の正の整数で入力してください。"),
-                SaveRoleResult.NotFound => Results.NotFound(),
-                SaveRoleResult.Duplicate => Results.Conflict(),
+                SaveRoleResult.NotFound => Results.Json(new { result = "notFound" }),
+                SaveRoleResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 _ => throw new InvalidOperationException("未対応のロール保存結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -292,9 +292,9 @@ internal static class UserLoginEndpoints
             var result = await store.DeleteRoleAsync(ReadTicket(context.User)!, request.RoleId, token).ConfigureAwait(false);
             return result switch
             {
-                DeleteRoleResult.Deleted or DeleteRoleResult.NotFound => Results.NoContent(),
+                DeleteRoleResult.Deleted or DeleteRoleResult.NotFound => Results.Json(new { result = "deleted" }),
                 DeleteRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                DeleteRoleResult.Protected => Results.Conflict(),
+                DeleteRoleResult.Protected => Results.Json(new { result = "protected" }),
                 _ => throw new InvalidOperationException("未対応のロール削除結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -304,10 +304,10 @@ internal static class UserLoginEndpoints
             var result = await store.SetDefaultRoleAsync(ReadTicket(context.User)!, request.RoleId, token).ConfigureAwait(false);
             return result switch
             {
-                DefaultRoleResult.Changed => Results.NoContent(),
+                DefaultRoleResult.Changed => Results.Json(new { result = "changed" }),
                 DefaultRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 DefaultRoleResult.Administrator => Results.BadRequest(),
-                DefaultRoleResult.NotFound => Results.NotFound(),
+                DefaultRoleResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のデフォルトロール変更結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -319,10 +319,10 @@ internal static class UserLoginEndpoints
                 screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { request.UserId });
             return result switch
             {
-                RoleChangeResult.Changed => Results.NoContent(),
+                RoleChangeResult.Changed => Results.Json(new { result = "changed" }),
                 RoleChangeResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                RoleChangeResult.NotFound => Results.NotFound(),
-                RoleChangeResult.LastAdministrator => Results.Conflict(),
+                RoleChangeResult.NotFound => Results.Json(new { result = "notFound" }),
+                RoleChangeResult.LastAdministrator => Results.Json(new { result = "lastAdministrator" }),
                 _ => throw new InvalidOperationException("未対応のロール変更結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -332,10 +332,10 @@ internal static class UserLoginEndpoints
             var result = await store.UnlockAsync(ReadTicket(context.User)!, request.UserId, request.LockToken, clock.GetUtcNow(), token).ConfigureAwait(false);
             return result switch
             {
-                UnlockResult.Unlocked => Results.NoContent(),
-                UnlockResult.LockChanged => Results.Conflict(),
+                UnlockResult.Unlocked => Results.Json(new { result = "unlocked" }),
+                UnlockResult.LockChanged => Results.Json(new { result = "lockChanged" }),
                 UnlockResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                UnlockResult.NotFound => Results.NotFound(),
+                UnlockResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のロック解除結果です。"),
             };
         }).RequireAuthorization(Ready);

@@ -274,6 +274,13 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
 
     private protected static AgvRegistrationView? RegistrationOf(FlowHubSystem system, string id) => system.Fleet.Current.Agvs.SingleOrDefault(a => a.SerialNumber == id);
 
+    /// <summary>応答の状態コードと、中身の <c>result</c>（なければ null）。</summary>
+    private protected static async Task<(HttpStatusCode Status, string? Result)> ResultOf(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync(Token);
+        return (response.StatusCode, text.TrimStart().StartsWith('{') ? (string?)JsonNode.Parse(text)!["result"] : null);
+    }
+
     private protected async Task<(HttpStatusCode Status, string? Result)> OperateAsync(HttpClient client, string path, string body)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

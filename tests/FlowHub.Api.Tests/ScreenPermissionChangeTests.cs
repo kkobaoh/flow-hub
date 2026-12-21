@@ -17,7 +17,7 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
         await using var screens = await PrepareAsync();
 
         using var saved = await AdminSendAsync("/identity/user/roles/permissions", """[{"roleId":"viewer","permission":"manualMove","enabled":true}]""");
-        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
         await screens.Viewer.Closed;
         Assert.Equal(HubConnectionState.Connected, screens.Operator.Connection.State);
@@ -29,7 +29,7 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
         await using var screens = await PrepareAsync();
 
         using var saved = await AdminSendAsync("/identity/user/roles/save", """{"roleId":"operator","name":"運用2","minutes":"480"}""");
-        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
         await screens.Operator.Closed;
         Assert.Equal(HubConnectionState.Connected, screens.Viewer.Connection.State);
@@ -41,7 +41,7 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
         await using var screens = await PrepareAsync();
 
         using var changed = await AdminSendAsync("/identity/user/users/role", """{"userId":"operator1","roleId":"viewer"}""");
-        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
 
         await screens.Operator.Closed;
         Assert.Equal(HubConnectionState.Connected, screens.Viewer.Connection.State);
@@ -55,7 +55,7 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
         using var refused = await AdminSendAsync("/identity/user/roles/permissions", """[{"roleId":"viewer","permission":"userAdmin","enabled":true}]""");
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         using var saved = await AdminSendAsync("/identity/user/roles/permissions", """[{"roleId":"operator","permission":"manualMove","enabled":true}]""");
-        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
         await screens.Operator.Closed; // 後の保存で切れるまで待ってから、前の断られた保存で切れていないことを確かめる
         Assert.Equal(HubConnectionState.Connected, screens.Viewer.Connection.State);
@@ -70,7 +70,7 @@ public sealed class ScreenPermissionChangeTests : FlowHubSystemTestBase
         var viewerPassword = await AddUserAsync("viewer1");
         var operatorPassword = await AddUserAsync("operator1");
         using var role = await AdminSendAsync("/identity/user/users/role", """{"userId":"operator1","roleId":"operator"}""");
-        Assert.Equal(HttpStatusCode.NoContent, role.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, role.StatusCode);
         var viewer = await ConnectAsAsync("viewer1", viewerPassword);
         var @operator = await ConnectAsAsync("operator1", operatorPassword);
         return new Screens(viewer, @operator);

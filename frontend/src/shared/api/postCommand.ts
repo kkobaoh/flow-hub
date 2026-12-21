@@ -3,7 +3,7 @@ import { screenFetch } from './screenSession';
 /**
  * サーバーが中身を見て断ったわけ（何も変えていない）。届いたかわからない（failed）とは分けて知らせる。
  * - forbidden（403）：権限がない。invalid（400）：送った内容の誤り。
- * - notFound：知らない相手（搬送、AGV、装置など）。200 と `{ "result": "notFound" }`（上位の窓口と同じ形。2026-12-21）か、404（まだ直していない窓口）。
+ * - notFound：知らない相手（搬送、AGV、装置など）。200 と `{ "result": "notFound" }`（上位の窓口と同じ形。2026-12-21）。404（窓口がない）も同じに扱う。
  */
 export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 

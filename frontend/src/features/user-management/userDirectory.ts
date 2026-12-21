@@ -79,62 +79,81 @@ async function postDirectory(path: string, data: Record<string, string | readonl
   });
 }
 
+/**
+ * 応答の中身（`{ "result": "…" }`）。サーバーは、成功も業務の断り（重なった名前、知らない相手など）も 200 と result で返す
+ * （上位の窓口と同じ形。2026-12-21）。形の誤りは 400、権限は 403。読めなければ result は空。
+ */
+async function directoryResult(response: Response): Promise<{ readonly result: string; readonly temporaryPassword?: unknown }> {
+  if (!response.ok) return { result: '' };
+  const body: unknown = await response.json().catch(() => null);
+  const result = (body as { result?: unknown } | null)?.result;
+  return { ...(body as object), result: typeof result === 'string' ? result : '' };
+}
+
+const USER_NOT_FOUND = '対象のユーザーが見つかりません。一覧を確認してください。';
+
+/** 断りの result を文にする（知らない result と、読めない応答は unknown の文）。成功の result なら何もしない。 */
+function throwUnless(result: string, success: string, refusals: Readonly<Record<string, string>>, unknown: string): void {
+  if (result === success) return;
+  throw new Error(refusals[result] ?? unknown);
+}
+
 export async function saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void> {
   const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
   const response = await postDirectory('roles/save', { ...(id === null ? { permissions: role.permissions ?? [] } : { roleId: id }), name: role.name, minutes: String(minutes) });
-  if (response.status === 409) throw new Error('このロール名はすでに使われています。');
   if (response.status === 400) throw new Error(await response.json().catch(() => '入力内容とログイン状態を確認してください。'));
   if (response.status === 403) throw new Error('ロールの保存には管理者権限が必要です。');
-  if (response.status === 404) throw new Error('対象のロールが見つかりません。');
-  if (!response.ok) throw new Error('ロールの保存結果を確認できませんでした。');
+  throwUnless((await directoryResult(response)).result, 'saved',
+    { duplicate: 'このロール名はすでに使われています。', notFound: '対象のロールが見つかりません。' }, 'ロールの保存結果を確認できませんでした。');
 }
 
 export async function savePermissions(changes: readonly PermissionChange[]): Promise<void> {
   const response = await postDirectory('roles/permissions', changes);
-  if (response.status === 404) throw new Error('対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。');
   if (response.status === 403) throw new Error('パーミッションの保存には管理者権限が必要です。');
-  if (!response.ok) throw new Error('パーミッションの保存結果を確認できませんでした。一覧を読み直します。');
+  throwUnless((await directoryResult(response)).result, 'saved',
+    { notFound: '対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。' }, 'パーミッションの保存結果を確認できませんでした。一覧を読み直します。');
 }
 
 export async function deleteRole(roleId: string): Promise<void> {
   const response = await postDirectory('roles/delete', { roleId });
-  if (response.status === 409) throw new Error('固定・デフォルト・ユーザーに割り当て済みのロールは削除できません。一覧を確認してください。');
   if (response.status === 403) throw new Error('ロールの削除には管理者権限が必要です。');
-  if (!response.ok) throw new Error('ロールの削除結果を確認できませんでした。');
+  throwUnless((await directoryResult(response)).result, 'deleted',
+    { protected: '固定・デフォルト・ユーザーに割り当て済みのロールは削除できません。一覧を確認してください。' }, 'ロールの削除結果を確認できませんでした。');
 }
 
 export async function setDefaultRole(roleId: string): Promise<void> {
   const response = await postDirectory('roles/default', { roleId });
   if (response.status === 403) throw new Error('デフォルトロールの変更には管理者権限が必要です。');
-  if (response.status === 404) throw new Error('指定したロールが見つかりません。一覧を確認してください。');
-  if (!response.ok) throw new Error('デフォルトロールの変更結果を確認できませんでした。');
+  throwUnless((await directoryResult(response)).result, 'changed',
+    { notFound: '指定したロールが見つかりません。一覧を確認してください。' }, 'デフォルトロールの変更結果を確認できませんでした。');
 }
 
 export async function changeUserRole(userId: string, roleId: string): Promise<void> {
   const response = await postDirectory('users/role', { userId, roleId });
-  if (response.status === 409) throw new Error('最後の管理者のロールは変更できません。');
   if (response.status === 403) throw new Error('ロールの変更には管理者権限が必要です。');
-  if (!response.ok) throw new Error('ロールの変更結果を確認できませんでした。一覧を確認してください。');
+  throwUnless((await directoryResult(response)).result, 'changed',
+    { lastAdministrator: '最後の管理者のロールは変更できません。', notFound: USER_NOT_FOUND }, 'ロールの変更結果を確認できませんでした。一覧を確認してください。');
 }
 
 export async function unlockUser(userId: string, lockToken: string): Promise<void> {
   const response = await postDirectory('users/unlock', { userId, lockToken });
-  if (response.status === 409) throw new Error('表示後に新しいロックがかかりました。一覧を確認してください。');
   if (response.status === 403) throw new Error('ロックの解除には管理者権限が必要です。');
-  if (!response.ok) throw new Error('ロックの解除結果を確認できませんでした。');
+  throwUnless((await directoryResult(response)).result, 'unlocked',
+    { lockChanged: '表示後に新しいロックがかかりました。一覧を確認してください。', notFound: USER_NOT_FOUND }, 'ロックの解除結果を確認できませんでした。');
 }
 
 export async function addUser(userId: string): Promise<string> {
   const response = await postDirectory('users', { userId });
-  if (response.status === 409) throw new Error('このユーザー ID はすでに登録されています。');
   if (response.status === 403) throw new Error('ユーザーを加えるには管理者ロールが必要です。');
-  if (!response.ok) throw new Error('ユーザーの追加結果を確認できませんでした。一覧を確認してください。');
-  return (await response.json()).temporaryPassword;
+  const body = await directoryResult(response);
+  throwUnless(body.result, 'created', { duplicate: 'このユーザー ID はすでに登録されています。' }, 'ユーザーの追加結果を確認できませんでした。一覧を確認してください。');
+  return String(body.temporaryPassword);
 }
 
 export async function resetUserPassword(userId: string): Promise<string> {
   const response = await postDirectory('users/temporary-password', { userId });
   if (response.status === 403) throw new Error('このユーザーの仮パスワードを再発行する権限がありません。');
-  if (!response.ok) throw new Error('仮パスワードの再発行結果を確認できませんでした。');
-  return (await response.json()).temporaryPassword;
+  const body = await directoryResult(response);
+  throwUnless(body.result, 'issued', { notFound: USER_NOT_FOUND }, '仮パスワードの再発行結果を確認できませんでした。');
+  return String(body.temporaryPassword);
 }

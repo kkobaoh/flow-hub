@@ -420,7 +420,7 @@ classDiagram
 
 窓口は、`Composition/` の `…Endpoints.cs` にあります。URL と返す言葉（`{ "result": "…" }`）は、それぞれのファイルの先頭のコメントに書いてあります。
 
-**断りの形**（上位の窓口と同じ。docs/host-protocol.md「共通」。2026-12-16 に決定（D7）、2026-12-21 に直した）：業務の断り（相手の様子で断った）は **200 と `result`**、知らない相手（搬送、AGV、装置）も **200 と `notFound`**、形の誤りは 400、権限は 403 です。2026-12-21 に、運転のスタート（`started`・`mapPublishing` など）、AGV の操作（`notAllowed`・`notFound`）、搬送の操作（`notFound`）、消耗品の装置の操作（`notFound`）、画面のメッセージの既読（`notYetPosted`）を、409・404 から直しました。ログインとロール・利用者の窓口（`UserLoginEndpoints`）と初期設定（`SetupEndpoints`）は、まだ 404・409 です（docs/backlog.md の #11）。画面の仕様は [docs/screens.md](../../docs/screens.md) です。
+**断りの形**（上位の窓口と同じ。docs/host-protocol.md「共通」。2026-12-16 に決定（D7）、2026-12-21 に直した）：業務の断り（相手の様子で断った）は **200 と `result`**、知らない相手（搬送、AGV、装置）も **200 と `notFound`**、形の誤りは 400、権限は 403 です。2026-12-21 に、運転のスタート（`started`・`mapPublishing` など）、AGV の操作（`notAllowed`・`notFound`）、搬送の操作（`notFound`）、消耗品の装置の操作（`notFound`）、画面のメッセージの既読（`notYetPosted`）を、409・404 から直しました。同じ日に、ログインとロール・利用者の窓口（`UserLoginEndpoints`。成功も `created`・`issued`・`saved`・`deleted`・`changed`・`unlocked` を返し、断りは `duplicate`・`notFound`・`protected`・`lastAdministrator`・`lockChanged`）と、初期設定（`SetupEndpoints`。`allowed`・`ready`・`created`、もう済んでいれば `completed`）も直しました。成功が中身なしで断りが 200 だと見分けにくいので、これらの窓口は成功も result で返します。パスワードが合わない 401 と、ロック中の 429 は、状態コードのままです（認証の決まり）。画面の仕様は [docs/screens.md](../../docs/screens.md) です。
 
 | ファイル | URL の始まり | 受け持ち | 見るためのパーミッション |
 |---|---|---|---|

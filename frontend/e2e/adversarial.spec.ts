@@ -262,8 +262,9 @@ test('画面を通さずに保存の口を呼んでも、CSRF・版・権限が�
   const userId = 'adv-viewer';
   const adminToken = await csrfToken(request);
   const created = await request.post('/identity/user/users', { data: { userId }, headers: { 'X-FlowHub-CSRF': adminToken } });
-  expect([200, 409]).toContain(created.status()); // 流し直したときは、もういる
-  if (created.status() === 200) {
+  const { result: added } = (await created.json()) as { result: string };
+  expect(['created', 'duplicate']).toContain(added); // 流し直したときは、もういる（どちらも 200 と result。2026-12-21）
+  if (added === 'created') {
     const viewer = await browser.newContext({ baseURL });
     try {
       const form = await viewer.request.get('/identity/user/form');

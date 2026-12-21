@@ -1,22 +1,7 @@
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { FirstAdministratorPage } from './FirstAdministratorPage';
-
-async function loginSetup(password: string) {
-  const form = await fetch('/identity/setup/login-form', { cache: 'no-store' });
-  if (!form.ok) throw new Error('初期設定画面を開けませんでした。');
-  const { requestToken } = await form.json();
-  const response = await fetch('/identity/setup/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-FlowHub-CSRF': requestToken },
-    body: JSON.stringify({ password }),
-  });
-  if (response.ok) return;
-  if (response.status === 409) throw new Error('初期設定はすでに完了しています。');
-  if (response.status === 429) throw new Error('ログインはロックされています。時間をおいてやり直してください。');
-  if (response.status === 401) throw new Error('パスワードが一致しません。');
-  throw new Error('ログインできませんでした。');
-}
+import { loginSetup } from '../features/auth/setupRequests';
 
 export function SetupPage({ login = loginSetup }: { readonly login?: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('');

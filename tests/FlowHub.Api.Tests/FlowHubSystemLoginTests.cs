@@ -68,18 +68,18 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.Equal(HttpStatusCode.Unauthorized, anonymousStart.StatusCode);
         var loginToken = await FormToken("/identity/setup/login-form");
         using var login = await Send("/identity/setup/login", """{"password":"initial-password"}""", loginToken);
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "allowed"), await ResultOf(login)); // 成功も断りも 200 と result（2026-12-21）
         using var setupHub = await client.PostAsync(hubUri, null, Token);
         Assert.Equal(HttpStatusCode.Unauthorized, setupHub.StatusCode);
         var form = await FormToken("/identity/setup/form");
         using var forbidden = await Send("/identity/setup/administrator", """{"userId":"first"}""", "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, forbidden.StatusCode);
         using var created = await Send("/identity/setup/administrator", """{"userId":"first"}""", form);
-        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "created"), await ResultOf(created));
         Assert.NotEmpty(JsonNode.Parse(await created.Content.ReadAsStringAsync(Token))!["temporaryPassword"]!.GetValue<string>());
         Assert.True(created.Headers.CacheControl?.NoStore);
         using var again = await Send("/identity/setup/login", """{"password":"initial-password"}""", await FormToken("/identity/setup/login-form"));
-        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "completed"), await ResultOf(again));
         var temporary = JsonNode.Parse(await created.Content.ReadAsStringAsync(Token))!["temporaryPassword"]!.GetValue<string>();
         var credentials = new JsonObject { ["userId"] = "first", ["password"] = temporary }.ToJsonString();
         using var firstLogin = await Send("/identity/user/login", credentials, await FormToken("/identity/user/form"));
@@ -114,11 +114,11 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         using var invalidSave = await Send(savePath, newRole, "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);
         using var createdRole = await Send(savePath, newRole, csrf);
-        Assert.Equal(HttpStatusCode.NoContent, createdRole.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await ResultOf(createdRole));
         using var duplicateRole = await Send(savePath, newRole, csrf);
-        Assert.Equal(HttpStatusCode.Conflict, duplicateRole.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "duplicate"), await ResultOf(duplicateRole));
         using var differentCase = await Send(savePath, """{"name":"ops","minutes":"1"}""", csrf);
-        Assert.Equal(HttpStatusCode.NoContent, differentCase.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await ResultOf(differentCase));
         using var huge = await Send(savePath, """{"name":"long","minutes":"99999999999999999999"}""", csrf);
         Assert.Equal(HttpStatusCode.BadRequest, huge.StatusCode);
         var savedRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
@@ -128,13 +128,13 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.Equal(expectedPermissions, ops["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         var edited = new JsonObject { ["roleId"] = ops["id"]!.GetValue<string>(), ["name"] = "Night", ["minutes"] = "90" };
         using var edit = await Send(savePath, edited.ToJsonString(), csrf);
-        Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await ResultOf(edit));
         var afterEdit = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         Assert.Equal(90, Assert.Single(afterEdit, r => r!["name"]!.GetValue<string>() == "Night")!["idleTimeoutMinutes"]!.GetValue<int>());
         edited["name"] = "Later";
         edited["minutes"] = "60";
         using var laterEdit = await Send(savePath, edited.ToJsonString(), csrf);
-        Assert.Equal(HttpStatusCode.NoContent, laterEdit.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await ResultOf(laterEdit));
         var latestRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var latest = Assert.Single(latestRoles, r => r!["id"]!.GetValue<string>() == ops["id"]!.GetValue<string>())!;
         Assert.Equal("Later", latest["name"]!.GetValue<string>());
@@ -145,19 +145,19 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         using var renameAdmin = await Send(savePath, """{"roleId":"admin","name":"changed","minutes":"30"}""", csrf);
         const string permissionsPath = "/identity/user/roles/permissions";
         const string manual = """[{"roleId":"viewer","permission":"manualMove","enabled":true}]""";
-        async Task CheckPermissions(string body, HttpStatusCode expected, string requestToken)
+        async Task CheckPermissions(string body, HttpStatusCode expected, string requestToken, string? result = null)
         {
             using var response = await Send(permissionsPath, body, requestToken);
-            Assert.Equal(expected, response.StatusCode);
+            Assert.Equal((expected, result), await ResultOf(response));
         }
         await CheckPermissions(manual, HttpStatusCode.BadRequest, "invalid");
-        await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
+        await CheckPermissions(manual, HttpStatusCode.OK, csrf, "saved");
         const string otherCheck = """[{"roleId":"viewer","permission":"processTypeAdd","enabled":true}]""";
-        await CheckPermissions(otherCheck, HttpStatusCode.NoContent, csrf);
-        await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
+        await CheckPermissions(otherCheck, HttpStatusCode.OK, csrf, "saved");
+        await CheckPermissions(manual, HttpStatusCode.OK, csrf, "saved");
         const string undo = """[{"roleId":"viewer","permission":"manualMove","enabled":false}]""";
-        await CheckPermissions(undo, HttpStatusCode.NoContent, csrf);
-        await CheckPermissions("""[{"roleId":"viewer","permission":"processTypeAdd","enabled":false},{"roleId":"gone","permission":"manualMove","enabled":true}]""", HttpStatusCode.NotFound, csrf);
+        await CheckPermissions(undo, HttpStatusCode.OK, csrf, "saved");
+        await CheckPermissions("""[{"roleId":"viewer","permission":"processTypeAdd","enabled":false},{"roleId":"gone","permission":"manualMove","enabled":true}]""", HttpStatusCode.OK, csrf, "notFound");
         await CheckPermissions("""[{"roleId":"viewer","permission":"userAdmin","enabled":true}]""", HttpStatusCode.BadRequest, csrf);
         await CheckPermissions("""[{"roleId":"admin","permission":"manualMove","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
         var permissionRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
@@ -166,7 +166,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.Equal(HttpStatusCode.BadRequest, renameAdmin.StatusCode);
         var adminEdit = new JsonObject { ["roleId"] = "admin", ["name"] = Assert.Single(roles, r => r!["fixed"]!.GetValue<bool>())!["name"]!.GetValue<string>(), ["minutes"] = "23" };
         using var changeAdminTimeout = await Send(savePath, adminEdit.ToJsonString(), csrf);
-        Assert.Equal(HttpStatusCode.NoContent, changeAdminTimeout.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "saved"), await ResultOf(changeAdminTimeout));
         using var renewedAdmin = await client.GetAsync(rolesPath, Token);
         Assert.Equal(TimeSpan.FromMinutes(23), TicketDuration(renewedAdmin));
         const string deleteRolePath = "/identity/user/roles/delete";
@@ -174,11 +174,11 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         using var invalidDeletion = await Send(deleteRolePath, deleteMaintenance, "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, invalidDeletion.StatusCode);
         using var protectedDeletion = await Send(deleteRolePath, """{"roleId":"viewer"}""", csrf);
-        Assert.Equal(HttpStatusCode.Conflict, protectedDeletion.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "protected"), await ResultOf(protectedDeletion));
         using var deletion = await Send(deleteRolePath, deleteMaintenance, csrf);
         Assert.True(deletion.IsSuccessStatusCode);
         using var repeatDeletion = await Send(deleteRolePath, deleteMaintenance, csrf);
-        Assert.Equal(HttpStatusCode.NoContent, repeatDeletion.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "deleted"), await ResultOf(repeatDeletion)); // 知らないロールは、消えたのと同じ
         var remainingRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         Assert.DoesNotContain(remainingRoles, r => r!["id"]!.GetValue<string>() == "maintainer");
         const string defaultPath = "/identity/user/roles/default";
@@ -188,17 +188,17 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         using var fixedRole = await Send(defaultPath, """{"roleId":"admin"}""", csrf);
         Assert.Equal(HttpStatusCode.BadRequest, fixedRole.StatusCode);
         using var setOperator = await Send(defaultPath, chooseOperator, csrf);
-        Assert.Equal(HttpStatusCode.NoContent, setOperator.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "changed"), await ResultOf(setOperator));
         using var setViewer = await Send(defaultPath, """{"roleId":"viewer"}""", csrf);
-        Assert.Equal(HttpStatusCode.NoContent, setViewer.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "changed"), await ResultOf(setViewer));
         using var noToken = await Send(addPath, """{"userId":"new-user"}""", "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
         using var added = await Send(addPath, """{"userId":" new-user "}""", csrf);
-        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "created"), await ResultOf(added));
         Assert.True(added.Headers.CacheControl?.NoStore);
         var issued = JsonNode.Parse(await added.Content.ReadAsStringAsync(Token))!["temporaryPassword"]!.GetValue<string>();
         using var duplicate = await Send(addPath, """{"userId":"new-user"}""", csrf);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "duplicate"), await ResultOf(duplicate));
         using var reserved = await Send(addPath, """{"userId":"setup"}""", csrf);
         Assert.Equal(HttpStatusCode.BadRequest, reserved.StatusCode);
         var updated = JsonNode.Parse(await client.GetStringAsync(new Uri(addPath, UriKind.Relative), Token))!.AsArray();
@@ -207,11 +207,19 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.True(newUser["mustChangePassword"]!.GetValue<bool>());
         const string rolePath = "/identity/user/users/role";
         using var last = await Send(rolePath, """{"userId":"first","roleId":"viewer"}""", csrf);
-        Assert.Equal(HttpStatusCode.Conflict, last.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "lastAdministrator"), await ResultOf(last));
         using var promoted = await Send(rolePath, """{"userId":"new-user","roleId":"admin"}""", csrf);
-        Assert.Equal(HttpStatusCode.NoContent, promoted.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "changed"), await ResultOf(promoted));
         using var restored = await Send(rolePath, """{"userId":"new-user","roleId":"viewer"}""", csrf);
-        Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "changed"), await ResultOf(restored));
+        using var unknownReset = await Send("/identity/user/users/temporary-password", """{"userId":"nobody"}""", csrf);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), await ResultOf(unknownReset)); // 知らない利用者・ロールも 200 と result（2026-12-21）
+        using var unknownUserRole = await Send(rolePath, """{"userId":"nobody","roleId":"viewer"}""", csrf);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), await ResultOf(unknownUserRole));
+        using var unknownDefault = await Send(defaultPath, """{"roleId":"gone"}""", csrf);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), await ResultOf(unknownDefault));
+        using var unknownUnlock = await Send("/identity/user/users/unlock", """{"userId":"nobody","lockToken":"1"}""", csrf);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), await ResultOf(unknownUnlock));
         using var logout = await Send("/identity/user/logout", "{}", csrf);
         var viewerCredentials = new JsonObject { ["userId"] = "new-user", ["password"] = issued }.ToJsonString();
         using var viewerLogin = await Send("/identity/user/login", viewerCredentials, await FormToken("/identity/user/form"));

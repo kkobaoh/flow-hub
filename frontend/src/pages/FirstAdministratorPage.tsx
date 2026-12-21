@@ -1,25 +1,7 @@
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { userProblem } from '../features/user-management/users';
-
-async function createAdministrator(userId: string): Promise<string> {
-  const form = await fetch('/identity/setup/form', { cache: 'no-store' });
-  if (!form.ok) throw setupError(form.status);
-  const { requestToken } = await form.json();
-  const response = await fetch('/identity/setup/administrator', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-FlowHub-CSRF': requestToken },
-    body: JSON.stringify({ userId }),
-  });
-  if (!response.ok) throw setupError(response.status);
-  return (await response.json()).temporaryPassword;
-}
-
-function setupError(status: number) {
-  if (status === 401 || status === 403) return new Error('初期設定専用アカウントでログインしてください。');
-  if (status === 409) return new Error('最初の管理者はすでに作成されています。');
-  return new Error('管理者の作成結果を確認できませんでした。');
-}
+import { createAdministrator } from '../features/auth/setupRequests';
 
 export function FirstAdministratorPage({ create = createAdministrator }: { readonly create?: (id: string) => Promise<string> }) {
   const [id, setId] = useState('');
