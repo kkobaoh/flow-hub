@@ -1,3 +1,4 @@
+import { clockOf, dateTimeOf, isSameDay } from '../../shared/utils/dateTime';
 import type { ServerMessage } from './api/messages';
 import type { Message } from './MessageRail';
 
@@ -10,13 +11,9 @@ export interface LocalMessage {
   readonly unread: boolean;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** メッセージの時刻：今日なら「09:05」、ほかの日なら「11/23 17:48」。 */
 export function formatMessageTime(at: Date, now: Date): string {
-  const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  const sameDay = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
-  return sameDay ? clock : `${at.getMonth() + 1}/${at.getDate()} ${clock}`;
+  return isSameDay(at, now) ? clockOf(at) : dateTimeOf(at);
 }
 
 /** いちばん新しいメッセージの番号（なければ 0）。「すべて見たことにする」で、ここまで見たことにする。 */

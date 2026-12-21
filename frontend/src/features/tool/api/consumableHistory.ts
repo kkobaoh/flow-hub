@@ -1,4 +1,5 @@
 import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
+import { fullDateTimeOf } from '../../../shared/utils/dateTime';
 
 /** これまでの動きの種類（画面で、種類ごとに出す・出さないを選ぶ）。 */
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
@@ -261,9 +262,7 @@ export function writeHistoryCategories(storage: Storage | null, categories: read
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** これまでの動きの日時：「2026/11/18 09:05」（このブラウザーの時刻で）。 */
 export function historyTime(at: Date): string {
-  return `${at.getFullYear()}/${pad(at.getMonth() + 1)}/${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return fullDateTimeOf(at);
 }
