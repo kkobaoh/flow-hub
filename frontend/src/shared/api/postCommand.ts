@@ -1,4 +1,5 @@
 import { screenFetch } from './screenSession';
+import type { ServerTarget } from './serverTarget';
 
 /**
  * サーバーが中身を見て断ったわけ（何も変えていない）。届いたかわからない（failed）とは分けて知らせる。
@@ -69,8 +70,11 @@ export function revisionHeader(revision: string): Readonly<Record<string, string
 
 /** CSRF トークン付きで POST する。extraHeaders は、添えるヘッダー（設定の保存の版など）。 */
 export async function postWithSession(
-  baseUrl: string, path: string, timeoutMs: number, body?: unknown, extraHeaders: Readonly<Record<string, string>> = {},
+  baseUrl: ServerTarget, path: string, timeoutMs: number, body?: unknown, extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<Response> {
+  if (typeof baseUrl !== 'string') {
+    return baseUrl({ method: 'POST', path, body }); // 見本のサーバー（モック）。ログインの確かめはない
+  }
   const signal = AbortSignal.timeout(timeoutMs);
   const session = await screenFetch(`${baseUrl}/identity/user/session`, { cache: 'no-store', signal });
   if (!session.ok) throw new Error(`ログイン状態を確認できませんでした（${session.status}）。`);
@@ -86,7 +90,7 @@ export async function postWithSession(
  * - ほかの応答は read で読む。応答がない・つながらない・読めないときは failed（届いたかわからない）。
  */
 export async function sendPost<T>(
-  baseUrl: string,
+  baseUrl: ServerTarget,
   path: string,
   timeoutMs: number,
   body: unknown,
@@ -131,7 +135,7 @@ async function resultOf<T extends string>(response: Response, path: string, know
  * extraHeaders は、添えるヘッダー（設定の保存では revisionHeader で、読んだときの版）。
  */
 export async function postSessionOperation<T extends string>(
-  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[], extraHeaders?: Readonly<Record<string, string>>,
+  baseUrl: ServerTarget, path: string, timeoutMs: number, body: unknown, results: readonly T[], extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<T | Rejection | 'failed'> {
   return sendPost(baseUrl, path, timeoutMs, body, async (response) => {
     if (!response.ok) {
@@ -143,7 +147,7 @@ export async function postSessionOperation<T extends string>(
 }
 
 /** HTTP の窓口へ POST で送る（運転状態の切り替え）。応答がない・つながらないときは failed にして、やり直さない。 */
-export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
+export async function postCommand(baseUrl: ServerTarget, path: string, timeoutMs: number): Promise<CommandResult> {
   const result = await sendPost<'ok' | StartRefusal>(baseUrl, path, timeoutMs, undefined, async (response) => {
     if (path === '/system/start' && response.ok) {
       // スタートは、200 と結果（started か、断ったわけ。上位の窓口と同じ形。2026-12-21）
@@ -162,7 +166,7 @@ export async function postCommand(baseUrl: string, path: string, timeoutMs: numb
  * - results にない結果、ほかの応答、応答がない・つながらないときは failed（届いたかわからない）。
  */
 export async function postOperation<T extends string>(
-  baseUrl: string,
+  baseUrl: ServerTarget,
   path: string,
   body: unknown,
   timeoutMs: number,

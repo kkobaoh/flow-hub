@@ -1,13 +1,24 @@
-import { isAbnormal, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
+import { isAbnormal, sendWorkCommand, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
-import { correctable, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
-import type { ServerHandlers, ServerLink } from '../../realtime/link';
-import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
-import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
-import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
-import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../../features/fleet/api/fleetSnapshot';
-import type { ConfigurationCommand, ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
-import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../../features/routing/api/mapDraft';
+import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
+import { COMMAND_TIMEOUT_MS, type ServerHandlers, type ServerLink } from '../../realtime/link';
+import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
+import { postCommand } from '../../../shared/api/postCommand';
+import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
+import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult, type ManualRecord } from '../../../features/tool/api/consumableCommands';
+import {
+  sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport,
+  type HeldCancelResult, type InterruptedTransportResult, type PermissionRetryResult, type TransportCancelResult,
+} from '../../../features/dispatch/api/transportCommands';
+import {
+  sendAgvRegistrationCommand, sendAgvTypeCommand, type AgvRegistrationCommand, type AgvRegistrationResult, type AgvTypeCommand, type AgvTypeCommandResult,
+} from '../../../features/fleet/api/fleetSnapshot';
+import { sendConfigurationCommand, type ConfigurationCommand, type ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
+import {
+  loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, toWireDraft, validateMapDraft, type CarrierHeight, type MapPublishOutcome,
+} from '../../../features/routing/api/mapDraft';
+import { loadConsumableHistory } from '../../../features/tool/api/consumableHistory';
+import { loadSeenMessages, markMessagesSeen } from '../../../features/alarm/api/seenMessages';
 import type { MapDraft } from '../../../features/routing/mapEdit';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ConsumableLocation } from '../../../features/tool/consumables';
@@ -41,31 +52,37 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     }
   };
 
-  /** 世界を変えて、受け付けたなら様子を送り直す。 */
-  const change = <T>(operation: () => T, accepted: (result: T) => boolean): Promise<T> => {
+  /** 世界を変えて、受け付けたなら様子を送り直す。変えた結果を返す。 */
+  const changeNow = <T>(operation: () => T, accepted: (result: T) => boolean): T => {
     const result = operation();
     if (accepted(result)) {
       publish();
     }
-    return Promise.resolve(result);
+    return result;
   };
+
+  /**
+   * 見本のサーバー：頼まれたら世界を変え（受け付けたなら様子を送り直し）、結果を、本物のサーバーと同じ形の答えにして返す
+   * （R4。答えは、本物と同じ送る関数・読み方に通す）。
+   */
+  const serve = <T>(operation: () => T, accepted: (result: T) => boolean, answer: (result: T) => Response = resultResponse as (result: T) => Response): LocalServer =>
+    () => answer(changeNow(operation, accepted));
 
   /**
    * 設定を保存する（サーバーの SettingsRevisions と同じ決まり）。読んだときの版が今の版と違えば、何も変えずに stale。
    * 変えたら（changed）、そのタブの版を進めてから様子を送り直す。
    */
-  const saveSetting = <T>(tab: SettingsTab, revision: string, operation: () => T, changed: (result: T) => boolean, accepted: (result: T) => boolean = changed): Promise<T | 'stale'> => {
-    if (revision !== revisionOf(world, tab)) {
-      return Promise.resolve('stale');
-    }
-    return change(() => {
+  const saveSetting = <T extends string>(tab: SettingsTab, revision: string, operation: () => T, changed: (result: T) => boolean, accepted: (result: T) => boolean = changed): LocalServer =>
+    serve<T | 'stale'>(() => {
+      if (revision !== revisionOf(world, tab)) {
+        return 'stale';
+      }
       const result = operation();
       if (changed(result)) {
         world.revisions[tab] = (world.revisions[tab] ?? 0) + 1;
       }
       return result;
-    }, accepted);
-  };
+    }, (r) => r !== 'stale' && accepted(r));
 
   const notice = (title: string, detail: string) => {
     world.messages.push({ sequence: world.nextMessage++, at: new Date(), title, detail });
@@ -78,17 +95,18 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       publish();
       return () => listeners.delete(handlers);
     },
-    startSystem: () => change(() => { world.running = true; return 'ok' as const; }, () => true),
-    stopSystem: () => change(() => { world.running = false; return 'ok' as const; }, () => true),
-    operateAgv: (id, command) => change(() => operateAgv(world, id, command), (r) => r === 'accepted'),
+    startSystem: () => postCommand(serve(() => { world.running = true; return 'started'; }, () => true), '/system/start', TIMEOUT_MS),
+    stopSystem: () => postCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), '/system/stop', TIMEOUT_MS),
+    operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
       const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
-      return command.kind === 'stockerSetting'
+      const server = command.kind === 'stockerSetting'
         ? saveSetting('stocker', command.revision, () => operateConsumables(world, command), (r) => r === 'saved', accepted)
-        : change(() => operateConsumables(world, command), accepted);
+        : serve(() => operateConsumables(world, command), accepted);
+      return sendConsumableCommand(server, command, TIMEOUT_MS);
     },
-    cancelTransport: (number) =>
-      change(
+    cancelTransport: (number) => sendCancelTransport(
+      serve(
         (): TransportCancelResult => {
           const transport = world.transports.find((t) => t.id === number);
           if (transport === undefined) {
@@ -99,9 +117,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return 'canceled';
         },
         (r) => r === 'canceled',
-      ),
-    retryTransport: (number) =>
-      change(
+      ), number, TIMEOUT_MS),
+    retryTransport: (number) => sendRetryTransport(
+      serve(
         (): InterruptedTransportResult => {
           const transport = world.transports.find((t) => t.id === number);
           if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
@@ -121,9 +139,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return 'resumed';
         },
         (r) => r === 'resumed',
-      ),
-    retryTransferPermission: (number) =>
-      change(
+      ), number, TIMEOUT_MS),
+    retryTransferPermission: (number) => sendRetryTransferPermission(
+      serve(
         (): PermissionRetryResult => {
           const transport = world.transports.find((t) => t.id === number);
           if (transport?.refusal == null) {
@@ -137,9 +155,10 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return { kind: 'granted' };
         },
         (r) => r.kind === 'granted',
-      ),
-    cancelInterruptedTransport: (number) =>
-      change(
+        (r) => (r.kind === 'notNow' ? jsonResponse({ result: r.kind, reason: r.reason }) : jsonResponse({ result: r.kind })),
+      ), number, TIMEOUT_MS),
+    cancelInterruptedTransport: (number) => sendCancelInterruptedTransport(
+      serve(
         (): InterruptedTransportResult => {
           const transport = world.transports.find((t) => t.id === number);
           if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
@@ -153,9 +172,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return 'canceled';
         },
         (r) => r === 'canceled',
-      ),
-    cancelHeldRequest: (commandId) =>
-      change(
+      ), number, TIMEOUT_MS),
+    cancelHeldRequest: (commandId) => sendCancelHeldRequest(
+      serve(
         (): HeldCancelResult => {
           // 見本は、搬送を進めないので、「もう待っていない」（notHeld）は起きない。待っている一覧にない頼みは、知らない頼み
           const request = world.workWatch.waiting.find((w) => w.commandId === commandId);
@@ -167,50 +186,101 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return 'canceled';
         },
         (r) => r === 'canceled',
-      ),
-    operateAgvTypes: (command, revision) => saveSetting('agvType', revision, () => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
-    operateAgvRegistrations: (command, revision) => saveSetting('agv', revision, () => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
-    operateConfiguration: (command, revision) => saveSetting(configurationTabOf(command), revision, () => operateConfiguration(world, command), (r) => r === 'saved'),
-    operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'),
-    operateContainers: (command) => change(() => operateContainers(world, command), (r) => r === 'saved' || r === 'corrected'),
+      ), commandId, TIMEOUT_MS),
+    operateAgvTypes: (command, revision) =>
+      sendAgvTypeCommand(saveSetting('agvType', revision, () => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'), command, revision, TIMEOUT_MS),
+    operateAgvRegistrations: (command, revision) =>
+      sendAgvRegistrationCommand(saveSetting('agv', revision, () => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'), command, revision, TIMEOUT_MS),
+    operateConfiguration: (command, revision) =>
+      sendConfigurationCommand(saveSetting(configurationTabOf(command), revision, () => operateConfiguration(world, command), (r) => r === 'saved'), command, revision, TIMEOUT_MS),
+    operateWorks: (command) =>
+      sendWorkCommand(serve(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'), command, TIMEOUT_MS),
+    operateContainers: (command) => sendContainerCommand(serve(() => operateContainers(world, command), (r) => r === 'saved' || r === 'corrected'), command, TIMEOUT_MS),
     // 見本では、これまでの動きを記録しない
-    loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
+    loadConsumableHistory: (id, skip) => loadConsumableHistory(() => jsonResponse({ entries: [], hasMore: false }), id, skip, TIMEOUT_MS),
     // 見本では、どこまで見たかを、画面を開いているあいだだけ覚える（サーバーと同じく、戻さない）
-    loadSeenMessages: () => Promise.resolve(seenUpTo),
-    markMessagesSeen: (upTo) => {
-      seenUpTo = Math.max(seenUpTo, upTo);
-      return Promise.resolve(seenUpTo);
-    },
-    loadMapDraft: (): Promise<MapDraftLoad> =>
-      Promise.resolve({
+    loadSeenMessages: () => loadSeenMessages(() => jsonResponse({ seenUpTo }), TIMEOUT_MS),
+    markMessagesSeen: (upTo) =>
+      markMessagesSeen(() => {
+        seenUpTo = Math.max(seenUpTo, upTo);
+        return jsonResponse({ seenUpTo });
+      }, upTo, TIMEOUT_MS),
+    loadMapDraft: () =>
+      loadMapDraft(() => jsonResponse({
         revision: world.draft.revision,
-        savedAt: world.draft.savedAt,
+        savedAt: world.draft.savedAt?.toISOString() ?? null,
         publishedVersion: world.map.version,
-        draft: world.draft.draft ?? { layout: world.map.layout, outlines: { ...world.map.outlines } },
-        heights: { ...world.heights },
-      }),
-    saveMapDraft: (revision, draft): Promise<MapDraftSaveOutcome> => {
-      if (revision !== world.draft.revision) {
-        return Promise.resolve({ result: 'stale', revision: world.draft.revision });
-      }
-      world.draft = { revision: revision + 1, savedAt: new Date(), draft };
-      return Promise.resolve({ result: 'saved', revision: world.draft.revision });
-    },
-    validateMapDraft: (draft) => Promise.resolve(validate(world, draft)),
-    publishMapDraft: (revision, draft) => change(() => publishMap(world, revision, draft), (r) => r.result === 'published'),
-    saveCarrierHeight: (panel, heightMm): Promise<CarrierHeightOutcome> => {
-      if (!world.map.layout.panels.some((p) => p.id === panel && holdsCarrierHeight(p.type))) {
-        return Promise.resolve({ result: 'notTransferPanel' });
-      }
-      if (heightMm === null) {
-        delete world.heights[panel];
-        return Promise.resolve({ result: 'saved', height: null });
-      }
-      const height = { heightMm, source: 'manual' as const, at: new Date() };
-      world.heights[panel] = height;
-      return Promise.resolve({ result: 'saved', height });
-    },
+        draft: toWireDraft(world.draft.draft ?? { layout: world.map.layout, outlines: { ...world.map.outlines } }),
+        heights: Object.entries(world.heights).map(([panel, h]) => heightView(panel, h)),
+      }), TIMEOUT_MS),
+    saveMapDraft: (revision, draft) =>
+      saveMapDraft(() => {
+        if (revision !== world.draft.revision) {
+          return jsonResponse({ result: 'stale', revision: world.draft.revision });
+        }
+        world.draft = { revision: revision + 1, savedAt: new Date(), draft };
+        return jsonResponse({ result: 'saved', revision: world.draft.revision });
+      }, revision, draft, TIMEOUT_MS),
+    validateMapDraft: (draft) => validateMapDraft(() => jsonResponse({ problems: validate(world, draft) }), draft, TIMEOUT_MS),
+    publishMapDraft: (revision, draft) =>
+      publishMapDraft(serve(() => publishMap(world, revision, draft), (r) => r.result === 'published', publishedResponse), revision, draft, TIMEOUT_MS),
+    saveCarrierHeight: (panel, heightMm) =>
+      saveCarrierHeight(() => {
+        if (!world.map.layout.panels.some((p) => p.id === panel && holdsCarrierHeight(p.type))) {
+          return jsonResponse({ result: 'notTransferPanel', height: null });
+        }
+        if (heightMm === null) {
+          delete world.heights[panel];
+          return jsonResponse({ result: 'saved', height: null });
+        }
+        const height = { heightMm, source: 'manual' as const, at: new Date() };
+        world.heights[panel] = height;
+        return jsonResponse({ result: 'saved', height: heightView(panel, height) });
+      }, panel, heightMm, TIMEOUT_MS),
   };
+}
+
+/** 見本の答えを待つ長さ（見本はすぐ答えるので、本物と同じ長さで足りる）。 */
+const TIMEOUT_MS = COMMAND_TIMEOUT_MS;
+
+/**
+ * 見本の世界の結果を、本物のサーバーと同じ形の答えにする：断り（invalid は 400、forbidden は 403）、
+ * 今の状態では受け付けない（refused は 200 の notAllowed）、ほかは 200 の `{ "result": … }`。
+ */
+function resultResponse(result: string): Response {
+  switch (result) {
+    case 'invalid':
+      return jsonResponse({}, 400);
+    case 'forbidden':
+      return jsonResponse({}, 403);
+    case 'refused':
+      return jsonResponse({ result: 'notAllowed' });
+    default:
+      return jsonResponse({ result });
+  }
+}
+
+/** サーバーと同じ形の、キャリアの高さ（MapDraftEndpoints の HeightView）。 */
+function heightView(panel: string, height: CarrierHeight): Record<string, unknown> {
+  return { panel, heightMm: height.heightMm, source: height.source, setAt: height.at.toISOString() };
+}
+
+/** サーバーと同じ形の、公開の答え（problems と agvs は、いつも並び）。 */
+function publishedResponse(outcome: MapPublishOutcome): Response {
+  switch (outcome.result) {
+    case 'published':
+      return jsonResponse({ result: 'published', version: outcome.version, problems: [], agvs: outcome.agvs });
+    case 'agvMoving':
+      return jsonResponse({ result: 'agvMoving', version: 0, problems: [], agvs: outcome.agvs });
+    case 'problems':
+      return jsonResponse({ result: 'problems', version: 0, problems: outcome.problems, agvs: [] });
+    case 'noSavedDraft':
+    case 'stale':
+    case 'running':
+      return jsonResponse({ result: outcome.result, version: 0, problems: [], agvs: [] });
+    default:
+      return resultResponse(outcome.result);
+  }
 }
 
 function operateAgv(world: MockWorld, id: string, command: AgvCommand): AgvCommandResult {

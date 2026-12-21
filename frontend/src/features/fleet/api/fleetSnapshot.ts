@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -134,7 +135,7 @@ export function agvRegistrationRequest(command: AgvRegistrationCommand): { reado
  * 操作を送る。revision は、AGV の登録の読んだときの版（ダイアログは開いたときの版）。
  * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
  */
-export async function sendAgvRegistrationCommand(baseUrl: string, command: AgvRegistrationCommand, revision: string, timeoutMs: number): Promise<AgvRegistrationResult> {
+export async function sendAgvRegistrationCommand(baseUrl: ServerTarget, command: AgvRegistrationCommand, revision: string, timeoutMs: number): Promise<AgvRegistrationResult> {
   const { path, body } = agvRegistrationRequest(command);
   return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'notFound', 'notDetached', 'loaded', 'stale', 'failed'], revisionHeader(revision));
 }
@@ -199,7 +200,7 @@ export function agvTypeCommandRequest(command: AgvTypeCommand): { readonly path:
  * 操作を送る。revision は、AGV の種類の読んだときの版（ダイアログは開いたときの版）。
  * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
  */
-export async function sendAgvTypeCommand(baseUrl: string, command: AgvTypeCommand, revision: string, timeoutMs: number): Promise<AgvTypeCommandResult> {
+export async function sendAgvTypeCommand(baseUrl: ServerTarget, command: AgvTypeCommand, revision: string, timeoutMs: number): Promise<AgvTypeCommandResult> {
   const { path, body } = agvTypeCommandRequest(command);
   return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'nameTaken', 'notFound', 'inUse', 'stale', 'failed'], revisionHeader(revision));
 }

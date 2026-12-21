@@ -1,4 +1,4 @@
-import { screenFetch } from '../../../shared/api/screenSession';
+import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
@@ -90,7 +90,7 @@ function parseHeight(value: Record<string, unknown>): CarrierHeight {
 }
 
 /** キャリアの高さを入れる（null で設定なしにする。すぐ使う）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
-export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm: number | null, timeoutMs: number): Promise<CarrierHeightOutcome> {
+export async function saveCarrierHeight(baseUrl: ServerTarget, panel: string, heightMm: number | null, timeoutMs: number): Promise<CarrierHeightOutcome> {
   const outcome = await sendPost<CarrierHeightOutcome>(baseUrl, `/map/carrier-heights/${encodeURIComponent(panel)}`, timeoutMs, { heightMm }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body)) {
@@ -196,9 +196,9 @@ export function toWireDraft(draft: MapDraft): Record<string, unknown> {
 }
 
 /** 下書きを読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadMapDraft(baseUrl: string, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
+export async function loadMapDraft(baseUrl: ServerTarget, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
   try {
-    const response = await screenFetch(`${baseUrl}/map/draft`, { signal: AbortSignal.timeout(timeoutMs) });
+    const response = await getFrom(baseUrl, `/map/draft`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       console.warn(`マップの下書きを読めませんでした（${response.status}）。`);
       return 'failed';
@@ -213,7 +213,7 @@ export async function loadMapDraft(baseUrl: string, timeoutMs: number): Promise<
 const SAVE_RESULTS: ReadonlySet<'saved' | 'stale'> = new Set(['saved', 'stale'] as const);
 
 /** 下書きを保存する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
-export async function saveMapDraft(baseUrl: string, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapDraftSaveOutcome> {
+export async function saveMapDraft(baseUrl: ServerTarget, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapDraftSaveOutcome> {
   const outcome = await sendPost<MapDraftSaveOutcome>(baseUrl, '/map/draft', timeoutMs, { revision, draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && typeof body.result === 'string' && (SAVE_RESULTS as ReadonlySet<string>).has(body.result) && typeof body.revision === 'number') {
@@ -232,7 +232,7 @@ export const VALIDATION_FAILED = '検証できませんでした。サーバー�
  * 下書きをサーバーで検証し、見つかった問題を返す（保存はしない）。検証できなければ、そのことを問題として返す（やり直さない）。
  * 断られたら、そのわけの文を問題として返す（公開できないようにするため）。
  */
-export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
+export async function validateMapDraft(baseUrl: ServerTarget, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
   const outcome = await sendPost<readonly string[]>(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && strings(body.problems)) {
@@ -268,7 +268,7 @@ export type MapPublishOutcome =
   | { readonly result: 'problems'; readonly problems: readonly string[] };
 
 /** 下書きを公開する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
-export async function publishMapDraft(baseUrl: string, revision: number, draft: MapDraft | null, timeoutMs: number): Promise<MapPublishOutcome> {
+export async function publishMapDraft(baseUrl: ServerTarget, revision: number, draft: MapDraft | null, timeoutMs: number): Promise<MapPublishOutcome> {
   const body = draft === null ? { revision } : { revision, draft: toWireDraft(draft) };
   const outcome = await sendPost<MapPublishOutcome>(baseUrl, '/map/draft/publish', timeoutMs, body, readPublished);
   return typeof outcome === 'string' ? { result: outcome } : outcome;

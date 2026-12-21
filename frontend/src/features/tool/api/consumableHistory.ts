@@ -1,4 +1,4 @@
-import { screenFetch } from '../../../shared/api/screenSession';
+import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
 
 /** これまでの動きの種類（画面で、種類ごとに出す・出さないを選ぶ）。 */
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
@@ -165,9 +165,9 @@ export function parseHistoryPage(value: unknown): HistoryPage {
 }
 
 /** これまでの動きを、新しいほうから skip 件読み飛ばして読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadConsumableHistory(baseUrl: string, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
+export async function loadConsumableHistory(baseUrl: ServerTarget, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
   try {
-    const response = await screenFetch(`${baseUrl}/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const response = await getFrom(baseUrl, `/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       console.warn(`これまでの動きを読めませんでした（${response.status}）。`);
       return 'failed';

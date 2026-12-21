@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
@@ -394,7 +395,7 @@ export function workRequest(command: WorkCommand): { readonly path: string; read
 }
 
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendWorkCommand(baseUrl: string, command: WorkCommand, timeoutMs: number): Promise<WorkResult> {
+export async function sendWorkCommand(baseUrl: ServerTarget, command: WorkCommand, timeoutMs: number): Promise<WorkResult> {
   const { path, body } = workRequest(command);
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
 }

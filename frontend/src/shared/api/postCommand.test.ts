@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forbiddenText, invalidText, notFoundText, postCommand, postOperation, postSessionOperation, refusalNotice, revisionHeader } from './postCommand';
+import { jsonResponse, type LocalRequest } from './serverTarget';
 
 describe('断りの文の形（docs/screens.md「断りの文の形」：わけ ＋（何も変えていません）＋ 次にすること）', () => {
   it('次にすることは、ふつうは「表示を確かめてください。」', () => {
@@ -165,5 +166,34 @@ describe('設定の保存には、読んだときの版を添える（docs/domai
     vi.stubGlobal('fetch', fetch);
     await postSessionOperation('', '/x', 10_000, {}, ['saved']);
     expect(fetch.mock.lastCall?.[1].headers).not.toHaveProperty('X-FlowHub-Revision');
+  });
+});
+
+describe('見本のサーバー（モック）の答えも、本物と同じ読み方を通る（R4）', () => {
+  const server = (response: Response) => (request: LocalRequest) => {
+    seen.push(request);
+    return response;
+  };
+  let seen: LocalRequest[] = [];
+  afterEach(() => {
+    seen = [];
+  });
+
+  it('送る道と JSON を見本に渡し、ログインの確かめはしない', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await postSessionOperation(server(jsonResponse({ result: 'saved' })), '/works/W-1', 1000, { size: '12' }, ['saved'])).toBe('saved');
+
+    expect(seen).toEqual([{ method: 'POST', path: '/works/W-1', body: { size: '12' } }]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('断りと、知らない結果は、本物と同じに読む', async () => {
+    expect(await postSessionOperation(server(jsonResponse({}, 400)), '/x', 1000, {}, ['saved'])).toBe('invalid');
+    expect(await postSessionOperation(server(jsonResponse({ result: 'notFound' })), '/x', 1000, {}, ['saved'])).toBe('notFound');
+    expect(await postSessionOperation(server(jsonResponse({ result: 'somethingElse' })), '/x', 1000, {}, ['saved'])).toBe('failed');
+    expect(await postOperation(server(jsonResponse({ result: 'notAllowed' })), '/x', {}, 1000, new Set(['accepted']))).toBe('refused');
   });
 });

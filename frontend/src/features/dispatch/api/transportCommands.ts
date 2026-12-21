@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
@@ -14,7 +15,7 @@ const UNKNOWN_TRANSPORT = notFoundText('その搬送', 'もう終わったか、
 export type TransportCancelResult = 'canceled' | 'stoppingAfterTransfer' | 'completingTransport' | 'notCancelable' | Rejection | 'failed';
 
 /** 搬送の取りやめを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendCancelTransport(baseUrl: string, number: number, timeoutMs: number): Promise<TransportCancelResult> {
+export async function sendCancelTransport(baseUrl: ServerTarget, number: number, timeoutMs: number): Promise<TransportCancelResult> {
   return postSessionOperation(baseUrl, `/transports/${number}/cancel`, timeoutMs, {}, ['canceled', 'stoppingAfterTransfer', 'completingTransport', 'notCancelable']);
 }
 
@@ -65,12 +66,12 @@ export type InterruptedTransportResult =
 const INTERRUPTED_RESULTS = ['resumed', 'canceled', 'completed', 'notInterrupted', 'cannotRetryDuringTransfer', 'agvNotReady', 'hostRequested'] as const;
 
 /** 中断した搬送のやり直しを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendRetryTransport(baseUrl: string, number: number, timeoutMs: number): Promise<InterruptedTransportResult> {
+export async function sendRetryTransport(baseUrl: ServerTarget, number: number, timeoutMs: number): Promise<InterruptedTransportResult> {
   return postSessionOperation(baseUrl, `/transports/${number}/retry`, timeoutMs, {}, INTERRUPTED_RESULTS);
 }
 
 /** 中断した搬送の取りやめを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendCancelInterruptedTransport(baseUrl: string, number: number, timeoutMs: number): Promise<InterruptedTransportResult> {
+export async function sendCancelInterruptedTransport(baseUrl: ServerTarget, number: number, timeoutMs: number): Promise<InterruptedTransportResult> {
   return postSessionOperation(baseUrl, `/transports/${number}/cancel-interrupted`, timeoutMs, {}, INTERRUPTED_RESULTS);
 }
 
@@ -114,7 +115,7 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
 export type HeldCancelResult = 'canceled' | 'notHeld' | 'unknownCommand' | Rejection | 'failed';
 
 /** 待たせている上位の頼みの取りやめを、コマンド ID で送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendCancelHeldRequest(baseUrl: string, commandId: string, timeoutMs: number): Promise<HeldCancelResult> {
+export async function sendCancelHeldRequest(baseUrl: ServerTarget, commandId: string, timeoutMs: number): Promise<HeldCancelResult> {
   return postSessionOperation(baseUrl, '/transports/held/cancel', timeoutMs, { commandId }, ['canceled', 'notHeld', 'unknownCommand']);
 }
 
@@ -183,7 +184,7 @@ async function readPermissionRetry(response: Response): Promise<PermissionRetryA
 }
 
 /** 受け渡しの許可の頼み直しを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendRetryTransferPermission(baseUrl: string, number: number, timeoutMs: number): Promise<PermissionRetryResult> {
+export async function sendRetryTransferPermission(baseUrl: ServerTarget, number: number, timeoutMs: number): Promise<PermissionRetryResult> {
   const result = await sendPost(baseUrl, `/transports/${number}/retry-permission`, timeoutMs, {}, readPermissionRetry);
   return typeof result === 'string' ? { kind: result } : result;
 }

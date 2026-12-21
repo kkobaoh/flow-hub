@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -494,7 +495,7 @@ function stepsBody(recipe: RecipeConfig) {
  * 操作を送る。revision は、そのタブの読んだときの版（ダイアログは開いたとき、その場で決める操作は押したときに出ている版）。
  * timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。
  */
-export async function sendConfigurationCommand(baseUrl: string, command: ConfigurationCommand, revision: string, timeoutMs: number): Promise<ConfigurationResult> {
+export async function sendConfigurationCommand(baseUrl: ServerTarget, command: ConfigurationCommand, revision: string, timeoutMs: number): Promise<ConfigurationResult> {
   const { path, body } = configurationRequest(command);
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS, revisionHeader(revision));
 }

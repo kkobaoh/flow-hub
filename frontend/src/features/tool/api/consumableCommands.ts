@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
 import type { Condition } from '../station';
 import type { ConsumableLocation } from '../consumables';
@@ -135,7 +136,7 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
 }
 
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendConsumableCommand(baseUrl: string, command: ConsumableCommand, timeoutMs: number): Promise<ConsumableCommandResult> {
+export async function sendConsumableCommand(baseUrl: ServerTarget, command: ConsumableCommand, timeoutMs: number): Promise<ConsumableCommandResult> {
   const { path, body } = consumableCommandRequest(command);
   switch (command.kind) {
     case 'stockerSetting':

@@ -1,4 +1,4 @@
-import { screenFetch } from '../../../shared/api/screenSession';
+import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
 import { postWithSession } from '../../../shared/api/postCommand';
 
 /** 画面のメッセージを、どこまで見たか（メッセージの番号）を読む・進める窓口（サーバーの MessageEndpoints）。 */
@@ -17,9 +17,9 @@ function parseSeen(value: unknown): number {
  * ログインした人が、どこまで見たかをサーバーから読む（まだ残していなければ 0。すべて「まだ見ていない」）。
  * 読めなければ failed（やり直さない。画面は、つなぎ直したときに読み直す）。
  */
-export async function loadSeenMessages(baseUrl: string, timeoutMs: number): Promise<number | 'failed'> {
+export async function loadSeenMessages(baseUrl: ServerTarget, timeoutMs: number): Promise<number | 'failed'> {
   try {
-    const response = await screenFetch(`${baseUrl}${SEEN_PATH}`, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+    const response = await getFrom(baseUrl, `${SEEN_PATH}`, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       console.warn(`どこまで見たかを読めませんでした（${response.status}）。`);
       return 'failed';
@@ -35,7 +35,7 @@ export async function loadSeenMessages(baseUrl: string, timeoutMs: number): Prom
  * どこまで見たかを、その番号まで進めてサーバーに残す。サーバーが残した番号を返す（前より小さければ、サーバーは戻さない）。
  * 残せなければ failed（やり直さない。その画面の中では見たことにしておく）。
  */
-export async function markMessagesSeen(baseUrl: string, upTo: number, timeoutMs: number): Promise<number | 'failed'> {
+export async function markMessagesSeen(baseUrl: ServerTarget, upTo: number, timeoutMs: number): Promise<number | 'failed'> {
   try {
     const response = await postWithSession(baseUrl, SEEN_PATH, timeoutMs, { seenUpTo: upTo });
     if (!response.ok) {

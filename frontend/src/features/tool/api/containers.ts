@@ -1,3 +1,4 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
@@ -127,7 +128,7 @@ export function containerRequest(command: ContainerCommand): { readonly path: st
   }
 }
 
-export async function sendContainerCommand(baseUrl: string, command: ContainerCommand, timeoutMs: number): Promise<ContainerResult> {
+export async function sendContainerCommand(baseUrl: ServerTarget, command: ContainerCommand, timeoutMs: number): Promise<ContainerResult> {
   const { path, body } = containerRequest(command);
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
 }

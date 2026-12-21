@@ -25,7 +25,7 @@
 |---|---|---|---|
 | #13 | 本物の E2E と、E2E の書き方 | 本物の E2E が `fullyParallel` のまま（状態を変える spec を直列に）。e2e-mock の `if (await dialog.isVisible())`。探し方の関数を `testing/queries.ts` に（もとレビューの残り） | frontend/README.md |
 | P2〜P8 | 製品化 | 下の「製品化」の P2（メトリクス）、P3（ログ）、P4（バックアップ）、P5（マイグレーションの運用）、P6（Windows サービス）、P7（セキュリティ）、P8（長時間の負荷試験） | |
-| R4、R12、R17 | レビューの残り | 下の「レビューの残り」 | |
+| R12、R17 | レビューの残り | 下の「レビューの残り」 | |
 
 ## C：あとで
 
@@ -88,7 +88,7 @@
 | R1 | B（A の 5 で一緒にやってもよい） | 消耗品の搬送計画の判断を、1回の写しで行う | <ul><li>もと #57（ToolPlanning）：「まだ要るか」の判断で、予約を解く → 判断する → 付け直す、を別々のロックで行う（`ToolPlanningService`。そのあいだ予約のない在庫が見え、途中の例外で予約が戻らない）。S3 と一緒に1回の問い合わせか写しにする</li><li>もと #89（S3 ToolPlanning）：1回の判断で消耗品の管理のロックを何十回も取り直すのをやめ、判断に要る様子を1回で写す問い合わせにする</li><li>もと #90（S4 ToolPlanning）：プレートのキャリアが決まっていないかの確かめ（`CarrierNotSet` が4か所）を、判断の最初の1回に</li></ul> |
 | R2 | B | ToolPlanning の判断を Domain へ | 2026-12-21 に直した（残っていた計算「出す ID を頼んでいる途中の往復のぶんを不足から引く」を Domain の `PendingPicks` へ。ほかの判断はすでに Domain にあり、Application は呼ぶ順番だけ。ロックの中から公開してよい約束は `IEventPublisher` の契約として書き、バスのテストで確かめる。テストの参照の文字は `Endpoint.Device(…)`・`Endpoint.Station(…)`（`TransferPartnerReference` を通す）に）。この行は、次に表を見直すときに消す |
 | R3 | B | 相手の本体を組まないテスト | 2026-12-21 に直した（ToolPlanning：本物の消耗品の管理を、決めた口だけ差し替えられる `Interceptor` で包んで渡す。足したテストで、予約を残せなかったときに、ステーションに出す ID を頼んだときの予約が残る抜けが見つかったので直した。WorkPlanning：予約を断られる場面と、配車に頼めなかったときの後始末のテストは、すでにあった）。残りは、口が細くなったら（R1）軽い偽物に替えること。この行は、次に表を見直すときに消す |
-| R4 | B | テストの偽物の形を本物に合わせる | <ul><li>もと #43（画面）：HTTP の答えのモックが `parse…` を通らない（様子のモックは通している）。モックが JSON の形を作って `parse…` を通す</li><li>もと #47：2026-12-21 に直した（`RoutingConsistencyTests`。同じ小さなマップ9通りを両方に流し、動作の並びと所要時間がそろうことを確かめる。食い違いはなかった）</li><li>もと #77：2026-12-21 に、Gateway の JSON と `AgvWire` の突き合わせのテストを足した（`AgvWireContractTests`。コマンド・位置・通知の全種類。食い違いはなかった）。残りは、シミュレーターのつなぎ方と動きが1つの型であること</li></ul> |
+| R4 | B | テストの偽物の形を本物に合わせる | 2026-12-21 に直した（画面：HTTP の答えのモックも、本物と同じ送る関数・読み方を通す。送り先を `ServerTarget`（URL か見本のサーバー）にした。直すときに、マップの公開の答えの形が本物とずれていたのを見つけた。Routing と PathPlanning の突き合わせ、Gateway の JSON と `AgvWire` の突き合わせのテストも足した）。残りは、AGV シミュレーターのつなぎ方と動きが1つの型であること（振る舞いに関わらないので、シミュレーターを直すときに一緒に）。この行は、次に表を見直すときに消す |
 | R5 | B | 文字の約束事を型に寄せる | 2026-12-21 に直した（相関 ID は `CorrelationIds.Of` に寄せ、配車の `TransportReassigned` も `transport:…` に。配車の `RunAsync` は `CancellationToken` を受ける。`TransferPartnerReference.Of(TransferPartner)`・`TryParse` を足し、`EquipmentRegistrations` を Domain へ）。推奨で決定（2026-12-21。覆せます）：AGV から出す搬送の搬送元の参照 `agv:…` は、搬送の一覧に出る値なので残す。消耗品の `CausedBy`（今の `CreateFrom`）は、どのコンテキストも使わず、イベントを連鎖させない決まりなので、通さない。この行は、次に表を見直すときに消す |
 | R6 | B | 失敗の伝え方をそろえる | 2026-12-21 に直した（Map：AGV が測った高さも `CarrierHeightSaveResult` で返し、古い測定は `Superseded`。交通整理は、マップがない・受け渡しパネルでないときは今までどおり例外。Identity：`UserId.TryCreate` で断り、最初の管理者の使えない ID も結果 `InvalidId` で返す。`SetupLoginState` は `LoginAttempts` に。配車：取りやめの入り口を `CancelAsync(id, TransportCancelScope, ct)` の1つにし、割り当て前だけの取りやめで割り当て済みなら `AlreadyAssigned`、知らない搬送はどちらの範囲でも `UnknownTransport`）。推奨で決定（2026-12-21。覆せます）。この行は、次に表を見直すときに消す |
 | R7 | B | 配車の搬送の状態の型 | 2026-12-21 に直した（積み荷の位置を `CargoPosition`、中断の種類を `Interruption` に。段階ごとの性質を `TransportStages` の表に。搬送の置き場を `TransportQueue` の1か所にし、割り当て待ちは段階から引く）。この行は、次に表を見直すときに消す |
