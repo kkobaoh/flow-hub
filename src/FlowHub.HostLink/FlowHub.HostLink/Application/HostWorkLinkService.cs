@@ -150,15 +150,6 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _lock = new HostLinkLock(reports, _watching ? ReviewPrepositionAsync : null);
     }
 
-    /// <summary>
-    /// 報告の帳面を、ほかの窓口（消耗品の搬送の頼みの窓口など）と分け合っているか（分け合っていれば、帳面を読むのも閉じるのも、持ち主の組み立てが行う。
-    /// 連番は、帳面で1つにつながる）。
-    /// </summary>
-    internal bool SharesReports { get; init; }
-
-    /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
-    public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
-
     /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
     public HostReach Reach => _reports.Reach;
 
@@ -213,25 +204,15 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             _prepositionTimer = null;
         }
 
-        if (!SharesReports)
-        {
-            _reports.Dispose();
-        }
-
         _lock.Dispose();
     }
 
     /// <summary>
-    /// 残してある頼みと報告を読む（起動のとき）。配車の搬送は再起動で残らないので、終わっていなかった頼みは「中断した」と報告して終わりにする
+    /// 残してある頼みを読む（起動のとき。報告の帳面は、持ち主の <see cref="HostReportChannel"/> が先に読み、最後に閉じる）。配車の搬送は再起動で残らないので、終わっていなかった頼みは「中断した」と報告して終わりにする
     /// （待たせていた頼みも同じ）。コネクテッドでは、装置とローダーの知らせの覚えも読む（押さえていた「受け入れできる」の知らせは、まだ使っていないに戻る）。
     /// </summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
-        if (!SharesReports)
-        {
-            await _reports.LoadAsync(cancellationToken).ConfigureAwait(false); // 分け合う帳面は、持ち主が先に読んである
-        }
-
         await LockedAsync(
             async reports =>
             {

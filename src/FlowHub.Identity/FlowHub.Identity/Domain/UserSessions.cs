@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Domain;
@@ -15,12 +14,9 @@ internal static class UserSessions
         new(userId, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash))), mustChangePassword);
 }
 
-/// <summary>パーミッションの名前（画面とやり取りする名前）。</summary>
+/// <summary>パーミッションの付け外しの決まり（名前の一覧は <see cref="PermissionName"/>）。</summary>
 internal static class PermissionNames
 {
     /// <summary>ロールに付け外しできるパーミッション（利用者の管理は、管理者のロールだけが持つ）。</summary>
-    internal static readonly IReadOnlySet<string> Editable = Enum.GetValues<Permission>()
-        .Where(p => p != Permission.UserAdmin).Select(Name).ToHashSet(StringComparer.Ordinal);
-
-    internal static string Name(Permission permission) => JsonNamingPolicy.CamelCase.ConvertName(permission.ToString());
+    internal static readonly IReadOnlySet<string> Editable = PermissionName.All.Where(p => p != PermissionName.UserAdmin).ToHashSet(StringComparer.Ordinal);
 }

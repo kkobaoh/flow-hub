@@ -77,6 +77,11 @@ internal sealed class HostCellSite : IDisposable
 
     public MemoryReportRepository Reports { get; }
 
+    private HostReportBook? _book;
+
+    /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
+    public IReadOnlyList<HostReport> PendingReports => _book!.Pending;
+
     /// <summary>セルとしての窓口。</summary>
     public HostCellLinkService Link { get; private set; } = null!;
 
@@ -100,9 +105,10 @@ internal sealed class HostCellSite : IDisposable
         Assert.Empty((await site.Settings.AddRecipeAsync(new Recipe(R2, [StepAt(Dc1)]), cancellationToken)).Problems);
         await site.Settings.SetDesignationSourceAsync(source, cancellationToken);
 
-        var book = new HostReportBook(site.Reports, site.Sink, site.Bus, site.Time, new HostReportSettings(100, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
-        site.Link = new HostCellLinkService(site.Designations, book, site.Ledger, site.Settings, site.Operation, site.Agvs, site.Bus, site.Time);
+        site._book = new HostReportBook(site.Reports, site.Sink, site.Bus, site.Time, new HostReportSettings(100, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
+        site.Link = new HostCellLinkService(site.Designations, site._book, site.Ledger, site.Settings, site.Operation, site.Agvs, site.Bus, site.Time);
         HostCellSubscriptions.Register(site._subscriptions, site.Link);
+        await site._book.LoadAsync(cancellationToken); // 本物の組み立てと同じく、帳面は窓口より先に読み、窓口のあとで閉じる
         await site.Link.LoadAsync(cancellationToken);
 
         // 本物の配車と同じく、スタートに変わったら、スタートを知らせる（届くのは、たまったイベントを届けるとき）
@@ -168,6 +174,7 @@ internal sealed class HostCellSite : IDisposable
     public void Dispose()
     {
         Link.Dispose();
+        _book?.Dispose();
         foreach (var owned in _owned)
         {
             owned.Dispose();

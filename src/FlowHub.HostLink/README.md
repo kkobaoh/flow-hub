@@ -31,7 +31,6 @@ flowchart LR
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
         Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
-        Entry["直下<br/>InMemoryHostLink（DB を使わない窓口を作る）"]
     end
 
     Works["FlowHub.Works.Contracts<br/>（IWorkLedger：所在を読む、記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
@@ -456,7 +455,7 @@ classDiagram
 | `pickup_waits` | 装置から取りに来るまで待った実績（コネクテッド）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
 - PostgreSQL のマイグレーションは `Infrastructure/Migrations` の `InitialHostLink` の1本です（本番に入れるまでは、最初の1本だけを持ちます）。SQLite は、今のモデルからテーブルを作ります。
-- 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`（DB を使わないときは `InMemoryHostLink.CreateReportsAsync`）で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません（`SharesReports`）。
+- 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません（`SharesReports`）。
 - スタンダードで開いたときは、`heard_equipment`・`signaled_works`・`process_runs`・`pickup_waits` を読みません（コネクテッドで残した覚えがあっても、待たせず、先回りもしません）。
 - セルとしての窓口（`HostLinkDatabase.OpenCellAsync`）が読み書きするのは、`designations`・`reports`・`report_counters` だけです（`commands` と、コネクテッドのテーブルは使いません）。搬送の頼みの窓口（`OpenAsync`）は、`designations` を使いません。
 - `process_runs` と `pickup_waits` の時刻は、UTC の Ticks（整数）で残します（SQLite でも、時刻で絞れるようにするため）。起動のときに読む待ち時間は、直近 2日ぶんと、装置ごとの直近の1件だけです。

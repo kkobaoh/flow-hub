@@ -34,8 +34,8 @@ public sealed class HostCellEndpointsTests : IAsyncDisposable
     private async Task<HostEndpointHost> StartAsync(bool cellLinked = true)
     {
         _host = await HostEndpointHost.StartAsync(
-            cellLinked ? HostWorkWindow.NotLinked : HostWorkWindow.LinkedTo(_works),
-            cellLinked ? HostCellWindow.LinkedTo(_cell) : HostCellWindow.NotLinked,
+            cellLinked ? HostWindow.NotLinked<IHostWorkLink>() : HostWindow.LinkedTo<IHostWorkLink>(_works),
+            cellLinked ? HostWindow.LinkedTo<IHostCellLink>(_cell) : HostWindow.NotLinked<IHostCellLink>(),
             HostAccessKey.Of(HostEndpointHost.Key),
             _alerts);
         return _host;

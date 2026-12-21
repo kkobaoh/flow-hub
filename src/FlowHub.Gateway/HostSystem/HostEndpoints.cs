@@ -7,30 +7,6 @@ using Microsoft.AspNetCore.Routing;
 namespace FlowHub.Gateway.HostSystem;
 
 /// <summary>
-/// 上位との連携の窓口（ワーク）を、上位からの HTTP の窓口へ渡す形。ワークの搬送が上位と連携していなければ、窓口は「連携していない」と断る。
-/// </summary>
-public abstract record HostWorkWindow
-{
-    private HostWorkWindow()
-    {
-    }
-
-    /// <summary>ワークの搬送は、上位と連携していない。</summary>
-    public static HostWorkWindow NotLinked { get; } = new NotLinkedWindow();
-
-    /// <summary>ワークの搬送は、上位と連携している（頼みと問い合わせを、この窓口へ渡す）。</summary>
-    public static HostWorkWindow LinkedTo(IHostWorkLink link)
-    {
-        ArgumentNullException.ThrowIfNull(link);
-        return new LinkedWindow(link);
-    }
-
-    internal sealed record NotLinkedWindow : HostWorkWindow;
-
-    internal sealed record LinkedWindow(IHostWorkLink Link) : HostWorkWindow;
-}
-
-/// <summary>
 /// 上位システムとの通信の HTTP の窓口（docs/host-protocol.md）。上位が、搬送の頼み・取りやめ・「物が外へ出た」の知らせを POST で送り、問い合わせを GET で取りに来る。
 /// </summary>
 /// <remarks>
@@ -54,7 +30,7 @@ public static class HostEndpoints
     /// <param name="cell">セルとしての窓口。</param>
     /// <param name="consumables">消耗品の入れ物の搬送の頼みの窓口。</param>
     public static RouteGroupBuilder MapHostEndpoints(
-        this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostCellWindow cell, HostConsumableWindow consumables, HostAccessKey key, IGatewayAlerts alerts)
+        this IEndpointRouteBuilder endpoints, HostWindow<IHostWorkLink> works, HostWindow<IHostCellLink> cell, HostWindow<IHostConsumableLink> consumables, HostAccessKey key, IGatewayAlerts alerts)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
@@ -79,62 +55,39 @@ public static class HostEndpoints
 
         // セルとしての窓口：上位とつなぐインテグレーテッドでなければ、中身を読まずに断る
         var cells = host.MapGroup("/cell");
-        cells.AddEndpointFilter(async (context, next) =>
-            cell is HostCellWindow.LinkedWindow
-                ? await next(context).ConfigureAwait(false)
-                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        RequireLinked(cells, cell.IsLinked);
         cells.MapCellEndpoints(cell, alerts);
 
         // 消耗品の入れ物の搬送の頼みの窓口：消耗品の搬送が上位と連携していなければ、中身を読まずに断る
         var containers = host.MapGroup("/consumables");
-        containers.AddEndpointFilter(async (context, next) =>
-            consumables is HostConsumableWindow.LinkedWindow
-                ? await next(context).ConfigureAwait(false)
-                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        RequireLinked(containers, consumables.IsLinked);
         containers.MapConsumableEndpoints(consumables, alerts);
 
         // AGV の一覧と全体の状態：ワークか消耗品の搬送の頼みの窓口があれば答える
         var shared = host.MapGroup("");
-        shared.AddEndpointFilter(async (context, next) =>
-            works is HostWorkWindow.LinkedWindow || consumables is HostConsumableWindow.LinkedWindow
-                ? await next(context).ConfigureAwait(false)
-                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
-        shared.MapGet("/agvs", () => Json(HostMessages.Agvs(SharedAgvs(works, consumables)), StatusCodes.Status200OK));
-        shared.MapGet("/status", () => Json(HostMessages.SystemStatus(SharedStatus(works, consumables)), StatusCodes.Status200OK));
+        RequireLinked(shared, works.IsLinked || consumables.IsLinked);
+        shared.MapGet("/agvs", () => Json(HostMessages.Agvs(works.IsLinked ? works.Link.Agvs() : consumables.Link.Agvs()), StatusCodes.Status200OK));
+        shared.MapGet("/status", () => Json(HostMessages.SystemStatus(works.IsLinked ? works.Link.SystemStatus() : consumables.Link.SystemStatus()), StatusCodes.Status200OK));
 
         // ワークの搬送の頼みの窓口：ワークの搬送が上位と連携していなければ、中身を読まずに断る
         var group = host.MapGroup("");
-        group.AddEndpointFilter(async (context, next) =>
-            works is HostWorkWindow.LinkedWindow
-                ? await next(context).ConfigureAwait(false)
-                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        RequireLinked(group, works.IsLinked);
 
         group.MapPost("/works/transports", (HttpRequest request, CancellationToken cancellationToken) =>
-            ReceiveAsync(request, alerts, HostMessages.ParseTransportRequest, async (transport, token) => HostMessages.Answer(await Link(works).RequestTransportAsync(transport, token).ConfigureAwait(false)), cancellationToken));
+            ReceiveAsync(request, alerts, HostMessages.ParseTransportRequest, async (transport, token) => HostMessages.Answer(await works.Link.RequestTransportAsync(transport, token).ConfigureAwait(false)), cancellationToken));
         group.MapPost("/works/cancellations", (HttpRequest request, CancellationToken cancellationToken) =>
-            ReceiveAsync(request, alerts, HostMessages.ParseCancellation, async (command, token) => HostMessages.CancelResult(await Link(works).CancelAsync(command, token).ConfigureAwait(false)), cancellationToken));
+            ReceiveAsync(request, alerts, HostMessages.ParseCancellation, async (command, token) => HostMessages.CancelResult(await works.Link.CancelAsync(command, token).ConfigureAwait(false)), cancellationToken));
         group.MapPost("/works/removals", (HttpRequest request, CancellationToken cancellationToken) =>
-            ReceiveAsync(request, alerts, HostMessages.ParseRemoval, async (work, token) => HostMessages.RemovalResult(await Link(works).ReportTakenOutAsync(work, token).ConfigureAwait(false)), cancellationToken));
-        group.MapGet("/works/transports", () => Json(HostMessages.Transports(Link(works).Transports()), StatusCodes.Status200OK));
-        group.MapGet("/works/locations", () => Json(HostMessages.WorkLocations(Link(works).WorkLocations()), StatusCodes.Status200OK));
+            ReceiveAsync(request, alerts, HostMessages.ParseRemoval, async (work, token) => HostMessages.RemovalResult(await works.Link.ReportTakenOutAsync(work, token).ConfigureAwait(false)), cancellationToken));
+        group.MapGet("/works/transports", () => Json(HostMessages.Transports(works.Link.Transports()), StatusCodes.Status200OK));
+        group.MapGet("/works/locations", () => Json(HostMessages.WorkLocations(works.Link.WorkLocations()), StatusCodes.Status200OK));
         return host;
     }
 
-    /// <summary>AGV の一覧（ワークの窓口を先に使う。どちらもなければ、手前のフィルターで断っているので、ここには来ない）。</summary>
-    private static IReadOnlyList<HostAgvStatus> SharedAgvs(HostWorkWindow works, HostConsumableWindow consumables) => (works, consumables) switch
-    {
-        (HostWorkWindow.LinkedWindow { Link: var link }, _) => link.Agvs(),
-        (_, HostConsumableWindow.LinkedWindow { Link: var link }) => link.Agvs(),
-        _ => throw new InvalidOperationException("ワークの搬送も消耗品の搬送も、上位と連携していません。"),
-    };
-
-    /// <summary>全体の状態（ワークの窓口を先に使う）。</summary>
-    private static HostSystemStatus SharedStatus(HostWorkWindow works, HostConsumableWindow consumables) => (works, consumables) switch
-    {
-        (HostWorkWindow.LinkedWindow { Link: var link }, _) => link.SystemStatus(),
-        (_, HostConsumableWindow.LinkedWindow { Link: var link }) => link.SystemStatus(),
-        _ => throw new InvalidOperationException("ワークの搬送も消耗品の搬送も、上位と連携していません。"),
-    };
+    /// <summary>上位とつないでいなければ、中身を読まずに「連携していない」と断る（409）。</summary>
+    private static void RequireLinked(RouteGroupBuilder group, bool linked) =>
+        group.AddEndpointFilter(async (context, next) =>
+            linked ? await next(context).ConfigureAwait(false) : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
 
     /// <summary>
     /// 頼みか知らせが届いた。形式が読めなければ、渡さずに「読めない頼み」で断って知らせる（400）。読めたら、上位との連携の窓口へ渡して、答えを返す。
@@ -153,10 +106,6 @@ public static class HostEndpoints
 
         return Json(await handle(parsed, cancellationToken).ConfigureAwait(false), StatusCodes.Status200OK);
     }
-
-    /// <summary>上位との連携の窓口（連携していなければ、手前のフィルターで断っているので、ここには来ない）。</summary>
-    private static IHostWorkLink Link(HostWorkWindow works) =>
-        works is HostWorkWindow.LinkedWindow { Link: var link } ? link : throw new InvalidOperationException("ワークの搬送は、上位と連携していません。");
 
     /// <summary>どの頼みか（知らせに使う。メソッドと道。キーや中身は入れない）。</summary>
     private static string Name(HttpRequest request) => $"{request.Method} {request.Path}";

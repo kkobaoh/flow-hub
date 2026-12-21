@@ -279,7 +279,7 @@ public sealed class HostCellLinkServiceTests
         Assert.Equal(DesignationResult.Designated, await site.Link.DesignateOnScreenAsync(W1, R1, Size12, WorkPriority.Rank(1), Token));
         await site.SettleAsync(Token);
         Assert.IsType<WorkDesignated>(site.Ledger.Works().Single(w => w.Id == W1).Stage);
-        Assert.Contains(new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen), site.Link.PendingReports.Select(r => r.Content));
+        Assert.Contains(new HostWorkDesignatedReport(W1, R1, HostDesignator.Screen), site.PendingReports.Select(r => r.Content));
 
         // つながったら、ためた報告が順に届き、画面からは、また指定できなくなる
         site.Sink.Fail = false;

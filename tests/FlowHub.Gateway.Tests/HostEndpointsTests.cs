@@ -34,7 +34,7 @@ public sealed class HostEndpointsTests : IAsyncDisposable
     private async Task<HostEndpointHost> StartAsync(bool linked = true, string? key = HostEndpointHost.Key)
     {
         _host = await HostEndpointHost.StartAsync(
-            linked ? HostWorkWindow.LinkedTo(_link) : HostWorkWindow.NotLinked,
+            linked ? HostWindow.LinkedTo<IHostWorkLink>(_link) : HostWindow.NotLinked<IHostWorkLink>(),
             key is null ? HostAccessKey.NotConfigured : HostAccessKey.Of(key),
             _alerts);
         return _host;

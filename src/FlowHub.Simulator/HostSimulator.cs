@@ -22,10 +22,12 @@ public sealed class HostSimulator : IHostReportSink
     private readonly Queue<HostReport> _received = new();
     private int _attempts;
     private int _checks;
+
+    /// <summary>つないだワークの窓口（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方）。</summary>
     private Attached? _attached;
 
     /// <summary>消耗品の入れ物の頼みを渡す先（消耗品のスタンダード。ワークの窓口とは別につなぐ）と、頼みのあとの後始末。</summary>
-    private ConsumablesAttached? _consumables;
+    private Attached? _consumables;
 
     /// <summary>届かないことにするか。</summary>
     public bool Fail { get; set; }
@@ -50,44 +52,23 @@ public sealed class HostSimulator : IHostReportSink
 
     /// <summary>頼みを渡す先（上位との連携の窓口）と、頼みのあとの後始末をつなぐ（窓口は、このポートを受け取って作るので、あとからつなぐ）。</summary>
     /// <exception cref="InvalidOperationException">もうつないであるとき。</exception>
-    public void Attach(IHostWorkLink link, Func<CancellationToken, Task> afterWork)
-    {
-        ArgumentNullException.ThrowIfNull(link);
-        ArgumentNullException.ThrowIfNull(afterWork);
-        if (Interlocked.CompareExchange(ref _attached, new Attached.ToTransports(link, afterWork), null) is not null)
-        {
-            throw new InvalidOperationException("仮の上位は、もう上位との連携の窓口につないであります。");
-        }
-    }
+    public void Attach(IHostWorkLink link, Func<CancellationToken, Task> afterWork) =>
+        AttachTo(ref _attached, link, afterWork, "仮の上位は、もう上位との連携の窓口につないであります。");
 
     /// <summary>
     /// 指定を渡す先（セルとしての窓口：上位とつなぐインテグレーテッド）と、頼みのあとの後始末をつなぐ。搬送の頼みの窓口とは、どちらか片方だけをつなぐ。
     /// </summary>
     /// <exception cref="InvalidOperationException">もうつないであるとき。</exception>
-    public void AttachCell(IHostCellLink link, Func<CancellationToken, Task> afterWork)
-    {
-        ArgumentNullException.ThrowIfNull(link);
-        ArgumentNullException.ThrowIfNull(afterWork);
-        if (Interlocked.CompareExchange(ref _attached, new Attached.ToCell(link, afterWork), null) is not null)
-        {
-            throw new InvalidOperationException("仮の上位は、もう上位との連携の窓口につないであります。");
-        }
-    }
+    public void AttachCell(IHostCellLink link, Func<CancellationToken, Task> afterWork) =>
+        AttachTo(ref _attached, link, afterWork, "仮の上位は、もう上位との連携の窓口につないであります。");
 
     /// <summary>
     /// 消耗品の入れ物の頼みを渡す先（上位との連携の窓口：消耗品のスタンダード）と、頼みのあとの後始末をつなぐ。ワークの窓口（搬送の頼みかセルとして）とは別につなぐ
     /// （報告の帳面は分け合うので、仮の上位は1つ）。
     /// </summary>
     /// <exception cref="InvalidOperationException">もうつないであるとき。</exception>
-    public void AttachConsumables(IHostConsumableLink link, Func<CancellationToken, Task> afterWork)
-    {
-        ArgumentNullException.ThrowIfNull(link);
-        ArgumentNullException.ThrowIfNull(afterWork);
-        if (Interlocked.CompareExchange(ref _consumables, new ConsumablesAttached(link, afterWork), null) is not null)
-        {
-            throw new InvalidOperationException("仮の上位は、もう消耗品の窓口につないであります。");
-        }
-    }
+    public void AttachConsumables(IHostConsumableLink link, Func<CancellationToken, Task> afterWork) =>
+        AttachTo(ref _consumables, link, afterWork, "仮の上位は、もう消耗品の窓口につないであります。");
 
     /// <summary>上位の代わりに、消耗品の入れ物の搬送を頼む。</summary>
     /// <exception cref="InvalidOperationException">まだ消耗品の窓口につないでいないとき。</exception>
@@ -104,26 +85,8 @@ public sealed class HostSimulator : IHostReportSink
     public Task<HostTakenOutResult> ReportContainerTakenOutAsync(ContainerId container, CancellationToken cancellationToken) =>
         AskConsumablesAsync(link => link.ReportTakenOutAsync(container, cancellationToken));
 
-    private async Task<T> AskConsumablesAsync<T>(Func<IHostConsumableLink, Task<T>> ask)
-    {
-        if (Volatile.Read(ref _consumables) is not { Link: var link, AfterWork: var afterWork })
-        {
-            throw new InvalidOperationException("仮の上位を、まだ消耗品の窓口につないでいません。");
-        }
-
-        try
-        {
-            return await ask(link).ConfigureAwait(false);
-        }
-        finally
-        {
-            // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
-            await afterWork(CancellationToken.None).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>つないだ消耗品の窓口と、頼みのあとの後始末。</summary>
-    private sealed record ConsumablesAttached(IHostConsumableLink Link, Func<CancellationToken, Task> AfterWork);
+    private Task<T> AskConsumablesAsync<T>(Func<IHostConsumableLink, Task<T>> ask) =>
+        AskAsync(ref _consumables, ask, "仮の上位を、まだ消耗品の窓口につないでいません。");
 
     public Task SendAsync(HostReport report, CancellationToken cancellationToken)
     {
@@ -193,40 +156,40 @@ public sealed class HostSimulator : IHostReportSink
             return true;
         });
 
-    private async Task<T> AskAsync<T>(Func<IHostWorkLink, Task<T>> ask, CancellationToken cancellationToken)
+    private Task<T> AskAsync<T>(Func<IHostWorkLink, Task<T>> ask, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (Volatile.Read(ref _attached) is not Attached.ToTransports { Link: var link, AfterWork: var afterWork })
-        {
-            throw new InvalidOperationException("仮の上位を、まだ上位との連携の窓口（搬送の頼みの窓口）につないでいません。");
-        }
+        return AskAsync(ref _attached, ask, "仮の上位を、まだ上位との連携の窓口（搬送の頼みの窓口）につないでいません。");
+    }
 
-        try
+    private Task<T> AskCellAsync<T>(Func<IHostCellLink, Task<T>> ask) =>
+        AskAsync(ref _attached, ask, "仮の上位を、まだセルとしての窓口につないでいません。");
+
+    private static void AttachTo<TLink>(ref Attached? slot, TLink link, Func<CancellationToken, Task> afterWork, string alreadyAttached)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(afterWork);
+        if (Interlocked.CompareExchange(ref slot, new Attached<TLink>(link, afterWork), null) is not null)
         {
-            return await ask(link).ConfigureAwait(false);
-        }
-        finally
-        {
-            // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
-            await afterWork(CancellationToken.None).ConfigureAwait(false);
+            throw new InvalidOperationException(alreadyAttached);
         }
     }
 
-    private async Task<T> AskCellAsync<T>(Func<IHostCellLink, Task<T>> ask)
-    {
-        if (Volatile.Read(ref _attached) is not Attached.ToCell { Link: var link, AfterWork: var afterWork })
-        {
-            throw new InvalidOperationException("仮の上位を、まだセルとしての窓口につないでいません。");
-        }
+    private static Task<T> AskAsync<TLink, T>(ref Attached? slot, Func<TLink, Task<T>> ask, string notAttached) =>
+        Volatile.Read(ref slot) is Attached<TLink> attached
+            ? AskAsync(attached, ask)
+            : throw new InvalidOperationException(notAttached);
 
+    private static async Task<T> AskAsync<TLink, T>(Attached<TLink> attached, Func<TLink, Task<T>> ask)
+    {
         try
         {
-            return await ask(link).ConfigureAwait(false);
+            return await ask(attached.Link).ConfigureAwait(false);
         }
         finally
         {
             // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
-            await afterWork(CancellationToken.None).ConfigureAwait(false);
+            await attached.AfterWork(CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -238,13 +201,9 @@ public sealed class HostSimulator : IHostReportSink
         }
     }
 
-    /// <summary>つないだ窓口（役割ごとに、どちらか片方）と、頼みのあとの後始末。</summary>
-    private abstract record Attached
-    {
-        /// <summary>搬送の頼みの窓口（スタンダード・コネクテッド）。</summary>
-        public sealed record ToTransports(IHostWorkLink Link, Func<CancellationToken, Task> AfterWork) : Attached;
+    /// <summary>つないだ窓口。</summary>
+    private abstract record Attached;
 
-        /// <summary>セルとしての窓口（上位とつなぐインテグレーテッド）。</summary>
-        public sealed record ToCell(IHostCellLink Link, Func<CancellationToken, Task> AfterWork) : Attached;
-    }
+    /// <summary>つないだ窓口と、頼みのあとの後始末。</summary>
+    private sealed record Attached<TLink>(TLink Link, Func<CancellationToken, Task> AfterWork) : Attached;
 }

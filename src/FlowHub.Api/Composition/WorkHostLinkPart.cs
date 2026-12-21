@@ -95,10 +95,10 @@ internal abstract class WorkHostLinkPart : IDisposable
     public abstract bool HostRoleOnScreen { get; }
 
     /// <summary>上位からの HTTP の窓口へ渡す形（組み込まなければ、窓口は「連携していない」と断る）。</summary>
-    public abstract HostWorkWindow Window { get; }
+    public abstract HostWindow<IHostWorkLink> Window { get; }
 
     /// <summary>セルとしての窓口を、上位からの HTTP の窓口へ渡す形（上位とつなぐインテグレーテッドでなければ、「連携していない」と断る）。</summary>
-    public virtual HostCellWindow CellWindow => HostCellWindow.NotLinked;
+    public virtual HostWindow<IHostCellLink> CellWindow => HostWindow.NotLinked<IHostCellLink>();
 
     /// <summary>インテグレーテッドで、上位とつないでいるか（セルとしての窓口があるか。画面の頭のモードの表示に使う）。</summary>
     public virtual bool WorkHostLinked => false;
@@ -199,7 +199,7 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken) =>
             Task.FromResult(HostHeldCancelResult.UnknownCommand);
 
-        public override HostWorkWindow Window => HostWorkWindow.NotLinked;
+        public override HostWindow<IHostWorkLink> Window => HostWindow.NotLinked<IHostWorkLink>();
 
         public override HostConnectionState Connection => HostConnectionState.NotLinked;
 
@@ -290,9 +290,9 @@ internal abstract class WorkHostLinkPart : IDisposable
             Task.FromResult(HostHeldCancelResult.UnknownCommand);
 
         /// <summary>搬送の頼みの窓口は、ない（何をどこへ運ぶかは、このシステムが決める）。</summary>
-        public override HostWorkWindow Window => HostWorkWindow.NotLinked;
+        public override HostWindow<IHostWorkLink> Window => HostWindow.NotLinked<IHostWorkLink>();
 
-        public override HostCellWindow CellWindow => HostCellWindow.LinkedTo(_service);
+        public override HostWindow<IHostCellLink> CellWindow => HostWindow.LinkedTo<IHostCellLink>(_service);
 
         public override bool WorkHostLinked => true;
 
@@ -381,7 +381,7 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken) =>
             _service.CancelHeldAsync(command, cancellationToken);
 
-        public override HostWorkWindow Window => HostWorkWindow.LinkedTo(_service);
+        public override HostWindow<IHostWorkLink> Window => HostWindow.LinkedTo<IHostWorkLink>(_service);
 
         public override HostConnectionState Connection => HostConnectionStates.From(_service.Reach);
 

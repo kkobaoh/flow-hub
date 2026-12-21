@@ -37,9 +37,9 @@ public sealed class HostConsumableEndpointsTests : IAsyncDisposable
     private async Task<HostEndpointHost> StartAsync(bool consumablesLinked = true, bool worksLinked = false)
     {
         _host = await HostEndpointHost.StartAsync(
-            worksLinked ? HostWorkWindow.LinkedTo(_works) : HostWorkWindow.NotLinked,
-            HostCellWindow.NotLinked,
-            consumablesLinked ? HostConsumableWindow.LinkedTo(_link) : HostConsumableWindow.NotLinked,
+            worksLinked ? HostWindow.LinkedTo<IHostWorkLink>(_works) : HostWindow.NotLinked<IHostWorkLink>(),
+            HostWindow.NotLinked<IHostCellLink>(),
+            consumablesLinked ? HostWindow.LinkedTo<IHostConsumableLink>(_link) : HostWindow.NotLinked<IHostConsumableLink>(),
             HostAccessKey.Of(HostEndpointHost.Key),
             _alerts);
         return _host;

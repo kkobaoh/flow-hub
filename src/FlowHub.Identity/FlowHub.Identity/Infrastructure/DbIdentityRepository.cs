@@ -77,7 +77,7 @@ public static class IdentityDatabase
         {
             var adminId = InitialRoles.Administrator.Id;
             var held = await db.Set<RolePermissionRow>().Where(p => p.RoleId == adminId).Select(p => p.Permission).ToListAsync(token).ConfigureAwait(false);
-            var missing = InitialRoles.Administrator.Permissions.Select(PermissionNames.Name).Except(held, StringComparer.Ordinal).ToArray();
+            var missing = InitialRoles.Administrator.Permissions.Except(held, StringComparer.Ordinal).ToArray();
             if (missing.Length > 0 && await db.Roles.AnyAsync(r => r.Id == adminId, token).ConfigureAwait(false))
             {
                 db.AddRange(missing.Select(permission => new RolePermissionRow { RoleId = adminId, Permission = permission }));
@@ -92,7 +92,7 @@ public static class IdentityDatabase
             var row = new RoleRow { Id = role.Id, Name = role.Name, IsDefault = role.IsDefault, IdleTimeoutTicks = role.IdleTimeout.Ticks };
             foreach (var permission in role.Permissions)
             {
-                row.Permissions.Add(new RolePermissionRow { RoleId = role.Id, Permission = PermissionNames.Name(permission) });
+                row.Permissions.Add(new RolePermissionRow { RoleId = role.Id, Permission = permission });
             }
 
             db.Roles.Add(row);

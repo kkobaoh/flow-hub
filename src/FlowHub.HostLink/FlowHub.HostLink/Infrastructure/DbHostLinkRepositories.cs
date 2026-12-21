@@ -93,13 +93,14 @@ public static class HostLinkDatabase
         HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(reports);
         var options = await PrepareAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
-        return await InMemoryHostLink.OpenAsync(
-            new HostLinkStores(
-                new DbHostCommandRepository(() => new HostLinkDbContext(options)),
-                new DbHostEquipmentRepository(() => new HostLinkDbContext(options)),
-                new DbHostProcessRepository(() => new HostLinkDbContext(options))),
-            reports,
+        HostLinkDbContext Open() => new(options);
+        var service = new HostWorkLinkService(
+            new DbHostCommandRepository(Open),
+            new DbHostEquipmentRepository(Open),
+            new DbHostProcessRepository(Open),
+            reports.Book,
             ledger,
             settings,
             equipment,
@@ -110,8 +111,9 @@ public static class HostLinkDatabase
             timeProvider,
             prepositionSettings,
             holdSettings,
-            workMode,
-            cancellationToken).ConfigureAwait(false);
+            workMode);
+        await service.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return service;
     }
 
     /// <summary>
@@ -132,9 +134,12 @@ public static class HostLinkDatabase
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(reports);
         var options = await PrepareAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
-        return await InMemoryHostLink.OpenCellAsync(
-            new DbHostDesignationRepository(() => new HostLinkDbContext(options)), reports, ledger, settings, operation, agvs, publisher, timeProvider, cancellationToken).ConfigureAwait(false);
+        var service = new HostCellLinkService(
+            new DbHostDesignationRepository(() => new HostLinkDbContext(options)), reports.Book, ledger, settings, operation, agvs, publisher, timeProvider);
+        await service.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return service;
     }
 
     /// <summary>
@@ -155,9 +160,12 @@ public static class HostLinkDatabase
         HostSystemReporting systemReporting,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(reports);
         var options = await PrepareAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
-        return await InMemoryHostLink.OpenConsumablesAsync(
-            new DbHostContainerCommandRepository(() => new HostLinkDbContext(options)), reports, containers, dispatching, agvs, timeProvider, systemReporting, cancellationToken).ConfigureAwait(false);
+        var service = new HostConsumableLinkService(
+            new DbHostContainerCommandRepository(() => new HostLinkDbContext(options)), reports, containers, dispatching, agvs, timeProvider, systemReporting);
+        await service.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return service;
     }
 
     /// <summary>DB の設定を読み、DB を使える状態にする。</summary>

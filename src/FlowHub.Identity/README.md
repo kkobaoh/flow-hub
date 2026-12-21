@@ -43,8 +43,8 @@
 | Application | `FirstAdministratorService`、`RoleDirectoryService`（どちらも `FirstAdministratorService.cs`） | `IFirstAdministrator` と `IRoleDirectory` の実装。 |
 | Application | `IIdentityRepository`、`IIdentityWork` | 保存先の口。1つずつの読み書きと、管理の作業（1つのトランザクション）。 |
 | Application | `StoredUser`、`StoredRole`、`StoredAccount`、`StoredSession`、`StoredSessionExpiry`、`StoredSetupLogin` | 保存先とやり取りする形（`IIdentityRepository.cs`）。 |
-| Domain | `Permission`、`InitialRoles`（`InitialRoles.cs`） | パーミッションの一覧（enum）と、最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
-| Domain | `PermissionNames`（`UserSessions.cs`） | パーミッションの名前（enum の名前を、先頭を小文字にしたもの。例：`viewTransports`）。付け外しできるのは、`userAdmin` のほかです。 |
+| Domain | `InitialRoles`（`InitialRoles.cs`） | 最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
+| Domain | `PermissionNames`（`UserSessions.cs`） | 付け外しできるパーミッション（`userAdmin` のほか）。一覧は Contracts の `PermissionName` の1つだけです。 |
 | Domain | `RoleKind`、`RoleRules` | ロールの種類（変えられる、管理者）と、決まり（利用者を管理できるか、デフォルトにできるか、ロールを変えてよいか、ログインしておける時間の読み方）。 |
 | Domain | `LoginAttempts` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
 | Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。業務の断りは `TryCreate` で判断します（例外を捕まえない。最初の管理者の使えない ID は `FirstAdministratorResult.InvalidId`）。 |
@@ -69,7 +69,7 @@ flowchart LR
     subgraph identity["FlowHub.Identity"]
         Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
         Service["Application<br/>UserLoginService（振り分け）→ UserAuthentication、<br/>PasswordChanges、UserAdministration、RoleAdministration<br/>FirstAdministratorService、RoleDirectoryService、<br/>IIdentityRepository、IIdentityWork"]
-        Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
+        Domain["Domain<br/>InitialRoles、PermissionNames、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
         Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
     end
 
@@ -89,7 +89,7 @@ flowchart LR
 
 - 参照するのは組み立て（FlowHub.Api）だけです。ほかのコンテキストは、利用者もロールも知りません（操作した利用者の名前は、文字として受け取るだけ）。
 - パスワードは、ハッシュにしてだけ残します。仮パスワードは、作ったときに1回だけ返します。
-- パーミッションは、Contracts では名前の文字（`viewTransports` など）で出します。enum の `Permission` は、外に出しません。どの通信にどのパーミッションが要るかは、組み立て（`RequirePage`、`RequireScreenCommand`、`ScreenAccess`）が名前で書きます。
+- パーミッションは、Contracts では名前の文字（`viewTransports` など）で出します。一覧は `PermissionName` の1つだけで、値は定数の名前の先頭を小文字にしたものです。どの通信にどのパーミッションが要るかは、組み立て（`RequirePage`、`RequireScreenCommand`、`ScreenAccess`）が名前で書きます。
 - Cookie を確かめるたびに、組み立てが `IsCurrentAsync`（資格の印）、`IsSessionActiveAsync`（セッションが残っているか）、`GetIdleTimeoutAsync`（ログインしておける時間）を呼びます。時間を過ぎたかどうかを比べるのは、組み立てです。
 
 ## ユースケース
@@ -246,7 +246,7 @@ classDiagram
     class roleAdmin["admin（管理者） : Role"] {
         種類 = Administrator
     }
-    class perms["運用のパーミッション : Permission[]"] {
+    class perms["運用のパーミッション : PermissionName[]"] {
         viewMap、viewTransports、…
         systemStart、systemStop、emergencyStop、
         transportCancel、stockerSetting、workDesignate、…

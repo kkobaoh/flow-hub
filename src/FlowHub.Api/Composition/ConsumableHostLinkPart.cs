@@ -48,7 +48,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
     }
 
     /// <summary>上位からの HTTP の窓口へ渡す形（組み込まなければ、窓口は「連携していない」と断る）。</summary>
-    public abstract HostConsumableWindow Window { get; }
+    public abstract HostWindow<IHostConsumableLink> Window { get; }
 
     /// <summary>上位との通信の様子（画面の頭に出す。組み込まなければ「連携していない」）。</summary>
     public abstract HostConnectionState Connection { get; }
@@ -80,7 +80,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
     /// <summary>組み込まない（インテグレーテッド：何を運ぶかは、このシステムの自動供給が決める）。</summary>
     public sealed class NotLinked : ConsumableHostLinkPart
     {
-        public override HostConsumableWindow Window => HostConsumableWindow.NotLinked;
+        public override HostWindow<IHostConsumableLink> Window => HostWindow.NotLinked<IHostConsumableLink>();
 
         public override HostConnectionState Connection => HostConnectionState.NotLinked;
 
@@ -141,7 +141,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
             }
         }
 
-        public override HostConsumableWindow Window => HostConsumableWindow.LinkedTo(service);
+        public override HostWindow<IHostConsumableLink> Window => HostWindow.LinkedTo<IHostConsumableLink>(service);
 
         public override HostConnectionState Connection => reports.Connection;
 

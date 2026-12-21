@@ -92,15 +92,6 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         _lock = new HostLinkLock(reports);
     }
 
-    /// <summary>
-    /// 報告の帳面を、ほかの窓口（消耗品の搬送の頼みの窓口）と分け合っているか（分け合っていれば、帳面を読むのも閉じるのも、持ち主の組み立てが行う）。
-    /// </summary>
-    internal bool SharesReports { get; init; }
-
-    /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
-    public IReadOnlyList<HostReport> PendingReports => _reports.Pending;
-
-    /// <summary>上位へ報告が届いているか（最後に送ろうとしたとき）。届かなかったら「切れている」、届いたら戻す。</summary>
     /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
     public HostReach Reach => _reports.Reach;
 
@@ -112,22 +103,12 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     public void Dispose()
     {
-        if (!SharesReports)
-        {
-            _reports.Dispose();
-        }
-
         _lock.Dispose();
     }
 
-    /// <summary>残してある指定と報告を読む（起動のとき）。入庫を待って覚えた指定は、そのまま待つ。</summary>
+    /// <summary>残してある指定を読む（起動のとき。報告の帳面は、持ち主の <see cref="HostReportChannel"/> が先に読み、最後に閉じる）。入庫を待って覚えた指定は、そのまま待つ。</summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
-        if (!SharesReports)
-        {
-            await _reports.LoadAsync(cancellationToken).ConfigureAwait(false); // 分け合う帳面は、持ち主が先に読んである
-        }
-
         await LockedAsync(
             async _ =>
             {

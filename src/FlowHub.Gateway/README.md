@@ -73,7 +73,7 @@ flowchart LR
 ```
 
 - 参照するのは組み立て（FlowHub.Api）だけです。Gateway は画面のメッセージ（Notifications）を参照せず、受け付けなかった通信は `IGatewayAlerts` で組み立てに知らせます。
-- Gateway は、相手の Contracts だけを参照します。交通整理の本物（`AgvLink`）と、上位との連携の窓口の本物（搬送の頼みの窓口 `HostWorkLinkService` か、セルとしての窓口 `HostCellLinkService`）は、組み立てが作って、渡す形（`HostWorkWindow`・`HostCellWindow`）に入れて渡します。
+- Gateway は、相手の Contracts だけを参照します。交通整理の本物（`AgvLink`）と、上位との連携の窓口の本物（搬送の頼みの窓口 `HostWorkLinkService` か、セルとしての窓口 `HostCellLinkService`）は、組み立てが作って、渡す形（`HostWindow<TLink>`）に入れて渡します。
 - 上位との連携は、通信の形（JSON、HTTP）を知りません。上位へ報告を送るポート（`IHostReportSink`）は上位との連携が持ち、本物（`HttpHostReportSink`）を Gateway が実装します。
 - 待つ時間は `TimeProvider` で測ります。上位への通信には、待つ時間（`External:CallTimeout`）と `CancellationToken` を付けます。
 
@@ -190,11 +190,6 @@ classDiagram
         KeyHeader キーのヘッダーの名前（X-FlowHub-Key）
         MapHostEndpoints(endpoints, works, cell, consumables, key, alerts)$
     }
-    class HostConsumableWindow {
-        <<消耗品のスタンダードの窓口を渡す形>>
-        NotLinked 連携していない$
-        LinkedTo(IHostConsumableLink)$
-    }
     class HostConsumableEndpoints {
         <<HTTP の窓口。/host/consumables の下>>
         MapConsumableEndpoints(group, consumables, alerts)$
@@ -217,15 +212,10 @@ classDiagram
         ReportTakenOutAsync
         Transports・ContainerLocations
     }
-    class HostWorkWindow {
-        <<搬送の頼みの窓口を渡す形>>
+    class HostWindow~TLink~ {
+        <<上位との連携の窓口を渡す形>>
         NotLinked 連携していない$
-        LinkedTo(IHostWorkLink)$
-    }
-    class HostCellWindow {
-        <<セルとしての窓口を渡す形>>
-        NotLinked セルとしての窓口は、ない$
-        LinkedTo(IHostCellLink)$
+        LinkedTo(link)$
     }
     class HostCellEndpoints {
         <<HTTP の窓口。/host/cell の下>>
@@ -327,24 +317,22 @@ classDiagram
     AgvReport <|-- AgvBatteryReport
     AgvBatteryReport --> AgvChargingReport
     HostEndpoints --> HostAccessKey
-    HostEndpoints --> HostWorkWindow
+    HostEndpoints --> HostWindow
     HostEndpoints --> HostMessages
     HostEndpoints --> IGatewayAlerts
-    HostWorkWindow --> IHostWorkLink
+    HostWindow --> IHostWorkLink
     HttpHostReportSink --> HostMessages
-    HostEndpoints --> HostCellWindow
     HostEndpoints --> HostCellEndpoints : /host/cell の下に登録する
-    HostCellEndpoints --> HostCellWindow
+    HostCellEndpoints --> HostWindow
     HostCellEndpoints --> HostCellMessages
     HostCellEndpoints --> IGatewayAlerts
-    HostCellWindow --> IHostCellLink
+    HostWindow --> IHostCellLink
     HostCellMessages ..> HostMessages : 読み方の部品、AGV の一覧、所在
     HostMessages ..> HostCellMessages : 報告の中の、断るわけの名前
-    HostEndpoints --> HostConsumableWindow
     HostEndpoints --> HostConsumableEndpoints : /host/consumables の下に登録する
-    HostConsumableEndpoints --> HostConsumableWindow
+    HostConsumableEndpoints --> HostWindow
     HostConsumableEndpoints --> HostConsumableMessages
-    HostConsumableWindow --> IHostConsumableLink
+    HostWindow --> IHostConsumableLink
     HostConsumableMessages ..> HostMessages : 読み方の部品、置き場所、進み具合
     HttpHostReportSink --> HostConsumableMessages : 入れ物の報告
 ```
@@ -482,10 +470,11 @@ classDiagram
 | `Agv/AgvMessages.cs` | `AgvMessages`（`internal`） | JSON と、交通整理の公開の形との読み書き。副作用のない関数だけ |
 | `Agv/AgvEndpointOptions.cs` | `AgvEndpointOptions`（`public`） | 窓口の設定 |
 | `IGatewayAlerts.cs` | `IGatewayAlerts`（`public`） | 受け付けなかった通信を知らせる口。実装は FlowHub.Api の `GatewayAlerts` |
-| `HostSystem/HostEndpoints.cs` | `HostEndpoints`・`HostWorkWindow`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。`HostWorkWindow` は、搬送の頼みの窓口を渡す形（連携していなければ `NotLinked`） |
-| `HostSystem/HostCellEndpoints.cs` | `HostCellWindow`（`public`）・`HostCellEndpoints`（`internal`） | セルとしての窓口の HTTP の口（`MapCellEndpoints`。`MapHostEndpoints` が `/host/cell` の下に登録する）。`HostCellWindow` は、セルとしての窓口を渡す形（上位とつなぐインテグレーテッドでなければ `NotLinked`） |
+| `HostSystem/HostEndpoints.cs` | `HostEndpoints`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。`HostWorkWindow` は、搬送の頼みの窓口を渡す形（連携していなければ `NotLinked`） |
+| `HostSystem/HostWindow.cs` | `HostWindow<TLink>`・`HostWindow`（`public`） | 上位との連携の窓口（ワーク、セル、消耗品）を渡す形。つないでいなければ `NotLinked`、つないでいれば `LinkedTo` |
+| `HostSystem/HostCellEndpoints.cs` | `HostCellEndpoints`（`internal`） | セルとしての窓口の HTTP の口（`MapCellEndpoints`。`MapHostEndpoints` が `/host/cell` の下に登録する）。上位とつなぐインテグレーテッドでなければ、窓口は `NotLinked` |
 | `HostSystem/HostCellMessages.cs` | `HostCellMessages`・`HostPriorityChange`（`internal`） | セルとしての窓口の JSON と、上位との連携の公開の形との読み書き（指定、取り消し、優先度の変更、答え、結果、問い合わせの答え、断るわけの名前）。名前（ワークの ID、レシピ、サイズ）が 100 文字を超えたら、読めない頼み。副作用のない関数だけ |
-| `HostSystem/HostConsumableEndpoints.cs` | `HostConsumableWindow`（`public`）・`HostConsumableEndpoints`（`internal`） | 消耗品のスタンダードの HTTP の口（`MapConsumableEndpoints`。`MapHostEndpoints` が `/host/consumables` の下に登録する）。`HostConsumableWindow` は、消耗品の窓口を渡す形（消耗品がインテグレーテッドなら `NotLinked`） |
+| `HostSystem/HostConsumableEndpoints.cs` | `HostConsumableEndpoints`（`internal`） | 消耗品のスタンダードの HTTP の口（`MapConsumableEndpoints`。`MapHostEndpoints` が `/host/consumables` の下に登録する）。消耗品がインテグレーテッドなら、窓口は `NotLinked` |
 | `HostSystem/HostConsumableMessages.cs` | `HostConsumableMessages`（`internal`） | 入れ物の頼み（`containerId`、`kind`、ステーションか装置の置き場所）、答え（断るわけの2つを入れ物の言葉に読み替える）、外へ出た知らせ、問い合わせの答え、入れ物の報告（`transportProgress`・`containerLocation`・`idMismatch` に入れ物の ID を添える）の読み書き。副作用のない関数だけ |
 | `HostSystem/HostAccessKey.cs` | `HostAccessKey`（`public`） | 窓口を守るキー。時間が一定の比較（`CryptographicOperations.FixedTimeEquals`。長さをそろえるため、ハッシュ同士を比べる）。文字に直しても中身を出さない |
 | `HostSystem/HostMessages.cs` | `HostMessages`（`internal`） | JSON と、上位との連携の公開の形との読み書き。外から来た値を、値の型に変換して確かめる。副作用のない関数だけ。報告の JSON（`Report`）は、セルとしての報告の種類も書く |
@@ -537,7 +526,7 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
 
 - `Traffic:AgvEndpoints:CommandWait`：コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間。
 - `HostLink:ApiKey`：上位からの窓口を守るキー（ヘッダー `X-FlowHub-Key`）。`HostLink:HostUrl`：報告と確かめを送る先（`HttpHostReportSink`）。上位の返事を待つ時間は `External:CallTimeout`。
-- `HostLink:WorkHost`：`Linked` のときだけ、組み立てが、セルとしての窓口を渡す（`HostCellWindow.LinkedTo`）。
+- `HostLink:WorkHost`：`Linked` のときだけ、組み立てが、セルとしての窓口を渡す（`HostWindow.LinkedTo`）。
 
 ## テスト
 

@@ -34,14 +34,14 @@ internal sealed class HostEndpointHost : IAsyncDisposable
     public HttpClient Client { get; }
 
     /// <summary>搬送の頼みの窓口だけを渡して始める（セルとしての窓口は、ない）。</summary>
-    public static Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostAccessKey key, IGatewayAlerts alerts) =>
-        StartAsync(works, HostCellWindow.NotLinked, key, alerts);
+    public static Task<HostEndpointHost> StartAsync(HostWindow<IHostWorkLink> works, HostAccessKey key, IGatewayAlerts alerts) =>
+        StartAsync(works, HostWindow.NotLinked<IHostCellLink>(), key, alerts);
 
     /// <summary>搬送の頼みの窓口とセルとしての窓口を渡して始める（消耗品の搬送の頼みの窓口は、ない）。</summary>
-    public static Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostCellWindow cell, HostAccessKey key, IGatewayAlerts alerts) =>
-        StartAsync(works, cell, HostConsumableWindow.NotLinked, key, alerts);
+    public static Task<HostEndpointHost> StartAsync(HostWindow<IHostWorkLink> works, HostWindow<IHostCellLink> cell, HostAccessKey key, IGatewayAlerts alerts) =>
+        StartAsync(works, cell, HostWindow.NotLinked<IHostConsumableLink>(), key, alerts);
 
-    public static async Task<HostEndpointHost> StartAsync(HostWorkWindow works, HostCellWindow cell, HostConsumableWindow consumables, HostAccessKey key, IGatewayAlerts alerts)
+    public static async Task<HostEndpointHost> StartAsync(HostWindow<IHostWorkLink> works, HostWindow<IHostCellLink> cell, HostWindow<IHostConsumableLink> consumables, HostAccessKey key, IGatewayAlerts alerts)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");

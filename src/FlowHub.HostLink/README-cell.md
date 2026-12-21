@@ -31,7 +31,6 @@ flowchart LR
         Service["Application<br/>HostCellLinkService（入庫の指定、指定の取り消し、<br/>優先度の変更、運転のスタートと停止、問い合わせ、<br/>画面からの指定、入庫の知らせ、<br/>イベントを報告にする）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostCellSubscriptions"]
         Domain["Domain<br/>HostDesignation（受けた指定の覚え）、<br/>HostDesignationRules（指定と取り消しの判断）、<br/>HostOperationRules（だれが止めたか）、<br/>HostCellReports（出来事をセルとしての報告にする）、<br/>HostReportQueue・HostEventReports（搬送の頼みの窓口と同じ）"]
         Repo["Infrastructure<br/>DbHostDesignationRepository、DbHostReportRepository、<br/>HostLinkDatabase.OpenCellAsync（入り口）"]
-        Entry["直下<br/>InMemoryHostLink.CreateCellAsync<br/>（DB を使わない窓口を作る）"]
     end
 
     Works["FlowHub.Works.Contracts<br/>（IWorkLedger：記録を読む、指定する、<br/>指定を取り消す、優先度を変える。<br/>IWorkSettings：入庫の指定をするもと、<br/>レシピ、サイズ、装置のワークの設定）"]

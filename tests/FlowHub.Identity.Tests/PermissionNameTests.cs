@@ -1,6 +1,6 @@
 ﻿using System.Reflection;
+using System.Text.Json;
 using FlowHub.Identity.Contracts;
-using FlowHub.Identity.Domain;
 
 namespace FlowHub.Identity.Tests;
 
@@ -13,11 +13,9 @@ public class PermissionNameTests
             .ToDictionary(f => f.Name, f => (string)f.GetRawConstantValue()!);
 
     [Fact]
-    public void 定数はパーミッションの一覧と過不足なく合う()
+    public void 値は定数の名前の先頭を小文字にしたもの()
     {
-        var expected = Enum.GetValues<Permission>().ToDictionary(p => p.ToString(), PermissionNames.Name);
-
-        Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), Constants().OrderBy(p => p.Key, StringComparer.Ordinal));
+        Assert.All(Constants(), c => Assert.Equal(JsonNamingPolicy.CamelCase.ConvertName(c.Key), c.Value));
     }
 
     [Fact]

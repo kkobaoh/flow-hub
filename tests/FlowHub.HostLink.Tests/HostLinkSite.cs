@@ -93,6 +93,8 @@ internal sealed class HostLinkSite : IDisposable
     /// <summary>ワークの搬送のモード（スタンダードかコネクテッド）。</summary>
     public HostLinkMode Mode { get; }
 
+    private HostReportBook? _book;
+
     /// <summary>上位との連携の窓口。</summary>
     public HostWorkLinkService Link { get; private set; } = null!;
 
@@ -140,9 +142,10 @@ internal sealed class HostLinkSite : IDisposable
     /// <summary>上位との連携の窓口を開く（残してある頼みと報告を読む）。</summary>
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
-        var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, Heard, Processes, book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
+        _book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
+        Link = new HostWorkLinkService(Commands, Heard, Processes, _book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
         HostLinkSubscriptions.Register(_subscriptions, Link);
+        await _book.LoadAsync(cancellationToken); // 本物の組み立てと同じく、帳面は窓口より先に読み、窓口のあとで閉じる
         await Link.LoadAsync(cancellationToken);
     }
 
@@ -193,6 +196,7 @@ internal sealed class HostLinkSite : IDisposable
     public void Dispose()
     {
         Link.Dispose();
+        _book?.Dispose();
         foreach (var owned in _owned)
         {
             owned.Dispose();
