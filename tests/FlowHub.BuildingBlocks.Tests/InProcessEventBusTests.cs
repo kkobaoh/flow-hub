@@ -411,6 +411,45 @@ public class InProcessEventBusTests
     // ---- メタデータ ----
 
     [Fact]
+    public void 固めたあとは購読を足せない()
+    {
+        var subscriptions = new EventSubscriptions();
+        var log = new List<string>();
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "first"));
+
+        subscriptions.Freeze(); // 起動を終えた（登録は起動のときだけ。R13。2026-12-21）
+
+        Assert.True(subscriptions.IsFrozen);
+        Assert.Throws<InvalidOperationException>(() => subscriptions.Subscribe(() => new Recorder<OtherHappened>(log, "late")));
+        Assert.Equal([typeof(SomethingHappened)], subscriptions.SubscribedEventTypes);
+    }
+
+    [Fact]
+    public async Task 届ける側の口からためたイベントを届ける()
+    {
+        var subscriptions = new EventSubscriptions();
+        var log = new List<string>();
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "a"));
+        var bus = new InProcessEventBus(subscriptions);
+
+        await bus.PublishAsync(new SomethingHappened(EventMetadata.Start("x", new FakeTimeProvider(Now)), "one"), CancellationToken.None);
+        var idleBefore = await DeliverAsync(bus); // 組み立ては、届ける側の口だけを知る（アウトボックスに替えられるように）
+
+        Assert.False(idleBefore);
+        Assert.True(bus.IsIdle);
+        Assert.Single(log);
+    }
+
+    /// <summary>届ける側の口だけで届ける。届ける前に手が空いていたかを返す。</summary>
+    private static async Task<bool> DeliverAsync<TDelivery>(TDelivery delivery)
+        where TDelivery : IEventDelivery
+    {
+        var idle = delivery.IsIdle;
+        await delivery.FlushAsync(CancellationToken.None);
+        return idle;
+    }
+
+    [Fact]
     public void 流れの始まりのイベントはきっかけを持たない()
     {
         var metadata = EventMetadata.Start("transport-1", new FakeTimeProvider(Now));

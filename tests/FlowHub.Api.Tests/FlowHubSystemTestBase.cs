@@ -302,7 +302,7 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
     private protected static async Task SettleAsync(FlowHubSystem system)
     {
         await system.AfterWorkAsync(Token);
-        Assert.True(await TestWait.EventuallyAsync(() => system.Events.IsIdle), "イベントを届け終えませんでした。");
+        Assert.True(await TestWait.EventuallyAsync(() => system.Delivery.IsIdle), "イベントを届け終えませんでした。");
     }
 
     /// <summary>設定の保存の口なら、今のタブの版（設定の保存の口でなければ null）。</summary>

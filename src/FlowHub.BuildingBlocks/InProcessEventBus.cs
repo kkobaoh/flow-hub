@@ -15,10 +15,27 @@ public sealed class EventSubscriptions
 {
     private readonly Lock _adding = new();
     private volatile Registration[] _handlers = [];
+    private volatile bool _frozen;
+
+    /// <summary>固めたか（起動を終えて、もう購読を足せないか）。</summary>
+    public bool IsFrozen => _frozen;
 
     /// <summary>
-    /// イベントの購読を登録する。届けるときに、そのつどハンドラーを作る。
+    /// 購読の登録を固める（起動を終えたら、組み立てが呼ぶ）。このあと <see cref="Subscribe{TEvent}"/> を呼ぶと例外にする
+    /// （登録は起動のときだけ。届けている途中に一覧が変わらないように。R13。2026-12-21）。
     /// </summary>
+    public void Freeze()
+    {
+        lock (_adding)
+        {
+            _frozen = true;
+        }
+    }
+
+    /// <summary>
+    /// イベントの購読を登録する。届けるときに、そのつどハンドラーを作る。起動のときだけ呼ぶ。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">固めたあと（起動を終えたあと）に呼んだとき。</exception>
     public void Subscribe<TEvent>(Func<IEventSubscriber<TEvent>> createHandler)
         where TEvent : IIntegrationEvent
     {
@@ -33,6 +50,11 @@ public sealed class EventSubscriptions
         });
         lock (_adding)
         {
+            if (_frozen)
+            {
+                throw new InvalidOperationException($"起動を終えたあとは、購読を足せません（{typeof(TEvent).Name}）。足したい購読は、起動の口に渡してください。");
+            }
+
             _handlers = [.. _handlers, registration];
         }
     }
@@ -64,7 +86,7 @@ public sealed class EventSubscriptions
 /// 届けている途中に呼ばれた FlushAsync は何もせずに戻る（そのあいだに公開されたイベントは、届けている側が続けて届ける）。
 /// </para>
 /// </remarks>
-public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEventPublisher
+public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEventPublisher, IEventDelivery
 {
     /// <summary>イベントを届けるときのトレースの発生元。</summary>
     public static readonly ActivitySource ActivitySource = new("FlowHub.Events");

@@ -17,11 +17,14 @@
 | `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
 | `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |
 | `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドが届けている途中に足されることがあるので、一覧は足すたびに作り直した写しで持ちます。届ける側は、そのイベントを届けはじめたときの写しを使い、足した購読には次のイベントから届きます（2026-12-18。それまでは、届けている途中に足すと「一覧が変わった」の例外で届けるのが失敗した）。 |
-| `InProcessEventBus` | `InProcessEventBus.cs` | `IEventPublisher` の実装。公開したイベントをためて、`FlushAsync` で届けます。 |
+| `IEventDelivery` | `IEventDelivery.cs` | イベントを届ける側の口（`FlushAsync`・`IsIdle`）。組み立てが後始末で使う（2026-12-21）。 |
+| `InProcessEventBus` | `InProcessEventBus.cs` | `IEventPublisher` と `IEventDelivery` の実装。公開したイベントをためて、`FlushAsync` で届けます。 |
 | `EventDeliveryException`、`EventHandlingFailure` | `EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
 
 - `EventMetadata` は、2つの作り方だけを使います。流れの始まりは `EventMetadata.Start(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CausedBy(cause, timeProvider)` です。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
 - `EventSubscriptions.Subscribe` には、ハンドラーを作る関数を渡します。ハンドラーは、届けるたびに作ります。
+- **購読の登録は起動のときだけです。** 組み立てを終えたら `Freeze` で固め、そのあとの `Subscribe` は例外にします（届けている途中に一覧が変わらないように。R13。2026-12-21）。
+- 届ける側の口は `IEventDelivery`（`FlushAsync`・`IsIdle`）で、公開する側の口（`IEventPublisher`）と分けています。組み立ては、届ける側の口だけを使います（失われないアウトボックス方式に替えるときは、この口の実装を差し替える。R13。2026-12-21）。
 
 ## システム構成
 
@@ -105,7 +108,13 @@ classDiagram
     }
     class EventSubscriptions {
         Subscribe(createHandler)
+        Freeze()
         SubscribedEventTypes
+    }
+    class IEventDelivery {
+        <<interface>>
+        FlushAsync()
+        IsIdle
     }
     class InProcessEventBus {
         <<ためて、あとで届ける>>
@@ -126,6 +135,7 @@ classDiagram
 
     IIntegrationEvent --> EventMetadata
     InProcessEventBus ..|> IEventPublisher
+    InProcessEventBus ..|> IEventDelivery
     InProcessEventBus --> EventSubscriptions
     InProcessEventBus ..> EventDeliveryException : 失敗をまとめて投げる
     EventDeliveryException "1" *-- "*" EventHandlingFailure

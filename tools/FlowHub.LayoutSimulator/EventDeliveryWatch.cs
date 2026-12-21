@@ -1,5 +1,6 @@
 using System.Reflection;
 using FlowHub.Api.Composition;
+using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 
 namespace FlowHub.LayoutSimulator;
@@ -19,14 +20,16 @@ internal sealed class EventDeliveryWatch
     /// <summary>目印が届くのを待つ、実時間の上限（届ける側が止まったときに、流すのを止めないため）。</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
-    private readonly FlowHubSystem _system;
+    private FlowHubSystem? _system;
     private long _delivered;
     private TaskCompletionSource<long>? _mark;
 
-    public EventDeliveryWatch(FlowHubSystem system)
+    /// <summary>
+    /// すべての種類のイベントと目印の購読を登録する（起動の口で呼ぶ。登録は起動のときだけ。2026-12-21）。
+    /// </summary>
+    public void Subscribe(EventSubscriptions subscriptions)
     {
-        ArgumentNullException.ThrowIfNull(system);
-        _system = system;
+        ArgumentNullException.ThrowIfNull(subscriptions);
         var count = typeof(EventDeliveryWatch).GetMethod(nameof(Count), BindingFlags.Instance | BindingFlags.NonPublic)!;
         var assemblies = typeof(FlowHubSystem).Assembly.GetReferencedAssemblies()
             .Where(name => name.Name is { } assembly && assembly.StartsWith("FlowHub.", StringComparison.Ordinal))
@@ -34,11 +37,14 @@ internal sealed class EventDeliveryWatch
             .Append(typeof(FlowHubSystem).Assembly);
         foreach (var type in assemblies.SelectMany(assembly => assembly.GetTypes()).Where(type => type is { IsAbstract: false, IsGenericTypeDefinition: false } && typeof(IIntegrationEvent).IsAssignableFrom(type)))
         {
-            count.MakeGenericMethod(type).Invoke(this, null);
+            count.MakeGenericMethod(type).Invoke(this, [subscriptions]);
         }
 
-        system.Subscribe(() => new Listener<DeliveryMark>(_ => Volatile.Read(ref _mark)?.TrySetResult(Interlocked.Read(ref _delivered))));
+        subscriptions.Subscribe(() => new Listener<DeliveryMark>(_ => Volatile.Read(ref _mark)?.TrySetResult(Interlocked.Read(ref _delivered))));
     }
+
+    /// <summary>見張る組み立てをつなぐ（起動のあとで呼ぶ）。</summary>
+    public void Attach(FlowHubSystem system) => _system = system ?? throw new ArgumentNullException(nameof(system));
 
     /// <summary>ためたイベントを、すべて届け終えるまで待つ。</summary>
     public async Task WhenDeliveredAsync(CancellationToken cancellationToken)
@@ -48,8 +54,9 @@ internal sealed class EventDeliveryWatch
         {
             var mark = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
             Volatile.Write(ref _mark, mark);
-            await _system.Events.PublishAsync(new DeliveryMark(EventMetadata.Start("delivery-mark", TimeProvider.System)), cancellationToken).ConfigureAwait(false);
-            await _system.AfterWorkAsync(cancellationToken).ConfigureAwait(false);
+            var system = _system ?? throw new InvalidOperationException("見張る組み立てを、まだつないでいません。");
+            await system.Events.PublishAsync(new DeliveryMark(EventMetadata.Start("delivery-mark", TimeProvider.System)), cancellationToken).ConfigureAwait(false);
+            await system.AfterWorkAsync(cancellationToken).ConfigureAwait(false);
             var delivered = await mark.Task.WaitAsync(Limit, cancellationToken).ConfigureAwait(false);
             if (delivered == before)
             {
@@ -60,8 +67,8 @@ internal sealed class EventDeliveryWatch
         }
     }
 
-    private void Count<TEvent>()
-        where TEvent : IIntegrationEvent => _system.Subscribe(() => new Listener<TEvent>(_ => Interlocked.Increment(ref _delivered)));
+    private void Count<TEvent>(EventSubscriptions subscriptions)
+        where TEvent : IIntegrationEvent => subscriptions.Subscribe(() => new Listener<TEvent>(_ => Interlocked.Increment(ref _delivered)));
 
     /// <summary>目印のイベント（だれにも意味がない。届いた順を知るためだけに出す）。</summary>
     private sealed record DeliveryMark(EventMetadata Metadata) : IIntegrationEvent;

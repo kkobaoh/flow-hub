@@ -2,6 +2,7 @@ using System.Net;
 using FlowHub.Api.Composition;
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
+using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Infrastructure;
@@ -64,7 +65,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         await consumables.AddDeviceAsync(new DeviceLayout(Aa1, D, [], PlatePlaces: 2), Token);
     }
 
-    private async Task<FlowHubSystem> StartAsync(string? workMode, string? consumableMode)
+    private async Task<FlowHubSystem> StartAsync(string? workMode, string? consumableMode, Action<EventSubscriptions>? subscribe = null)
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
@@ -73,7 +74,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         configuration["HostLink:WorkMode"] = workMode;
         configuration["HostLink:ConsumableMode"] = consumableMode;
         configuration["Simulator:UseHost"] = "true"; // 上位の代わりに、仮の上位が報告を受ける（上位の URL とキーは要らない）
-        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, subscribe ?? (_ => { }), Token);
         return _system;
     }
 
@@ -247,10 +248,9 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         // 上のテストがたまに落ちたわけ（2026-12-20 に調べた）：上位への報告やタイマーなどの裏の処理が届けている途中だと、後始末はすぐ戻るので、
         // 戻った直後に読むと、まだ知らせが出ていない。届け終えるまで待てば（SettleAsync）出る
         await SeedSiteAsync();
-        var system = await StartAsync(workMode: null, consumableMode: "Standard");
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        system.Subscribe(() => new BlockingBackground(started, release.Task));
+        var system = await StartAsync(workMode: null, consumableMode: "Standard", s => s.Subscribe(() => new BlockingBackground(started, release.Task))); // 登録は起動のときだけ
         await system.Events.PublishAsync(new BackgroundHappened(EventMetadata.Start("background", TimeProvider.System)), Token);
         var background = Task.Run(() => system.AfterWorkAsync(Token), Token);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);

@@ -65,7 +65,6 @@ internal sealed partial class FlowHubSystem : IDisposable
     private volatile ScreenFeed? _screen;
     private readonly ILogger _logger;
     private HistoryPurger? _historyPurger;
-    private EventSubscriptions? _subscriptions;
     private IExternalPartners? _partners;
     private TransferDesk? _transferDesk;
 
@@ -106,6 +105,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         SettingsRevisions = new SettingsRevisions(logger);
         Fleet = fleet;
         Events = events;
+        Delivery = events;
         Traffic = traffic;
         Dispatching = dispatching;
         Consumables = consumables;
@@ -126,6 +126,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     }
 
     public InProcessEventBus Events { get; }
+
+    /// <summary>
+    /// イベントを届ける側の口（後始末で届ける。手が空いたかも、ここで読む）。公開する側の口（<see cref="Events"/>）とは分ける。
+    /// アウトボックスに替えるときは、ここを差し替える（R13。2026-12-21）。
+    /// </summary>
+    public IEventDelivery Delivery { get; }
 
     public TrafficService Traffic { get; }
 
@@ -177,7 +183,16 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// </summary>
     /// <remarks>外の相手は、仮の相手の組（<see cref="SimulatedPartners"/>）にする。</remarks>
     public static Task<FlowHubSystem> StartAsync(
-        FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+        FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, CancellationToken cancellationToken) =>
+        StartAsync(settings, timeProvider, loggerFactory, _ => { }, cancellationToken);
+
+    /// <summary>
+    /// DB を開いて構成を読み、各コンテキストを組み立てて起動する。<paramref name="subscribe"/> で、足したいイベントの購読（構成を比べるシミュレーションの数え上げ、
+    /// テストの見張りなど）を登録する。購読の登録は起動のときだけで、起動を終えたら固める（あとから足すと例外。R13。2026-12-21）。
+    /// コンテキストの購読は、ここではなく、コンテキストごとの Subscriptions.cs に書く。
+    /// </summary>
+    public static Task<FlowHubSystem> StartAsync(
+        FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<EventSubscriptions> subscribe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -186,18 +201,20 @@ internal sealed partial class FlowHubSystem : IDisposable
         // コネクテッドでは、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる。
         // モードの設定が誤っているときは、このあとの確かめで起動を止めるので、仮の相手は作られない（ここでは、既定のインテグレーテッドを渡しておく）
         var workMode = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: var accepted } ? accepted : HostLinkMode.Integrated;
-        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, workMode), timeProvider, loggerFactory, cancellationToken);
+        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, workMode), timeProvider, loggerFactory, subscribe, cancellationToken);
     }
 
     /// <summary>
     /// DB を開いて構成を読み、各コンテキストを組み立てる。外の相手（装置・ステーション・上位システム・ワークの装置とローダー）は、渡した関数で作った組にする。
     /// </summary>
     /// <param name="createPartners">外の相手の組を作る（本物の通信ができたら、本物の組を作る関数に差し替える）。</param>
+    /// <param name="subscribe">足したいイベントの購読を登録する（起動のときだけ）。</param>
     internal static async Task<FlowHubSystem> StartAsync(
-        FlowHubSettings settings, Func<IExternalPartners> createPartners, TimeProvider timeProvider, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+        FlowHubSettings settings, Func<IExternalPartners> createPartners, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<EventSubscriptions> subscribe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(createPartners);
+        ArgumentNullException.ThrowIfNull(subscribe);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
 
@@ -355,12 +372,13 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
         ApiSubscriptions.RegisterPartners(subscriptions, partners);
+        subscribe(subscriptions);
+        subscriptions.Freeze(); // 登録は起動のときだけ（届けている途中に一覧が変わらないように。R13。2026-12-21）
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(
             events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, consumableHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
-        system._subscriptions = subscriptions;
         system._hostReporting = hostReporting;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
@@ -603,14 +621,6 @@ internal sealed partial class FlowHubSystem : IDisposable
         _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
 
     /// <summary>
-    /// 組み立てたあとに、イベントの購読を足す。構成を比べるシミュレーション（tools/FlowHub.LayoutSimulator）が、数字を集めるために使う。
-    /// コンテキストの購読は、ここではなく、コンテキストごとの Subscriptions.cs に書く。
-    /// </summary>
-    public void Subscribe<TEvent>(Func<IEventSubscriber<TEvent>> createHandler)
-        where TEvent : IIntegrationEvent =>
-        (_subscriptions ?? throw new InvalidOperationException("まだ組み立てていません。")).Subscribe(createHandler);
-
-    /// <summary>
     /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
     /// 時刻を手で進めるとき（早送りのシミュレーション）に、進めたあとで呼ぶ。
     /// </summary>
@@ -639,7 +649,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     private async Task DeliverAndPublishAsync(CancellationToken cancellationToken)
     {
-        await Events.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await Delivery.FlushAsync(cancellationToken).ConfigureAwait(false);
         if (_screen is { } screen)
         {
             await screen.PublishIfChangedAsync(cancellationToken).ConfigureAwait(false);

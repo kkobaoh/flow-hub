@@ -78,15 +78,31 @@ internal static class SimulationRun
                 InitialDataPath: initialData,
                 StartOnLaunch: true,
                 HasSetupPassword: true); // 画面は使わないが、起動の確かめを通すため
-            using var system = await FlowHubSystem.StartAsync(settings, clock, watching, cancellationToken).ConfigureAwait(false);
+            // 数え上げの購読は、起動の口で登録しておき、処理は数え上げの入れ物を作ってからつなぐ（登録は起動のときだけ。2026-12-21）
+            var completed = new EventTap<TransportCompleted>();
+            var canceled = new EventTap<TransportCanceled>();
+            var waitCycles = new EventTap<WaitCycleDetected>();
+            var escaped = new EventTap<AgvEscaped>();
+            using var system = await FlowHubSystem.StartAsync(
+                settings,
+                clock,
+                watching,
+                subscriptions =>
+                {
+                    completed.Subscribe(subscriptions);
+                    canceled.Subscribe(subscriptions);
+                    waitCycles.Subscribe(subscriptions);
+                    escaped.Subscribe(subscriptions);
+                },
+                cancellationToken).ConfigureAwait(false);
 
             var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
             var metrics = new RunMetrics(Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes));
-            system.Subscribe(() => new Listener<TransportCompleted>(e => metrics.Completed(e.Transport, clock.GetUtcNow())));
-            system.Subscribe(() => new Listener<TransportCanceled>(e => metrics.Canceled(e.Transport, clock.GetUtcNow())));
-            system.Subscribe(() => new Listener<WaitCycleDetected>(_ => metrics.WaitCycleDetected(clock.GetUtcNow())));
-            system.Subscribe(() => new Listener<AgvEscaped>(_ => metrics.Escaped(clock.GetUtcNow())));
+            completed.On(e => metrics.Completed(e.Transport, clock.GetUtcNow()));
+            canceled.On(e => metrics.Canceled(e.Transport, clock.GetUtcNow()));
+            waitCycles.On(_ => metrics.WaitCycleDetected(clock.GetUtcNow()));
+            escaped.On(_ => metrics.Escaped(clock.GetUtcNow()));
             var link = new AgvLink(system.Traffic);
             var agvs = new List<AgvBridge>();
             foreach (var placement in scenario.Agvs)
@@ -249,16 +265,5 @@ internal static class SimulationRun
             .Concat(system.WorkLedger.Reservations().Select(r => r.Acceptor).OfType<DeviceAcceptor>().Select(a => a.SerialNumber))
             .ToHashSet();
         return [.. system.WorkSettings.DeviceSettings().Select(s => s.Device).Where(device => !busy.Contains(device)).Select(device => device.Value).Order(StringComparer.Ordinal)];
-    }
-
-    /// <summary>イベントを受けて、数える側へ伝える。</summary>
-    private sealed class Listener<TEvent>(Action<TEvent> handle) : IEventSubscriber<TEvent>
-        where TEvent : IIntegrationEvent
-    {
-        public Task HandleAsync(TEvent integrationEvent, CancellationToken cancellationToken)
-        {
-            handle(integrationEvent);
-            return Task.CompletedTask;
-        }
     }
 }

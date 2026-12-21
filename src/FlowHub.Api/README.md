@@ -129,12 +129,12 @@ classDiagram
         HostReporting 報告の帳面（上位と連携するとき1つだけ開く）
         WorkSettings・WorkLedger・WorkTransfers
         Notices・Events・Fleet・MapPublisher
-        StartAsync(settings)$
-        StartAsync(settings, createPartners)$
+        StartAsync(settings, subscribe)$
+        StartAsync(settings, createPartners, subscribe)$
         AddScreenServices(services)$
         MapEndpoints(app)
         AfterWorkAsync()
-        Subscribe(createHandler)
+        Delivery
         WhenSimulatorIdleAsync()
     }
     class FlowHubSettings {
@@ -394,7 +394,8 @@ classDiagram
 
 構成を比べるシミュレーション（`tools/FlowHub.LayoutSimulator`）のための入り口も、`FlowHubSystem` にあります。
 
-- `Subscribe`：組み立てたあとに、数字を集める購読を足します。
+- `StartAsync` の `subscribe`：数字を集める購読などを、起動の口で足します。購読の登録は起動のときだけで、組み立てを終えたら固めます（`EventSubscriptions.Freeze`。あとから足すと例外。R13。2026-12-21）。起動のあとに作るもの（数え上げの入れ物）を使う購読は、起動の口で登録しておき、処理をあとでつなぎます（LayoutSimulator の `EventTap`）。
+- `Delivery`：イベントを届ける側の口（`IEventDelivery`）。後始末（`AfterWorkAsync`）は、ここから届けます。テストは、手が空いたか（`IsIdle`）もここで読みます。アウトボックスに替えるときは、ここを差し替えます。
 - `WhenSimulatorIdleAsync`：時刻を手で進めたあと、外の相手の組が通知し終えるまで待ちます。
 - `UseWorkEquipmentTimings`：ワークの加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にします（仮の相手の組のときだけ）。
 

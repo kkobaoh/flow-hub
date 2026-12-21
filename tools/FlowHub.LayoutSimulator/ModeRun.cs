@@ -89,12 +89,25 @@ internal static partial class ModeRun
 
             var gateway = new FloorGateway();
             ExternalPartnerTargets? targets = null;
+            // 判断の知らせの購読と、届け終えたかの見張りは、起動の口で登録しておき、処理はあとでつなぐ（登録は起動のときだけ。2026-12-21）
+            var prepositions = new EventTap<HostPrepositionChanged>();
+            var heldBack = new EventTap<HostTransportHeldBack>();
+            var released = new EventTap<HostTransportReleased>();
+            var deliveries = new EventDeliveryWatch();
             using var system = await FlowHubSystem.StartAsync(
                 settings,
                 () => new FloorPartners(SimulatedPartners.Create(settings.Simulator, clock, watching, mode), gateway, attached => targets = attached),
                 clock,
                 watching,
+                subscriptions =>
+                {
+                    prepositions.Subscribe(subscriptions);
+                    heldBack.Subscribe(subscriptions);
+                    released.Subscribe(subscriptions);
+                    deliveries.Subscribe(subscriptions);
+                },
                 cancellationToken).ConfigureAwait(false);
+            deliveries.Attach(system);
             var linked = system.WorkHostLink as WorkHostLinkPart.Linked ?? throw new InvalidOperationException("上位との連携を組み込めていません。");
             var simulatedHost = linked.SimulatedHost;
 
@@ -107,18 +120,17 @@ internal static partial class ModeRun
 
             // コネクテッドの判断の知らせ（裏のスレッドからも届くので、ためておいて、流す側のスレッドで数える）
             var heard = new ConcurrentQueue<Action>();
-            system.Subscribe(() => new Listener<HostPrepositionChanged>(e => Hear(heard, clock, e, metrics)));
-            system.Subscribe(() => new Listener<HostTransportHeldBack>(e =>
+            prepositions.On(e => Hear(heard, clock, e, metrics));
+            heldBack.On(e =>
             {
                 var at = clock.GetUtcNow();
                 heard.Enqueue(() => metrics.HeldBack(e.Command.Value, at));
-            }));
-            system.Subscribe(() => new Listener<HostTransportReleased>(e =>
+            });
+            released.On(e =>
             {
                 var at = clock.GetUtcNow();
                 heard.Enqueue(() => metrics.Released(e.Command.Value, at, e.Basis == HostReleaseBasis.HoldLimitPassed));
-            }));
-            var deliveries = new EventDeliveryWatch(system);
+            });
 
             var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
@@ -389,17 +401,6 @@ internal static partial class ModeRun
         {
             public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) =>
                 (contents is WorkTransferContents ? works : others).GrantTransferAsync(partner, transport, side, contents, cancellationToken);
-        }
-    }
-
-    /// <summary>イベントを受けて、数える側へ伝える。</summary>
-    private sealed class Listener<TEvent>(Action<TEvent> handle) : IEventSubscriber<TEvent>
-        where TEvent : IIntegrationEvent
-    {
-        public Task HandleAsync(TEvent integrationEvent, CancellationToken cancellationToken)
-        {
-            handle(integrationEvent);
-            return Task.CompletedTask;
         }
     }
 }

@@ -74,8 +74,10 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     private readonly List<AgvBridge> _bridges = [];
     private readonly AgvLink _link;
     private readonly EventDeliveryWatch _deliveries;
+    private readonly HoldGate _hold;
 
-    private WorkHostLinkSite(string directory, ILoggerFactory loggers, WatchingLoggerFactory watching, ErrorWatch errors, VirtualClock clock, FlowHubSystem system)
+    private WorkHostLinkSite(
+        string directory, ILoggerFactory loggers, WatchingLoggerFactory watching, ErrorWatch errors, VirtualClock clock, FlowHubSystem system, EventDeliveryWatch deliveries, HoldGate hold)
     {
         _directory = directory;
         _loggers = loggers;
@@ -84,7 +86,8 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         Clock = clock;
         Server = system;
         _link = new AgvLink(system.Traffic);
-        _deliveries = new EventDeliveryWatch(system);
+        _deliveries = deliveries;
+        _hold = hold;
     }
 
     public VirtualClock Clock { get; }
@@ -234,8 +237,21 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         var logs = new RecordedLogs();
         var loggers = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Information).AddProvider(logs));
         var watching = new WatchingLoggerFactory(loggers, errors);
-        var system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, directory), clock, watching, Token);
-        return new WorkHostLinkSite(directory, loggers, watching, errors, clock, system) { Logs = logs };
+        // 届け終えたかの見張りと、届けるのを止める目印の購読は、起動の口で登録する（登録は起動のときだけ。2026-12-21）
+        var deliveries = new EventDeliveryWatch();
+        var hold = new HoldGate();
+        var system = await FlowHubSystem.StartAsync(
+            FlowHubSettings.Read(configuration, directory),
+            clock,
+            watching,
+            subscriptions =>
+            {
+                deliveries.Subscribe(subscriptions);
+                subscriptions.Subscribe(() => new HoldingListener(hold));
+            },
+            Token);
+        deliveries.Attach(system);
+        return new WorkHostLinkSite(directory, loggers, watching, errors, clock, system, deliveries, hold) { Logs = logs };
     }
 
     /// <param name="cell">インテグレーテッドで上位とつなぐ現場か（LD0003 の代わりに装置 AB0001 を置き、レシピとサイズを登録して、入庫の指定をするもとを「上位」にする）。</param>
@@ -456,7 +472,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         var mark = new DeliveryHold(EventMetadata.Start("delivery-hold", Clock));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Server.Subscribe(() => new HoldingListener(mark, entered, release.Task));
+        _hold.Arm(mark, entered, release.Task);
         await Server.Events.PublishAsync(mark, Token);
         var delivering = Server.AfterWorkAsync(Token); // 目印を届けている途中で、待ったまま戻る
         await entered.Task.WaitAsync(Token);
@@ -497,17 +513,29 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     private sealed record DeliveryHold(EventMetadata Metadata) : IIntegrationEvent;
 
     /// <summary>決めた目印のイベントを受けたら、放されるまで待つ。</summary>
-    private sealed class HoldingListener(DeliveryHold mark, TaskCompletionSource entered, Task release) : IEventSubscriber<DeliveryHold>
+    /// <summary>届けるのを止める目印（<see cref="HoldEventDeliveryAsync"/> が、止めるたびに新しく構える）。</summary>
+    private sealed class HoldGate
+    {
+        private volatile Armed? _armed;
+
+        public void Arm(DeliveryHold mark, TaskCompletionSource entered, Task release) => _armed = new Armed(mark, entered, release);
+
+        public Armed? Current => _armed;
+
+        public sealed record Armed(DeliveryHold Mark, TaskCompletionSource Entered, Task Release);
+    }
+
+    private sealed class HoldingListener(HoldGate gate) : IEventSubscriber<DeliveryHold>
     {
         public async Task HandleAsync(DeliveryHold integrationEvent, CancellationToken cancellationToken)
         {
-            if (!ReferenceEquals(integrationEvent, mark))
+            if (gate.Current is not { } armed || !ReferenceEquals(integrationEvent, armed.Mark))
             {
                 return;
             }
 
-            entered.SetResult();
-            await release.WaitAsync(cancellationToken);
+            armed.Entered.SetResult();
+            await armed.Release.WaitAsync(cancellationToken);
         }
     }
 
