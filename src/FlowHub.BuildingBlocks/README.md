@@ -13,7 +13,7 @@
 | 型 | 場所 | 役割 |
 |---|---|---|
 | `IIntegrationEvent` | `Contracts/Events.cs` | コンテキストの間でやり取りするイベント。`Metadata` を持ちます。イベントそのもの（過去形の名前の `record`）は、公開する側のコンテキストの Contracts に置きます。 |
-| `EventMetadata` | `Contracts/Events.cs` | イベントの ID（`EventId`）、一連の流れの ID（`CorrelationId`）、直接のきっかけの ID（`CausationId`）、起きた時刻（`OccurredAt`）。 |
+| `EventMetadata` | `Contracts/Events.cs` | イベントの ID（`EventId`。起きた時刻の順に並ぶ GUID v7。時刻は渡した `TimeProvider` から取る。2026-12-21）、一連の流れの ID（`CorrelationId`）、直接のきっかけの ID（`CausationId`）、起きた時刻（`OccurredAt`）。 |
 | `CorrelationIds` | `Contracts/CorrelationIds.cs` | 一連の流れの ID の書き方（`Of("transport", id)` → `transport:12`）。「流れの名前:鍵:鍵…」の形をここにだけ置き、流れの名前は使う側のコンテキストが決めます（2026-12-21）。 |
 | `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
 | `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |

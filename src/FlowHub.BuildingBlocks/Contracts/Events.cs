@@ -11,7 +11,7 @@ public interface IIntegrationEvent
 /// <summary>
 /// イベントのメタデータ。ログやトレースで、一連の流れと因果をたどるために使う。
 /// </summary>
-/// <param name="EventId">そのイベント自身の ID。</param>
+/// <param name="EventId">そのイベント自身の ID。起きた時刻の順に並ぶ GUID v7（時刻は渡した <see cref="TimeProvider"/> から取る。2026-12-21）。</param>
 /// <param name="CorrelationId">一連の流れの ID（例：搬送 ID）。</param>
 /// <param name="CausationId">直接のきっかけになったイベントの ID。流れの始まりなら null。</param>
 /// <param name="OccurredAt">起きた時刻。</param>
@@ -25,7 +25,8 @@ public sealed record EventMetadata(Guid EventId, string CorrelationId, Guid? Cau
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        return new EventMetadata(Guid.NewGuid(), correlationId, null, timeProvider.GetUtcNow());
+        var now = timeProvider.GetUtcNow();
+        return new EventMetadata(Guid.CreateVersion7(now), correlationId, null, now);
     }
 
     /// <summary>
@@ -36,7 +37,8 @@ public sealed record EventMetadata(Guid EventId, string CorrelationId, Guid? Cau
         ArgumentNullException.ThrowIfNull(cause);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        return new EventMetadata(Guid.NewGuid(), cause.CorrelationId, cause.EventId, timeProvider.GetUtcNow());
+        var now = timeProvider.GetUtcNow();
+        return new EventMetadata(Guid.CreateVersion7(now), cause.CorrelationId, cause.EventId, now);
     }
 }
 
