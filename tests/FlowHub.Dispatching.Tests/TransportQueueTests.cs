@@ -40,6 +40,28 @@ public class TransportQueueTests
     }
 
     [Fact]
+    public void 搬送は1か所にだけ持ち割り当て待ちは段階から決まる()
+    {
+        var queue = new TransportQueue();
+        var first = queue.Add(Request("C-1", 10));
+        var second = queue.Add(Request("C-2", 20));
+
+        queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
+
+        Assert.Equal([second], queue.Waiting); // 割り当てた搬送は、段階が進んだので割り当て待ちではない
+        Assert.True(queue.TryGet(first.Id, out var found));
+        Assert.Same(first, found);
+        Assert.Equal([first, second], queue.All.OrderBy(t => t.Id.Value));
+
+        queue.Cancel(second.Id);
+        Assert.Empty(queue.Waiting);
+        Assert.True(queue.TryGet(second.Id, out _)); // 取りやめた搬送も、忘れるまでは持つ
+
+        queue.Forget(second.Id);
+        Assert.False(queue.TryGet(second.Id, out _));
+    }
+
+    [Fact]
     public void 必要時刻が早い搬送から割り当てる()
     {
         var queue = new TransportQueue();

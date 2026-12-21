@@ -26,7 +26,6 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
     /// <summary>次に付ける搬送の番号の保存場所（番号を付けるたびに、次の番号を残す）。</summary>
     private readonly ITransportNumberStore _transportNumbers;
-    private readonly Dictionary<TransportId, Transport> _transports = [];
     private readonly AgvLedger _agvs = new();
 
     /// <summary>運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ（わけが変わるか、割り当てるまで、もう知らせない）。</summary>
@@ -225,7 +224,6 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     {
         _transportNumbers.SaveNextTransportNumber(_queue.NextId + 1);
         var transport = _queue.Add(request);
-        _transports.Add(transport.Id, transport);
         return transport;
     }
 
@@ -246,7 +244,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             // 中断している搬送も、まだその AGV の搬送なので重なりに数える
-            if (_transports.Values.Any(t => t.Request.FromAgv == holder && t.Stage is not (TransportStage.Completed or TransportStage.Canceled)))
+            if (_queue.All.Any(t => t.Request.FromAgv == holder && t.Stage is not (TransportStage.Completed or TransportStage.Canceled)))
             {
                 throw new InvalidOperationException($"{holder} を搬送元にした搬送が、すでにあります。");
             }
@@ -295,7 +293,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            if (!_transports.TryGetValue(id, out var transport))
+            if (!_queue.TryGet(id, out var transport))
             {
                 await NoticeUnknownTransportAsync(id, UnknownTransportReport.Cancel, cancellationToken).ConfigureAwait(false);
                 return TransportCancelResult.UnknownTransport;
@@ -340,7 +338,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         TransportId id, Func<Transport, AgvView, InterruptedTransportOutcome> decide, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            var transport = _transports.TryGetValue(id, out var found)
+            var transport = _queue.TryGet(id, out var found)
                 ? found
                 : throw new InvalidOperationException($"搬送 {id} はありません。");
             if (transport.Stage != TransportStage.Interrupted)
@@ -365,7 +363,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            if (!_transports.TryGetValue(id, out var transport))
+            if (!_queue.TryGet(id, out var transport))
             {
                 await NoticeUnknownTransportAsync(id, UnknownTransportReport.TransferCompleted, cancellationToken).ConfigureAwait(false);
                 return TransferCompletionResult.UnknownTransport;
@@ -861,7 +859,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         while (_finished.Count > FinishedTransportsKept)
         {
             var old = _finished.Dequeue();
-            _transports.Remove(old);
+            _queue.Forget(old);
             _unassignableNoticed.Forget(old);
         }
     }
@@ -887,7 +885,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             var id = ticket.Transport;
-            if (!_transports.TryGetValue(id, out var transport) || transport.Stage != ticket.Stage || transport.AssignedAgv is not { } agv)
+            if (!_queue.TryGet(id, out var transport) || transport.Stage != ticket.Stage || transport.AssignedAgv is not { } agv)
             {
                 return false; // 受け渡しを終えたか、取りやめた
             }

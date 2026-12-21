@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -13,20 +14,34 @@ namespace FlowHub.Dispatching.Domain;
 internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAction> Actions, Transport? Released = null);
 
 /// <summary>
-/// 割り当て待ちの搬送の待ち行列。優先度の順、同じなら必要時刻が早い順、それも同じなら頼まれた順に並べる。
+/// 頼まれた搬送の置き場と、割り当て待ちの搬送の待ち行列。優先度の順、同じなら必要時刻が早い順、それも同じなら頼まれた順に並べる。
 /// </summary>
+/// <remarks>
+/// 搬送は、この置き場の1か所にだけ持つ（R7。2026-12-21）。割り当て待ちかどうかは、搬送の段階（<see cref="TransportStage.Waiting"/>）で決まる。
+/// 終わった搬送も、忘れる（<see cref="Forget"/>）までは持つ。
+/// </remarks>
 /// <param name="nextId">次に付ける搬送の番号（再起動のあとも続きから数えるため、保存しておいた番号を渡す）。</param>
 internal sealed class TransportQueue(long nextId = 1)
 {
-    private readonly List<Transport> _waiting = [];
+    private readonly Dictionary<TransportId, Transport> _transports = [];
     private long _nextId = nextId >= 1 ? nextId : throw new ArgumentOutOfRangeException(nameof(nextId), nextId, "搬送の番号は 1 以上です。");
 
     /// <summary>次に付ける搬送の番号（付けたら、保存場所へ残すため）。</summary>
     public long NextId => _nextId;
 
+    /// <summary>置き場にある搬送（終わったものも、忘れるまでは含む）。</summary>
+    public IReadOnlyCollection<Transport> All => _transports.Values;
+
+    /// <summary>番号から搬送を探す。</summary>
+    public bool TryGet(TransportId id, [NotNullWhen(true)] out Transport? transport) => _transports.TryGetValue(id, out transport);
+
+    /// <summary>終わった搬送を忘れる（知らない搬送として扱うようになる）。</summary>
+    public void Forget(TransportId id) => _transports.Remove(id);
+
     /// <summary>割り当て待ちの搬送（並べた順）。</summary>
     public IReadOnlyList<Transport> Waiting =>
-        _waiting
+        _transports.Values
+            .Where(t => t.Stage == TransportStage.Waiting)
             .OrderBy(t => t.Request.Priority, TransportPriorityOrder.Comparer)
             .ThenBy(t => t.Request.NeededBy)
             .ThenBy(t => t.Id.Value)
@@ -40,7 +55,7 @@ internal sealed class TransportQueue(long nextId = 1)
         ArgumentNullException.ThrowIfNull(request);
 
         var transport = new Transport(new TransportId(_nextId++), request);
-        _waiting.Add(transport);
+        _transports.Add(transport.Id, transport);
         return transport;
     }
 
@@ -73,7 +88,6 @@ internal sealed class TransportQueue(long nextId = 1)
                 if (available.SingleOrDefault(candidate => candidate.Id == fromAgv) is { CanTakeTransport: true })
                 {
                     assignments.Add(new Assignment(transport, transport.Assign(fromAgv)));
-                    _waiting.Remove(transport);
                     available.RemoveAll(candidate => candidate.Id == fromAgv);
                 }
 
@@ -91,15 +105,12 @@ internal sealed class TransportQueue(long nextId = 1)
                     chosen.Transport.Release();
                     busy.Remove(chosen);
                     assignments.Add(new Assignment(transport, transport.Assign(chosen.Agv.Id), chosen.Transport));
-                    _waiting.Remove(transport);
-                    _waiting.Add(chosen.Transport);
                 }
 
                 continue;
             }
 
             assignments.Add(new Assignment(transport, transport.Assign(agv)));
-            _waiting.Remove(transport);
             available.RemoveAll(candidate => candidate.Id == agv);
         }
 
@@ -129,10 +140,11 @@ internal sealed class TransportQueue(long nextId = 1)
     /// </summary>
     public void Cancel(TransportId id)
     {
-        var transport = _waiting.SingleOrDefault(t => t.Id == id)
-            ?? throw new InvalidOperationException($"搬送 {id} は割り当て待ちの中にありません。");
+        if (!_transports.TryGetValue(id, out var transport) || transport.Stage != TransportStage.Waiting)
+        {
+            throw new InvalidOperationException($"搬送 {id} は割り当て待ちの中にありません。");
+        }
 
         transport.Cancel();
-        _waiting.Remove(transport);
     }
 }

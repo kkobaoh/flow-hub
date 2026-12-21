@@ -328,7 +328,7 @@ classDiagram
         NotTransferring
     }
 
-    TransportQueue "1" o-- "*" Transport : 割り当て待ち
+    TransportQueue "1" o-- "*" Transport : 頼まれた搬送（割り当て待ちは段階で決まる）
     TransportQueue ..> Assignment : 返す
     TransportQueue ..> AgvAssigner : 待機中の AGV から選ぶ
     TransportQueue ..> UrgentReassignment : 選べなければ付け替える
@@ -356,6 +356,8 @@ classDiagram
 |---|---|
 | 搬送の状態遷移と、次に頼むこと | `Transport`（`TransportAction` の一覧を返す） |
 | 待ち行列の順と、割り当て | `TransportQueue.AssignWaiting`、`AgvAssigner.Choose` |
+| 段階ごとの性質（画面に出す段階、移動・キャリアの上げ下げ・受け渡しの段階か） | `TransportStages`（段階を足すときに直す表。2026-12-21） |
+| 積み荷の位置と中断の種類 | `Transport` の `CargoPosition`（搬送元・AGV の上・搬送先）と `Interruption`（中断した段階と、やり直せるか・受け渡しの途中か）。bool の組み合わせから直した（2026-12-21） |
 | 急ぎの搬送への付け替え | `UrgentReassignment.Choose`、`Transport.CanBeReleased`、`AgvCandidate.CanBeReassignedTo` |
 | 運べる AGV がいるか | `Unassignable.Of`（`WaitingFor` を返す）、`Unassignable.ReachOf`（搬送元へ行けるか） |
 | 運べないことを知らせるか（わけが変わるまで1回） | `UnassignableNotices.ShouldNotify` |
@@ -382,8 +384,8 @@ classDiagram
 
 | 状態 | 中身 |
 |---|---|
-| `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
-| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う（遅れた取りやめ `CancelAsync` と受け渡しの完了 `ReportTransferCompletedAsync` は、結果の型の `UnknownTransport` で返し、`UnknownTransportReported` を出して捨てる。2026-12-11 に決定。割り当て前だけの取りやめも同じ。2026-12-21。中断した搬送のやり直し・取りやめは、今までどおり例外） |
+| `_queue`（`TransportQueue`） | 頼まれた搬送の置き場（1か所。2026-12-21）と、割り当て待ちの並び（段階が割り当て待ちの搬送を並べる）。搬送の番号もここで振ります |
+| （`_queue` の中） | 頼まれた搬送は、番号から引けます（`TryGet`）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う（遅れた取りやめ `CancelAsync` と受け渡しの完了 `ReportTransferCompletedAsync` は、結果の型の `UnknownTransport` で返し、`UnknownTransportReported` を出して捨てる。2026-12-11 に決定。割り当て前だけの取りやめも同じ。2026-12-21。中断した搬送のやり直し・取りやめは、今までどおり例外） |
 | `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。積んでいない AGV と、外した AGV を指す覚えは残さない |
 | `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
 | `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |

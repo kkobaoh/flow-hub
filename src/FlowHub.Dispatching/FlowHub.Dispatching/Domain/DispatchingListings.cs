@@ -60,21 +60,12 @@ internal static class DispatchingListings
     {
         ArgumentNullException.ThrowIfNull(transport);
         var request = transport.Request;
-        var stage = transport.Stage switch
+        if (TransportStages.Of(transport.Stage).Shown is null)
         {
-            TransportStage.MovingToSource => AssignedTransportStage.MovingToSource,
-            TransportStage.LoweringAtSource => AssignedTransportStage.LoweringAtSource,
-            TransportStage.TransferringAtSource => AssignedTransportStage.TransferringAtSource,
-            TransportStage.RaisingAtSource => AssignedTransportStage.RaisingAtSource,
-            TransportStage.MovingToDestination => AssignedTransportStage.MovingToDestination,
-            TransportStage.LoweringAtDestination => AssignedTransportStage.LoweringAtDestination,
-            TransportStage.TransferringAtDestination => AssignedTransportStage.TransferringAtDestination,
-            TransportStage.RaisingAtDestination => AssignedTransportStage.RaisingAtDestination,
-            TransportStage.Interrupted when transport.InterruptedDuringTransfer => AssignedTransportStage.InterruptedDuringTransfer,
-            TransportStage.Interrupted => AssignedTransportStage.Interrupted,
-            TransportStage.RaisingForRetry => AssignedTransportStage.RaisingForRetry,
-            _ => throw new InvalidOperationException($"搬送 {transport.Id} は割り当て済みの段階ではありません（{transport.Stage}）。"),
-        };
+            throw new InvalidOperationException($"搬送 {transport.Id} は割り当て済みの段階ではありません（{transport.Stage}）。");
+        }
+
+        var stage = TransportStages.AssignedStageOf(transport.Stage, transport.InterruptedDuringTransfer);
         return new AgvAssignment(agv, transport.Id, SourceOf(request), request.Destination.Panel, request.Destination.Endpoint, stage, transport.IsPaused);
     }
 
