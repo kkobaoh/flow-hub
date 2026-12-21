@@ -41,7 +41,7 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
 
         var panels = new List<Panel>();
         var placements = new Dictionary<PanelId, PanelPlacement>();
-        foreach (var (draft, index) in Panels.Select((p, i) => (p, i)))
+        foreach (var (index, draft) in Panels.Index())
         {
             var name = $"パネル「{draft.Id}」";
             if (string.IsNullOrWhiteSpace(draft.Id))

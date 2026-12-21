@@ -79,7 +79,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         }
 
         // 結果の並びは、頼みの並び順にそろえる
-        var position = request.Agents.Select((agent, index) => (agent.Id, index)).ToDictionary(x => x.Id, x => x.index);
+        var position = request.Agents.Index().ToDictionary(x => x.Item.Id, x => x.Index);
         return best with { Plans = best.Plans.OrderBy(plan => position[plan.AgentId]).ToArray() };
     }
 

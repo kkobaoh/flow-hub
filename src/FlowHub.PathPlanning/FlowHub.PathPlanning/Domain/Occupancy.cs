@@ -107,9 +107,7 @@ internal sealed class Occupancy
                 pair => pair.Key,
                 pair => (IReadOnlyList<string>)pair.Value
                     .Where(r => !r.Provisional)
-                    .Select((r, index) => (r, index))
-                    .OrderBy(x => x.r.Start)
-                    .ThenBy(x => x.index)
-                    .Select(x => x.r.Owner)
+                    .OrderBy(r => r.Start) // OrderBy は安定なので、同じ時刻なら予約した順のまま
+                    .Select(r => r.Owner)
                     .ToArray());
 }

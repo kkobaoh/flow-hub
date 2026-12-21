@@ -186,7 +186,7 @@ internal sealed class PlateRequestBook
     public static bool ContentsMatch(PlateRequestRecord record, IEnumerable<VarietyId?> made)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var actual = made.GroupBy(v => v?.Value ?? string.Empty).ToDictionary(g => g.Key, g => g.Count());
+        var actual = made.CountBy(v => v?.Value ?? string.Empty).ToDictionary();
         var expected = record.Contents.ToDictionary(c => c.Variety.Value, c => c.Count);
         return actual.Count == expected.Count && expected.All(e => actual.GetValueOrDefault(e.Key) == e.Value);
     }
