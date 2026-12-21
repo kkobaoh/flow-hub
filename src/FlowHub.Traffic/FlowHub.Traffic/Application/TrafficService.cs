@@ -117,18 +117,13 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>種類が決まっていない AGV として覚える（起動したときに、DB から読んで呼ぶ）。</summary>
     public void MarkUnconfigured(AgvSerialNumber id)
     {
-        _gate.Wait();
-        try
+        Locked(() =>
         {
             if (!_agvs.ContainsKey(id))
             {
                 _unconfigured.Add(id);
             }
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     /// <summary>
@@ -137,8 +132,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// </summary>
     public AgvUnregisterResult UnregisterAgv(AgvSerialNumber id)
     {
-        _gate.Wait();
-        try
+        return Locked(() =>
         {
             if (_unconfigured.Remove(id))
             {
@@ -158,11 +152,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             entry.ContactTimer?.Dispose();
             _agvs.Remove(id);
             return AgvUnregisterResult.Unregistered;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     /// <summary>
@@ -213,18 +203,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     }
 
     /// <summary>種類が決まっていない AGV か（通知を受けて無視するため）。</summary>
-    internal bool IsUnconfigured(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return _unconfigured.Contains(id);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    internal bool IsUnconfigured(AgvSerialNumber id) =>
+        Locked(() => _unconfigured.Contains(id));
 
     /// <summary>
     /// AGV の種類の値が変わったので、その AGV の速さと、特殊消耗品受け渡しパネルを走れるかを置き換える。
@@ -233,32 +213,17 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     public void UpdateAgvMotion(AgvSerialNumber id, AgvMotion motion, bool canTravelSpecialTransfer)
     {
         ArgumentNullException.ThrowIfNull(motion);
-        _gate.Wait();
-        try
+        Locked(() =>
         {
             var entry = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
             entry.Motion = motion.ToMotionProfile();
             entry.CanTravelSpecialTransfer = canTravelSpecialTransfer;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     /// <summary>その AGV の動きの速さ（テストで確かめるため）。</summary>
-    internal MotionProfile MotionOf(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return _agvs[id].Motion;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    internal MotionProfile MotionOf(AgvSerialNumber id) =>
+        Locked(() => _agvs[id].Motion);
 
     /// <summary>
     /// AGV を登録する。速さは移動コストの計算に使う（AGV の種類ごとの設定から渡す）。
@@ -269,8 +234,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     public void RegisterAgv(AgvSerialNumber id, AgvMotion motion, bool canTravelSpecialTransfer = false)
     {
         ArgumentNullException.ThrowIfNull(motion);
-        _gate.Wait();
-        try
+        Locked(() =>
         {
             var entry = new AgvEntry(new AgvTravel(id, _reservations, _commandNumbers.NextNumberOf(id), _fleet.TurnGate()), motion.ToMotionProfile())
             {
@@ -303,58 +267,24 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             }
 
             _unconfigured.Remove(id);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
+
+    /// <summary>AGV の行き先（テストで確かめる）。行き先がなければ null。</summary>
+    internal PanelId? DestinationOf(AgvSerialNumber id) =>
+        Locked(() => Entry(id).Destination);
 
     /// <summary>
     /// AGV の今の様子。
     /// </summary>
-    /// <summary>AGV の行き先（テストで確かめる）。行き先がなければ null。</summary>
-    internal PanelId? DestinationOf(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return Entry(id).Destination;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public AgvView GetAgv(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return ViewOf(id, Entry(id));
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public AgvView GetAgv(AgvSerialNumber id) =>
+        Locked(() => ViewOf(id, Entry(id)));
 
     /// <summary>
     /// 登録しているすべての AGV の今の様子を、ID の順に返す（画面に出すため）。同じ時点の様子をそろえて読む。
     /// </summary>
-    public IReadOnlyList<AgvView> ListAgvs()
-    {
-        _gate.Wait();
-        try
-        {
-            return [.. _agvs.OrderBy(pair => pair.Key.Value, StringComparer.Ordinal).Select(pair => ViewOf(pair.Key, pair.Value))];
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public IReadOnlyList<AgvView> ListAgvs() =>
+        Locked<IReadOnlyList<AgvView>>(() => [.. _agvs.OrderBy(pair => pair.Key.Value, StringComparer.Ordinal).Select(pair => ViewOf(pair.Key, pair.Value))]);
 
     /// <summary>ほかのコンテキストに見せる位置（マップの型で表す）。</summary>
     private static AgvPosition PositionOf(Pose? pose) =>
@@ -388,8 +318,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// </summary>
     public MoveEstimate EstimateMoveCost(AgvSerialNumber id, PanelId destination)
     {
-        _gate.Wait();
-        try
+        return Locked(() =>
         {
             var entry = Entry(id);
             if (entry.Travel.Position is null)
@@ -415,11 +344,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             }
 
             return estimate;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     /// <summary>移動コストの見積もりを覚えておく数の上限（AGV が動くたびに姿勢が変わり、覚えるものが増えるので）。</summary>
@@ -436,18 +361,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>
     /// ほかの AGV がそのパネルを予約しているか（充電ポートが使われているかの判断などに使う）。
     /// </summary>
-    public bool IsReservedByOther(PanelId panel, AgvSerialNumber self)
-    {
-        _gate.Wait();
-        try
-        {
-            return _reservations.OwnerOf(panel) is { } owner && owner != self;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public bool IsReservedByOther(PanelId panel, AgvSerialNumber self) =>
+        Locked(() => _reservations.OwnerOf(panel) is { } owner && owner != self);
 
     /// <summary>
     /// タイマーなど、リクエストの外で状態を変えたあとに呼ぶ後始末をつなぐ（組み立てが、イベントを届ける処理を渡す）。
@@ -983,35 +898,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     // ---- AGV からのリクエストと通知（AGV との通信の部分から呼ぶ） ----
 
     /// <summary>登録されている AGV か。</summary>
-    internal bool IsRegistered(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return _agvs.ContainsKey(id);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    internal bool IsRegistered(AgvSerialNumber id) =>
+        Locked(() => _agvs.ContainsKey(id));
 
     /// <summary>
     /// 次に状態が変わったときに完了する。コマンドを取りに来た GET が、渡すコマンドができるのを待つのに使う。
     /// 取り逃しのないよう、コマンドを取り出す前に呼んでおく。
     /// </summary>
-    internal Task NextChangeAsync(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return Entry(id).Changed.Task;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    internal Task NextChangeAsync(AgvSerialNumber id) =>
+        Locked(() => Entry(id).Changed.Task);
 
     // コマンドや位置を取り出すだけの処理では、待っている GET を起こさない（起こすと、取りに来るたびに起き続けるため）
     internal Task<IReadOnlyList<AgvCommand>> HandleCommandRequestAsync(AgvSerialNumber id, long lastReceived, CancellationToken cancellationToken) =>
@@ -1148,6 +1043,29 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         }, cancellationToken, fromAgv: true);
 
     // ---- 内部 ----
+
+    /// <summary>
+    /// ロックを取って、待たずに済む処理をする（読むだけか、登録を変えるだけ。後始末はしない）。後始末やイベントの要る処理は <see cref="RunAsync{T}"/> を通す
+    /// （ロックの包みは、この2つの形だけ。R11。2026-12-21）。
+    /// </summary>
+    private T Locked<T>(Func<T> action)
+    {
+        _gate.Wait();
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private void Locked(Action action) => Locked(() =>
+    {
+        action();
+        return true;
+    });
 
     /// <summary>
     /// AGV ごとの処理を1つずつ順に行い、状態の変わり目（止まった、異常になった）と、処理の中で起きたことをイベントで知らせる。

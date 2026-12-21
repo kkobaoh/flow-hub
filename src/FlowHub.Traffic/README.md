@@ -121,6 +121,7 @@ flowchart LR
 ### ロックと後始末
 
 - ロックは `TrafficService` の `SemaphoreSlim`（`_gate`）1本です。全台の状態（`_agvs`、`_reservations`、通る順番）を、これで守ります。処理は1つずつ順に行います。
+- ロックの包みは2つの形です（R11。2026-12-21）。待たずに済む処理（読むだけ、登録を変えるだけ）は `Locked`、後始末やイベントの要る処理は `RunAsync`（と、下の「後始末」を通す入り口）。テストのための入り口 `MotionOf`・`DestinationOf` は残します（公開の様子に行き先を足すと、テストのためだけに契約が広がるため。推奨で決定（2026-12-21。覆せます））。
 - 協力者（`FleetPlanning`、`WaitCycleWatch`、`ChargingWatch`、`TrafficMap`）は、窓口と同じ `_agvs` と `_reservations` を受け取り、窓口のロックの中でだけ呼ばれます。自分ではロックを取らず、後始末もしません（起きたことは、AGV ごとの `PendingEvents` か、`WaitCycleWatch.PendingEvents` に覚えるだけです）。
 
 ```mermaid
