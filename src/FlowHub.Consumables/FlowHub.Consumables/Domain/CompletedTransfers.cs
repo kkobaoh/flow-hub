@@ -52,4 +52,20 @@ internal abstract class RecentKeys<TKey>
 
         return true;
     }
+
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var known = new HashSet<TKey>(_known, _known.Comparer);
+        var order = _order.ToArray();
+        return () =>
+        {
+            StateCopies.Refill(_known, known);
+            _order.Clear();
+            foreach (var key in order)
+            {
+                _order.Enqueue(key);
+            }
+        };
+    }
 }

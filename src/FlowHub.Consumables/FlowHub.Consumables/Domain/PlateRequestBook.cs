@@ -190,4 +190,16 @@ internal sealed class PlateRequestBook
         var expected = record.Contents.ToDictionary(c => c.Variety.Value, c => c.Count);
         return actual.Count == expected.Count && expected.All(e => actual.GetValueOrDefault(e.Key) == e.Value);
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var requests = new Dictionary<PlateRequestId, PlateRequestRecord>(_requests, _requests.Comparer);
+        var next = _next;
+        return () =>
+        {
+            StateCopies.Refill(_requests, requests);
+            _next = next;
+        };
+    }
+
 }

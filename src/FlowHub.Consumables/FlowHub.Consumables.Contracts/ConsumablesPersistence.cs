@@ -7,6 +7,12 @@ namespace FlowHub.Consumables.Contracts;
 /// </summary>
 public interface IConsumablesPersistence
 {
+    /// <summary>
+    /// <paramref name="writes"/> の中の書き込みを、1つの束（トランザクション）として残す。途中で失敗したら、どれも残さずに例外を返す
+    /// （消耗品の管理は、ロックの中で変えたものを、ロックを外すときにこの口でまとめて残す。2026-12-21）。
+    /// </summary>
+    void SaveTogether(Action writes);
+
     /// <summary>装置のストッカーの設定を保存する（前の設定と置き換える。空の設定も「設定あり」として残す）。</summary>
     /// <param name="counts">品種ごとにストックしておく個数。</param>
     /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ）。</param>

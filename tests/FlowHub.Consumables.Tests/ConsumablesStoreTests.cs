@@ -64,6 +64,29 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 束で渡した書き込みは1つのトランザクションで残り途中で失敗したらどれも残らない()
+    {
+        var store = await OpenAsync();
+        var first = new ProcessTypeId("first");
+        var second = new ProcessTypeId("second");
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveTogether(() =>
+        {
+            store.SaveProcessType(first);
+            throw new InvalidOperationException("2つめを残せない");
+        }));
+        Assert.Empty((await (await OpenAsync()).LoadAsync(Token)).ProcessTypes); // 1つめも残らない
+
+        store.SaveTogether(() =>
+        {
+            store.SaveProcessType(first);
+            store.SaveProcessType(second);
+            store.DeleteProcessType(first); // 同じ束の中で、残したものを消せる
+        });
+        Assert.Equal([second], (await (await OpenAsync()).LoadAsync(Token)).ProcessTypes);
+    }
+
+    [Fact]
     public async Task これまでの動きをどの種類も残して開き直しても新しい順に読める()
     {
         var c1 = new ConsumableId("C-1");

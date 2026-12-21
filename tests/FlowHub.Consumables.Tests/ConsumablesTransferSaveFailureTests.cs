@@ -100,15 +100,14 @@ public class ConsumablesTransferSaveFailureTests
     }
 
     [Fact]
-    public async Task 残せなかったときに一部だけ残った記録は戻した中身で残し直す()
+    public async Task 残せなかったときは一部だけ残ることがない()
     {
         var f = await PermittedAsync();
         f.Saved.FailOnConsumables.Add(C2);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(Transport1, [C1, C2], None));
 
-        // C-1 は、先に AGV の中として残ってしまった。戻したあと、ステーションにあるとして残し直す
-        var lastOfC1 = f.Saved.SavedConsumables.Last(s => s.Id == C1);
-        Assert.Equal(new AtStation(Station), lastOfC1.Location);
+        // 1つの束（トランザクション）で残すので、C-1 だけが AGV の中として残ることはない（2026-12-21）
+        Assert.DoesNotContain(f.Saved.SavedConsumables, s => s.Location is OnAgv);
     }
 }

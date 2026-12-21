@@ -171,4 +171,22 @@ internal sealed class ReplenishmentBook
 
         return forgot;
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var outstanding = new Dictionary<VarietyId, int>(_outstanding, _outstanding.Comparer);
+        var expected = new Dictionary<ConsumableId, VarietyId>(_expected, _expected.Comparer);
+        var arrivedUnregistered = new HashSet<ConsumableId>(_arrivedUnregistered, _arrivedUnregistered.Comparer);
+        var changedVarieties = new HashSet<VarietyId>(_changedVarieties, _changedVarieties.Comparer);
+        var changedConsumables = new HashSet<ConsumableId>(_changedConsumables, _changedConsumables.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_outstanding, outstanding);
+            StateCopies.Refill(_expected, expected);
+            StateCopies.Refill(_arrivedUnregistered, arrivedUnregistered);
+            StateCopies.Refill(_changedVarieties, changedVarieties);
+            StateCopies.Refill(_changedConsumables, changedConsumables);
+        };
+    }
+
 }

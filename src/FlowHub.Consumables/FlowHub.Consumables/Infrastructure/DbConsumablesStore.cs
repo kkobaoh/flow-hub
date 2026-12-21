@@ -97,12 +97,63 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         _equipment = equipment;
     }
 
+    /// <summary>束で残している途中の DbContext（その束を残している流れの中だけで見える）。</summary>
+    private readonly AsyncLocal<ConsumablesDbContext?> _batch = new();
+
+    public void SaveTogether(Action writes)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        if (_batch.Value is not null)
+        {
+            writes(); // もう束の中（同じトランザクションに入れる）
+            return;
+        }
+
+        using var context = _createContext();
+        using var transaction = context.Database.BeginTransaction();
+        _batch.Value = context;
+        try
+        {
+            writes();
+            transaction.Commit(); // 途中で失敗したら、コミットせずに捨てる（どれも残らない）
+        }
+        finally
+        {
+            _batch.Value = null;
+        }
+    }
+
+    /// <summary>自分のトランザクションを始める。束の中なら始めない（束のトランザクションに入っている）。</summary>
+    private Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? BeginUnlessBatched(ConsumablesDbContext context) =>
+        _batch.Value is null ? context.Database.BeginTransaction() : null;
+
+    /// <summary>書き込みに使う DbContext。束の中なら束の DbContext を借り（使い終えたら追跡を捨てるだけ）、そうでなければ作って使い終えたら捨てる。</summary>
+    private ContextLease Lease() => _batch.Value is { } batch ? new ContextLease(batch, owned: false) : new ContextLease(_createContext(), owned: true);
+
+    private readonly struct ContextLease(ConsumablesDbContext context, bool owned) : IDisposable
+    {
+        public ConsumablesDbContext Context { get; } = context;
+
+        public void Dispose()
+        {
+            if (owned)
+            {
+                Context.Dispose();
+            }
+            else
+            {
+                Context.ChangeTracker.Clear(); // 束の中の次の書き込みが、同じキーの行を新しく扱えるように
+            }
+        }
+    }
+
     // ---- これまでの動き ----
 
     public void Append(IReadOnlyList<ConsumableHistoryEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         foreach (var entry in entries)
         {
             var (kind, payload) = HistoryCodec.Encode(entry.Change);
@@ -122,7 +173,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
 
         // 1件多く読んで、まだ古い記録があるかを確かめる
         var rows = context.History.AsNoTracking()
@@ -139,7 +191,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteOlderThan(DateTimeOffset cutoff)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.History.Where(h => h.AtUtcTicks < cutoff.UtcTicks).ExecuteDelete();
     }
 
@@ -399,8 +452,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(priorities);
         ArgumentNullException.ThrowIfNull(places);
 
-        using var context = _createContext();
-        using var transaction = context.Database.BeginTransaction();
+        using var lease = Lease();
+
+        var context = lease.Context;
+        using var transaction = BeginUnlessBatched(context); // 束の中なら、束のトランザクションに入れる
         var row = context.Devices.Find(device.Value) ?? throw new InvalidOperationException($"装置 {device} は登録されていません。");
         row.HasStockerSetting = true;
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.DeviceSerialNumber == device.Value));
@@ -428,7 +483,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Count = count.Value,
         })));
         context.SaveChanges();
-        transaction.Commit();
+        transaction?.Commit();
     }
 
     /// <summary>装置ごとの優先度を、DB に入れる順位にする（順位なしは null）。</summary>
@@ -441,14 +496,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void AddExpectedArrival(ConsumableId consumable, VarietyId variety)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.ExpectedArrivals.Add(new ExpectedArrivalRow { ConsumableId = consumable.Value, VarietyId = variety.Value });
         context.SaveChanges();
     }
 
     public void RemoveExpectedArrival(ConsumableId consumable)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.ExpectedArrivals.Find(consumable.Value) is { } row)
         {
             context.ExpectedArrivals.Remove(row);
@@ -458,14 +515,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void SaveProcessType(ProcessTypeId processType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.ProcessTypes.Add(new ProcessTypeRow { Id = processType.Value });
         context.SaveChanges();
     }
 
     public void DeleteProcessType(ProcessTypeId processType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.ProcessTypes.Find(processType.Value) is { } row)
         {
             context.ProcessTypes.Remove(row);
@@ -477,7 +536,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.KindSettings.Find(settings.Kind.Id);
         if (row is null)
         {
@@ -493,7 +554,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.PlateTypes.Find(settings.Id.Value);
         if (row is null)
         {
@@ -507,7 +570,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeletePlateType(PlateTypeId plateType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateTypes.Find(plateType.Value) is { } row)
         {
             context.PlateTypes.Remove(row);
@@ -519,7 +583,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(kind);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.Varieties.Find(variety.Value);
         if (row is null)
         {
@@ -569,8 +635,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteVariety(VarietyId variety)
     {
-        using var context = _createContext();
-        using var transaction = context.Database.BeginTransaction();
+        using var lease = Lease();
+        var context = lease.Context;
+        using var transaction = BeginUnlessBatched(context); // 束の中なら、束のトランザクションに入れる
         context.ExpectedArrivals.RemoveRange(context.ExpectedArrivals.Where(a => a.VarietyId == variety.Value));
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.VarietyId == variety.Value));
         context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.VarietyId == variety.Value));
@@ -581,7 +648,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.SaveChanges();
         }
 
-        transaction.Commit();
+        transaction?.Commit();
     }
 
     /// <summary>入れるスロットの優先順位の行（順位を設定したスロットだけ）。</summary>
@@ -592,7 +659,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.Devices.Find(layout.Id.Value);
         if (row is null)
         {
@@ -615,7 +684,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteDevice(DeviceSerialNumber device)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Devices.Find(device.Value) is { } row)
         {
             // ストッカーとストッカーの設定の行は、DB の外部キーで一緒に消える
@@ -628,7 +698,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         if (context.Stations.Find(layout.Id.Value) is null)
         {
             context.Stations.Add(new StationRow { Id = layout.Id.Value });
@@ -641,7 +713,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void SaveStationSelection(StationSelectionRule rule)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Settings.Find(SettingsId);
         if (row is null)
         {
@@ -656,7 +729,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateCarrier(CarrierTypeId carrier)
     {
         ArgumentNullException.ThrowIfNull(carrier);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Settings.Find(SettingsId);
         if (row is null)
         {
@@ -673,7 +747,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(plateType);
         ArgumentNullException.ThrowIfNull(number);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.EmptyPlates.Find(station.Value, plateType.Value);
         if (row is null)
         {
@@ -713,7 +788,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateRequest(PlateRequestRecord request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateRequests.Find(request.Id.Value);
         if (row is null)
         {
@@ -745,7 +821,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeletePlateRequest(PlateRequestId request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateRequests.Find(request.Value) is { } row)
         {
             context.PlateRequests.Remove(row);
@@ -756,7 +833,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType)
     {
         ArgumentNullException.ThrowIfNull(plateType);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlacedPlates.Find(device.Value, place);
         if (row is null)
         {
@@ -770,7 +848,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeletePlacedPlate(DeviceSerialNumber device, int place)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlacedPlates.Find(device.Value, place) is { } row)
         {
             context.PlacedPlates.Remove(row);
@@ -781,7 +860,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SaveConsumable(StoredConsumable record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Consumables.Find(record.Id.Value);
         if (row is null)
         {
@@ -807,7 +887,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeleteConsumable(ConsumableId id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Consumables.Find(id.Value) is { } row)
         {
             context.Consumables.Remove(row);
@@ -821,7 +902,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var (variety, count, since) = outstanding;
         ArgumentNullException.ThrowIfNull(variety);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.OutstandingReplenishments.Find(variety.Value);
         if (count == 0)
         {
@@ -866,7 +948,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateRecoveries.Find(device.Value, place);
         if (row is null)
         {
@@ -882,7 +965,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeletePlateRecovery(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateRecoveries.Find(device.Value, place) is { } row)
         {
             context.PlateRecoveries.Remove(row);
@@ -893,7 +977,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateNeededSince.Find(device.Value, place);
         if (row is null)
         {
@@ -908,7 +993,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeletePlateNeededSince(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateNeededSince.Find(device.Value, place) is { } row)
         {
             context.PlateNeededSince.Remove(row);
@@ -919,7 +1005,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlatePlaceToCheck(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlatePlacesToCheck.Find(device.Value, place) is null)
         {
             context.PlatePlacesToCheck.Add(new PlatePlaceToCheckRow { DeviceSerialNumber = device.Value, Place = place });
@@ -930,7 +1017,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlatePlacesToCheck.Find(device.Value, place) is { } row)
         {
             context.PlatePlacesToCheck.Remove(row);
@@ -941,7 +1029,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SaveRefusedStation(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.RefusedStations.Find(station.Value) is null)
         {
             context.RefusedStations.Add(new RefusedStationRow { StationSerialNumber = station.Value });
@@ -952,7 +1041,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeleteRefusedStation(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.RefusedStations.Find(station.Value) is { } row)
         {
             context.RefusedStations.Remove(row);
@@ -964,7 +1054,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(variety);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.SetupErrors.Find(device.Value, variety.Value) is null)
         {
             context.SetupErrors.Add(new SetupErrorRow { DeviceSerialNumber = device.Value, VarietyId = variety.Value });
@@ -975,7 +1066,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeleteSetupErrors(DeviceSerialNumber device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.SetupErrors.RemoveRange(context.SetupErrors.Where(e => e.DeviceSerialNumber == device.Value));
         context.SaveChanges();
     }
@@ -1014,7 +1106,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteStation(StationSerialNumber station)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Stations.Find(station.Value) is { } row)
         {
             context.Stations.Remove(row);

@@ -131,89 +131,6 @@ internal sealed class ConsumableLedger
         }
     }
 
-    /// <summary>
-    /// 消耗品ごとの今の中身を覚える。DB に残せなかったときに、<see cref="RollBack"/> で、覚えた中身に戻す。
-    /// </summary>
-    public LedgerMemento Capture(IEnumerable<ConsumableId> ids)
-    {
-        ArgumentNullException.ThrowIfNull(ids);
-        return new LedgerMemento(
-            [.. ids.Distinct().Select(id => new LedgerMemento.Entry(
-                id,
-                _items.GetValueOrDefault(id),
-                _arrivals.TryGetValue(id, out var arrival) ? arrival : null,
-                _origins.GetValueOrDefault(id),
-                _deliveries.GetValueOrDefault(id),
-                _recoveries.Contains(id),
-                _discards.GetValueOrDefault(id),
-                _shipping.Contains(id),
-                _designations.GetValueOrDefault(id),
-                [.. _waitNoticed.Where(w => w.Id == id).Select(w => w.Reason)]))],
-            _nextArrival);
-    }
-
-    /// <summary>
-    /// 覚えた中身に戻す。戻した消耗品は、DB に残す中身が変わったものとして覚える（途中まで DB に残ったものを、戻した中身で残し直すため）。
-    /// </summary>
-    public void RollBack(LedgerMemento memento)
-    {
-        ArgumentNullException.ThrowIfNull(memento);
-        foreach (var entry in memento.Entries)
-        {
-            var id = entry.Id;
-            SetOrRemove(_items, id, entry.Item);
-            if (entry.Arrival is { } arrival)
-            {
-                _arrivals[id] = arrival;
-            }
-            else
-            {
-                _arrivals.Remove(id);
-            }
-
-            SetOrRemove(_origins, id, entry.Origin);
-            SetOrRemove(_deliveries, id, entry.Delivery);
-            SetOrRemove(_discards, id, entry.Discard);
-            SetOrRemove(_designations, id, entry.Designation);
-            SetOrRemove(_recoveries, id, entry.Recovery);
-            SetOrRemove(_shipping, id, entry.Shipping);
-            ClearWaiting(id);
-            foreach (var reason in entry.WaitNoticed)
-            {
-                _waitNoticed.Add((id, reason));
-            }
-
-            _changed.Add(id);
-        }
-
-        _nextArrival = memento.NextArrival;
-    }
-
-    private static void SetOrRemove<TValue>(Dictionary<ConsumableId, TValue> map, ConsumableId id, TValue? value)
-        where TValue : class
-    {
-        if (value is null)
-        {
-            map.Remove(id);
-        }
-        else
-        {
-            map[id] = value;
-        }
-    }
-
-    private static void SetOrRemove(HashSet<ConsumableId> set, ConsumableId id, bool contained)
-    {
-        if (contained)
-        {
-            set.Add(id);
-        }
-        else
-        {
-            set.Remove(id);
-        }
-    }
-
     /// <summary>その消耗品の搬送を頼めずに、待っていることを知らせる。</summary>
     /// <returns>まだ知らせていなかったか（知らせるのは、消耗品とわけごとに、待たなくなるまでに1回）。記録にない消耗品は false。</returns>
     public bool NoteWaiting(ConsumableId id, TransportWaitReason reason) => _items.ContainsKey(id) && _waitNoticed.Add((id, reason));
@@ -478,23 +395,33 @@ internal sealed class ConsumableLedger
             _changed.Add(id);
         }
     }
-}
-
-/// <summary>
-/// 台帳の、いくつかの消耗品の中身を覚えたもの（<see cref="ConsumableLedger.Capture"/>）。DB に残せなかったときに戻すのに使う。
-/// </summary>
-internal sealed record LedgerMemento(IReadOnlyList<LedgerMemento.Entry> Entries, long NextArrival)
-{
-    /// <summary>消耗品1個ぶんの中身。なかったものは null（戻すときに消す）。</summary>
-    internal sealed record Entry(
-        ConsumableId Id,
-        ConsumableItem? Item,
-        (long Order, DateTimeOffset At)? Arrival,
-        StationSerialNumber? Origin,
-        DeviceSerialNumber? Delivery,
-        bool Recovery,
-        DeviceSerialNumber? Discard,
-        bool Shipping,
-        DeviceSerialNumber? Designation,
-        IReadOnlyList<TransportWaitReason> WaitNoticed);
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var items = new Dictionary<ConsumableId, ConsumableItem>(_items, _items.Comparer);
+        var arrivals = new Dictionary<ConsumableId, (long Order, DateTimeOffset At)>(_arrivals, _arrivals.Comparer);
+        var origins = new Dictionary<ConsumableId, StationSerialNumber>(_origins, _origins.Comparer);
+        var deliveries = new Dictionary<ConsumableId, DeviceSerialNumber>(_deliveries, _deliveries.Comparer);
+        var recoveries = new HashSet<ConsumableId>(_recoveries, _recoveries.Comparer);
+        var discards = new Dictionary<ConsumableId, DeviceSerialNumber>(_discards, _discards.Comparer);
+        var shipping = new HashSet<ConsumableId>(_shipping, _shipping.Comparer);
+        var designations = new Dictionary<ConsumableId, DeviceSerialNumber>(_designations, _designations.Comparer);
+        var waitNoticed = new HashSet<(ConsumableId Id, TransportWaitReason Reason)>(_waitNoticed, _waitNoticed.Comparer);
+        var changed = new HashSet<ConsumableId>(_changed, _changed.Comparer);
+        var nextArrival = _nextArrival;
+        return () =>
+        {
+            StateCopies.Refill(_items, items);
+            StateCopies.Refill(_arrivals, arrivals);
+            StateCopies.Refill(_origins, origins);
+            StateCopies.Refill(_deliveries, deliveries);
+            StateCopies.Refill(_recoveries, recoveries);
+            StateCopies.Refill(_discards, discards);
+            StateCopies.Refill(_shipping, shipping);
+            StateCopies.Refill(_designations, designations);
+            StateCopies.Refill(_waitNoticed, waitNoticed);
+            StateCopies.Refill(_changed, changed);
+            _nextArrival = nextArrival;
+        };
+    }
 }

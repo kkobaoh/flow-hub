@@ -71,6 +71,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             try
             {
                 state.Persistence.SaveDevice(layout);
+                state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (deviceRegistry is not null)
             {
@@ -166,6 +167,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             try
             {
                 state.Persistence.SaveDevice(layout);
+                state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (deviceRegistry is not null && registeredBefore is not null)
             {
@@ -218,6 +220,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             state.ClearSetupErrors(device); // 段取り替えのエラーも、DB から消してから忘れる
             state.Persistence.DeleteDevice(device);
+            state.SaveNow(); // 消耗品の設定を消せてから、登録から消す（2026-12-21）
             state.Catalog.RemoveDevice(device);
             state.Catalog.RemoveSetting(device);
             if (deviceRegistry is not null
@@ -276,6 +279,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             try
             {
                 state.Persistence.SaveStation(layout);
+                state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (stationRegistry is not null)
             {
@@ -341,6 +345,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             try
             {
                 state.Persistence.SaveStation(layout);
+                state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (registry is not null)
             {
@@ -377,6 +382,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             }
 
             state.Persistence.DeleteStation(station);
+            state.SaveNow(); // 消耗品の設定を消せてから、登録から消す（2026-12-21）
             state.StationPlates.ForgetStation(station);
             state.Catalog.RemoveStation(station);
             if (stationRegistry is not null

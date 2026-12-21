@@ -15,6 +15,12 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SaveTogether(Action writes)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        writes();
+    }
+
     public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places)
     {
     }

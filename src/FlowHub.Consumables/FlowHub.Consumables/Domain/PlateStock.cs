@@ -114,6 +114,20 @@ internal sealed class StationPlateStock
     public bool NoteStockArrived(StationSerialNumber station) => _refused.Remove(station);
 
     public bool IsRefused(StationSerialNumber station) => _refused.Contains(station);
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var empty = new Dictionary<(StationSerialNumber Station, PlateTypeId PlateType), int>(_empty, _empty.Comparer);
+        var refused = new HashSet<StationSerialNumber>(_refused, _refused.Comparer);
+        var lastReport = new Dictionary<StationSerialNumber, long>(_lastReport, _lastReport.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_empty, empty);
+            StateCopies.Refill(_refused, refused);
+            StateCopies.Refill(_lastReport, lastReport);
+        };
+    }
+
 }
 
 /// <summary>
@@ -285,6 +299,26 @@ internal sealed class PlatePlaceBook
         ClearWaiting(device, place);
         return true;
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var placed = new Dictionary<(DeviceSerialNumber Device, int Place), PlateTypeId>(_placed, _placed.Comparer);
+        var since = new Dictionary<(DeviceSerialNumber Device, int Place), DateTimeOffset>(_since, _since.Comparer);
+        var shortageNoticed = new HashSet<(DeviceSerialNumber Device, int Place)>(_shortageNoticed, _shortageNoticed.Comparer);
+        var waitNoticed = new HashSet<(DeviceSerialNumber Device, int Place, PlateWaitReason Reason)>(_waitNoticed, _waitNoticed.Comparer);
+        var recoveries = new Dictionary<(DeviceSerialNumber Device, int Place), RecoveryMark>(_recoveries, _recoveries.Comparer);
+        var needsCheck = new HashSet<(DeviceSerialNumber Device, int Place)>(_needsCheck, _needsCheck.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_placed, placed);
+            StateCopies.Refill(_since, since);
+            StateCopies.Refill(_shortageNoticed, shortageNoticed);
+            StateCopies.Refill(_waitNoticed, waitNoticed);
+            StateCopies.Refill(_recoveries, recoveries);
+            StateCopies.Refill(_needsCheck, needsCheck);
+        };
+    }
+
 }
 
 /// <summary>

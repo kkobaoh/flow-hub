@@ -32,14 +32,23 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>ステーションが出す ID を返さなかった品種の、判断し直し。</summary>
     public PickRetry PickRetry => _pickRetry ??= new PickRetry(this, outbound);
 
-    /// <summary>DB に残せたら書く、これまでの動き（<see cref="SaveOrRollBack{T}"/> のあいだだけ、ためる）。</summary>
-    private List<ConsumableHistoryEntry>? _deferredHistory;
+    /// <summary>ロックの中でためた、これまでの動き（ロックの中で変えたものと同じ束で残す。残せなければ捨てる）。</summary>
+    private readonly List<ConsumableHistoryEntry> _pendingHistory = [];
+
+    /// <summary>ロックの中の書き込みをためておき、1つの束で残す包み。</summary>
+    private readonly BatchingPersistence _batch = new(persistence);
+
+    /// <summary>最後に DB に残せたときの状態へ戻す処理（ロックに入ったときと、束を残せたときに取り直す）。</summary>
+    private Action? _restoreSaved;
 
     /// <summary>今の時刻のもと。</summary>
     public TimeProvider Time { get; } = time;
 
-    /// <summary>実行中に変わる構成のデータと消耗品の記録の保存先。</summary>
-    public IConsumablesPersistence Persistence { get; } = persistence;
+    /// <summary>
+    /// 実行中に変わる構成のデータと消耗品の記録の保存先。ロックの中で書いたものは、ためておき、ロックを外すとき（か <see cref="SaveNow"/>）に1つの束で残す
+    /// （変わったものの束を1回で渡す。R13。2026-12-21）。
+    /// </summary>
+    public IConsumablesPersistence Persistence => _batch;
 
     /// <summary>消耗品のこれまでの動きの保存先。</summary>
     public IConsumableHistoryStore History { get; } = history;
@@ -159,6 +168,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public T Locked<T>(Func<T> action)
     {
         _gate.Wait();
+        Entered();
         try
         {
             return action();
@@ -172,6 +182,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public async Task LockedAsync(Action action, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Entered();
         try
         {
             action();
@@ -185,6 +196,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public async Task<T> LockedAsync<T>(Func<T> action, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Entered();
         try
         {
             return action();
@@ -201,6 +213,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public async Task<T> LockedAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Entered();
         try
         {
             return await action().ConfigureAwait(false);
@@ -211,24 +224,58 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         }
     }
 
+    /// <summary>ロックに入った。今の状態（DB に残してある状態と同じ）の写しを取る。</summary>
+    private void Entered() => _restoreSaved = Snapshot();
+
     /// <summary>
-    /// ロックを外す（ロックを取る入り口は、すべてここを通る）。外す前に、ロックの中で変わった消耗品と補充待ちを DB に残す
-    /// （後始末を1か所にまとめる。AGENTS.md「副作用の分離」）。
+    /// ロックを外す（ロックを取る入り口は、すべてここを通る）。外す前に、ロックの中で変えたものを1つの束で DB に残す
+    /// （後始末を1か所にまとめる。AGENTS.md「副作用の分離」）。残せなければ、ロックに入る前（か、最後に残せたとき）の状態に戻して、例外を返す。
     /// </summary>
     private void ReleaseGate()
     {
         try
         {
-            SaveChanged();
+            SaveNow();
         }
         finally
         {
+            _restoreSaved = null;
             _gate.Release();
         }
     }
 
-    /// <summary>ロックの中で変わった消耗品と補充待ちを、DB に残す。補充待ちが変わったら、補充の待ちの見張りに伝える。</summary>
-    private void SaveChanged()
+    /// <summary>
+    /// ロックの中で変えたもの（変わった消耗品と補充待ち、ためた書き込み、これまでの動き）を、1つの束で DB に残す（ロックの中で呼ぶ）。
+    /// 残せなければ、最後に残せたときの状態に戻し、ためたものを捨てて、例外をそのまま返す（docs/domain/system.md「状態を変える処理の順番」。2026-12-21）。
+    /// 残せたら、補充待ちが変わったことを見張りに伝え、今の状態を、次に戻す先にする。
+    /// </summary>
+    public void SaveNow()
+    {
+        IReadOnlyList<OutstandingReplenishment> changedOutstanding;
+        try
+        {
+            changedOutstanding = QueueChanged();
+            ConsumableHistoryEntry[] history = [.. _pendingHistory];
+            _pendingHistory.Clear();
+            _batch.Flush(history.Length == 0 ? null : () => History.Append(history));
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            _batch.Discard();
+            _pendingHistory.Clear();
+            _restoreSaved?.Invoke();
+            throw;
+        }
+
+        ReplenishmentWatch.Changed(changedOutstanding);
+        if (_restoreSaved is not null)
+        {
+            _restoreSaved = Snapshot();
+        }
+    }
+
+    /// <summary>変わった消耗品と補充待ちの書き込みを、束にためる（変わったものの印は、ここで取り出す）。</summary>
+    private IReadOnlyList<OutstandingReplenishment> QueueChanged()
     {
         foreach (var id in Ledger.TakeChanged().Concat(Replenishment.TakeChangedConsumables()).Distinct())
         {
@@ -248,47 +295,67 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             Persistence.SaveOutstandingReplenishment(outstanding);
         }
 
-        ReplenishmentWatch.Changed(changedOutstanding);
+        return changedOutstanding;
     }
 
     /// <summary>
-    /// 消耗品の記録を変えて、その場で DB に残す（ロックの中で呼ぶ）。残せなかったら（変える途中で失敗しても）、
-    /// <paramref name="touched"/> の台帳の中身を変える前に戻して、例外をそのまま返す。これまでの動きは、残せたときだけ書く
-    /// （docs/domain/system.md「受け渡しの完了を DB に残せなかったとき」。2026-12-10 に決定）。
+    /// 消耗品の記録を変えて、その場で DB に残す（ロックの中で呼ぶ）。残せなかったら（変える途中で失敗しても）、最後に残せたときの状態に戻して、
+    /// 例外をそのまま返す。これまでの動きも、残せたときだけ書く（docs/domain/system.md「受け渡しの完了を DB に残せなかったとき」。2026-12-10 に決定）。
     /// </summary>
-    /// <param name="touched">変えるかもしれない消耗品（戻す範囲）。</param>
-    /// <param name="change">台帳だけを変える処理（ほかの状態や外への通信は変えない）。</param>
-    public T SaveOrRollBack<T>(IEnumerable<ConsumableId> touched, Func<T> change)
+    /// <param name="change">状態を変える処理（外への通信はしない）。</param>
+    public T SaveOrRollBack<T>(Func<T> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var memento = Ledger.Capture(touched);
-        List<ConsumableHistoryEntry> history = [];
-        _deferredHistory = history;
+        T result;
         try
         {
-            T result;
-            try
-            {
-                result = change();
-                SaveChanged();
-            }
-            catch (Exception failure) when (failure is not OutOfMemoryException)
-            {
-                Ledger.RollBack(memento); // 戻した中身は、ロックを外すときに残し直す
-                throw;
-            }
-
-            if (history.Count > 0)
-            {
-                History.Append(history);
-            }
-
-            return result;
+            result = change();
         }
-        finally
+        catch (Exception failure) when (failure is not OutOfMemoryException)
         {
-            _deferredHistory = null;
+            _batch.Discard();
+            _pendingHistory.Clear();
+            _restoreSaved?.Invoke();
+            throw;
         }
+
+        SaveNow();
+        return result;
+    }
+
+    /// <summary>
+    /// 状態の写しを取り、写しに戻す処理を返す。メモリーにだけ持つもの（許可を待っている受け渡し、知らせた印など）も戻す
+    /// （残せなかった処理は、状態を何も変えなかったことにする）。
+    /// </summary>
+    private Action Snapshot()
+    {
+        Action[] restores =
+        [
+            Catalog.Snapshot(), Ledger.Snapshot(), Replenishment.Snapshot(), PlateRequests.Snapshot(), PlatePlaces.Snapshot(), StationPlates.Snapshot(),
+            CompletedTransfers.Snapshot(), HandledPermissionRequests.Snapshot(),
+        ];
+        var pending = new Dictionary<TransportId, PendingTransfer>(Pending);
+        var refused = new Dictionary<TransportId, (TransferPermissionRequested Requested, RefusedTransfer Refusal)>(Refused);
+        var jams = new HashSet<DeviceSerialNumber>(JamNoticed);
+        var picks = new HashSet<(StationSerialNumber Station, VarietyId Variety, StationPickProblem Problem)>(PickNoticed);
+        var setupErrors = _setupErrors.ToDictionary(e => e.Key, e => new HashSet<VarietyId>(e.Value));
+        var selection = StationSelection;
+        var carrier = PlateCarrier;
+        return () =>
+        {
+            foreach (var restore in restores)
+            {
+                restore();
+            }
+
+            StateCopies.Refill(Pending, pending);
+            StateCopies.Refill(Refused, refused);
+            StateCopies.Refill(JamNoticed, jams);
+            StateCopies.Refill(PickNoticed, picks);
+            StateCopies.Refill(_setupErrors, setupErrors.ToDictionary(e => e.Key, e => new HashSet<VarietyId>(e.Value)));
+            StationSelection = selection;
+            PlateCarrier = carrier;
+        };
     }
 
     // ---- 引く（ロックの中で呼ぶ） ----
@@ -500,14 +567,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             return;
         }
 
-        if (_deferredHistory is { } deferred)
-        {
-            deferred.AddRange(entries);
-        }
-        else
-        {
-            History.Append(entries);
-        }
+        _pendingHistory.AddRange(entries); // ロックの中で変えたものと同じ束で残す
     }
 
     private static ConsumableState StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);

@@ -221,7 +221,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
             // 所在を変えて、その場で DB に残す。残せなければ、所在を戻して例外を返す。許可は出したままなので、
             // 同じ完了がもう一度届いたら、はじめから扱う（2026-12-10 に決定）
-            state.SaveOrRollBack(known, () =>
+            state.SaveOrRollBack(() =>
             {
                 foreach (var id in known)
                 {

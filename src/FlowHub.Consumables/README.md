@@ -510,8 +510,9 @@ classDiagram
 ## ロックと後始末
 
 - ロックは `ConsumablesState` の `_gate`（`SemaphoreSlim`）の1つだけです。どの役割も、`ConsumablesState` の `Locked`・`LockedAsync` を通ってロックを取ります（構成を変えるときは、`ConfigurationEditor.ChangeConfigurationAsync` が `LockedAsync` を使います）。
-- ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。外す前に、ロックの中で変わった消耗品（台帳の `TakeChanged`）と補充待ちを、まとめて保存します。構成とプレートの記録は、変えるその場で保存してから、メモリーに反映します（プレートの頼みは `Apply` の1か所）。
-- 受け渡しの完了だけは、所在を変えたその場で保存します（`ConsumablesState.SaveOrRollBack`）。保存できなければ、台帳の中身を変える前に戻し（`ConsumableLedger.Capture`・`RollBack`）、これまでの動きも書かずに例外を返します。許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱います（2026-12-10 に決定）。
+- ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。**ロックの中で書いたもの（構成、プレートの記録、段取り替えのエラーなど `Persistence` へ書いたもの）は、その場では残さず、包み `BatchingPersistence` にためます。** ロックを外すとき（`SaveNow`）に、変わった消耗品（台帳の `TakeChanged`）と補充待ち、これまでの動きと一緒に、**1つの束（`IConsumablesPersistence.SaveTogether`。DB では1つのトランザクション）で残します**（変わったものの束を1回で渡す。R13。2026-12-21）。
+- ロックに入るとき（と束を残せたとき）に、状態の写し（各台帳の `Snapshot`。メモリーにだけ持つ、許可を待っている受け渡しや知らせた印も含む）を取ります。**束を残せなければ、写しに戻し、ためたものを捨てて、例外を返します**（処理を失敗にして状態を変えない。docs/domain/system.md「状態を変える処理の順番」。R8 の #19。2026-12-21）。中の値は変えられない record なので、写しは入れ物を写すだけです。
+- その場で残せたかを確かめたい所は、`SaveNow` を呼んでその場で束を残します（装置とステーションの設定を、登録より先に残すとき。受け渡しの完了の `SaveOrRollBack`）。受け渡しの完了を残せなければ、写しに戻して、これまでの動きも書かずに例外を返します。許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱います（2026-12-10 に決定）。
 - 外への通信は、ロックの中では決めるだけにして（`OutboundCall` をためる）、ロックを外してから `SendAsync` で送ります。時間切れは `ExternalCallTimeout` で、`TimeProvider` のタイマーで切ります。
 - イベントは、ロックを外してから公開します。保存が先、イベントがあとです。
 - ロックを取る順番は、搬送計画 → 消耗品の管理 → Equipment・配車です。構成を変えるときだけ、ロックの中で Equipment の登録へ書くのを待ちます。頼み直しのときは、ロックの中で配車の状態（`TransferReadinessOf`）を読みます。

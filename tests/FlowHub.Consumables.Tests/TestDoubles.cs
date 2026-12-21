@@ -168,6 +168,28 @@ internal sealed class RecordingPersistence : IConsumablesPersistence
 {
     public List<string> Calls { get; } = [];
 
+    /// <summary>残せた束の数。</summary>
+    public int Batches { get; private set; }
+
+    /// <summary>束を1つのトランザクションのように残す：途中で失敗したら、その束で残したものを取り消して、例外を返す。</summary>
+    public void SaveTogether(Action writes)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        var calls = Calls.Count;
+        var consumables = SavedConsumables.Count;
+        try
+        {
+            writes();
+            Batches++;
+        }
+        catch
+        {
+            Calls.RemoveRange(calls, Calls.Count - calls);
+            SavedConsumables.RemoveRange(consumables, SavedConsumables.Count - consumables);
+            throw;
+        }
+    }
+
     public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) =>
         Calls.Add($"setting {device} {string.Join(",", counts.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}");
 

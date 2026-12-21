@@ -250,4 +250,26 @@ internal sealed class ConsumablesCatalog
             throw new InvalidOperationException($"{kind} {key} はすでに登録されています。");
         }
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var devices = new Dictionary<DeviceSerialNumber, DeviceLayout>(_devices, _devices.Comparer);
+        var stations = new Dictionary<StationSerialNumber, StationLayout>(_stations, _stations.Comparer);
+        var processTypes = new HashSet<ProcessTypeId>(_processTypes, _processTypes.Comparer);
+        var plateTypes = new Dictionary<PlateTypeId, PlateTypeSettings>(_plateTypes, _plateTypes.Comparer);
+        var kinds = new Dictionary<ConsumableKind, ConsumableKindSettings>(_kinds, _kinds.Comparer);
+        var varieties = new Dictionary<VarietyId, VarietySetting>(_varieties, _varieties.Comparer);
+        var settings = new Dictionary<DeviceSerialNumber, DeviceStockerSetting>(_settings, _settings.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_devices, devices);
+            StateCopies.Refill(_stations, stations);
+            StateCopies.Refill(_processTypes, processTypes);
+            StateCopies.Refill(_plateTypes, plateTypes);
+            StateCopies.Refill(_kinds, kinds);
+            StateCopies.Refill(_varieties, varieties);
+            StateCopies.Refill(_settings, settings);
+        };
+    }
+
 }
