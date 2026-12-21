@@ -675,5 +675,6 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 
 - 時刻を進めるテストは、公式の `FakeTimeProvider`を使います。
+- 操作のあとにイベントが届いたことを確かめるときは、`FlowHubSystemTestBase.SettleAsync(system)` を使います（後始末をして、イベントのバスが `IsIdle` になるまで待つ）。`AfterWorkAsync` だけでは、裏の処理が届けている途中なら、届け終える前に戻ります（2026-12-20）。
 - ワークのスタンダード・コネクテッドの組み立てのテストは、AGV を走らせずに、配車の知らせ（積む許可、降ろす許可、完了）を直に流します。**AGV を実際に走らせて通す確かめ**（走行・パネルの予約・受け渡しを通して、運び終える・取りやめる・待たせる・先回りで寄せて着く。インテグレーテッドで上位とつなぐ流れは、上位の指定から、加工して取り出されるまで）は、AGV を走らせる仕組みのある `tests/FlowHub.LayoutSimulator.Tests` の `WorkHostLinkRunTests` と `WorkCellRunTests` にあります（[tools/FlowHub.LayoutSimulator/README.md](../../tools/FlowHub.LayoutSimulator/README.md) の「上位と連携するモードの通しのテスト」）。
 - PostgreSQL を使う統合テスト（`tests/FlowHub.IntegrationTests`）と、応答時間を測るテスト（`tests/FlowHub.PerformanceTests`）は、別のプロジェクトです（[AGENTS.md](../../AGENTS.md)）。

@@ -26,8 +26,8 @@ flowchart LR
     Partners["装置とローダー<br/>（今は、仮の相手 WorkEquipmentSimulator）"]
 
     subgraph hostlink["FlowHub.HostLink"]
-        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes・HostLinkProfile、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、イベント"]
-        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions"]
+        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes・HostLinkProfile、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、<br/>WorkModeMark・WorkModeChange（モードを変えたときの片付け）、イベント"]
+        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions、<br/>WorkModeSettlement（前のモードの覚えを捨てる）"]
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
         Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
@@ -452,7 +452,7 @@ classDiagram
 | `heard_equipment` | 知らせを受けたことのある相手（装置かローダー。種類とシリアルナンバーごと。コネクテッド）。まだ使っていない「受け入れできる」の知らせを受けた時刻（なければ空）と、受けたことのある知らせの種類（`HeardSignals`：`acceptance`・`work`・`both`。2026-12-15 に追加）。行がなければ、知らせをまだ一度も受けていません。 |
 | `signaled_works` | 相手が知らせてきたワーク（装置は「加工が終わった」、ローダーは「入庫した」。コネクテッド）。相手、ワークの ID、知らせの順。運び出したら（ローダーは、取り出されても）消します。 |
 | `process_runs` | 装置の加工の時間の実績（装置のシリアルナンバーと、古いほうからの順。コネクテッド）。始まり（AGV が降ろし終えた時刻）と終わり（「加工が終わった」を受けた時刻）。装置ごとに、直近 5回だけを残します（足すたびに、その装置のぶんを丸ごと入れ替える）。 |
-| `work_mode_marks` | 前の起動のときの、ワークの搬送のモードの印（1行。`standard`・`connected`・`integrated`・`integrated-linked`。2026-12-19 に追加）。起動のときに今のモードと比べ、違えば（印がなくても）、`heard_equipment`・`signaled_works` と、`designations` のうち入庫を待っているものを消し、ワークの管理の「受け入れできる」も捨てさせてから書き換えます（`HostLinkDatabase.SettleWorkModeAsync`。docs/domain/host-link.md「モードを変えたとき」）。どのモードでも、組み立てが起動のときに呼びます（上位とつながないインテグレーテッドでも、この表のために DB を開きます）。 |
+| `work_mode_marks` | 前の起動のときの、ワークの搬送のモードの印（1行。`standard`・`connected`・`integrated`・`integrated-linked`。2026-12-19 に追加）。起動のときに今のモードと比べ、違えば（印がなくても）、`heard_equipment`・`signaled_works` と、`designations` のうち入庫を待っているものを消し、ワークの管理の「受け入れできる」も捨てさせてから書き換えます（`HostLinkDatabase.SettleWorkModeAsync`。docs/domain/host-link.md「モードを変えたとき」）。前の印と今の印を比べ、捨てた件数を `WorkModeChange`（`Same`・`Unrecorded`・`Changed`）で返し、組み立てがログと画面のメッセージで知らせます。比べて捨てるのは `WorkModeSettlement`（Application）、読み書きは `IWorkModeMemoryRepository` です。どのモードでも、組み立てが起動のときに呼びます（上位とつながないインテグレーテッドでも、この表のために DB を開きます）。 |
 | `pickup_waits` | 装置から取りに来るまで待った実績（コネクテッド）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
 - PostgreSQL のマイグレーションは `Infrastructure/Migrations` の `InitialHostLink` の1本です（本番に入れるまでは、最初の1本だけを持ちます）。SQLite は、今のモデルからテーブルを作ります。

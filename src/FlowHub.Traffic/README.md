@@ -65,7 +65,7 @@ flowchart LR
 | Application | `WaitCycleWatch` | 待ちの輪の見張りです。見張りの段階とタイマー、知らせて立て直すこと、1台を待機パネルへ逃がすこと、特定の AGV のものではない知らせ（待ちの輪、逃がせない）の覚えを持ちます。タイマーには番号を付け、捨てる前に動き始めていた古いタイマーは何もしません。 |
 | Application | `ChargingWatch` | 充電の見張りです。充電ピンのあるパネルに止まっている時間を測り、充電しているかを決め（`ChargingJudge`）、「充電できていない」を知らせます。確かめ直すタイマーをかけます。 |
 | Application | `TrafficTimers`、`TimerFollowUp` | タイマーの包みです。どのタイマーの処理も、窓口の `RunTimerWorkAsync` を通して、ロックを取り、後始末をします。 |
-| Application | `TrafficMap` | 今公開されているマップと、そこから引くもの（特殊消耗品受け渡しパネル、充電ピンのあるパネル、予約されている充電ポート）です。 |
+| Application | `TrafficMap` | 今公開されているマップと、そこから引くもの（特殊消耗品受け渡しパネル、充電ピンのあるパネル、予約されている充電ポート）です。ルーティングの入力のグラフ（`RouteGraphFor`。特殊な前進・後退を通れるかの2通り）と、動く時間の見積もり（`EstimateMoveCost` の結果。出発の位置と向き、行き先、着いたときの向き、動きの速さごと）を、マップのスナップショットごとに覚えておきます。マップが変わったら捨て、見積もりは 100,000 件を超えたら捨てます（在庫が変わったあとの見積もりを速くするため。2026-12-19）。 |
 | Application | `AgvEntry` | `AgvOperation` に、技術的なもの（タイマー、覚えたイベント、待っている GET への知らせ）を足したものです。 |
 | Application | `AgvLink` | AGV との窓口（Gateway）の入り口です。内部の型（`AgvCommand`、`TravelCommand`、`Pose`）と公開の形（`AgvOutgoingCommand`、`AgvStep`、`AgvLinkPosition`）の間を写します。 |
 | Application | `TrafficStore`、`ITrafficRepository` | 登録の決まりごと（ID や名前の重なりを断る、使っている種類は消さない、新しい AGV は切り離しから始める）を受け持ちます。読み書きは `ITrafficRepository` に頼みます。 |
@@ -86,12 +86,12 @@ flowchart LR
 ### 公開しているもの（Contracts）
 
 - **窓口のインターフェース**
-  - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabledAsync`、`SetHasTransportAsync`、`ChangeControlStatusAsync`。
+  - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`MoveAgvForTransportAsync`（搬送があることを覚えてから動かす。`SetHasTransportAsync` と `MoveAgvAsync` を続けて呼ぶのと同じで、全台の計画を1回で済ませる。2026-12-19）、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabledAsync`、`SetHasTransportAsync`、`ChangeControlStatusAsync`（マニュアルで走っている途中の AGV を、オートか割り当て停止へ切り替えるのは断る。`ManualActivity` が「走らせていない」になってから。2026-12-17）。
   - `IAgvDirectory`：上位との連携が使います。`ListAgvs`（登録している AGV の今の様子を、ID の順に読むだけ。上位の「AGV の一覧」の問い合わせに答えるため。2026-12-14）。
   - `IAgvLink`：Gateway が使います。`ContactAsync`、`Sender`、`NextChangeAsync`、`TakeCommandsAsync`、`PositionAsync`、`ReportAsync`。
   - `ITrafficStore`：組み立てが使います。`ITrafficRegistry`（AGV の種類と AGV の登録）と、下の3つのポートをまとめたものです。
 - **ポート（残す先）**：`ICommandNumberStore`（次に付けるコマンドの番号）、`IControlStatusStore`（コントロールステータス）、`IAgvAutoRegistrationStore`（種類を決めないままの登録）、`IAgvTravelStore`（走行。中身の文字列の形は交通整理が決める）。
-- **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
+- **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`（`KnownAgvPosition`：パネルと向きがわかっている位置。配車と組み立ては、位置をこの型で受け取る）、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
 - **AGV とやり取りする形**：渡すコマンド `AgvOutgoingCommand`（`AgvMotionCommand`、`AgvEmergencyStopCommand`、`AgvAlarmClearCommand`、`AgvPositionResetCommand`、`AgvLowerCarrierCommand`、`AgvRaiseCarrierCommand`）、動作 `AgvStep`、通知 `AgvReport`（受信、移動、回転、キャリア、高さの測定、アラームクリア、位置リセット、エラー、充電残量）。
 - **マニュアルの形**：`ManualStep`（`ManualForward`、`ManualBackward`、`ManualRotate`、`ManualFreeRotate`）、`ManualMoveResult`、`ManualStepResult`。
 - **登録の形**：`AgvMotion`（AGV の動きの速さ。ルーティングの `MotionProfile` を外へ出さないための自前の型で、交通整理の中で写す。2026-12-19）、`AgvTypeSettings`、`AgvConfiguration`、`TrafficAgvRegistration`、`AgvTypeChoice`、`AgvTypeSaveResult`、`AgvTypeDeleteResult`、`AgvUnregisterResult`。

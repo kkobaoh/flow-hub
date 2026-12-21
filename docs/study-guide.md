@@ -17,6 +17,7 @@
 
 - [ ] [BuildingBlocks/Contracts/Events.cs](../src/FlowHub.BuildingBlocks/Contracts/Events.cs) → [InProcessEventBus.cs](../src/FlowHub.BuildingBlocks/InProcessEventBus.cs)
   - イベントを介してコンテキスト同士をつなぐ仕組みを学びます。
+  - 届けている途中に呼ばれた `FlushAsync` はすぐ戻ること、届け終えたかは `IsIdle` で見ることを確かめます（[BuildingBlocks の README](../src/FlowHub.BuildingBlocks/README.md#届け方のくわしい決まり)。テストの `SettleAsync` がこれを使います）。
 - [ ] [tests/FlowHub.ArchitectureTests](../tests/FlowHub.ArchitectureTests/)
   - 依存のルールを、コードでどう守らせているかがわかります。
 
@@ -40,11 +41,13 @@
 
 - [ ] Contracts
   - [AgvSerialNumber.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/AgvSerialNumber.cs)、[ControlStatus.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ControlStatus.cs)、[TrafficEvents.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/TrafficEvents.cs)、[ITrafficService.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficService.cs)、[ITrafficStore.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficStore.cs)
+  - [AgvMotion.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/AgvMotion.cs) と、[AgvView.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/AgvView.cs) の `KnownAgvPosition` は、ルーティングの型を外へ出さないための自前の型です。公開の型にほかのコンテキストの内部の型を出さない、という決まりの例として見ます。
 - [ ] Domain の小さな部品
   - [PanelReservations.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/PanelReservations.cs)、[TravelCommand.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/TravelCommand.cs)、[TravelSection.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/TravelSection.cs)、[PassingOrderGate.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/PassingOrderGate.cs)、[AgvCommand.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/AgvCommand.cs)、[ChargingJudge.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/ChargingJudge.cs)（充電しているかの判断）
 - [ ] [Domain/AgvTravel.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/AgvTravel.cs)（AGV の集約）
 - [ ] [Application/TrafficService.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Application/TrafficService.cs)
   - ロックの取り方、後始末を1か所にまとめる作り、ロックの外での通信を見ます。
+  - `MoveAgvForTransportAsync`（搬送があることを覚えるのと動かすのを、1回の計画で済ませる）と、[TrafficMap.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Application/TrafficMap.cs) の覚え（`RouteGraphFor`、見積もり）は、速くするための工夫です。[PerformanceTests の README](../tests/FlowHub.PerformanceTests/README.md) の測った結果と一緒に読みます。
 - [ ] [Application/TrafficStore.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Application/TrafficStore.cs)（AGV の種類と AGV の登録の決まりごと）→ [Infrastructure](../src/FlowHub.Traffic/FlowHub.Traffic/Infrastructure/)
 - [ ] [Application/AgvLink.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Application/AgvLink.cs)（AGV とやり取りする窓口に見せる入り口）
   - AGV の窓口は、外部との窓口 [FlowHub.Gateway の AgvEndpoints.cs](../src/FlowHub.Gateway/Agv/AgvEndpoints.cs) にあります。[agv-protocol.md](agv-protocol.md) と見比べながら写します。
@@ -98,6 +101,7 @@
   - Contracts の [HostLinkMode.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/HostLinkMode.cs)（種類ごとのモード）→ [HostReports.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/HostReports.cs)（報告と、報告を送るポート）
   - → Domain の [HostRequestRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostRequestRules.cs)（頼みの共通の決まり）、[HostProgressRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostProgressRules.cs)（進み具合）、[HostReportQueue.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostReportQueue.cs)、[HostReachRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostReachRules.cs)（届いたか、切れたか）
   - → Application の [HostLinkLock.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/HostLinkLock.cs)、[HostReportBook.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/HostReportBook.cs) → [HostReportChannel.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/HostReportChannel.cs)（報告の帳面を1つ分け合い、連番をつなげる）
+  - → モードを変えたときの片付け：Contracts の [WorkModeChange.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/WorkModeChange.cs)（前の起動のモードの印と、比べた結果）→ Application の [WorkModeSettlement.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/WorkModeSettlement.cs)（違えば、前のモードの知らせの覚えとまだ当てていない指定を捨てる）。[テスト](../tests/FlowHub.HostLink.Tests/WorkModeChangeDatabaseTests.cs) と一緒に、再起動で状態をどう扱うかを見ます
 - [ ] **ワークのスタンダード**：Contracts の [HostWorkTransports.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/HostWorkTransports.cs) → Domain の [HostTransportRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostTransportRules.cs) → [Application/HostWorkLinkService.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/HostWorkLinkService.cs) → [Subscriptions.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/Subscriptions.cs)
   - 上位との通信の形は、外部との窓口 [HostEndpoints.cs](../src/FlowHub.Gateway/HostSystem/HostEndpoints.cs)・[HostMessages.cs](../src/FlowHub.Gateway/HostSystem/HostMessages.cs) にあります。このコンテキストは、JSON を知りません。
 - [ ] **ワークのコネクテッド**（知らせを受けて待たせる、先回り）：Contracts の [HostEquipmentWatch.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/HostEquipmentWatch.cs)、[HostPreposition.cs](../src/FlowHub.HostLink/FlowHub.HostLink.Contracts/HostPreposition.cs) → Domain の [HostEquipmentBook.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostEquipmentBook.cs)、[HostHoldRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostHoldRules.cs)（待たせ方）、[HostProcessBook.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostProcessBook.cs)、[HostPrepositionRules.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Domain/HostPrepositionRules.cs) → [Application/HostPrepositioning.cs](../src/FlowHub.HostLink/FlowHub.HostLink/Application/HostPrepositioning.cs)
@@ -117,6 +121,9 @@
   - [ScreenFeedTests.cs](../tests/FlowHub.Api.Tests/ScreenFeedTests.cs) と一緒に、運転状態・AGV・メッセージ・マップ・装置とステーション・搬送の一覧の変更が番号付きで配信される流れを追います。
   - 送る形は [Screens](../src/FlowHub.Api/Composition/Screens/) にあります（[EquipmentStatusView.cs](../src/FlowHub.Api/Composition/Screens/EquipmentStatusView.cs)、[TransportsView.cs](../src/FlowHub.Api/Composition/Screens/TransportsView.cs)、[ConsumablesView.cs](../src/FlowHub.Api/Composition/Screens/ConsumablesView.cs) など）。搬送の一覧は、配車の一覧と搬送計画の中身を、組み立てで結び付けています。
 - [ ] 画面から呼ぶ HTTP の窓口：[AgvOperationEndpoints.cs](../src/FlowHub.Api/Composition/AgvOperationEndpoints.cs)、[ConsumableEndpoints.cs](../src/FlowHub.Api/Composition/ConsumableEndpoints.cs)、[TransportEndpoints.cs](../src/FlowHub.Api/Composition/TransportEndpoints.cs)
+- [ ] [SettingsRevisions.cs](../src/FlowHub.Api/Composition/SettingsRevisions.cs)（設定のタブごとの版。2人が同時に保存したとき、古い版の保存を断る）
+  - [SettingsRevisionsTests.cs](../tests/FlowHub.Api.Tests/SettingsRevisionsTests.cs) と一緒に、版を進めるのは保存して変えたときだけ、画面へ送る様子はデータと版をそろえて読む（`ReadConsistent`）、を追います。
+- [ ] 統合テスト：[tests/FlowHub.IntegrationTests](../tests/FlowHub.IntegrationTests/)。PostgreSQL で各コンテキストの DB を確かめ、[MigrationsUpToDateTests.cs](../tests/FlowHub.IntegrationTests/MigrationsUpToDateTests.cs) で、モデルとマイグレーションのずれを見つけます。
 
 ## 第8段：画面（frontend）
 
@@ -132,10 +139,13 @@
   - [agvSnapshots.ts](../frontend/src/features/fleet/api/agvSnapshots.ts) で受信データの変換、[agvCommands.ts](../frontend/src/features/fleet/api/agvCommands.ts) で HTTP による操作の送信を追います。操作の送信の共通部分は [postCommand.ts](../frontend/src/shared/api/postCommand.ts) の `postOperation` です。
   - 同じ形で、装置とステーション（[equipmentStatus.ts](../frontend/src/features/tool/api/equipmentStatus.ts)、[consumableCommands.ts](../frontend/src/features/tool/api/consumableCommands.ts)、画面の形にする [inside.ts](../frontend/src/features/tool/inside.ts)）、消耗品の記録（[consumablesSnapshot.ts](../frontend/src/features/tool/api/consumablesSnapshot.ts)）と、搬送の一覧（[transportsSnapshot.ts](../frontend/src/features/dispatch/api/transportsSnapshot.ts)、[transportCommands.ts](../frontend/src/features/dispatch/api/transportCommands.ts)）があります。
   - [versioned.ts](../frontend/src/shared/realtime/versioned.ts) → [signalRLink.ts](../frontend/src/app/realtime/signalRLink.ts) → [useServer.ts](../frontend/src/app/realtime/useServer.ts) を、第7段の `ScreenFeed.cs` と見比べます。[fakeLink.ts](../frontend/src/testing/fakeLink.ts) を使うテストや Storybook から始められます。
+  - [revisions.ts](../frontend/src/shared/realtime/revisions.ts) で、設定の保存に今のタブの版を添える形を見ます（ダイアログは開いたときの版、その場の操作は今の版）。第7段の `SettingsRevisions.cs` と対になります。
 - [ ] **URL ごとの画面とアプリの組み立て**
   - [pages](../frontend/src/pages/) の [MapPage.tsx](../frontend/src/pages/MapPage.tsx) と [FleetPage.tsx](../frontend/src/pages/FleetPage.tsx) を題材に、業務の部品を画面として組み合わせる方法を学びます。
   - [router.ts](../frontend/src/app/router.ts) → [MainLayout.tsx](../frontend/src/app/layouts/MainLayout.tsx) → [App.tsx](../frontend/src/app/App.tsx) → [main.tsx](../frontend/src/main.tsx) の順に、URL と画面、通信、起動処理のつながりを確認します。
   - 最後に [screens.spec.ts](../frontend/e2e/screens.spec.ts) で画面遷移と URL の復元、[connection.spec.ts](../frontend/e2e/connection.spec.ts) でサーバーから画面への反映を確認します。
+  - [adversarial.spec.ts](../frontend/e2e/adversarial.spec.ts)（敵対する E2E）で、連打、2つのタブからの同時の保存、応答がないとき、不正な入力、現場からの変な知らせに、画面とサーバーがどう耐えるかを見ます。失敗したら、`frontend/.e2e-logs/api.log`（サーバーのログ）も見ます。
+
 
 ## 進め方のヒント
 

@@ -157,6 +157,8 @@ flowchart LR
     Timer --> U8
 ```
 
+- 割り当てた AGV の最初の動作が「その AGV を動かす」なら、`ITrafficService.MoveAgvForTransportAsync` で、搬送があることを知らせるのと動かすのを1回で頼みます（全台の計画を2回立てないため。2026-12-19）。それ以外は、`SetHasTransportAsync` で知らせてから、その動作を出します。
+- AGV の位置は、交通整理の公開の型 `KnownAgvPosition`（パネルと向き）で受け取ります。配車はルーティングを参照しません（2026-12-19）。
 - 割り当てをやり直すきっかけは、搬送を頼まれた、搬送が終わった・取りやめた、AGV が空いた（アラームクリア、位置リセットの完了、コントロールステータスの切り替え、通信が戻った `AgvContactRestored`）、充電残量がわかった・回復した、スタートにした、です。どれも `AssignWaitingAsync` を通ります。
 - 通信が切れているおそれのある AGV（`AgvView.ContactMaybeLost`）は、待機中の候補にも付け替えの候補にもしません（`AgvDispatch.CandidateFrom`。今の搬送はそのまま。docs/domain/traffic.md「AGV との通信」）。
 - 急ぎの搬送への付け替えは、待機中の AGV で割り当てられなかったときだけ試します。外せるのは、搬送元へ移動の段階で、一時停止中でなく、取りやめを頼まれておらず、まだ一度も外されていない搬送です（`Transport.CanBeReleased`）。外す搬送は、優先度が一番低いもの、同じなら急ぎの搬送元に近い AGV の順に選びます（`UrgentReassignment.Choose`）。
