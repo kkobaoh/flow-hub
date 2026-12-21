@@ -80,14 +80,11 @@ public static class AgvEndpoints
     }
 
     /// <summary>
-    /// 状態が変わるか、時間が過ぎるまで待つ。
+    /// 状態が変わるか、時間が過ぎるまで待つ（時間切れは例外にしない。取り消されたら例外）。
     /// </summary>
     private static async Task WaitAsync(Task changed, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var delay = Task.Delay(timeout, timeProvider, delayCancellation.Token);
-        await Task.WhenAny(changed, delay).ConfigureAwait(false);
-        await delayCancellation.CancelAsync().ConfigureAwait(false);
+        await changed.WaitAsync(timeout, timeProvider, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         cancellationToken.ThrowIfCancellationRequested();
     }
 

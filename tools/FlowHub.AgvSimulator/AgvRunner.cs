@@ -101,10 +101,9 @@ internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSi
             }
 
             Publish(notifications);
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            // 起こされるか、次の期限まで待つ（時間切れは例外にしない。取り消されたら例外）
             var delay = due is { } at ? Max(at - now, TimeSpan.Zero) : Timeout.InfiniteTimeSpan;
-            await Task.WhenAny(wake, Task.Delay(delay, clock, waiting.Token)).ConfigureAwait(false);
-            await waiting.CancelAsync().ConfigureAwait(false);
+            await wake.WaitAsync(delay, clock, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
