@@ -154,6 +154,10 @@ flowchart TD
       1. `src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト>/Infrastructure/Migrations/` を消し、`dotnet build src/FlowHub.Api` でビルドし直す（消す前のビルドが残っていると、古いマイグレーションを見てしまう）。
       2. `dotnet ef migrations add Initial<コンテキスト> --project src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations --no-build`
       3. コード分析の指摘（CA1861。定数の配列を引数に渡す）が出たら、配列を `private static readonly string[]` の欄に出します（振る舞いは同じ）。
+    - **エンティティの設定は、属性と Fluent API で分担します**（ユーザーが決定、2026-12-21）。
+      - 行のクラスの属性：テーブル名 `[Table]`、主キー `[Key]`・`[PrimaryKey]`、列の長さ `[MaxLength]`、番号を自動で振らない `[DatabaseGenerated(DatabaseGeneratedOption.None)]`、索引 `[Index]`、同時に書き換えた検出 `[ConcurrencyCheck]`。
+      - `OnModelCreating`：スキーマ `HasDefaultSchema`、表のつながり（外部キーと削除のときの扱い。行のクラスは相手への参照を持たないので、属性では書けない）、既定値、初期データ、値の変換。
+      - 同じ設定を両方に書きません（両方にあると Fluent API が優先され、どちらが効いているか読み取りにくいため）。
     - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）だけを公開します。
   - DB に頼む検索は単純に保ちます（DB の種類による違いを避けるため）。
   - DB を使うテストは、基本的に **SQLite** で流します。テストは、できるだけ **軽く、たくさん回せる** ように保ちます。

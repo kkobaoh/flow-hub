@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
@@ -8,45 +10,59 @@ using Microsoft.EntityFrameworkCore;
 namespace FlowHub.Works.Infrastructure;
 
 /// <summary>ワークの記録。指定を待っているあいだは、レシピ・サイズの列が null（DB の行の中だけ）。</summary>
+[Table("works")]
+[Index(nameof(Number), IsUnique = true)]
 internal sealed class WorkRow
 {
+    [Key]
+    [MaxLength(100)]
     public string Id { get; set; } = string.Empty;
 
     /// <summary>ワークの変わらない内部の番号（ID を直しても変わらない。重ならない）。</summary>
     public long Number { get; set; }
 
+    [MaxLength(20)]
     public string Form { get; set; } = string.Empty;
 
     /// <summary>所在の種類（<c>loader</c>、<c>device</c>、<c>agv</c>、<c>unknown</c>）。</summary>
+    [MaxLength(20)]
     public string LocationKind { get; set; } = string.Empty;
 
     /// <summary>所在がローダーなら、そのローダー。</summary>
+    [MaxLength(100)]
     public string? LocationLoader { get; set; }
 
     /// <summary>所在が装置なら、その装置。</summary>
+    [MaxLength(100)]
     public string? LocationDevice { get; set; }
 
     /// <summary>所在が装置なら、その段階（<see cref="DeviceWorkPhase"/> の名前）。</summary>
+    [MaxLength(20)]
     public string? DevicePhase { get; set; }
 
     /// <summary>所在が AGV の中なら、積んだ搬送の番号。</summary>
     public long? LocationTransport { get; set; }
 
     /// <summary>所在がわからなければ、そのわけ（<see cref="WorkLostReason"/> の名前）。</summary>
+    [MaxLength(30)]
     public string? LostReason { get; set; }
 
     /// <summary>入庫のもとの種類（<c>loader</c>：入庫したローダー、<c>device</c>：上位が知らせた装置）。</summary>
+    [MaxLength(20)]
     public string EntrySourceKind { get; set; } = string.Empty;
 
     /// <summary>入庫のもとの、ローダーか装置のシリアルナンバー。</summary>
+    [MaxLength(100)]
     public string EntrySource { get; set; } = string.Empty;
 
     public long EnteredAtUtcTicks { get; set; }
 
     public long WaitingSinceUtcTicks { get; set; }
 
+    [MaxLength(100)]
     public string? RecipeId { get; set; }
 
+    [MaxLength(100)]
     public string? Size { get; set; }
 
     /// <summary>優先度の順位（順位なしは null）。</summary>
@@ -55,55 +71,75 @@ internal sealed class WorkRow
     public int CompletedSteps { get; set; }
 
     /// <summary>ID の出どころ（<see cref="WorkIdOrigin"/> の名前）。</summary>
+    [MaxLength(20)]
     public string Origin { get; set; } = nameof(WorkIdOrigin.Read);
 }
 
 /// <summary>ワークに写したレシピの工程の装置。</summary>
+[Table("work_recipe_steps")]
+[PrimaryKey(nameof(WorkId), nameof(Step), nameof(Position))]
 internal sealed class WorkRecipeStepRow
 {
+    [MaxLength(100)]
     public string WorkId { get; set; } = string.Empty;
 
     public int Step { get; set; }
 
     public int Position { get; set; }
 
+    [MaxLength(100)]
     public string DeviceSerialNumber { get; set; } = string.Empty;
 
+    [MaxLength(200)]
     public string DeviceData { get; set; } = string.Empty;
 }
 
 /// <summary>ワークの直す前の ID（直した順に 1 から）。</summary>
+[Table("work_previous_ids")]
+[PrimaryKey(nameof(WorkId), nameof(Position))]
 internal sealed class WorkPreviousIdRow
 {
+    [MaxLength(100)]
     public string WorkId { get; set; } = string.Empty;
 
     public int Position { get; set; }
 
+    [MaxLength(100)]
     public string PreviousId { get; set; } = string.Empty;
 }
 
 /// <summary>まだ使っていない「受け入れできる」の知らせ（相手ごとに1行）。</summary>
+[Table("acceptance_signals")]
+[PrimaryKey(nameof(AcceptorKind), nameof(SerialNumber))]
 internal sealed class AcceptanceRow
 {
     /// <summary>相手の種類（<c>device</c> か <c>loader</c>）。</summary>
+    [MaxLength(20)]
     public string AcceptorKind { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string SerialNumber { get; set; } = string.Empty;
 
     public long SinceUtcTicks { get; set; }
 }
 
 /// <summary>最後に付けた仮の ID の通し番号（1 行だけ）。</summary>
+[Table("temporary_numbers")]
 internal sealed class TemporaryNumberRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
 
     public int Last { get; set; }
 }
 
 /// <summary>最後に付けた、ワークの変わらない内部の番号（1 行だけ）。</summary>
+[Table("work_numbers")]
 internal sealed class WorkNumberRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
 
     public long Last { get; set; }

@@ -1,10 +1,14 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Identity.Infrastructure;
 
 /// <summary>利用者。</summary>
+[Table("users")]
 internal sealed class UserRow
 {
+    [Key]
     public required string Id { get; init; }
     public required string RoleId { get; init; }
     public string PasswordHash { get; set; } = string.Empty;
@@ -13,20 +17,28 @@ internal sealed class UserRow
     public int Failures { get; set; }
     public long LockedUntilTicks { get; set; }
     public long LockGeneration { get; set; }
+    [ConcurrencyCheck]
     public long Version { get; set; }
 }
 
 /// <summary>サーバーに残したログイン。</summary>
+[Table("sessions")]
+[Index(nameof(UserId))]
 internal sealed class SessionRow
 {
+    [Key]
+    [MaxLength(32)]
     public required string Id { get; init; }
     public required string UserId { get; init; }
     public long LastSeenTicks { get; set; }
 }
 
 /// <summary>ロール。</summary>
+[Table("roles")]
+[Index(nameof(Name), IsUnique = true)]
 internal sealed class RoleRow
 {
+    [Key]
     public required string Id { get; init; }
     public required string Name { get; set; }
     public bool IsDefault { get; set; }
@@ -36,6 +48,8 @@ internal sealed class RoleRow
 }
 
 /// <summary>ロールが持つパーミッション（1行に1つ）。</summary>
+[Table("role_permissions")]
+[PrimaryKey(nameof(RoleId), nameof(Permission))]
 internal sealed class RolePermissionRow
 {
     public required string RoleId { get; init; }
@@ -43,17 +57,24 @@ internal sealed class RolePermissionRow
 }
 
 /// <summary>初期設定（最初の管理者の登録）が済んだしるし。行があれば済んでいる。</summary>
+[Table("setup_completion")]
 internal sealed class SetupCompletion
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
 }
 
 /// <summary>初期設定のログインの失敗の数え方（1行だけ）。</summary>
+[Table("setup_login")]
 internal sealed class SetupLoginRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
     public int Failures { get; set; }
     public long LockedUntilTicks { get; set; }
+    [ConcurrencyCheck]
     public long Version { get; set; }
 }
 
@@ -70,31 +91,12 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     {
         modelBuilder.HasDefaultSchema(IdentityDatabase.Schema);
         var roles = modelBuilder.Entity<RoleRow>();
-        roles.ToTable("roles");
-        roles.HasKey(r => r.Id);
-        roles.HasIndex(r => r.Name).IsUnique();
         var permissions = modelBuilder.Entity<RolePermissionRow>();
-        permissions.ToTable("role_permissions");
-        permissions.HasKey(p => new { p.RoleId, p.Permission });
         roles.HasMany(r => r.Permissions).WithOne().HasForeignKey(p => p.RoleId);
         var login = modelBuilder.Entity<SetupLoginRow>();
-        login.ToTable("setup_login");
-        login.HasKey(row => row.Id);
-        login.Property(row => row.Id).ValueGeneratedNever();
-        login.Property(row => row.Version).IsConcurrencyToken();
         login.HasData(new SetupLoginRow { Id = 1 });
         var users = modelBuilder.Entity<UserRow>();
-        users.ToTable("users");
-        users.HasKey(row => row.Id);
-        users.Property(row => row.Version).IsConcurrencyToken();
         var sessions = modelBuilder.Entity<SessionRow>();
-        sessions.ToTable("sessions");
-        sessions.HasKey(row => row.Id);
-        sessions.Property(row => row.Id).HasMaxLength(32);
-        sessions.HasIndex(row => row.UserId);
         var completion = modelBuilder.Entity<SetupCompletion>();
-        completion.ToTable("setup_completion");
-        completion.HasKey(row => row.Id);
-        completion.Property(row => row.Id).ValueGeneratedNever();
     }
 }

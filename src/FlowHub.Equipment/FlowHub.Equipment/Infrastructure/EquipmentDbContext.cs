@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Equipment.Infrastructure;
@@ -11,29 +13,42 @@ internal interface IPartnerRow
 }
 
 /// <summary>登録してある装置。</summary>
+[Table("devices")]
 internal sealed class DeviceRow : IPartnerRow
 {
+    [Key]
+    [MaxLength(100)]
     public string SerialNumber { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string TransferPanel { get; set; } = string.Empty;
 
     /// <summary>装置の種類。</summary>
+    [MaxLength(100)]
     public string Kind { get; set; } = string.Empty;
 }
 
 /// <summary>登録してあるステーション。</summary>
+[Table("stations")]
 internal sealed class StationRow : IPartnerRow
 {
+    [Key]
+    [MaxLength(100)]
     public string SerialNumber { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string TransferPanel { get; set; } = string.Empty;
 }
 
 /// <summary>登録してあるローダー。</summary>
+[Table("loaders")]
 internal sealed class LoaderRow : IPartnerRow
 {
+    [Key]
+    [MaxLength(100)]
     public string SerialNumber { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string TransferPanel { get; set; } = string.Empty;
 }
 
@@ -51,30 +66,5 @@ internal sealed class EquipmentDbContext(DbContextOptions<EquipmentDbContext> op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(EquipmentDatabase.Schema);
-
-        modelBuilder.Entity<DeviceRow>(entity =>
-        {
-            entity.ToTable("devices");
-            entity.HasKey(d => d.SerialNumber);
-            entity.Property(d => d.SerialNumber).HasMaxLength(100);
-            entity.Property(d => d.TransferPanel).HasMaxLength(100);
-            entity.Property(d => d.Kind).HasMaxLength(100);
-        });
-
-        modelBuilder.Entity<StationRow>(entity =>
-        {
-            entity.ToTable("stations");
-            entity.HasKey(s => s.SerialNumber);
-            entity.Property(s => s.SerialNumber).HasMaxLength(100);
-            entity.Property(s => s.TransferPanel).HasMaxLength(100);
-        });
-
-        modelBuilder.Entity<LoaderRow>(entity =>
-        {
-            entity.ToTable("loaders");
-            entity.HasKey(l => l.SerialNumber);
-            entity.Property(l => l.SerialNumber).HasMaxLength(100);
-            entity.Property(l => l.TransferPanel).HasMaxLength(100);
-        });
     }
 }
