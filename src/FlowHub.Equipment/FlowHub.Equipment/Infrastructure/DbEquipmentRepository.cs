@@ -1,5 +1,6 @@
 using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Domain;
 using FlowHub.Map.Contracts;
 using Microsoft.EntityFrameworkCore;
 

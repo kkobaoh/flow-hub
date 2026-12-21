@@ -188,7 +188,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
         var more = await state.LockedAsync(() => state.Replenishment.Request(variety, quantity), cancellationToken).ConfigureAwait(false);
         if (more > 0)
         {
-            outbound.Defer(outbox, new OutboundCall(ExternalPartner.Upstream, ExternalCall.Replenishment, ct => upstream.RequestReplenishmentAsync(variety, more, ct)), $"replenishment:{variety}");
+            outbound.Defer(outbox, new OutboundCall(ExternalPartner.Upstream, ExternalCall.Replenishment, ct => upstream.RequestReplenishmentAsync(variety, more, ct)), CorrelationIds.Of("replenishment", variety));
         }
     }
 
@@ -212,7 +212,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
             return ReplenishmentResetResult.NotWaiting;
         }
 
-        await outbound.PublishStockChangedAsync($"replenishment:{variety}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("replenishment", variety), cancellationToken).ConfigureAwait(false);
         return ReplenishmentResetResult.Reset;
     }
 
@@ -236,7 +236,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
         if (fresh.Length > 0)
         {
             await outbound.PublishAsync(
-                new ConsumableTransportWaiting(EventMetadata.Start($"waiting:{fresh[0]}", state.Time), fresh, reason), cancellationToken).ConfigureAwait(false);
+                new ConsumableTransportWaiting(EventMetadata.Start(CorrelationIds.Of("waiting", fresh[0]), state.Time), fresh, reason), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -253,7 +253,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
         foreach (var jam in fresh)
         {
             await outbound.PublishAsync(
-                new StockerJammed(EventMetadata.Start($"stocker:{jam.Device}", state.Time), jam.Device, jam.Lacking), cancellationToken).ConfigureAwait(false);
+                new StockerJammed(EventMetadata.Start(CorrelationIds.Of("stocker", jam.Device), state.Time), jam.Device, jam.Lacking), cancellationToken).ConfigureAwait(false);
         }
     }
 }

@@ -334,7 +334,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
         foreach (var change in moved)
         {
-            await PublishAsync(new WorkLocationChanged(EventMetadata.Start($"work:{change.Work.Id}", timeProvider), change.Work.Id, change.Work.Number, change.Before, change.Work.Location)).ConfigureAwait(false);
+            await PublishAsync(new WorkLocationChanged(EventMetadata.Start(CorrelationIds.Of("work", change.Work.Id), timeProvider), change.Work.Id, change.Work.Number, change.Before, change.Work.Location)).ConfigureAwait(false);
         }
 
         foreach (var notice in decision.Notices)
@@ -355,7 +355,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 break;
             case LedgerNotice.Entered entered:
                 // 仮の ID と、置ける数を超えたことは、1つの入庫の流れとして同じ相関 ID で出す（イベント ID は、知らせごとに別々）
-                var entry = $"work-entry:{entered.Loader}";
+                var entry = CorrelationIds.Of("work-entry", entered.Loader);
                 if (entered.Result is WorkEnteredTemporarily temporary)
                 {
                     await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start(entry, timeProvider), temporary.Work, entered.Loader, temporary.Reason)).ConfigureAwait(false);
@@ -368,23 +368,23 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
                 break;
             case LedgerNotice.Removed { Work: var removed, Cause: var cause }:
-                await PublishAsync(new WorkRemoved(EventMetadata.Start($"work:{removed.Id}", timeProvider), removed.Id, removed.Number, removed.Location, cause)).ConfigureAwait(false);
-                await PublishAsync(new WorkWaitingChanged(EventMetadata.Start($"work:{removed.Id}", timeProvider))).ConfigureAwait(false);
+                await PublishAsync(new WorkRemoved(EventMetadata.Start(CorrelationIds.Of("work", removed.Id), timeProvider), removed.Id, removed.Number, removed.Location, cause)).ConfigureAwait(false);
+                await PublishAsync(new WorkWaitingChanged(EventMetadata.Start(CorrelationIds.Of("work", removed.Id), timeProvider))).ConfigureAwait(false);
                 break;
             case LedgerNotice.Renamed { Number: var number, Temporary: var previous, Actual: var actual }:
-                await PublishAsync(new WorkTemporaryIdReplaced(EventMetadata.Start($"work:{actual}", timeProvider), number, previous, actual)).ConfigureAwait(false);
+                await PublishAsync(new WorkTemporaryIdReplaced(EventMetadata.Start(CorrelationIds.Of("work", actual), timeProvider), number, previous, actual)).ConfigureAwait(false);
                 break;
             case LedgerNotice.TakenOutMismatch { Loader: var loader, Work: var work }:
-                await PublishAsync(new TakenOutMismatched(EventMetadata.Start($"loader:{loader}", timeProvider), loader, work)).ConfigureAwait(false);
+                await PublishAsync(new TakenOutMismatched(EventMetadata.Start(CorrelationIds.Of("loader", loader), timeProvider), loader, work)).ConfigureAwait(false);
                 break;
             case LedgerNotice.ProcessingFinishedMismatch { Device: var device, Work: var work, Result: var result }:
-                await PublishAsync(new ProcessingFinishedMismatched(EventMetadata.Start($"device:{device}", timeProvider), device, work, result)).ConfigureAwait(false);
+                await PublishAsync(new ProcessingFinishedMismatched(EventMetadata.Start(CorrelationIds.Of("device", device), timeProvider), device, work, result)).ConfigureAwait(false);
                 break;
             case LedgerNotice.EntryFromUnknownLoader { Loader: var loader, Read: var read }:
-                await PublishAsync(new WorkEntryFromUnknownLoader(EventMetadata.Start($"work-entry:{loader}", timeProvider), loader, read)).ConfigureAwait(false);
+                await PublishAsync(new WorkEntryFromUnknownLoader(EventMetadata.Start(CorrelationIds.Of("work-entry", loader), timeProvider), loader, read)).ConfigureAwait(false);
                 break;
             case LedgerNotice.OverCapacity { Device: var device, Held: var held, Capacity: var capacity }:
-                await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start($"device:{device}", timeProvider), device, held, capacity)).ConfigureAwait(false);
+                await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start(CorrelationIds.Of("device", device), timeProvider), device, held, capacity)).ConfigureAwait(false);
                 break;
             case LedgerNotice.Lost { Work: var work, Reason: var reason, Correlation: var correlation }:
                 await PublishAsync(new WorkLost(EventMetadata.Start(correlation, timeProvider), work, reason)).ConfigureAwait(false);

@@ -165,7 +165,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
         location is InStocker target && SlotPlanner.IsTaken(target, except, state.Ledger.Items, state.Pending.Values);
 
     private Task PublishIfSavedAsync(ManualEntryResult result, ConsumableId id, CancellationToken cancellationToken) =>
-        result == ManualEntryResult.Saved ? outbound.PublishStockChangedAsync($"manual:{id}", cancellationToken) : Task.CompletedTask;
+        result == ManualEntryResult.Saved ? outbound.PublishStockChangedAsync(CorrelationIds.Of("manual", id), cancellationToken) : Task.CompletedTask;
 
     /// <summary>
     /// 届ける消耗品を指名する。ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものに限る（登録されていないものも、指名できないものとして断る）。

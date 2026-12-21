@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
@@ -68,7 +69,7 @@ internal static class WorkMovements
     {
         var moved = Move(current, work, _ => new WorkLocationUnknown(reason), ReservationAfterMove.Release);
         return moved.Result
-            ? moved with { Notices = [new LedgerNotice.WaitingChanged($"work:{work}")] }
+            ? moved with { Notices = [new LedgerNotice.WaitingChanged(CorrelationIds.Of("work", work))] }
             : moved;
     }
 
@@ -80,7 +81,7 @@ internal static class WorkMovements
     {
         var lost = MarkLost(current, work, WorkLostReason.TransferInterrupted);
         return lost.Result
-            ? lost with { Notices = [.. lost.Notices, new LedgerNotice.Lost(work, WorkLostReason.TransferInterrupted) { Correlation = $"transport:{transport}" }] }
+            ? lost with { Notices = [.. lost.Notices, new LedgerNotice.Lost(work, WorkLostReason.TransferInterrupted) { Correlation = CorrelationIds.Of("transport", transport) }] }
             : lost;
     }
 

@@ -77,7 +77,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             return new NotificationReport(lost ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(station, StationReportKind.Read, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -121,7 +121,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             return CorrectionResult.NotNeedingCheck;
         }
 
-        await outbound.PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
         return CorrectionResult.Corrected;
     }
 
@@ -164,7 +164,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             return result;
         }
 
-        outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct)), $"station:{station}");
+        outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct)), CorrelationIds.Of("station", station));
         return result;
     }
 
@@ -188,7 +188,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             return new NotificationReport(consumable.Location == new AtStation(station) ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(station, StationReportKind.Shipped, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -330,7 +330,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         await outbound.PublishAsync(
             new StationPickFailed(
-                EventMetadata.Start($"station:{station}", state.Time),
+                EventMetadata.Start(CorrelationIds.Of("station", station), state.Time),
                 station,
                 result.Refused,
                 returned is null ? StationPickProblem.NoAnswer : StationPickProblem.Undeliverable,
@@ -448,10 +448,10 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         {
             // 失敗しても、頼んだものとして扱う（記録は残したまま。応答がなければ、決まった時間でも画面に知らせる）
             PlateOrder[] batch = [.. group];
-            outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.PlateRequest, ct => stations.RequestPlatesAsync(station, batch, ct)), $"station:{station}");
+            outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.PlateRequest, ct => stations.RequestPlatesAsync(station, batch, ct)), CorrelationIds.Of("station", station));
         }
 
-        await outbound.PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
         return [.. orders.Select(o => o.Id)];
     }
 
@@ -480,7 +480,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         if (changed)
         {
-            await outbound.PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
+            await outbound.PublishStockChangedAsync(CorrelationIds.Of("plate", request), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -511,10 +511,10 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         if (mismatch)
         {
-            await outbound.PublishAsync(new PlateContentsMismatched(EventMetadata.Start($"plate:{request}", state.Time), request, station!, made), cancellationToken).ConfigureAwait(false);
+            await outbound.PublishAsync(new PlateContentsMismatched(EventMetadata.Start(CorrelationIds.Of("plate", request), state.Time), request, station!, made), cancellationToken).ConfigureAwait(false);
         }
 
-        await outbound.PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("plate", request), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -579,7 +579,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         }
 
         await outbound.PublishAsync(
-            new PlateRequestUnanswered(EventMetadata.Start($"plate:{request}", state.Time), request, record.Station, record.Device, record.Place),
+            new PlateRequestUnanswered(EventMetadata.Start(CorrelationIds.Of("plate", request), state.Time), request, record.Station, record.Device, record.Place),
             CancellationToken.None).ConfigureAwait(false);
         return true;
     }
@@ -639,7 +639,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         if (result == EmptyPlatesReportResult.Accepted)
         {
-            await outbound.PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+            await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
         }
 
         return result;

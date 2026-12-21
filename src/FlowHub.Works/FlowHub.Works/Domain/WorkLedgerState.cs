@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -160,7 +161,7 @@ internal abstract record LedgerNotice
     internal sealed record Lost(WorkId Work, WorkLostReason Reason) : LedgerNotice
     {
         /// <summary>一連の流れの ID（ふつうは <c>work:…</c>。受け渡しの途中の取りやめなら <c>transport:…</c>）。</summary>
-        public string Correlation { get; init; } = $"work:{Work}";
+        public string Correlation { get; init; } = CorrelationIds.Of("work", Work);
     }
 }
 

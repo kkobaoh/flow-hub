@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Domain;
 using FlowHub.Equipment.Infrastructure;
 
 namespace FlowHub.Equipment;

@@ -14,6 +14,7 @@
 |---|---|---|
 | `IIntegrationEvent` | `Contracts/Events.cs` | コンテキストの間でやり取りするイベント。`Metadata` を持ちます。イベントそのもの（過去形の名前の `record`）は、公開する側のコンテキストの Contracts に置きます。 |
 | `EventMetadata` | `Contracts/Events.cs` | イベントの ID（`EventId`）、一連の流れの ID（`CorrelationId`）、直接のきっかけの ID（`CausationId`）、起きた時刻（`OccurredAt`）。 |
+| `CorrelationIds` | `Contracts/CorrelationIds.cs` | 一連の流れの ID の書き方（`Of("transport", id)` → `transport:12`）。「流れの名前:鍵:鍵…」の形をここにだけ置き、流れの名前は使う側のコンテキストが決めます（2026-12-21）。 |
 | `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
 | `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |
 | `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドが届けている途中に足されることがあるので、一覧は足すたびに作り直した写しで持ちます。届ける側は、そのイベントを届けはじめたときの写しを使い、足した購読には次のイベントから届きます（2026-12-18。それまでは、届けている途中に足すと「一覧が変わった」の例外で届けるのが失敗した）。 |

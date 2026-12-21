@@ -198,7 +198,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             throw;
         }
 
-        await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.Start($"agv:{id}", _timeProvider), id), cancellationToken).ConfigureAwait(false);
+        await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.Start(CorrelationIds.Of("agv", id), _timeProvider), id), cancellationToken).ConfigureAwait(false);
         return AgvContact.Unconfigured;
     }
 
@@ -778,7 +778,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <exception cref="InvalidOperationException">マニュアルでないとき。待機中でない（走っている途中、緊急停止中など）とき。キャリアが上がっていないとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">特殊消耗品受け渡しパネルでないのに、着いたときの向きが 0・90・180・270度のどれでもないとき。</exception>
     public Task<ManualMoveResult> ManualMoveAsync(AgvSerialNumber id, PanelId destination, Heading? arrival, CancellationToken cancellationToken) =>
-        RunAsync(id, $"manual:{id}", entry =>
+        RunAsync(id, CorrelationIds.Of("manual", id), entry =>
         {
             RequireManual(entry);
             var travel = entry.Travel;
@@ -840,7 +840,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// </summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。行き先へ走っている途中や、緊急停止中などのとき。キャリアが上がっていないとき。</exception>
     public Task<ManualStepResult> ManualStepAsync(AgvSerialNumber id, ManualStep step, CancellationToken cancellationToken) =>
-        RunAsync(id, $"manual:{id}", entry =>
+        RunAsync(id, CorrelationIds.Of("manual", id), entry =>
         {
             ArgumentNullException.ThrowIfNull(step);
             RequireManual(entry);
@@ -870,7 +870,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>マニュアルで、キャリアを下げる。高さはマップの設定から読む（設定されていなければ、AGV に測定させる）。</summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。</exception>
     public Task ManualLowerCarrierAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
-        RunAsync(id, $"manual:{id}", entry =>
+        RunAsync(id, CorrelationIds.Of("manual", id), entry =>
         {
             RequireManual(entry);
             LowerCarrier(entry);
@@ -880,7 +880,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>マニュアルで、キャリアを上げる。</summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。</exception>
     public Task ManualRaiseCarrierAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
-        RunAsync(id, $"manual:{id}", entry =>
+        RunAsync(id, CorrelationIds.Of("manual", id), entry =>
         {
             RequireManual(entry);
             entry.Travel.RaiseCarrier();
@@ -1184,7 +1184,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         // 充電ポートの予約を外したら、空いたことを知らせる（充電ポートが空くのを待っている AGV がいるかもしれない）
         foreach (var port in start.ReservedChargingPorts.Except(ReservedChargingPorts()))
         {
-            var metadata = EventMetadata.Start($"charging-port:{port}", _timeProvider);
+            var metadata = EventMetadata.Start(CorrelationIds.Of("charging-port", port), _timeProvider);
             await _publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
         }
     }
@@ -1196,7 +1196,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             foreach (var create in entry.PendingEvents)
             {
-                var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{entry.Travel.Id}", _timeProvider);
+                var metadata = EventMetadata.Start(entry.CorrelationId ?? CorrelationIds.Of("agv", entry.Travel.Id), _timeProvider);
                 await _publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
             }
 

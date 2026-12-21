@@ -30,6 +30,26 @@ public static class TransferPartnerReference
         return LoaderPrefix + loader.Value;
     }
 
+    /// <summary>受け渡しの相手（装置、ステーション、ローダー）の参照。</summary>
+    public static string Of(TransferPartner partner) => partner switch
+    {
+        DeviceTransferPartner { SerialNumber: var device } => Of(device),
+        StationTransferPartner { SerialNumber: var station } => Of(station),
+        LoaderTransferPartner { SerialNumber: var loader } => Of(loader),
+        null => throw new ArgumentNullException(nameof(partner)),
+        _ => throw new ArgumentException($"知らない受け渡しの相手です（{partner}）。", nameof(partner)),
+    };
+
+    /// <summary>参照を、受け渡しの相手（装置、ステーション、ローダー）として読む。どれの書き方でもなければ false。</summary>
+    public static bool TryParse(string reference, [NotNullWhen(true)] out TransferPartner? partner)
+    {
+        partner = TryParseDevice(reference, out var device) ? TransferPartner.Device(device)
+            : TryParseStation(reference, out var station) ? TransferPartner.Station(station)
+            : TryParseLoader(reference, out var loader) ? TransferPartner.Loader(loader)
+            : null;
+        return partner is not null;
+    }
+
     /// <summary>装置の参照なら、その装置。</summary>
     public static bool TryParseDevice(string reference, [NotNullWhen(true)] out DeviceSerialNumber? device) =>
         TryParse(reference, DevicePrefix, value => new DeviceSerialNumber(value), out device);
@@ -43,14 +63,15 @@ public static class TransferPartnerReference
         TryParse(reference, LoaderPrefix, value => new LoaderSerialNumber(value), out loader);
 
     /// <summary>画面に出す名前（シリアルナンバー）。読めない参照は、そのまま返す。</summary>
-    public static string DisplayName(string reference)
-    {
-        ArgumentNullException.ThrowIfNull(reference);
-        return TryParseDevice(reference, out var device) ? device.Value
-            : TryParseStation(reference, out var station) ? station.Value
-            : TryParseLoader(reference, out var loader) ? loader.Value
-            : reference;
-    }
+    public static string DisplayName(string reference) => TryParse(reference, out var partner)
+        ? partner switch
+        {
+            DeviceTransferPartner { SerialNumber: var device } => device.Value,
+            StationTransferPartner { SerialNumber: var station } => station.Value,
+            LoaderTransferPartner { SerialNumber: var loader } => loader.Value,
+            _ => throw new InvalidOperationException($"知らない受け渡しの相手です（{partner}）。"),
+        }
+        : reference;
 
     private static bool TryParse<T>(string reference, string prefix, Func<string, T> create, [NotNullWhen(true)] out T? value)
         where T : class

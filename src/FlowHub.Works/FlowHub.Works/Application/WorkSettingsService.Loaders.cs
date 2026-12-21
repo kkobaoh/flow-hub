@@ -183,7 +183,7 @@ internal sealed partial class WorkSettingsService
                 return finished.Result;
             case LoaderDiverged diverged:
                 await publisher.PublishAsync(
-                    new LoaderRegistrationDiverged(EventMetadata.Start($"loader:{loader}", timeProvider), diverged.Loader, diverged.Divergence), CancellationToken.None).ConfigureAwait(false);
+                    new LoaderRegistrationDiverged(EventMetadata.Start(CorrelationIds.Of("loader", loader), timeProvider), diverged.Loader, diverged.Divergence), CancellationToken.None).ConfigureAwait(false);
                 ExceptionDispatchInfo.Throw(diverged.Failure);
                 throw new UnreachableException();
             default:

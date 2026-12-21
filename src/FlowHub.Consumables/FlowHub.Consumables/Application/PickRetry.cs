@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
 
@@ -73,7 +74,7 @@ internal sealed class PickRetry(ConsumablesState state, ConsumablesOutbound outb
             return false;
         }
 
-        await outbound.PublishStockChangedAsync($"station:{key.Station}", CancellationToken.None).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", key.Station), CancellationToken.None).ConfigureAwait(false);
         return true;
     }
 }

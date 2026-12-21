@@ -218,7 +218,7 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
 
         if (result == WorkSettingChangeResult.Saved)
         {
-            await publisher.PublishAsync(new WorkWaitingChanged(EventMetadata.Start($"work-carrier:{form}", timeProvider)), CancellationToken.None).ConfigureAwait(false);
+            await publisher.PublishAsync(new WorkWaitingChanged(EventMetadata.Start(CorrelationIds.Of("work-carrier", form), timeProvider)), CancellationToken.None).ConfigureAwait(false);
         }
 
         return result;

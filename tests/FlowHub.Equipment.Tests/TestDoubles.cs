@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Domain;
 
 namespace FlowHub.Equipment.Tests;
 

@@ -42,7 +42,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return configuration.ChangeConfigurationAsync($"device:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync(CorrelationIds.Of("device", layout.Id), async () =>
         {
             if (state.Catalog.Devices.ContainsKey(layout.Id))
             {
@@ -109,7 +109,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return configuration.ChangeConfigurationAsync($"device:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync(CorrelationIds.Of("device", layout.Id), async () =>
         {
             if (!state.Catalog.Devices.TryGetValue(layout.Id, out var before))
             {
@@ -200,7 +200,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     /// 消耗品の設定を先に消し、そのあと装置の登録（Equipment）から消す（登録から消せなければ、消耗品の設定のない装置として登録に残り、失敗が呼び出した側へ伝わる）。
     /// </summary>
     public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
-        configuration.ChangeConfigurationAsync($"device:{device}", async () =>
+        configuration.ChangeConfigurationAsync(CorrelationIds.Of("device", device), async () =>
         {
             if (!state.Catalog.Devices.ContainsKey(device))
             {
@@ -258,7 +258,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return configuration.ChangeConfigurationAsync($"station:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync(CorrelationIds.Of("station", layout.Id), async () =>
         {
             if (state.Catalog.Stations.ContainsKey(layout.Id))
             {
@@ -305,7 +305,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return configuration.ChangeConfigurationAsync($"station:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync(CorrelationIds.Of("station", layout.Id), async () =>
         {
             if (!state.Catalog.Stations.TryGetValue(layout.Id, out var before))
             {
@@ -369,7 +369,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     /// （登録から消せなければ、消耗品の設定のないステーションとして登録に残り、ずれを知らせる）。
     /// </summary>
     public Task<ConfigurationChangeResult> DeleteStationAsync(StationSerialNumber station, CancellationToken cancellationToken) =>
-        configuration.ChangeConfigurationAsync($"station:{station}", async () =>
+        configuration.ChangeConfigurationAsync(CorrelationIds.Of("station", station), async () =>
         {
             if (!state.Catalog.Stations.ContainsKey(station))
             {

@@ -72,7 +72,7 @@ internal sealed class ReplenishmentWatch(ConsumablesState state, ConsumablesOutb
             waiting.Timer.Dispose();
             _waiting[variety] = waiting with { Timer = null }; // 知らせた。待ちを終えるまで、もう知らせない
             var outstanding = state.Replenishment.Outstanding(variety);
-            return outstanding > 0 ? new ReplenishmentOverdue(EventMetadata.Start($"replenishment:{variety}", state.Time), variety, outstanding, waiting.Since) : null;
+            return outstanding > 0 ? new ReplenishmentOverdue(EventMetadata.Start(CorrelationIds.Of("replenishment", variety), state.Time), variety, outstanding, waiting.Since) : null;
         }, CancellationToken.None).ConfigureAwait(false);
 
         if (overdue is null)

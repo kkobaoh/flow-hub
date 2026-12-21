@@ -22,6 +22,36 @@ public class TransferPartnerReferenceTests
         Assert.False(TransferPartnerReference.TryParseDevice(loader, out _));
     }
 
+    [Fact]
+    public void 受け渡しの相手から参照を作って相手に読み戻せる()
+    {
+        TransferPartner[] partners =
+        [
+            TransferPartner.Device(new DeviceSerialNumber("AA0001")),
+            TransferPartner.Station(new StationSerialNumber("ST0001")),
+            TransferPartner.Loader(new LoaderSerialNumber("LD0001")),
+        ];
+
+        var references = partners.Select(p => TransferPartnerReference.Of(p)).ToArray();
+
+        Assert.Equal(["device:AA0001", "station:ST0001", "loader:LD0001"], references);
+        foreach (var (partner, reference) in partners.Zip(references, (p, r) => (p, r)))
+        {
+            Assert.True(TransferPartnerReference.TryParse(reference, out var parsed));
+            Assert.Equal(partner, parsed);
+        }
+    }
+
+    [Theory]
+    [InlineData("device:")]
+    [InlineData("somewhere")]
+    [InlineData("")]
+    public void 読めない参照は受け渡しの相手にならない(string reference)
+    {
+        Assert.False(TransferPartnerReference.TryParse(reference, out var parsed));
+        Assert.Null(parsed);
+    }
+
     [Theory]
     [InlineData("device:AA0001", "AA0001")]
     [InlineData("station:ST0001", "ST0001")]

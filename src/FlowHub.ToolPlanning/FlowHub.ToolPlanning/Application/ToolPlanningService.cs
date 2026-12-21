@@ -382,7 +382,7 @@ public sealed class ToolPlanningService(
             _trips.NoteRequested(id, new PlateRecoveryTrip(recovery.Device, recovery.Place, recovery.PlateType, recovery.Cargo));
             consumables.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
             await DecidedAsync(
-                $"transport:{id}",
+                CorrelationIds.Of("transport", id),
                 Text($"搬送 #{id}：{recovery.Device} の置き場所{recovery.Place} のプレート（{recovery.PlateType}）を {station} へ回収する"),
                 returnTo.Reason,
                 cancellationToken).ConfigureAwait(false);
@@ -550,7 +550,7 @@ public sealed class ToolPlanningService(
                 if (consumables.TryGetPlateRequest(request, out var record) && reasons.TryGetValue((group.Key.Station, record.Device, record.Place), out var reason))
                 {
                     await DecidedAsync(
-                        $"plate:{request}",
+                        CorrelationIds.Of("plate", request),
                         Text($"プレート {request}：{record.Device} の置き場所{record.Place} のプレートを {group.Key.Station} に頼む"),
                         reason,
                         cancellationToken).ConfigureAwait(false);
@@ -931,7 +931,7 @@ public sealed class ToolPlanningService(
                 }
 
                 await DecidedAsync(
-                    $"transport:{returned}",
+                    CorrelationIds.Of("transport", returned),
                     Text($"搬送 #{returned}：搬送 #{loadedBy} で積んだまま止まった {carried.Length}個を {station.Station} へ返す"),
                     station.Reason,
                     cancellationToken).ConfigureAwait(false);
@@ -1136,7 +1136,7 @@ public sealed class ToolPlanningService(
             _trips.NoteRequested(id, trip);
             var what = trip.Kind == TripKind.Delivery ? "届ける" : "回収する";
             await DecidedAsync(
-                $"transport:{id}",
+                CorrelationIds.Of("transport", id),
                 Text($"搬送 #{id}：{source.Endpoint} から {destination.Endpoint} へ {trip.Cargo.Count}個を{what}"),
                 trip.Reason,
                 cancellationToken).ConfigureAwait(false);

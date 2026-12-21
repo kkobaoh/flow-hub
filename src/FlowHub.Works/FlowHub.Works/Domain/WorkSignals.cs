@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -103,7 +104,7 @@ internal static class WorkSignals
         return new LedgerDecision<ProcessingFinishedResult>(ProcessingFinishedResult.Recorded, current.Replace(finished).Sorted())
         {
             Writes = [new LedgerWrite.SaveWork(finished)],
-            Notices = [new LedgerNotice.WaitingChanged($"device:{device}")],
+            Notices = [new LedgerNotice.WaitingChanged(CorrelationIds.Of("device", device))],
         };
 
         // 記録と合わない知らせは、記録を変えずに、画面とログに知らせる（2026-12-21）
@@ -144,7 +145,7 @@ internal static class WorkSignals
     {
         ArgumentNullException.ThrowIfNull(current);
         return current.Reservations.Any(r => r.Work == work)
-            ? new LedgerDecision<bool>(true, current.ReleasingReservationOf(work)) { Notices = [new LedgerNotice.WaitingChanged($"work:{work}")] }
+            ? new LedgerDecision<bool>(true, current.ReleasingReservationOf(work)) { Notices = [new LedgerNotice.WaitingChanged(CorrelationIds.Of("work", work))] }
             : LedgerDecision.Unchanged(false, current);
     }
 }

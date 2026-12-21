@@ -308,7 +308,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
         if (result == StockerSettingResult.Saved)
         {
-            await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+            await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -360,7 +360,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
     public Task<ConfigurationChangeResult> AddProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(processType);
-        return ChangeConfigurationAsync($"process:{processType}", () =>
+        return ChangeConfigurationAsync(CorrelationIds.Of("process", processType), () =>
         {
             if (state.Catalog.ProcessTypes.Contains(processType))
             {
@@ -375,7 +375,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>加工の種類を消す（その加工の種類に入れた消耗品の種類がないときだけ）。</summary>
     public Task<ConfigurationChangeResult> DeleteProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"process:{processType}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("process", processType), () =>
         {
             if (!state.Catalog.ProcessTypes.Contains(processType))
             {
@@ -399,7 +399,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
     public Task<ConfigurationChangeResult> UpdateKindAsync(ConsumableKindSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return ChangeConfigurationAsync($"kind:{settings.Kind}", () =>
+        return ChangeConfigurationAsync(CorrelationIds.Of("kind", settings.Kind), () =>
         {
             if (state.Catalog.CannotUse(settings) is not null)
             {
@@ -428,7 +428,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
     public Task<ConfigurationChangeResult> AddPlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
+        return ChangeConfigurationAsync(CorrelationIds.Of("plate", settings.Id), () =>
         {
             if (state.Catalog.PlateTypes.ContainsKey(settings.Id))
             {
@@ -445,7 +445,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
     public Task<ConfigurationChangeResult> UpdatePlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
+        return ChangeConfigurationAsync(CorrelationIds.Of("plate", settings.Id), () =>
         {
             if (!state.Catalog.PlateTypes.ContainsKey(settings.Id))
             {
@@ -465,7 +465,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>プレートの種類を消す（使っている消耗品の種類がないときだけ）。</summary>
     public Task<ConfigurationChangeResult> DeletePlateTypeAsync(PlateTypeId plateType, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"plate:{plateType}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("plate", plateType), () =>
         {
             if (!state.Catalog.PlateTypes.ContainsKey(plateType))
             {
@@ -485,7 +485,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>品種を加える（消耗品の種類を決めてあるときだけ）。</summary>
     public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"variety:{variety}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("variety", variety), () =>
         {
             if (state.Catalog.Varieties.ContainsKey(variety))
             {
@@ -504,7 +504,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>品種の消耗品の種類を変える（使われていないときだけ）。</summary>
     public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"variety:{variety}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("variety", variety), () =>
         {
             if (!state.Catalog.Varieties.TryGetValue(variety, out var current) || !state.Catalog.Kinds.ContainsKey(kind))
             {
@@ -536,7 +536,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
     /// 品種を消す（使われていないときだけ）。入庫の予定、ストッカーの設定に残っている個数 0 の行、補充を頼んだ数も一緒に消す。
     /// </summary>
     public Task<ConfigurationChangeResult> DeleteVarietyAsync(VarietyId variety, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"variety:{variety}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("variety", variety), () =>
         {
             if (!state.Catalog.Varieties.ContainsKey(variety))
             {
@@ -561,7 +561,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>入庫の予定（ID と品種の対応）を加える。どの品種にもまだ対応させておらず、消耗品の記録にもない ID だけ。</summary>
     public Task<ConfigurationChangeResult> AddExpectedArrivalAsync(ConsumableId id, VarietyId variety, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"arrival:{id}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("arrival", id), () =>
         {
             if (state.Replenishment.IsExpected(id) || state.Ledger.Contains(id))
             {
@@ -580,7 +580,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
     /// <summary>入庫の予定を外す（入庫の予定にある ID だけ。入庫した ID は、もう予定にない）。</summary>
     public Task<ConfigurationChangeResult> RemoveExpectedArrivalAsync(ConsumableId id, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"arrival:{id}", () =>
+        ChangeConfigurationAsync(CorrelationIds.Of("arrival", id), () =>
         {
             if (!state.Replenishment.IsExpected(id))
             {
@@ -612,7 +612,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             case ConfigurationFinished { Result: var result }:
                 if (result == ConfigurationChangeResult.Saved)
                 {
-                    await outbound.PublishStockChangedAsync($"configuration:{correlationId}", cancellationToken).ConfigureAwait(false);
+                    await outbound.PublishStockChangedAsync(CorrelationIds.Of("configuration", correlationId), cancellationToken).ConfigureAwait(false);
                 }
 
                 return result;
@@ -620,7 +620,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 await PublishDivergedAsync(diverged, EventMetadata.Start(correlationId, state.Time)).ConfigureAwait(false);
                 if (diverged.ConsumablesChanged)
                 {
-                    await outbound.PublishStockChangedAsync($"configuration:{correlationId}", CancellationToken.None).ConfigureAwait(false);
+                    await outbound.PublishStockChangedAsync(CorrelationIds.Of("configuration", correlationId), CancellationToken.None).ConfigureAwait(false);
                 }
 
                 ExceptionDispatchInfo.Throw(diverged.Failure);

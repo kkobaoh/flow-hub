@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -78,7 +79,7 @@ internal abstract record AcceptorKind
     /// <summary>装置：降ろしたら加工中。積めるのは、加工が終わったワーク。</summary>
     private sealed record DeviceAcceptorKind(DeviceSerialNumber Device) : AcceptorKind
     {
-        public override string Correlation => $"device:{Device}";
+        public override string Correlation => CorrelationIds.Of("device", Device);
 
         private protected override bool IsAt(WorkLocation location) => location is OnDevice { Device: var at } && at == Device;
 
@@ -99,7 +100,7 @@ internal abstract record AcceptorKind
     /// <summary>ローダー：降ろしたら出庫した（ローダーの上）。積めるのは、ローダーの上のワーク。</summary>
     private sealed record LoaderAcceptorKind(LoaderSerialNumber Loader) : AcceptorKind
     {
-        public override string Correlation => $"loader:{Loader}";
+        public override string Correlation => CorrelationIds.Of("loader", Loader);
 
         private protected override bool IsAt(WorkLocation location) => location is OnLoader { Loader: var at } && at == Loader;
 

@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -104,7 +105,7 @@ internal static class WorkDesignations
 
         // レシピは写して持つ（Recipe は変えられない型なので、そのまま持てば写しになる）
         var designated = record with { Stage = new WorkDesignated(found, size, priority, 0), WaitingSince = now };
-        return Saving(current.Replace(designated).Sorted(), designated, DesignationResult.Designated, $"work:{work}");
+        return Saving(current.Replace(designated).Sorted(), designated, DesignationResult.Designated, CorrelationIds.Of("work", work));
     }
 
     /// <summary>
@@ -130,7 +131,7 @@ internal static class WorkDesignations
         }
 
         var withdrawn = record with { Stage = new AwaitingDesignation(), WaitingSince = now };
-        return Saving(current.Replace(withdrawn).Sorted(), withdrawn, DesignationWithdrawal.Withdrawn, $"work:{work}");
+        return Saving(current.Replace(withdrawn).Sorted(), withdrawn, DesignationWithdrawal.Withdrawn, CorrelationIds.Of("work", work));
     }
 
     /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>
@@ -148,7 +149,7 @@ internal static class WorkDesignations
         }
 
         var changed = record with { Stage = designated with { Priority = priority } };
-        return Saving(current.Replace(changed).Sorted(), changed, WorkChangeResult.Saved, $"work:{work}");
+        return Saving(current.Replace(changed).Sorted(), changed, WorkChangeResult.Saved, CorrelationIds.Of("work", work));
     }
 
     /// <summary>仮の ID を、本当の ID に直す（予約も、新しい ID に付け替える）。</summary>
@@ -179,7 +180,7 @@ internal static class WorkDesignations
         return new LedgerDecision<WorkChangeResult>(WorkChangeResult.Saved, next.Sorted())
         {
             Writes = [new LedgerWrite.RenameWork(temporary, renamed)],
-            Notices = [new LedgerNotice.Renamed(record.Number, temporary, actual), new LedgerNotice.WaitingChanged($"work:{actual}")],
+            Notices = [new LedgerNotice.Renamed(record.Number, temporary, actual), new LedgerNotice.WaitingChanged(CorrelationIds.Of("work", actual))],
         };
     }
 

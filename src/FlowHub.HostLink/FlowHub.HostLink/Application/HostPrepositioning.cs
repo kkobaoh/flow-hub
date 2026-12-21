@@ -418,7 +418,7 @@ internal sealed class HostPrepositioning(
 
     private Task NoticeAsync(DeviceSerialNumber device, WorkId work, HostPrepositionStep step, string detail) =>
         publisher.PublishAsync(
-            new HostPrepositionChanged(EventMetadata.Start($"host-preposition:{device.Value}", timeProvider), device, work, step, detail), CancellationToken.None);
+            new HostPrepositionChanged(EventMetadata.Start(CorrelationIds.Of("host-preposition", device.Value), timeProvider), device, work, step, detail), CancellationToken.None);
 
     /// <summary>見える化に出す形の写しを、今の覚えから作り直す。</summary>
     private void Refresh() =>

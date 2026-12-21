@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map.Contracts;
@@ -33,7 +34,7 @@ internal sealed class ChargingCoordinator(
 
         var charging = agvs.Get(id).Charging;
         var ports = DispatchingQueries.CurrentMap(mapStore).Panels.Where(p => p.HasChargingPin).Select(p => p.Id);
-        var correlationId = $"charge:{id}";
+        var correlationId = CorrelationIds.Of("charge", id);
 
         // ほかの AGV が予約している、または向かっている充電ポートは、使っているものとみなす
         bool IsTaken(PanelId port) => traffic.IsReservedByOther(port, id) || agvs.IsPortTargetedByOther(id, port);

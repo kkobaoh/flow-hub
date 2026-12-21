@@ -21,7 +21,8 @@ flowchart LR
 
     subgraph equipment["FlowHub.Equipment"]
         Contracts["FlowHub.Equipment.Contracts<br/>IEquipmentRegistry（IDeviceRegistry、IStationRegistry、<br/>ILoaderRegistry）、IEquipmentDirectory、<br/>ITransferDesk、ITransferGateway、TransferReported、<br/>シリアルナンバー、DeviceKind、登録、EquipmentHolder、<br/>DeviceKindGroup、TransferPartner、TransferPartnerReference"]
-        Registry["Application<br/>EquipmentRegistry、EquipmentRegistrations、PartnerKind"]
+        Registry["Application<br/>EquipmentRegistry、PartnerKind"]
+        Rules["Domain<br/>EquipmentRegistrations<br/>（登録のまとまりと、純粋な決まり）"]
         Desk["Application<br/>TransferDesk、EquipmentSubscriptions"]
         Repo["Infrastructure<br/>DbEquipmentRepository、EquipmentDatabase"]
         InMemory["InMemoryEquipment<br/>（DB に残さない登録と、窓口を作る）"]
@@ -39,6 +40,7 @@ flowchart LR
     Registry -.実装.-> Contracts
     Desk -.実装.-> Contracts
     InMemory --> Registry
+    Registry --> Rules
     InMemory --> Desk
     Contracts --> Map
     Contracts --> Dispatching
@@ -70,7 +72,7 @@ flowchart LR
 | 登録の形 | `DeviceRegistration`、`StationRegistration`、`LoaderRegistration`、`DeviceKindGroup` | |
 | 受け渡しの形 | `TransferPartner`（装置、ステーション、ローダー）、`TransferContents`、`TransferredItems` | 中身の型は、使う側が継いで決めます |
 | 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`、`TransferInProgress`）、`TransferReportResult`（`Delivered`、`Redelivered`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
-| 文字列の約束事 | `TransferPartnerReference` | 配車に渡す「受け渡しの相手」の参照（`device:…`、`station:…`、`loader:…`）の書き方と読み方。ここにだけ置きます |
+| 文字列の約束事 | `TransferPartnerReference` | 配車に渡す「受け渡しの相手」の参照（`device:…`、`station:…`、`loader:…`）の書き方と読み方。ここにだけ置きます。シリアルナンバーからも、受け渡しの相手（`TransferPartner`）からも作れ（`Of`）、相手として読み戻せます（`TryParse`） |
 
 購読するイベントは、配車の `TransportCanceled` だけです（`Application/Subscriptions.cs` に明示）。
 
@@ -227,6 +229,8 @@ classDiagram
     class TransferPartnerReference {
         <<配車に渡す参照の書き方>>
         Of(シリアルナンバー)
+        Of(受け渡しの相手)
+        TryParse(参照)
         TryParseDevice(参照)
         DisplayName(参照)
     }

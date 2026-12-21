@@ -207,7 +207,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 // 受け付けた搬送は残す（失敗したところまでの状態は戻さない。タイマーの処理の失敗と同じ扱い）
                 return (transport.Id, exception);
             }
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         if (failure is not null && _assignmentFailures is { } onFailure)
         {
@@ -271,7 +271,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
             return new AgvTransportRequestResult.Requested(transport.Id);
-        });
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -293,7 +293,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             await CancelWaitingAsync(transport, cancellationToken).ConfigureAwait(false);
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 割り当て前の搬送を、待ち行列から外して取りやめ、要求元を添えて知らせる（割り当て前の取りやめは、どの入り口からでも、ここを通す）。
@@ -304,7 +304,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         var requester = transport.Request.Requester;
         _queue.Cancel(id);
         RememberFinished(id);
-        await PublishAsync($"transport:{id}", m => new TransportCanceledBeforeAssignment(m, id, requester), cancellationToken).ConfigureAwait(false);
+        await PublishAsync(CorrelationIds.Of("transport", id), m => new TransportCanceledBeforeAssignment(m, id, requester), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -330,7 +330,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             var outcome = transport.RequestCancel();
             await ExecuteAsync(transport, outcome.Actions, cancellationToken).ConfigureAwait(false);
             return outcome.Result;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 中断した搬送をやり直す（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
@@ -367,7 +367,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             var outcome = decide(transport, view);
             await ExecuteAsync(transport, outcome.Actions, cancellationToken).ConfigureAwait(false);
             return outcome.Result;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。
@@ -384,13 +384,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             var result = transport.OnTransferCompleted();
             await ApplyAsync(transport, TransportReportKind.TransferCompleted, result, cancellationToken).ConfigureAwait(false);
             return result.Accepted ? TransferCompletionResult.Accepted : TransferCompletionResult.Mismatched;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 知らない搬送（忘れた搬送など）に、遅れた取りやめや受け渡しの完了が届いたので、捨てる。ログに残すために知らせる（組み立てがログに残し、画面には出さない）。
     /// </summary>
     private Task NoticeUnknownTransportAsync(TransportId id, UnknownTransportReport report, CancellationToken cancellationToken) =>
-        PublishAsync($"transport:{id}", m => new UnknownTransportReported(m, id, report), cancellationToken);
+        PublishAsync(CorrelationIds.Of("transport", id), m => new UnknownTransportReported(m, id, report), cancellationToken);
 
     /// <summary>
     /// AGV のコントロールステータスを切り替える（交通整理に頼む）。
@@ -433,7 +433,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             await AfterControlChangedAsync(id, cancellationToken).ConfigureAwait(false);
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>コントロールステータスが変わった。システムで動かせるようになったなら、待っていた充電に向かわせ、割り当てをやり直す。</summary>
     private async Task AfterControlChangedAsync(AgvSerialNumber id, CancellationToken cancellationToken)
@@ -501,7 +501,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             await _charging.SeekPortsForAllLookingAsync(cancellationToken).ConfigureAwait(false);
             await PublishAsync("operation", m => new OperationStarted(m), cancellationToken).ConfigureAwait(false);
             return OperationStartResult.Accepted;
-        });
+        }, cancellationToken);
     }
 
     /// <summary>停止中だけ公開処理を実行し、その間のスタートを断る。公開中の交通整理や通知の処理に配車のロックを持ち越さない。</summary>
@@ -552,7 +552,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             await ParkAsync(cancellationToken).ConfigureAwait(false);
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 通路にいる、システムが動かす AGV を、待機パネルへ動かして止める（docs/domain/dispatching.md「スタートから停止にしたとき」）。
@@ -594,7 +594,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 {
                     // マニュアルなどに切り替わった（入れ違い）。システムの判断では動かせないので、その場で止めようともしない。わけを残す
                     taken.Remove(spot);
-                    await PublishAsync($"park:{id}", m => new AgvMoveRefused(m, id, spot, _traffic.GetAgv(id).Control), cancellationToken).ConfigureAwait(false);
+                    await PublishAsync(CorrelationIds.Of("park", id), m => new AgvMoveRefused(m, id, spot, _traffic.GetAgv(id).Control), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -609,7 +609,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             // どこも空いていないか、止める先への経路がない：止まれる最初の位置で止めて、知らせる
             var stopsAt = ((KnownAgvPosition)views[id].StopsAt).Panel;
             await ParkAtAsync(id, stopsAt, cancellationToken).ConfigureAwait(false);
-            await PublishAsync($"park:{id}", m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
+            await PublishAsync(CorrelationIds.Of("park", id), m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -620,7 +620,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     private async Task<MoveResult> ParkAtAsync(AgvSerialNumber id, PanelId spot, CancellationToken cancellationToken)
     {
         Agv(id).Active?.ParkAt(spot);
-        return await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
+        return await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, CorrelationIds.Of("park", id), cancellationToken).ConfigureAwait(false);
     }
 
     // ---- 交通整理からのイベント（購読者から呼ぶ） ----
@@ -643,7 +643,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             return true;
-        });
+        }, cancellationToken);
 
     internal Task OnCarrierLoweredAsync(CarrierLowered lowered, CancellationToken cancellationToken) =>
         OnTransportEventAsync(lowered.Agv, TransportReportKind.CarrierLowered, transport => transport.OnCarrierLowered(), cancellationToken);
@@ -656,7 +656,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         {
             Agv(stopped.Agv).Active?.Pause(PauseReason.AgvStopped);
             return Task.FromResult(true);
-        });
+        }, cancellationToken);
 
     internal Task OnAgvResumedAsync(AgvResumed resumed, CancellationToken cancellationToken) =>
         RunAsync(async () =>
@@ -671,7 +671,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             return true;
-        });
+        }, cancellationToken);
 
     internal Task OnAgvFaultedAsync(AgvFaulted faulted, CancellationToken cancellationToken) =>
         RunAsync(async () =>
@@ -685,7 +685,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 通信が切れているおそれのあった AGV から、また GET か通知が来た（交通整理から）。割り当ての候補に戻ったので、待っている搬送を割り当て直す
@@ -697,7 +697,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             ArgumentNullException.ThrowIfNull(restored);
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が候補に戻った
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 位置リセットが済んだ。交通整理は位置リセットで緊急停止も解いているので、搬送の一時停止（緊急停止のわけ）を外す
@@ -723,7 +723,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が空いた
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 充電ポートが空いた。行ける充電ポートがなくて待っている AGV に、もう一度探させる。
@@ -734,7 +734,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         {
             await _charging.OnPortReleasedAsync(released.Panel, cancellationToken).ConfigureAwait(false);
             return true;
-        });
+        }, cancellationToken);
 
     internal Task OnAgvBatteryChangedAsync(AgvBatteryChanged changed, CancellationToken cancellationToken) =>
         RunAsync(async () =>
@@ -750,7 +750,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             return true;
-        });
+        }, cancellationToken);
 
     // ---- 内部 ----
 
@@ -763,7 +763,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             return true;
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// 知らせを受けた結果を行う。段階と合わない知らせだったら（状態は変えていない）、そのことを知らせる。
@@ -774,7 +774,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         if (!result.Accepted)
         {
             await PublishAsync(
-                $"transport:{transport.Id}",
+                CorrelationIds.Of("transport", transport.Id),
                 m => new TransportReportMismatched(m, transport.Id, transport.Request.Requester, report),
                 cancellationToken).ConfigureAwait(false);
         }
@@ -788,7 +788,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// </param>
     private async Task ExecuteAsync(Transport transport, IReadOnlyList<TransportAction> actions, CancellationToken cancellationToken, bool firstMoveForTransport = false)
     {
-        var correlationId = $"transport:{transport.Id}";
+        var correlationId = CorrelationIds.Of("transport", transport.Id);
         var request = transport.Request;
         var first = true;
         foreach (var action in actions)
@@ -904,11 +904,11 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             var permission = ticket.Permission;
             await PublishAsync(
-                $"transport:{id}",
+                CorrelationIds.Of("transport", id),
                 m => new TransferOverdue(m, id, transport.Request.Requester, agv, permission.At.Endpoint, permission.Side, TransferOverdueAfter),
                 CancellationToken.None).ConfigureAwait(false);
             return true;
-        });
+        }, CancellationToken.None);
 
     /// <summary>
     /// 搬送を終えた。まだ積んでいれば積んだまま止まった AGV として覚え、積んでいなければその AGV を指す覚えを消す。
@@ -933,7 +933,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     {
         if (Agv(id).StartsChargingWhileLoaded(decision))
         {
-            await PublishAsync($"charge:{id}", m => new LoadedAgvWaitingForCharge(m, id), cancellationToken).ConfigureAwait(false);
+            await PublishAsync(CorrelationIds.Of("charge", id), m => new LoadedAgvWaitingForCharge(m, id), cancellationToken).ConfigureAwait(false);
         }
 
         if (decision is ChargingDecision.FindPort or ChargingDecision.ChargeInPlace)
@@ -974,7 +974,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             RememberFinished(unheld.Id);
             var request = unheld.Request;
             await PublishAsync(
-                $"transport:{unheld.Id}",
+                CorrelationIds.Of("transport", unheld.Id),
                 m => new TransportCanceled(m, unheld.Id, request.Requester, request.FromAgv!, Loaded: false, CargoLost: false),
                 cancellationToken).ConfigureAwait(false);
         }
@@ -1017,11 +1017,11 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
 
             if (assignment.Released is { } released)
             {
-                await PublishAsync(to.ToString(), m => new TransportReassigned(m, agv, released.Id, to), cancellationToken).ConfigureAwait(false);
+                await PublishAsync(CorrelationIds.Of("transport", to), m => new TransportReassigned(m, agv, released.Id, to), cancellationToken).ConfigureAwait(false);
             }
 
             // 割り当てたことを、頼んだ側へ知らせる（このあとの、受け渡しの許可などの知らせより先に）
-            await PublishAsync($"transport:{to}", m => new TransportAssigned(m, to, requester, agv), cancellationToken).ConfigureAwait(false);
+            await PublishAsync(CorrelationIds.Of("transport", to), m => new TransportAssigned(m, to, requester, agv), cancellationToken).ConfigureAwait(false);
 
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken, firstMoveForTransport: movesFirst).ConfigureAwait(false);
         }
@@ -1067,7 +1067,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             if (_unassignableNoticed.ShouldNotify(transport.Id, waitingFor) && waitingFor is WaitingFor.NoCapableAgv { Reason: var reason })
             {
                 await PublishAsync(
-                    $"transport:{transport.Id}",
+                    CorrelationIds.Of("transport", transport.Id),
                     m => new TransportUnassignable(m, transport.Id, transport.Request.Requester, reason, transport.Request.Carrier, source),
                     cancellationToken).ConfigureAwait(false);
             }
@@ -1103,9 +1103,9 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         return true;
     });
 
-    private async Task<T> RunAsync<T>(Func<Task<T>> action)
+    private async Task<T> RunAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return await action().ConfigureAwait(false);
@@ -1138,7 +1138,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             };
             var distance = start is null ? null : PathDistance.Shortest(map, start, destination, canTravelSpecialTransfer);
             return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
-        });
+        }, cancellationToken);
     }
 
     // ---- 寄せておく頼み（先回り） ----
@@ -1147,21 +1147,21 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     public Task<ApproachEstimate> EstimateApproachAsync(ApproachOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return RunAsync(() => _approaches.EstimateAsync(order, cancellationToken));
+        return RunAsync(() => _approaches.EstimateAsync(order, cancellationToken), cancellationToken);
     }
 
     /// <inheritdoc />
     public Task<ApproachRequestResult> RequestApproachAsync(ApproachOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return RunAsync(() => _approaches.RequestAsync(order, cancellationToken));
+        return RunAsync(() => _approaches.RequestAsync(order, cancellationToken), cancellationToken);
     }
 
     /// <inheritdoc />
     public Task<ApproachCancelResult> CancelApproachAsync(ApproachId approach, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(approach);
-        return RunAsync(() => _approaches.CancelAsync(approach, cancellationToken));
+        return RunAsync(() => _approaches.CancelAsync(approach, cancellationToken), cancellationToken);
     }
 
     private MapSnapshot CurrentMap() => DispatchingQueries.CurrentMap(_mapStore);

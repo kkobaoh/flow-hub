@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map.Contracts;
@@ -65,7 +66,7 @@ internal sealed class ApproachCoordinator(
                     return new ApproachStarted(approach.Id, choice.Agv, spot, choice.Why);
                 }
 
-                var correlationId = $"approach:{approach.Id}";
+                var correlationId = CorrelationIds.Of("approach", approach.Id);
                 var result = await traffic.MoveAgvAsync(choice.Agv, spot, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false); // 搬送のない移動
                 switch (result)
                 {
@@ -164,7 +165,7 @@ internal sealed class ApproachCoordinator(
     {
         _book.End(approach.Id);
         await notices.PublishAsync(
-            $"approach:{approach.Id}",
+            CorrelationIds.Of("approach", approach.Id),
             m => new ApproachEnded(m, approach.Id, approach.Order.Requester, approach.Agv, reason),
             cancellationToken).ConfigureAwait(false);
     }
@@ -174,7 +175,7 @@ internal sealed class ApproachCoordinator(
     {
         if (!approach.Arrived && agvs.TryGet(approach.Agv, out _) && traffic.GetAgv(approach.Agv).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused)
         {
-            await traffic.StopAgvAsync(approach.Agv, $"approach:{approach.Id}", cancellationToken).ConfigureAwait(false);
+            await traffic.StopAgvAsync(approach.Agv, CorrelationIds.Of("approach", approach.Id), cancellationToken).ConfigureAwait(false);
         }
     }
 

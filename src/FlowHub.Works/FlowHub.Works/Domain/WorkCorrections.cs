@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -84,7 +85,7 @@ internal static class WorkCorrections
         return new LedgerDecision<LocationCorrectionResult>(result, current.Replace(corrected).ReleasingReservationOf(work).Sorted())
         {
             Writes = [new LedgerWrite.SaveWork(corrected)],
-            Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
+            Notices = [new LedgerNotice.WaitingChanged(CorrelationIds.Of("work", work))],
         };
     }
 
@@ -125,7 +126,7 @@ internal static class WorkCorrections
         return new LedgerDecision<LocationCorrectionResult>(LocationCorrectionResult.Corrected, current.Replace(corrected).ReleasingReservationOf(work).Sorted())
         {
             Writes = [new LedgerWrite.SaveWork(corrected)],
-            Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
+            Notices = [new LedgerNotice.WaitingChanged(CorrelationIds.Of("work", work))],
         };
     }
 

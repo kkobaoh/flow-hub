@@ -370,9 +370,9 @@ public sealed class ContainerLedger : IContainerLedger, IDisposable
         }
     }
 
-    private EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", _timeProvider);
+    private EventMetadata Metadata(TransportId transport) => EventMetadata.Start(CorrelationIds.Of("transport", transport), _timeProvider);
 
-    private EventMetadata Metadata(ContainerId container) => EventMetadata.Start($"container:{container}", _timeProvider);
+    private EventMetadata Metadata(ContainerId container) => EventMetadata.Start(CorrelationIds.Of("container", container), _timeProvider);
 
     private Task PublishAsync<TEvent>(TEvent integrationEvent)
         where TEvent : IIntegrationEvent => _publisher.PublishAsync(integrationEvent, CancellationToken.None);

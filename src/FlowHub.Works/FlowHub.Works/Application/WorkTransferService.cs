@@ -235,7 +235,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         if (await AskProcessingAsync(device, work, granted).ConfigureAwait(false) is { } f)
         {
             await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
-            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{f.Work}", _timeProvider), device, f.Work, f.Failure, f.Detail)).ConfigureAwait(false);
+            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start(CorrelationIds.Of("work", f.Work), _timeProvider), device, f.Work, f.Failure, f.Detail)).ConfigureAwait(false);
         }
     }
 
@@ -394,7 +394,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     }
 
 
-    private EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", _timeProvider);
+    private EventMetadata Metadata(TransportId transport) => EventMetadata.Start(CorrelationIds.Of("transport", transport), _timeProvider);
 
     private Task PublishAsync<TEvent>(TEvent integrationEvent)
         where TEvent : IIntegrationEvent => _publisher.PublishAsync(integrationEvent, CancellationToken.None);

@@ -46,7 +46,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
             return report;
         }
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -80,7 +80,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.StoredInStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -111,7 +111,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -162,11 +162,11 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
         if (unrecorded)
         {
             await outbound.PublishAsync(
-                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", state.Time), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
+                new UnrecordedPlateReported(EventMetadata.Start(CorrelationIds.Of("plate", device, place), state.Time), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
                 cancellationToken).ConfigureAwait(false);
         }
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.ReturnedToPlate, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -181,7 +181,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
     {
         await state.LockedAsync(() => ReplaceAtSlot(device, slot, readId), cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -193,7 +193,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
     {
         await state.LockedAsync(() => ReplaceAtSlot(device, slot, newId), cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
         {
             await outbound.SendAsync(
                 [new OutboundCall(ExternalPartner.Upstream, ExternalCall.SetupError, ct => upstream.NotifySetupErrorAsync(device, variety, ct))],
-                $"device:{device}",
+                CorrelationIds.Of("device", device),
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -289,6 +289,6 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
 
         }, cancellationToken).ConfigureAwait(false);
 
-        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
     }
 }
