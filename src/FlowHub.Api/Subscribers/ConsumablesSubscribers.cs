@@ -7,6 +7,24 @@ namespace FlowHub.Api;
 
 // 消耗品の管理（FlowHub.Consumables）のイベントの購読者。登録は Subscriptions.cs の ApiSubscriptions.Register に書く。
 
+/// <summary>受け渡しの完了を記録に残したが、配車へ伝えられなかった（届け直しで伝え直す。2026-12-21）。</summary>
+internal sealed partial class TransferCompletionNotRelayedNotifier(ILogger<TransferCompletionNotRelayedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferCompletionNotRelayed>
+{
+    public Task HandleAsync(TransferCompletionNotRelayed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡しの完了を配車へ伝えられませんでした",
+            $"搬送 {integrationEvent.Transport} の受け渡しの完了を、消耗品の所在には残しましたが、配車へ伝えられませんでした（{integrationEvent.Detail}）。受け渡しの相手が同じ完了を届け直したら、伝え直します。搬送が進まないときは、搬送の一覧で確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の受け渡しの完了を、配車へ伝えられませんでした：{Detail}。届け直しで伝え直します。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string detail, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>受け渡しの完了の通知の ID が、頼んだものと食い違った（所在は通知を正として更新した）。</summary>
 internal sealed partial class TransferMismatchedNotifier(ILogger<TransferMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferMismatched>
 {

@@ -209,7 +209,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
             {
                 if (state.CompletedTransfers.Contains(transport))
                 {
-                    // 同じ知らせが重なって届いた（届け直された）。もう所在を更新して配車にも伝えてあるので、何もしない
+                    // 同じ知らせが重なって届いた（届け直された）。もう所在を更新してあるので、記録は変えない（配車へまだ伝えていなければ、下で伝え直す）
                     return (TransferReport?)null;
                 }
 
@@ -219,8 +219,11 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
             var unknown = transferred.Where(id => !state.Ledger.Contains(id)).ToArray();
             var known = transferred.Except(unknown).ToArray();
 
-            // 所在を変えて、その場で DB に残す。残せなければ、所在を戻して例外を返す。許可は出したままなので、
-            // 同じ完了がもう一度届いたら、はじめから扱う（2026-12-10 に決定）
+            // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
+            var expected = pending.Plate is not null && pending.Side == TransferSide.Load && pending.Expected.Count == 0 ? transferred : pending.Expected;
+
+            // 所在とプレートの記録を変えて、その場で1つの束で DB に残す。残せなければ、状態を戻して例外を返す。許可は出したままなので、
+            // 同じ完了がもう一度届いたら、はじめから扱う（2026-12-10 に決定）。プレートの記録も、完了を受けた印より先に残す（R8 の #33。2026-12-21）
             state.SaveOrRollBack(() =>
             {
                 foreach (var id in known)
@@ -234,6 +237,8 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
                     }
                 }
 
+                plates.CompletePlateTransfer(pending, transferred);
+                plates.CompletePlateRecoveryTransfer(pending);
                 return known.Length;
             });
 
@@ -245,32 +250,59 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
             state.Pending.Remove(transport);
             state.CompletedTransfers.Add(transport);
-
-            // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
-            var expected = pending.Plate is not null && pending.Side == TransferSide.Load && pending.Expected.Count == 0 ? transferred : pending.Expected;
-            var finished = new TransferReport(
+            state.UnrelayedTransfers.Add(transport); // 配車へ伝えられたら消す
+            return new TransferReport(
                 Missing: expected.Except(transferred).ToArray(),
                 Unexpected: transferred.Except(unknown).Except(expected).ToArray(),
                 UnknownIds: unknown);
-            plates.CompletePlateTransfer(pending, transferred);
-            plates.CompletePlateRecoveryTransfer(pending);
-            return finished;
         }, cancellationToken).ConfigureAwait(false);
 
         if (completed is not { } report)
         {
+            // 届け直された完了：配車へまだ伝えていなければ、伝え直す（記録は変えない）
+            if (await state.LockedAsync(() => state.UnrelayedTransfers.Contains(transport), cancellationToken).ConfigureAwait(false))
+            {
+                await RelayAsync(transport, cancellationToken).ConfigureAwait(false);
+            }
+
             return new TransferReport([], [], []);
         }
 
-        await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
-        await outbound.PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
-        if (report.HasMismatch)
+        try
         {
-            await outbound.PublishAsync(
-                new TransferMismatched(EventMetadata.Start($"transport:{transport}", state.Time), transport, report.Missing, report.Unexpected, report.UnknownIds),
-                cancellationToken).ConfigureAwait(false);
+            await RelayAsync(transport, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // 所在は変わったので、配車へ伝えられなくても、計画と画面には知らせる
+            await outbound.PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
+            if (report.HasMismatch)
+            {
+                await outbound.PublishAsync(
+                    new TransferMismatched(EventMetadata.Start($"transport:{transport}", state.Time), transport, report.Missing, report.Unexpected, report.UnknownIds),
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return report;
+    }
+
+    /// <summary>
+    /// 配車へ「受け渡しが済んだ」と伝える。伝えられたら、伝えていない印を消す。伝えられなければ、印を残したまま知らせて、例外をそのまま返す
+    /// （受け渡しの窓口が同じ完了を届け直したら、伝え直す。R8 の #33。2026-12-21 にユーザーが決定）。
+    /// </summary>
+    private async Task RelayAsync(TransportId transport, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException and not OperationCanceledException)
+        {
+            await outbound.PublishAsync(new TransferCompletionNotRelayed(EventMetadata.Start($"transport:{transport}", state.Time), transport, failure.Message), cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+
+        await state.LockedAsync(() => state.UnrelayedTransfers.Remove(transport), cancellationToken).ConfigureAwait(false);
     }
 }

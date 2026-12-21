@@ -35,8 +35,16 @@ internal sealed class NoDispatching : IDispatchingService
     /// <summary>受け渡しが済んだと知らされた搬送（知らされた順）。</summary>
     public List<TransportId> TransferCompleted { get; } = [];
 
+    /// <summary>受け渡しが済んだという知らせを、受けられない（例外を返す）か。</summary>
+    public bool FailTransferCompleted { get; set; }
+
     public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
     {
+        if (FailTransferCompleted)
+        {
+            throw new InvalidOperationException("配車へ知らせられません。");
+        }
+
         TransferCompleted.Add(id);
         return Task.FromResult(TransferCompletionResult.Accepted);
     }

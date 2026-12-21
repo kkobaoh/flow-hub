@@ -81,6 +81,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ConsumableTransportWaitingNotifier(loggerFactory.CreateLogger<ConsumableTransportWaitingNotifier>(), notices));
         subscriptions.Subscribe(() => new StockerJammedNotifier(loggerFactory.CreateLogger<StockerJammedNotifier>(), notices));
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransferCompletionNotRelayedNotifier(loggerFactory.CreateLogger<TransferCompletionNotRelayedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceRegistrationDivergedNotifier(loggerFactory.CreateLogger<DeviceRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationRegistrationDivergedNotifier(loggerFactory.CreateLogger<StationRegistrationDivergedNotifier>(), notices));
         // 消耗品の管理の入れ物の記録から（消耗品のスタンダード）

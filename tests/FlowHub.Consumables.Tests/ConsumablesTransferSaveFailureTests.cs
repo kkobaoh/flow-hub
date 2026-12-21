@@ -110,4 +110,32 @@ public class ConsumablesTransferSaveFailureTests
         // 1つの束（トランザクション）で残すので、C-1 だけが AGV の中として残ることはない（2026-12-21）
         Assert.DoesNotContain(f.Saved.SavedConsumables, s => s.Location is OnAgv);
     }
+
+    // ---- 配車へ知らせられなかったとき（R8 の #33。2026-12-21 にユーザーが決定） ----
+
+    [Fact]
+    public async Task 配車へ知らせられなければ記録は残したまま知らせて例外を返し届け直しで知らせ直す()
+    {
+        var f = await PermittedAsync();
+        f.Dispatching.FailTransferCompleted = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(Transport1, [C1, C2], None));
+
+        Assert.Equal(new OnAgv(Transport1), f.Service.GetConsumable(C1).Location); // 所在は残したまま
+        var notRelayed = Assert.Single(f.Events.Published.OfType<TransferCompletionNotRelayed>());
+        Assert.Equal(Transport1, notRelayed.Transport);
+        Assert.Contains(f.Events.Published, e => e is StockChanged); // 所在は変わったので、計画には知らせる
+
+        f.Dispatching.FailTransferCompleted = false;
+        f.Saved.SavedConsumables.Clear();
+        var again = await f.Service.ReportTransferCompletedAsync(Transport1, [C1, C2], None); // 受け渡しの窓口が、同じ完了を届け直した
+
+        Assert.False(again.HasMismatch);
+        Assert.Equal([Transport1], f.Dispatching.TransferCompleted); // 知らせ直した
+        Assert.Empty(f.Saved.SavedConsumables); // 記録は変えない
+        Assert.Equal(2, f.History.Entries.Count(e => e.Change is Moved)); // これまでの動きも1回ぶんだけ
+
+        await f.Service.ReportTransferCompletedAsync(Transport1, [C1, C2], None); // もう知らせたので、何もしない
+        Assert.Equal([Transport1], f.Dispatching.TransferCompleted);
+    }
 }

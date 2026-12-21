@@ -71,6 +71,11 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public CompletedTransfers CompletedTransfers { get; } = new(capacity: 1000);
 
     /// <summary>
+    /// 受け渡しの完了を記録に残したが、配車へまだ伝えられていない搬送（受け渡しの窓口が同じ完了を届け直したら、伝え直す。メモリーにだけ持つ。2026-12-21）。
+    /// </summary>
+    public HashSet<TransportId> UnrelayedTransfers { get; } = [];
+
+    /// <summary>
     /// 受け渡しの許可の頼みを受けた、搬送と積むか降ろすかの組（同じ頼みが重なって届いたときに、2回目を見分けるため）。
     /// 新しいほうから決まった数だけ覚える。メモリーにだけ持つ。
     /// </summary>
@@ -337,6 +342,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         var pending = new Dictionary<TransportId, PendingTransfer>(Pending);
         var refused = new Dictionary<TransportId, (TransferPermissionRequested Requested, RefusedTransfer Refusal)>(Refused);
         var jams = new HashSet<DeviceSerialNumber>(JamNoticed);
+        var unrelayed = new HashSet<TransportId>(UnrelayedTransfers);
         var picks = new HashSet<(StationSerialNumber Station, VarietyId Variety, StationPickProblem Problem)>(PickNoticed);
         var setupErrors = _setupErrors.ToDictionary(e => e.Key, e => new HashSet<VarietyId>(e.Value));
         var selection = StationSelection;
@@ -351,6 +357,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             StateCopies.Refill(Pending, pending);
             StateCopies.Refill(Refused, refused);
             StateCopies.Refill(JamNoticed, jams);
+            StateCopies.Refill(UnrelayedTransfers, unrelayed);
             StateCopies.Refill(PickNoticed, picks);
             StateCopies.Refill(_setupErrors, setupErrors.ToDictionary(e => e.Key, e => new HashSet<VarietyId>(e.Value)));
             StationSelection = selection;

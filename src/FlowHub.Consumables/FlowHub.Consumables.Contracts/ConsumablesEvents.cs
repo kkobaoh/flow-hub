@@ -237,6 +237,13 @@ public sealed record UpstreamPartner : ExternalPartner
 public sealed record ExternalCallFailed(EventMetadata Metadata, ExternalPartner Partner, ExternalCall Call) : IIntegrationEvent;
 
 /// <summary>
+/// 受け渡しの完了を、所在とプレートの記録には残したが、配車へ「受け渡しが済んだ」と伝えられなかった。受け渡しの窓口が同じ完了を届け直したら、
+/// 記録は変えずに配車へ伝え直す（ログと画面で知らせる。R8 の #33。2026-12-21 にユーザーが決定）。
+/// </summary>
+/// <param name="Detail">伝えられなかったわけ。</param>
+public sealed record TransferCompletionNotRelayed(EventMetadata Metadata, TransportId Transport, string Detail) : IIntegrationEvent;
+
+/// <summary>
 /// 装置の登録（Equipment）と、消耗品の設定がずれたまま残った（消耗品の設定を保存できず、登録を戻すのにも失敗した、など）。
 /// 画面とログで知らせ、ユーザーが装置を設定し直すか消す（docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
 /// </summary>
