@@ -587,12 +587,27 @@ sequenceDiagram
 - 応答時間は、ASP.NET Core が標準で出す `http.server.request.duration` を使います。
 - 読み方の例：`dotnet-counters monitor -n FlowHub.Api --counters FlowHub,Microsoft.AspNetCore.Hosting`
 
+## ログの保存
+
+製品化の P3（仕様は [docs/domain/system.md「ログの保存」](../../docs/domain/system.md#ログの保存2026-12-21-に決定)）。`Program.cs` が `FlowHubLogging.Configure` で組み立てます。
+
+| ファイル | 中身 |
+|---|---|
+| `Observability/FlowHubLogging.cs` | 組み立て。ファイルの口を足し、ログにトレースの情報（トレース ID、タグの相関 ID）を添えさせ、Windows ではイベントログの口をエラー以上に絞る。`ListenToTraces` で、イベントを届ける流れと HTTP の要求のトレースを作らせる |
+| `Observability/JsonFileLoggerProvider.cs` | ファイルの口（設定の名前は `File`）。ログを出した側は待たせず、ためた行を1つの係が書く。あふれた数と、書けないことを知らせる |
+| `Observability/JsonLogLine.cs` | 1件を JSON の1行にする（副作用のない計算） |
+| `Observability/RollingLogFile.cs` | 日ごとのファイル、大きさで次のファイルへ、古いファイルを消す |
+| `Observability/FileLogSettings.cs` | 設定（`Logging:File`）を読む |
+
+- 起動に失敗しても、`await using` でアプリを片付けるので、そこまでのログはファイルに書き終えます。
+
 ## 設定（appsettings の項目）
 
 `FlowHubSettings.Read` が読みます。書いていないものは既定値です。**設定のキーと既定値の表は、ここが1つだけのもとです**（ほかの文書は、ここを指し、キーと既定値の表を写しません）。仮の相手の待ち時間（`Simulator:…`）の既定値は、仮の値です。
 
 | 項目 | 中身 | 既定 |
 |---|---|---|
+| `Logging:File:Directory`・`RetentionDays`・`MaxFileSizeMegabytes` | ログのファイルを置くフォルダー（相対ならアプリのフォルダーから）、残す日数、1つのファイルの大きさの上限（MB） | `logs`、90、100 |
 | `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
 | `Traffic:Planning:Horizon` | 全台の経路を計画する時間の長さの上限（計算の上限） | 10分 |
 | `Traffic:Planning:ImprovementBudget` | 止まらない計画ができたあと、改善にかけてよい時間の上限（計算の上限） | 0.2秒 |
