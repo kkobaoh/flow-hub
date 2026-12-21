@@ -41,9 +41,13 @@ internal sealed class RecordingGateway : ITransferGateway
 
     public List<(TransferPartner Partner, TransportId Transport, TransferSide Side, TransferContents Contents)> Grants { get; } = [];
 
+    /// <summary>許可を送るときに受け取ったトークン（送った順）。</summary>
+    public List<CancellationToken> Tokens { get; } = [];
+
     public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
     {
         Grants.Add((partner, transport, side, contents));
+        Tokens.Add(cancellationToken);
         return Fail ? throw new IOException("送れません。") : Task.CompletedTask;
     }
 }

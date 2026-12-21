@@ -33,6 +33,6 @@ internal static class Timeline
     {
         MoveAction move => new AgentPose(move.To, pose.Heading),
         RotateAction rotate => new AgentPose(rotate.NodeId, rotate.ToHeading),
-        _ => pose,
+        _ => throw new InvalidOperationException($"知らない動作です（{step.Action}）。"), // 足し忘れを黙って通さない
     };
 }

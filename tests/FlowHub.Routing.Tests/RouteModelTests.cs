@@ -23,6 +23,34 @@ public class RouteModelTests
     }
 
     [Theory]
+    [InlineData(double.PositiveInfinity, 250, 90)]
+    [InlineData(500, double.PositiveInfinity, 90)]
+    [InlineData(500, 250, double.NaN)]
+    public void 速度は有限の値でなければならない(double forward, double backward, double rotation)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MotionProfile(forward, backward, rotation));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ノードのIDは空にできない(string id)
+    {
+        Assert.Throws<ArgumentException>(() => new RouteNode(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false));
+        Assert.Throws<ArgumentException>(() => new RouteEdge(id, "B", 800, 0, OneWay: false));
+        Assert.Throws<ArgumentException>(() => new RouteEdge("A", id, 800, 0, OneWay: false));
+        Assert.Throws<ArgumentException>(() => new Pose(id, 0));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(360)]
+    public void 着いたときの向きは0度以上360度未満(int heading)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoalHeading.Exactly(heading));
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(360)]
     public void 辺の向きは0度以上360度未満(int heading)

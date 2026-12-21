@@ -8,7 +8,17 @@ namespace FlowHub.Routing.Contracts;
 /// <param name="CanRotate">その場で回転できるか。</param>
 /// <param name="ForwardEntryOnly">前進でしか入れないか。</param>
 /// <param name="BackwardExitOnly">後退でしか出られないか。</param>
-public sealed record RouteNode(string Id, bool CanRotate, bool ForwardEntryOnly, bool BackwardExitOnly);
+public sealed record RouteNode(string Id, bool CanRotate, bool ForwardEntryOnly, bool BackwardExitOnly)
+{
+    /// <summary>ノードの ID（空や空白だけにはできない）。</summary>
+    public string Id { get; init; } = NonBlank(Id);
+
+    private static string NonBlank(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return id;
+    }
+}
 
 /// <summary>
 /// 経路探索の入力にする辺（隣り合うパネルのつながりにあたる）。
@@ -22,6 +32,8 @@ public sealed record RouteEdge
     /// <param name="OneWay">一方通行か。true のときは From から To へだけ進める。</param>
     public RouteEdge(string From, string To, int DistanceMm, int Heading, bool OneWay)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(From);
+        ArgumentException.ThrowIfNullOrWhiteSpace(To);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(DistanceMm);
         Angles.ThrowIfOutOfRange(Heading);
 

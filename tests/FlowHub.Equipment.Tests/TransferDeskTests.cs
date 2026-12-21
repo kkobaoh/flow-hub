@@ -33,6 +33,17 @@ public class TransferDeskTests
     }
 
     [Fact]
+    public async Task 許可を送る時間の上限は呼ぶ側が決めトークンをそのまま相手への口に渡す()
+    {
+        var (desk, gateway, _) = Setup();
+        using var timeout = new CancellationTokenSource(); // 呼ぶ側（消耗品の管理、ワークの管理）が、時間切れ付きで作る
+
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), timeout.Token);
+
+        Assert.Equal(timeout.Token, Assert.Single(gateway.Tokens)); // 受け渡しの窓口は、時間を決めない（2026-12-21）
+    }
+
+    [Fact]
     public async Task 許可を相手へ送り完了を許可を出した要求元へ届ける()
     {
         var (desk, gateway, events) = Setup();

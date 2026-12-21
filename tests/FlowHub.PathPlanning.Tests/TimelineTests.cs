@@ -43,6 +43,15 @@ public class TimelineTests
     }
 
     [Fact]
+    public void 知らない動作のあとの姿勢は黙って通さず例外にする()
+    {
+        Assert.Throws<InvalidOperationException>(() => Timeline.After(new AgentPose("A", 0), new TimedStep(new UnknownAction(), 0, 1)));
+    }
+
+    /// <summary>計画が知らない動作（足し忘れを見つけるため）。</summary>
+    private sealed record UnknownAction : AgentAction;
+
+    [Fact]
     public void 移動のあとは行き先のノードで向きはそのまま回転のあとは回転した向き()
     {
         Assert.Equal(new AgentPose("B", 0), Timeline.After(new AgentPose("A", 0), new TimedStep(AToB, 0, 1)));

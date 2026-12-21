@@ -77,6 +77,10 @@ public abstract record TransferredItems
 /// 受け渡しの相手（装置、ステーション、ローダー）に、許可を出すポート（docs/domain/traffic.md「受け渡しの手順」）。やり取りの方式は未定（未決事項）。
 /// 相手は、受け渡しを終えたら、出し入れしたものを付けて完了を知らせてくる（<see cref="ITransferDesk.ReportTransferCompletedAsync"/>）。
 /// </summary>
+/// <remarks>
+/// 待つ時間の上限は、許可を頼んだ側（消耗品の管理、ワークの管理）が、<c>CancellationToken</c> に時間切れを付けて決める。受け渡しの窓口は、
+/// 受け取ったトークンをそのまま渡し、自分では時間を決めない。実装は、トークンが取り消されたら待つのをやめる（R10。2026-12-21）。
+/// </remarks>
 public interface ITransferGateway
 {
     Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken);
