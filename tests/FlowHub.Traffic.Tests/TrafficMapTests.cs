@@ -37,13 +37,13 @@ public class TrafficMapTests
     }
 
     [Fact]
-    public void 新しいマップの版を公開したら経路のグラフを作り直す()
+    public async Task 新しいマップの版を公開したら経路のグラフを作り直す()
     {
         var store = TrafficFactory.MapOf(Corridor("B").Panels, Corridor("B").Connections);
         var map = new TrafficMap(store);
         var before = map.RouteGraphFor(canTravelSpecialTransfer: true);
 
-        store.Publish(Corridor("C"));
+        await store.PublishAsync(Corridor("C"), TestContext.Current.CancellationToken);
 
         var after = map.RouteGraphFor(canTravelSpecialTransfer: true);
         Assert.NotSame(before, after);
@@ -52,7 +52,7 @@ public class TrafficMapTests
     }
 
     [Fact]
-    public void 計画用のマップと特殊消耗品受け渡しパネルの一覧はマップの版ごとに1回だけ作る()
+    public async Task 計画用のマップと特殊消耗品受け渡しパネルの一覧はマップの版ごとに1回だけ作る()
     {
         var store = TrafficFactory.MapOf(Corridor("B").Panels, Corridor("B").Connections);
         var map = new TrafficMap(store);
@@ -68,7 +68,7 @@ public class TrafficMapTests
         Assert.Equal(45, headings["B"]);
         Assert.Equal(["B"], special);
 
-        store.Publish(Corridor("C"));
+        await store.PublishAsync(Corridor("C"), TestContext.Current.CancellationToken);
 
         Assert.NotSame(planning, map.PlanningMap());
         Assert.Equal(["A", "C"], map.PlanningMap().Nodes.Select(n => n.Id).Order(StringComparer.Ordinal));

@@ -958,13 +958,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvSerialNumber id, long number, int heightMm, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry =>
+        RunAwaitingAsync(id, null, async entry =>
         {
             var outcome = entry.Travel.OnCarrierHeightMeasured(number, heightMm);
             if (outcome == NotificationOutcome.Accepted)
             {
+                // マップに残してから判定する（Map は交通整理を呼ばないので、ここで待っても待ち合わない）。
+                // 測定を受けたあとは、取り消さずに最後まで残す
                 var panel = new PanelId(entry.Travel.Position!.NodeId);
-                switch (_mapStore.SetCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
+                switch (await _mapStore.SetCarrierHeightAsync(panel, heightMm, _timeProvider.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
                 {
                     case CarrierHeightSaveResult.Saved:
                     case CarrierHeightSaveResult.Superseded:
@@ -1083,8 +1085,13 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// AGV ごとの処理を1つずつ順に行い、状態の変わり目（止まった、異常になった）と、処理の中で起きたことをイベントで知らせる。
     /// </summary>
     /// <param name="fromAgv">AGV からの GET か通知か（来た時刻を覚え、通信が切れているおそれを解く）。</param>
-    private async Task<T> RunAsync<T>(
-        AgvSerialNumber id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true, bool fromAgv = false)
+    private Task<T> RunAsync<T>(
+        AgvSerialNumber id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true, bool fromAgv = false) =>
+        RunAwaitingAsync(id, correlationId, entry => Task.FromResult(action(entry)), cancellationToken, wakesPollers, fromAgv);
+
+    /// <summary><see cref="RunAsync{T}"/> と同じ。処理の中で、ほかのコンテキストの書き込み（マップの高さ）を待つときに使う。</summary>
+    private async Task<T> RunAwaitingAsync<T>(
+        AgvSerialNumber id, string? correlationId, Func<AgvEntry, Task<T>> action, CancellationToken cancellationToken, bool wakesPollers = true, bool fromAgv = false)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -1102,7 +1109,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             }
 
             var before = entry.Travel.Status;
-            var result = action(entry);
+            var result = await action(entry).ConfigureAwait(false);
             var after = entry.Travel.Status;
 
             if (after == AgvTravelStatus.EmergencyStopped && before != AgvTravelStatus.EmergencyStopped)

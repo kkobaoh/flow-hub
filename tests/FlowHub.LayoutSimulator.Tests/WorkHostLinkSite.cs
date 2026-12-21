@@ -301,7 +301,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
 
         var map = await MapDatabase.OpenAsync(b => Configure(b, MapDatabase.Schema), Initialize, Token);
-        map.Publish(MapSnapshot.Create(
+        await map.PublishAsync(MapSnapshot.Create(
             [
                 new Panel(P1, PanelType.Normal, false), new Panel(P2, PanelType.Normal, false), new Panel(P3, PanelType.Normal, false), new Panel(P4, PanelType.Normal, false),
                 new Panel(L, PanelType.Transfer, false), new Panel(L2, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false), new Panel(L3, PanelType.Transfer, false),
@@ -323,7 +323,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
                 [D] = new(new GridPosition(2, 0), CrossOffset.None, PanelOutline.None),
                 [L3] = new(new GridPosition(3, 0), CrossOffset.None, PanelOutline.None),
                 [W] = new(new GridPosition(1, 2), CrossOffset.None, PanelOutline.None),
-            })).Snapshot!);
+            })).Snapshot!, TestContext.Current.CancellationToken);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, Token);
         await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);

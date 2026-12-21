@@ -1,4 +1,5 @@
 using FlowHub.Map.Contracts;
+using FlowHub.Map.Domain;
 
 namespace FlowHub.Map.Application;
 
@@ -48,15 +49,3 @@ internal sealed record PublishedVersion(int Version, MapSnapshot Snapshot) : Sto
     /// <summary>今の検証の決まりに合わないところ（なければ空）。</summary>
     public IReadOnlyList<MapValidationError> Problems { get; init; } = [];
 }
-
-/// <summary>キャリアの高さの変え方。</summary>
-internal abstract record CarrierHeightChange;
-
-/// <summary>この設定にする。</summary>
-internal sealed record CarrierHeightSet(CarrierHeightSetting Setting) : CarrierHeightChange;
-
-/// <summary>設定なしにし、空にした時刻も忘れる（受け渡しパネルでなくなったとき）。</summary>
-internal sealed record CarrierHeightCleared : CarrierHeightChange;
-
-/// <summary>人が手入力の高さを空にした。設定なしにして、空にした時刻を残す（それより古い測定を捨てるため）。</summary>
-internal sealed record CarrierHeightClearedAt(DateTimeOffset At) : CarrierHeightChange;

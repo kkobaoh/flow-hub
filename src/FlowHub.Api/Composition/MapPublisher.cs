@@ -96,7 +96,7 @@ internal sealed partial class MapPublisher(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return map.SaveDraft(revision, draft, savedAt);
+            return await map.SaveDraftAsync(revision, draft, savedAt, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -111,7 +111,7 @@ internal sealed partial class MapPublisher(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var shared = map.ReadDraft();
+            var shared = await map.ReadDraftAsync(cancellationToken).ConfigureAwait(false);
             if (shared.Revision != revision)
             {
                 return Refused(MapPublishResult.Stale);
@@ -150,8 +150,8 @@ internal sealed partial class MapPublisher(
             return new MapPublishOutcome(MapPublishResult.Invalid, 0, problems, []);
         }
 
-        map.Publish(snapshot);
-        map.DeleteDraft();
+        await map.PublishAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        await map.DeleteDraftAsync(CancellationToken.None).ConfigureAwait(false); // 公開したら、下書きは必ず消す
         await traffic.MapPublishedAsync(cancellationToken).ConfigureAwait(false);
 
         var version = map.CurrentVersion;

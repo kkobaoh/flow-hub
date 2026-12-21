@@ -27,7 +27,7 @@ public sealed class MapDraftStoreTests : SqliteMapTests
     {
         var store = await OpenAsync();
 
-        var draft = store.ReadDraft();
+        var draft = await store.ReadDraftAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, draft.Revision);
         Assert.Equal(DraftContent.None, draft.Saved);
@@ -38,10 +38,10 @@ public sealed class MapDraftStoreTests : SqliteMapTests
     {
         var store = await OpenAsync();
 
-        var result = store.SaveDraft(expectedRevision: 0, Draft(), T0);
+        var result = await store.SaveDraftAsync(expectedRevision: 0, Draft(), T0, TestContext.Current.CancellationToken);
 
         Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), result);
-        var reread = (await OpenAsync()).ReadDraft();
+        var reread = await (await OpenAsync()).ReadDraftAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, reread.Revision);
         var saved = Assert.IsType<SavedMapDraft>(reread.Saved);
         Assert.Equal(T0, saved.SavedAt);
@@ -51,7 +51,7 @@ public sealed class MapDraftStoreTests : SqliteMapTests
     [Fact]
     public async Task 下書きは形の版の印を付けて残す()
     {
-        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await (await OpenAsync()).SaveDraftAsync(0, Draft(), T0, TestContext.Current.CancellationToken);
 
         await using var context = NewContext();
         var content = JsonNode.Parse((await context.Drafts.SingleAsync(Token)).Content!)!;
@@ -62,56 +62,56 @@ public sealed class MapDraftStoreTests : SqliteMapTests
     [Fact]
     public async Task 版の印のない前の形の下書きは版1として読む()
     {
-        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await (await OpenAsync()).SaveDraftAsync(0, Draft(), T0, TestContext.Current.CancellationToken);
         await using (var context = NewContext())
         {
             var legacy = JsonSerializer.Serialize(Draft("OLD"));
             await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, legacy), Token);
         }
 
-        var saved = Assert.IsType<SavedMapDraft>((await OpenAsync()).ReadDraft().Saved);
+        var saved = Assert.IsType<SavedMapDraft>((await (await OpenAsync()).ReadDraftAsync(TestContext.Current.CancellationToken)).Saved);
         Assert.True(Draft("OLD").SameAs(saved.Draft));
     }
 
     [Fact]
     public async Task 知らない版の下書きは推測で読まずに例外にする()
     {
-        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await (await OpenAsync()).SaveDraftAsync(0, Draft(), T0, TestContext.Current.CancellationToken);
         await using (var context = NewContext())
         {
             await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, """{"format":2,"draft":{}}"""), Token);
         }
 
         var store = await OpenAsync();
-        Assert.Throws<InvalidOperationException>(() => store.ReadDraft());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.ReadDraftAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task 読んだあとにほかの人が保存していたら上書きせずに断る()
     {
         var store = await OpenAsync();
-        store.SaveDraft(0, Draft("P1"), T0);
-        store.SaveDraft(1, Draft("P2"), T0.AddMinutes(1));
+        await store.SaveDraftAsync(0, Draft("P1"), T0, TestContext.Current.CancellationToken);
+        await store.SaveDraftAsync(1, Draft("P2"), T0.AddMinutes(1), TestContext.Current.CancellationToken);
 
-        var stale = store.SaveDraft(1, Draft("P3"), T0.AddMinutes(2));
+        var stale = await store.SaveDraftAsync(1, Draft("P3"), T0.AddMinutes(2), TestContext.Current.CancellationToken);
 
         Assert.Equal(new MapDraftSave(MapDraftSaveResult.Stale, 2), stale);
-        Assert.Equal("P2", ((SavedMapDraft)store.ReadDraft().Saved).Draft.Panels[0].Id);
+        Assert.Equal("P2", ((SavedMapDraft)(await store.ReadDraftAsync(TestContext.Current.CancellationToken)).Saved).Draft.Panels[0].Id);
     }
 
     [Fact]
     public async Task 下書きを消すと中身はなくなるが番号は進み消す前の番号からの保存は断る()
     {
         var store = await OpenAsync();
-        store.SaveDraft(0, Draft(), T0);
+        await store.SaveDraftAsync(0, Draft(), T0, TestContext.Current.CancellationToken);
 
-        store.DeleteDraft();
+        await store.DeleteDraftAsync(TestContext.Current.CancellationToken);
 
-        var after = (await OpenAsync()).ReadDraft();
+        var after = await (await OpenAsync()).ReadDraftAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, after.Revision);
         Assert.Equal(DraftContent.None, after.Saved);
-        Assert.Equal(MapDraftSaveResult.Stale, store.SaveDraft(1, Draft(), T0).Result);
-        Assert.Equal(MapDraftSaveResult.Saved, store.SaveDraft(2, Draft(), T0).Result);
+        Assert.Equal(MapDraftSaveResult.Stale, (await store.SaveDraftAsync(1, Draft(), T0, TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(MapDraftSaveResult.Saved, (await store.SaveDraftAsync(2, Draft(), T0, TestContext.Current.CancellationToken)).Result);
     }
 
     [Fact]

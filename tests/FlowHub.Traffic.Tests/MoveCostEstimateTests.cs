@@ -66,7 +66,7 @@ public class MoveCostEstimateTests
         Assert.Equal(calls + 1, router.Calls);
 
         // 新しいマップの版を公開した
-        map.Publish(map.Current is PublishedMap { Snapshot: var snapshot } ? MapSnapshot.Create(snapshot.Panels, snapshot.Connections).Snapshot! : throw new InvalidOperationException());
+        await map.PublishAsync(map.Current is PublishedMap { Snapshot: var snapshot } ? MapSnapshot.Create(snapshot.Panels, snapshot.Connections).Snapshot! : throw new InvalidOperationException(), TestContext.Current.CancellationToken);
         calls = router.Calls;
         service.EstimateMoveCost(Agv1, new PanelId("S"));
         Assert.Equal(calls + 1, router.Calls);

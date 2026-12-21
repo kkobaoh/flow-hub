@@ -96,8 +96,7 @@ public class DispatchingDistanceTests
 
     private static DispatchingService Setup(bool canTravelSpecialTransfer)
     {
-        var store = InMemoryMap.Create();
-        store.Publish(Snapshot());
+        var store = InMemoryMap.Create(Snapshot());
         var traffic = new FakeTraffic();
         var service = new DispatchingService(traffic, store, new IgnoringPublisher(), new FakeTimeProvider(Now));
         traffic.Set(Agv1, A, canTravelSpecialTransfer: canTravelSpecialTransfer);

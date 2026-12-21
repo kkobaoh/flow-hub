@@ -44,12 +44,8 @@ internal static class TrafficFactory
         new(mapStore, publisher, timeProvider, routePlanner ?? new RoutePlanner(), fleetPlanner ?? new PrioritizedPlanner(timeProvider), commandNumbers, planning, controlStatuses, autoRegistrations, travels);
 
     /// <summary>パネルと接続から、公開したマップを作る。</summary>
-    public static IMapEditor MapOf(IEnumerable<Panel> panels, IEnumerable<Connection> connections)
-    {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(panels, connections).Snapshot!);
-        return store;
-    }
+    public static IMapEditor MapOf(IEnumerable<Panel> panels, IEnumerable<Connection> connections) =>
+        InMemoryMap.Create(MapSnapshot.Create(panels, connections).Snapshot!);
 
     /// <summary>
     /// 十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。どれも通常パネルで、接続は 800mm。

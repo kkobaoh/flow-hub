@@ -88,7 +88,7 @@ internal static partial class InitialDataSeeder
 
         var data = Prepare(path, mapValidation, logger);
 
-        map.Publish(data.Map);
+        await map.PublishAsync(data.Map, cancellationToken).ConfigureAwait(false);
         foreach (var type in data.AgvTypes)
         {
             if (await traffic.AddAgvTypeAsync(new AgvTypeSettings(type.Id, type.Name, type.Motion, type.CanTravelSpecialTransfer), cancellationToken).ConfigureAwait(false) != AgvTypeSaveResult.Saved)

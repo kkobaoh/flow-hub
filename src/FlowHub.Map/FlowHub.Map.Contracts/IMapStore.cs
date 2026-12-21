@@ -4,7 +4,11 @@ namespace FlowHub.Map.Contracts;
 /// マップを読む側（交通整理、配車）の窓口。今の版のスナップショットと、受け渡しパネルごとのキャリアの高さを持つ。
 /// </summary>
 /// <remarks>
-/// キャリアの高さは、たびたび変わり、経路探索や予約に関係しないので、スナップショット（版）とは別に持つ。
+/// <para>キャリアの高さは、たびたび変わり、経路探索や予約に関係しないので、スナップショット（版）とは別に持つ。</para>
+/// <para>
+/// 読むもの（今の版、番号、高さ）は、待たずにすぐ返す。書くものは、1つずつ順に行うので非同期で返す（2026-12-21。ロックを使わない形）。
+/// 書く口に渡す <see cref="CancellationToken"/> は、始める前に取り消せば行わない。始めたあとは、最後まで行う。
+/// </para>
 /// </remarks>
 public interface IMapStore
 {
@@ -29,8 +33,7 @@ public interface IMapStore
     /// <see cref="CarrierHeightSaveResult.NotTransferPanel"/> を返し、保存しない。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
-    CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
-
+    Task<CarrierHeightSaveResult> SetCarrierHeightAsync(PanelId panel, int heightMm, DateTimeOffset setAt, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -39,27 +42,27 @@ public interface IMapStore
 public interface IMapEditor : IMapStore
 {
     /// <summary>マップを公開して、次の番号の今の版にする。</summary>
-    void Publish(MapSnapshot snapshot);
+    Task PublishAsync(MapSnapshot snapshot, CancellationToken cancellationToken);
 
     /// <summary>
     /// 人が画面から入れたキャリアの高さを設定する。すぐ使う。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
-    CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+    Task<CarrierHeightSaveResult> SetManualCarrierHeightAsync(PanelId panel, int heightMm, DateTimeOffset setAt, CancellationToken cancellationToken);
 
     /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。空にした時刻を残し、それより古い AGV の測定は捨てる。</summary>
-    CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt);
+    Task<CarrierHeightSaveResult> ClearManualCarrierHeightAsync(PanelId panel, DateTimeOffset setAt, CancellationToken cancellationToken);
 
     /// <summary>今の下書き。</summary>
-    MapDraftState ReadDraft();
+    Task<MapDraftState> ReadDraftAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// 下書きを保存する（検証しない）。読んだときの番号が今の番号と違えば（ほかの人が保存したか消した）、上書きせずに断る。
     /// </summary>
-    MapDraftSave SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt);
+    Task<MapDraftSave> SaveDraftAsync(int expectedRevision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken);
 
     /// <summary>下書きを消す（公開したとき）。番号は進める（消す前に読んだ人の保存を断るため）。</summary>
-    void DeleteDraft();
+    Task DeleteDraftAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>今の版のマップ。</summary>

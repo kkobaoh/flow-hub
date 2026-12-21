@@ -140,7 +140,8 @@ public class DispatchingOperationTests
 
         public CarrierHeightState CarrierHeightOf(PanelId panel) => inner.CarrierHeightOf(panel);
 
-        public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => inner.SetCarrierHeight(panel, heightMm, setAt);
+        public Task<CarrierHeightSaveResult> SetCarrierHeightAsync(PanelId panel, int heightMm, DateTimeOffset setAt, CancellationToken cancellationToken) =>
+            inner.SetCarrierHeightAsync(panel, heightMm, setAt, cancellationToken);
     }
 
     [Fact]
@@ -175,7 +176,8 @@ public class DispatchingOperationTests
 
         public CarrierHeightState CarrierHeightOf(PanelId panel) => throw new NotSupportedException("マップがありません。");
 
-        public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => CarrierHeightSaveResult.NoMap;
+        public Task<CarrierHeightSaveResult> SetCarrierHeightAsync(PanelId panel, int heightMm, DateTimeOffset setAt, CancellationToken cancellationToken) =>
+            Task.FromResult(CarrierHeightSaveResult.NoMap);
     }
 
     [Fact]

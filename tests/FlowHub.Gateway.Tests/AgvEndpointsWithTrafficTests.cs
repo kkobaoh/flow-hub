@@ -24,7 +24,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
     private static readonly AgvMotion Motion = new(500, 250, 90);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private readonly IMapEditor _map = InMemoryMap.Create();
+    private readonly IMapEditor _map;
     private readonly RecordingPublisher _events = new();
     private readonly RecordingRegistrations _registrations = new();
     private readonly TrafficService _service;
@@ -34,7 +34,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
     public AgvEndpointsWithTrafficTests()
     {
         // A →(0度) B →(0度) T（受け渡しパネル）
-        _map.Publish(MapSnapshot.Create(
+        _map = InMemoryMap.Create(MapSnapshot.Create(
             [
                 new Panel(new PanelId("A"), PanelType.Normal, false),
                 new Panel(B, PanelType.Normal, false),

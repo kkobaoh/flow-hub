@@ -35,15 +35,15 @@ internal static partial class MapDraftEndpoints
         ArgumentNullException.ThrowIfNull(logger);
 
         var mapPage = endpoints.MapGroup("/map").RequirePage(PermissionName.ViewMapEdit);
-        mapPage.MapGet("/draft", () =>
+        mapPage.MapGet("/draft", async (CancellationToken cancellationToken) =>
         {
-            var state = map.ReadDraft();
+            var state = await map.ReadDraftAsync(cancellationToken).ConfigureAwait(false);
             var saved = state.Saved as SavedMapDraft;
             var draft = saved?.Draft ?? (map.Current is PublishedMap { Snapshot: { Drawing: Drawn } current } ? MapDraft.FromSnapshot(current) : null);
             return Results.Json(new DraftResponse(state.Revision, saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 
-        mapPage.MapGroup("").RequireScreenCommand(PermissionName.CarrierHeight).MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
+        mapPage.MapGroup("").RequireScreenCommand(PermissionName.CarrierHeight).MapPost("/carrier-heights/{panel}", async (string panel, HeightBody body, CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(panel) || body.HeightMm is <= 0)
             {
@@ -53,8 +53,8 @@ internal static partial class MapDraftEndpoints
 
             var id = new PanelId(panel);
             var saved = body.HeightMm is { } heightMm
-                ? map.SetManualCarrierHeight(id, heightMm, timeProvider.GetUtcNow())
-                : map.ClearManualCarrierHeight(id, timeProvider.GetUtcNow());
+                ? await map.SetManualCarrierHeightAsync(id, heightMm, timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false)
+                : await map.ClearManualCarrierHeightAsync(id, timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             var result = saved switch
             {
                 CarrierHeightSaveResult.Saved => "saved",
