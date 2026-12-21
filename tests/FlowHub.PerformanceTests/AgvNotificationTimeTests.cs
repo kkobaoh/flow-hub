@@ -46,9 +46,9 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
     private static async Task<(AgvLink Link, Driven[] Agvs)> StartAsync()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(MapSnapshot.Create(
+        store.Publish(MapSnapshot.Create(
             Enumerable.Range(0, Size * Size).Select(i => new Panel(new PanelId(Grid.Id(i / Size, i % Size)), PanelType.Normal, false)),
-            Grid.Edges(Size).Select(e => new Connection(new PanelId(e.From), new PanelId(e.To), Grid.DistanceMm, new Heading(e.Heading), OneWay: false))).Snapshot!, TestContext.Current.CancellationToken);
+            Grid.Edges(Size).Select(e => new Connection(new PanelId(e.From), new PanelId(e.To), Grid.DistanceMm, new Heading(e.Heading), OneWay: false))).Snapshot!);
         var traffic = new TrafficService(store, new IgnoringPublisher(), TimeProvider.System, new RoutePlanner(), new PrioritizedPlanner(TimeProvider.System));
         var link = new AgvLink(traffic);
         var trips = Grid.Trips(Size, Agvs);

@@ -241,10 +241,10 @@ public sealed class InitialDataTests : IDisposable
         // マップの DB だけに中身がある
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await map.PublishAsync(MapSnapshot.Create(
+        map.Publish(MapSnapshot.Create(
             [new Panel(new PanelId("X"), PanelType.Normal, false)],
             [],
-            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None) })).Snapshot!, TestContext.Current.CancellationToken);
+            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None) })).Snapshot!);
 
         var system = await StartAsync(BundledFile);
 

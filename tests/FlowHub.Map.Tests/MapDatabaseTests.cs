@@ -51,7 +51,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     [Fact]
     public async Task 公開済みの版が今の検証の決まりに合わなくても読み込み合わないところを覚え公開し直すと消える()
     {
-        await (await OpenAsync()).PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
+        (await OpenAsync()).Publish(ThreePanels());
         Assert.Empty((await OpenAsync()).CurrentProblems);
 
         // あとから検証の決まりが足されたのと同じ形を作る：通路のパネル B（つながり2本）を、行き止まりでなければならない待機パネルにする
@@ -65,7 +65,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         Assert.Equal(PanelType.Standby, published.Snapshot.Panels.Single(p => p.Id == B).Type);
         Assert.NotEmpty(store.CurrentProblems);
 
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken); // 直して公開し直した
+        store.Publish(ThreePanels()); // 直して公開し直した
         Assert.Empty(store.CurrentProblems);
         Assert.Empty((await OpenAsync()).CurrentProblems);
     }
@@ -82,7 +82,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 公開したマップは次に開いたときも同じ内容で読める()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
 
         var reopened = await OpenAsync();
 
@@ -95,7 +95,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 描く情報も次に開いたときに読める()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
 
         var reopened = await OpenAsync();
 
@@ -111,7 +111,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         var store = await OpenAsync();
         var undrawn = MapSnapshot.Create([new Panel(A, PanelType.Normal, false)], []).Snapshot!;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => store.PublishAsync(undrawn, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => store.Publish(undrawn));
         Assert.IsType<NoPublishedMap>(store.Current);
     }
 
@@ -120,8 +120,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         Assert.Equal(0, store.CurrentVersion);
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.PublishAsync(TwoPanels(), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.Publish(TwoPanels());
 
         var reopened = await OpenAsync();
 
@@ -133,9 +133,9 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         var special = new Panel(new PanelId("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) };
-        await store.PublishAsync(Drawn(
+        store.Publish(Drawn(
             [new Panel(A, PanelType.Normal, false), special],
-            [new Connection(A, special.Id, 800, new Heading(0), OneWay: false)]).Snapshot!, TestContext.Current.CancellationToken);
+            [new Connection(A, special.Id, 800, new Heading(0), OneWay: false)]).Snapshot!);
 
         var reopened = await OpenAsync();
 
@@ -146,8 +146,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 公開した版はすべて番号を付けて残し次に開いたときは一番新しい版を使う()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.PublishAsync(TwoPanels(), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.Publish(TwoPanels());
 
         var reopened = await OpenAsync();
 
@@ -161,8 +161,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task キャリアの高さは次に開いたときも読める()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
 
         var reopened = await OpenAsync();
 
@@ -173,11 +173,11 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task AGVが測った高さと手入力した高さは出どころと日時も次に開いたときに読める()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightOf(T));
 
-        var saved = await store.SetManualCarrierHeightAsync(T, 150, T0.AddMinutes(1), TestContext.Current.CancellationToken);
+        var saved = store.SetManualCarrierHeight(T, 150, T0.AddMinutes(1));
 
         Assert.Equal(CarrierHeightSaveResult.Saved, saved);
         var reopened = await OpenAsync();
@@ -189,14 +189,14 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 手入力で空にすると設定なしになりAGVが測る()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetManualCarrierHeightAsync(T, 150, T0, TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetManualCarrierHeight(T, 150, T0);
 
-        Assert.Equal(CarrierHeightSaveResult.Saved, await store.ClearManualCarrierHeightAsync(T, T0.AddMinutes(1), TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.Saved, store.ClearManualCarrierHeight(T, T0.AddMinutes(1)));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
-        await reopened.SetCarrierHeightAsync(T, 130, T0.AddMinutes(2), TestContext.Current.CancellationToken);
+        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(2));
         Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -204,14 +204,14 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 手入力で空にした時刻より古いAGVの測定は捨てる()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetManualCarrierHeightAsync(T, 150, T0, TestContext.Current.CancellationToken);
-        await store.ClearManualCarrierHeightAsync(T, T0.AddMinutes(2), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetManualCarrierHeight(T, 150, T0);
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
 
-        await store.SetCarrierHeightAsync(T, 130, T0.AddMinutes(1), TestContext.Current.CancellationToken); // 空にする前に測って、遅れて届いた
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1)); // 空にする前に測って、遅れて届いた
 
         Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
-        await store.SetCarrierHeightAsync(T, 131, T0.AddMinutes(2), TestContext.Current.CancellationToken); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
+        store.SetCarrierHeight(T, 131, T0.AddMinutes(2)); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
         Assert.Equal(131, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -219,14 +219,14 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 空にした時刻は次に開いたときも覚えていて古い測定を捨てる()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.ClearManualCarrierHeightAsync(T, T0.AddMinutes(2), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
 
         var reopened = await OpenAsync();
-        await reopened.SetCarrierHeightAsync(T, 130, T0.AddMinutes(1), TestContext.Current.CancellationToken);
+        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(1));
 
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
-        await reopened.SetCarrierHeightAsync(T, 132, T0.AddMinutes(3), TestContext.Current.CancellationToken);
+        reopened.SetCarrierHeight(T, 132, T0.AddMinutes(3));
         Assert.Equal(132, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -234,12 +234,12 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 受け渡しパネルでなくなったら空にした時刻も忘れる()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.ClearManualCarrierHeightAsync(T, T0.AddMinutes(2), TestContext.Current.CancellationToken);
-        await store.PublishAsync(TwoPanels(), TestContext.Current.CancellationToken); // T がなくなった版
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken); // 同じ ID の受け渡しパネルを置き直した
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+        store.Publish(TwoPanels()); // T がなくなった版
+        store.Publish(ThreePanels()); // 同じ ID の受け渡しパネルを置き直した
 
-        await store.SetCarrierHeightAsync(T, 130, T0.AddMinutes(1), TestContext.Current.CancellationToken);
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1));
 
         Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
         var reopened = await OpenAsync();
@@ -251,9 +251,9 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
 
-        Assert.Equal(CarrierHeightSaveResult.NoMap, await store.SetManualCarrierHeightAsync(T, 150, T0, TestContext.Current.CancellationToken));
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, await store.SetManualCarrierHeightAsync(A, 150, T0, TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.NoMap, store.SetManualCarrierHeight(T, 150, T0));
+        store.Publish(ThreePanels());
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetManualCarrierHeight(A, 150, T0));
         Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(A));
     }
 
@@ -261,9 +261,9 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task キャリアの高さは新しく設定されたほうを残す()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0.AddMinutes(1), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 100, T0, TestContext.Current.CancellationToken); // 古い設定
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0.AddMinutes(1));
+        store.SetCarrierHeight(T, 100, T0); // 古い設定
 
         var reopened = await OpenAsync();
 
@@ -274,9 +274,9 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task キャリアの高さを書き換えたら新しい値が残る()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 135, T0.AddMinutes(1), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
+        store.SetCarrierHeight(T, 135, T0.AddMinutes(1));
 
         var reopened = await OpenAsync();
 
@@ -287,9 +287,9 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 受け渡しパネルでなければキャリアの高さを設定できず保存もしない()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
 
-        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, await store.SetCarrierHeightAsync(A, 120, T0, TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
@@ -300,12 +300,12 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         var x = new PanelId("X");
-        await store.PublishAsync(Drawn(
+        store.Publish(Drawn(
             [new Panel(A, PanelType.Normal, false), new Panel(x, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) }],
-            [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!, TestContext.Current.CancellationToken);
+            [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!);
 
-        var manual = await store.SetManualCarrierHeightAsync(x, 150, T0, TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(x, 140, T0.AddMinutes(1), TestContext.Current.CancellationToken);
+        var manual = store.SetManualCarrierHeight(x, 150, T0);
+        store.SetCarrierHeight(x, 140, T0.AddMinutes(1));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightSaveResult.Saved, manual);
@@ -316,12 +316,12 @@ public sealed class MapDatabaseTests : SqliteMapTests
     public async Task 公開した版で受け渡しパネルでなくなったパネルの高さは消し同じIDで置き直しても前の高さを使わない()
     {
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
 
-        await store.PublishAsync(TwoPanels(), TestContext.Current.CancellationToken); // T がなくなった
+        store.Publish(TwoPanels()); // T がなくなった
         var afterRemoval = store.CarrierHeightOf(T);
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken); // 同じ ID で置き直した
+        store.Publish(ThreePanels()); // 同じ ID で置き直した
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, afterRemoval);
@@ -334,8 +334,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         // 版を残してから高さを消すまでのあいだに落ちたときの形
         var store = await OpenAsync();
-        await store.PublishAsync(ThreePanels(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
         await using (var context = NewContext())
         {
             context.CarrierHeights.Add(new CarrierHeightRow { PanelId = A.Value, HeightMm = 90, Source = nameof(CarrierHeightSource.Manual), SetAt = T0 });

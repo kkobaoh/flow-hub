@@ -14,12 +14,12 @@ public class InMemoryMapTests
             [new Connection(A, T, 800, new Heading(0), OneWay: false)]).Snapshot!;
 
     [Fact]
-    public async Task 公開したマップが今の版になる()
+    public void 公開したマップが今の版になる()
     {
         var store = InMemoryMap.Create();
         var map = Map();
 
-        await store.PublishAsync(map, TestContext.Current.CancellationToken);
+        store.Publish(map);
 
         Assert.Same(map, Assert.IsType<PublishedMap>(store.Current).Snapshot);
     }
@@ -31,72 +31,72 @@ public class InMemoryMapTests
     }
 
     [Fact]
-    public async Task 今の版の番号は公開するたびに1つ進む()
+    public void 今の版の番号は公開するたびに1つ進む()
     {
         var store = InMemoryMap.Create();
         Assert.Equal(0, store.CurrentVersion);
 
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
+        store.Publish(Map());
+        store.Publish(Map());
 
         Assert.Equal(2, store.CurrentVersion);
     }
 
     [Fact]
-    public async Task キャリアの高さは設定されるまでない()
+    public void キャリアの高さは設定されるまでない()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
+        store.Publish(Map());
 
         Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
     }
 
     [Fact]
-    public async Task キャリアの高さを設定できる()
+    public void キャリアの高さを設定できる()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
+        store.Publish(Map());
 
-        await store.SetCarrierHeightAsync(T, heightMm: 120, setAt: Now, TestContext.Current.CancellationToken);
+        store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
 
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
-    public async Task キャリアの高さは新しく設定されたほうを使う()
+    public void キャリアの高さは新しく設定されたほうを使う()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
-        await store.SetCarrierHeightAsync(T, heightMm: 120, setAt: Now, TestContext.Current.CancellationToken);
+        store.Publish(Map());
+        store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
 
-        Assert.Equal(CarrierHeightSaveResult.Superseded, await store.SetCarrierHeightAsync(T, heightMm: 100, setAt: Now.AddMinutes(-1), TestContext.Current.CancellationToken)); // 古い設定（遅れて届いた測定など）
+        Assert.Equal(CarrierHeightSaveResult.Superseded, store.SetCarrierHeight(T, heightMm: 100, setAt: Now.AddMinutes(-1))); // 古い設定（遅れて届いた測定など）
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
 
-        Assert.Equal(CarrierHeightSaveResult.Saved, await store.SetCarrierHeightAsync(T, heightMm: 118, setAt: Now.AddMinutes(1), TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.Saved, store.SetCarrierHeight(T, heightMm: 118, setAt: Now.AddMinutes(1)));
         Assert.Equal(118, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
-    public async Task 受け渡しパネルでないパネルにはキャリアの高さを設定できない()
+    public void 受け渡しパネルでないパネルにはキャリアの高さを設定できない()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
+        store.Publish(Map());
 
-        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, await store.SetCarrierHeightAsync(A, heightMm: 120, setAt: Now, TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, heightMm: 120, setAt: Now));
     }
 
     [Fact]
-    public async Task キャリアの高さは正の値でなければならない()
+    public void キャリアの高さは正の値でなければならない()
     {
         var store = InMemoryMap.Create();
-        await store.PublishAsync(Map(), TestContext.Current.CancellationToken);
+        store.Publish(Map());
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.SetCarrierHeightAsync(T, heightMm: 0, setAt: Now, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetCarrierHeight(T, heightMm: 0, setAt: Now));
     }
 
     [Fact]
-    public async Task マップを公開する前はキャリアの高さを設定できない()
+    public void マップを公開する前はキャリアの高さを設定できない()
     {
-        Assert.Equal(CarrierHeightSaveResult.NoMap, await InMemoryMap.Create().SetCarrierHeightAsync(T, 120, Now, TestContext.Current.CancellationToken));
+        Assert.Equal(CarrierHeightSaveResult.NoMap, InMemoryMap.Create().SetCarrierHeight(T, 120, Now));
     }
 }

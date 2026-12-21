@@ -1,6 +1,5 @@
 using FlowHub.Map.Application;
 using FlowHub.Map.Contracts;
-using FlowHub.Map.Domain;
 using FlowHub.Map.Infrastructure;
 
 namespace FlowHub.Map.Tests;
@@ -76,27 +75,27 @@ public class MapSaveFailureTests
         var repository = new FailingRepository();
         var service = new MapService(repository);
         var first = WithTransfer();
-        await service.PublishAsync(first, TestContext.Current.CancellationToken);
+        service.Publish(first);
 
         repository.FailSaveVersion = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(Single(), TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.Publish(Single()));
 
         Assert.Same(first, Assert.IsType<PublishedMap>(service.Current).Snapshot);
         Assert.Equal(1, service.CurrentVersion);
 
         repository.FailSaveVersion = false;
-        await service.PublishAsync(Single(), TestContext.Current.CancellationToken);
+        service.Publish(Single());
         Assert.Equal(2, service.CurrentVersion);
         Assert.Equal([1, 2], await repository.GetPublishedVersionsAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task はじめての版を残せなかったら今の版はないまま()
+    public void はじめての版を残せなかったら今の版はないまま()
     {
         var repository = new FailingRepository { FailSaveVersion = true };
         var service = new MapService(repository);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.Publish(WithTransfer()));
 
         Assert.IsType<NoPublishedMap>(service.Current);
         Assert.Equal(0, service.CurrentVersion);
@@ -108,11 +107,11 @@ public class MapSaveFailureTests
         var repository = new FailingRepository();
         var service = new MapService(repository);
         var first = WithTransfer();
-        await service.PublishAsync(first, TestContext.Current.CancellationToken);
-        await service.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        service.Publish(first);
+        service.SetCarrierHeight(T, 120, T0);
 
         repository.FailSaveCarrierHeight = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(Single(), TestContext.Current.CancellationToken)); // T は受け渡しパネルでなくなる
+        Assert.Throws<InvalidOperationException>(() => service.Publish(Single())); // T は受け渡しパネルでなくなる
 
         Assert.Same(first, Assert.IsType<PublishedMap>(service.Current).Snapshot);
         Assert.Equal(1, service.CurrentVersion);
@@ -120,69 +119,69 @@ public class MapSaveFailureTests
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), service.CarrierHeightOf(T));
 
         repository.FailSaveCarrierHeight = false;
-        await service.PublishAsync(Single(), TestContext.Current.CancellationToken);
+        service.Publish(Single());
         Assert.Equal(2, service.CurrentVersion);
         Assert.Equal(CarrierHeightState.None, service.CarrierHeightOf(T));
     }
 
     [Fact]
-    public async Task AGVが測った高さを残せなかったら手元の高さは前のまま()
+    public void AGVが測った高さを残せなかったら手元の高さは前のまま()
     {
         var repository = new FailingRepository();
         var service = new MapService(repository);
-        await service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken);
-        await service.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        service.Publish(WithTransfer());
+        service.SetCarrierHeight(T, 120, T0);
 
         repository.FailSaveCarrierHeight = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetCarrierHeightAsync(T, 135, T0.AddMinutes(1), TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.SetCarrierHeight(T, 135, T0.AddMinutes(1)));
 
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), service.CarrierHeightOf(T));
     }
 
     [Fact]
-    public async Task はじめての高さを残せなかったら手元は設定なしのまま()
+    public void はじめての高さを残せなかったら手元は設定なしのまま()
     {
         var repository = new FailingRepository();
         var service = new MapService(repository);
-        await service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken);
+        service.Publish(WithTransfer());
 
         repository.FailSaveCarrierHeight = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetManualCarrierHeightAsync(T, 150, T0, TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.SetCarrierHeight(T, 120, T0));
+        Assert.Throws<InvalidOperationException>(() => service.SetManualCarrierHeight(T, 150, T0));
 
         Assert.Equal(CarrierHeightState.None, service.CarrierHeightOf(T));
     }
 
     [Fact]
-    public async Task 手入力の高さと空にする操作を残せなかったら手元の高さは前のまま()
+    public void 手入力の高さと空にする操作を残せなかったら手元の高さは前のまま()
     {
         var repository = new FailingRepository();
         var service = new MapService(repository);
-        await service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken);
-        await service.SetManualCarrierHeightAsync(T, 150, T0, TestContext.Current.CancellationToken);
+        service.Publish(WithTransfer());
+        service.SetManualCarrierHeight(T, 150, T0);
 
         repository.FailSaveCarrierHeight = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetManualCarrierHeightAsync(T, 160, T0.AddMinutes(1), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ClearManualCarrierHeightAsync(T, T0.AddMinutes(2), TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.SetManualCarrierHeight(T, 160, T0.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => service.ClearManualCarrierHeight(T, T0.AddMinutes(2)));
 
         Assert.Equal(new CarrierHeightSetting(150, CarrierHeightSource.Manual, T0), service.CarrierHeightOf(T));
     }
 
     [Fact]
-    public async Task 下書きを残せなかったら番号は進まず同じ番号からもう一度保存できる()
+    public void 下書きを残せなかったら番号は進まず同じ番号からもう一度保存できる()
     {
         var repository = new FailingRepository();
         var service = new MapService(repository);
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), await service.SaveDraftAsync(0, Draft(), T0, TestContext.Current.CancellationToken));
+        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), service.SaveDraft(0, Draft(), T0));
 
         repository.FailWriteDraft = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveDraftAsync(1, Draft(), T0.AddMinutes(1), TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => service.SaveDraft(1, Draft(), T0.AddMinutes(1)));
 
-        var after = await service.ReadDraftAsync(TestContext.Current.CancellationToken);
+        var after = service.ReadDraft();
         Assert.Equal(1, after.Revision);
         Assert.Equal(T0, Assert.IsType<SavedMapDraft>(after.Saved).SavedAt);
 
         repository.FailWriteDraft = false;
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 2), await service.SaveDraftAsync(1, Draft(), T0.AddMinutes(2), TestContext.Current.CancellationToken));
+        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 2), service.SaveDraft(1, Draft(), T0.AddMinutes(2)));
     }
 }

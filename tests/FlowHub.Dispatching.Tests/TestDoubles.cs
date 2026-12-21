@@ -181,8 +181,12 @@ internal sealed class FakeTraffic : ITrafficService
 internal static class TestSetup
 {
     /// <summary>パネルとつながりから作ったマップを公開した、DB に残さないマップ置き場。</summary>
-    public static IMapEditor PublishedMap(IReadOnlyList<Panel> panels, IReadOnlyList<Connection> connections) =>
-        InMemoryMap.Create(MapSnapshot.Create(panels, connections).Snapshot!);
+    public static IMapEditor PublishedMap(IReadOnlyList<Panel> panels, IReadOnlyList<Connection> connections)
+    {
+        var store = InMemoryMap.Create();
+        store.Publish(MapSnapshot.Create(panels, connections).Snapshot!);
+        return store;
+    }
 
     /// <summary>決まった時刻から始まる時計でイベントのメタデータを作る。</summary>
     public static EventMetadata Meta(DateTimeOffset now) => EventMetadata.CreateRoot("test", new FakeTimeProvider(now));

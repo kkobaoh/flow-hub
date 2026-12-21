@@ -24,8 +24,7 @@ flowchart LR
     subgraph map["FlowHub.Map"]
         Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftCopies（internal。値の型 ⇔ 下書きの形）"]
         Entry["入り口<br/>MapDatabase.OpenAsync / InMemoryMap.Create"]
-        Service["Application<br/>MapService、Mailbox（1件ずつ順に行う処理役）、<br/>IMapRepository（ポート）"]
-        States["Domain<br/>MapState（NotPublishedState、PublishedState）、<br/>CarrierHeightChange"]
+        Service["Application<br/>MapService、IMapRepository（ポート）"]
         Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository、<br/>MapRows（下書きの形 ⇔ DB の行）"]
     end
 
@@ -41,7 +40,6 @@ flowchart LR
     Gateway -->|"PanelId、Heading"| Contracts
     Entry --> Service
     Service -.実装.-> Contracts
-    Service --> States
     Service --> Repo --> DB
 ```
 
@@ -270,13 +268,11 @@ classDiagram
 - **`IMapStore`**（読む側。交通整理、配車など）
   - `Current`：今の版（`NoPublishedMap` か `PublishedMap`）。`CurrentVersion`：版の番号（まだなら 0）。
   - `CarrierHeightOf(panel)`：キャリアの高さ（`NoCarrierHeight` か `CarrierHeightSetting`）。
-  - `SetCarrierHeightAsync(panel, heightMm, setAt, ct)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`）。読む口（`Current`、`CurrentVersion`、`CurrentProblems`、`CarrierHeightOf`）は待たずに返し、書く口は非同期です（2026-12-21。ロックを使わない形）。
+  - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`。2026-12-21 に手入力とそろえた）。
 - **`IMapEditor`**（編集する側。組み立てだけ。`IMapStore` を含みます）
-  - `PublishAsync(snapshot, ct)`：次の番号の版として残し、今の版にします。
-  - `SetManualCarrierHeightAsync`、`ClearManualCarrierHeightAsync`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`。人が入れたものは、いつも使う）。
-  - `ReadDraftAsync`、`SaveDraftAsync(expectedRevision, draft, savedAt, ct)`、`DeleteDraftAsync`：下書きは1つだけ。番号が違えば `Stale` で断ります。
-  - 書く口に渡す `CancellationToken` は、始める前に取り消せば行いません。始めたあとは、最後まで行います（途中でやめると、残したものと手元がずれるため）。
-  - DB を使わない入り口：`InMemoryMap.Create()`（まだ公開していない）、`InMemoryMap.Create(snapshot)`（その版を 1 番として公開してある。待たずに作れる。テストの下ごしらえ用）。
+  - `Publish(snapshot)`：次の番号の版として残し、今の版にします。
+  - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`。人が入れたものは、いつも使う）。
+  - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
 - **値の型**：`PanelId`、`Heading`、`Panel`、`Connection`、`MapSnapshot`、`MapDrawing`、`MapDraft` と下書きの部品、`MapValidationOptions`、`MapValidationError`（`MapValidationErrorCode` は21種類）。
 - 時刻は、呼ぶ側が引数（`setAt`、`savedAt`）で渡します。マップは時計を持ちません。
 - 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。DB には、形の版の印を付けて残します（`{"format":1,"draft":…}`。`Infrastructure/StoredDraft.cs`）。印のない前の形は版1として読み、知らない版は推測で読まずに例外にします（推奨で決定。2026-12-21。覆せます）。項目の名前を変えるときは、版を上げて、前の版を読む道を足します。
@@ -295,13 +291,10 @@ classDiagram
 - マイグレーションは PostgreSQL 用だけで、今は `InitialMap` の1本です（`Infrastructure/Migrations`）。SQLite は今のモデルからテーブルを作ります。
 - 開いたときは、一番新しい版だけを読み、もう一度検証します。今の検証の決まりに合わなくても、版は読み込みます（`MapSnapshot.Restore`）。合わないところは `IMapStore.CurrentProblems` で読めて、空でないあいだ、配車は運転をスタートさせません。公開し直すと空になります。交点の間隔は、公開したときの設定で確かめてあるので、読み直しでは確かめません（設定を変えても読めるように）。
 
-## 1件ずつ行う作り（ロックを使わない）と後始末
+## ロックと後始末
 
-- **ロックは使いません**（2026-12-21。ロックを使わない設計を Map で試したもの）。書き換えは、処理役（`Mailbox`。順番待ちの列から1件ずつ取り出して行う）が受け持ちます。版と高さの処理役と、下書きの処理役の2つがあり、下書きを残しているあいだも、版や高さを変えられます。
-- 今の版、番号、キャリアの高さは、今の状態（`MapState`。ステートパターン）で持ちます。まだ公開していない（`NotPublishedState`。高さは `NoMap` で断る）か、公開した版がある（`PublishedState`。受け渡しパネルでなければ断り、古い測定は使わない）かで、判断を分けます。状態は変わらない値で、処理役が、残してから作り直したものと差し替えます。読む側は、今の状態をそのまま読み、待ちません。
-- 残す先（`IMapRepository`）の版と高さの部分は版と高さの処理役だけが、下書きの部分は下書きの処理役だけが呼ぶので、メモリーの残す先もロックを持ちません。
-- 処理役の仕事の中で、ほかの処理役やほかのコンテキストを待ちません（待ち合って止まらないように）。交通整理は、自分の処理の中で高さの書き込みを待ちますが、Map は交通整理を呼ばないので止まりません。
-
+- `MapService` は、今の版、番号、キャリアの高さを、1つの不変の写し（`MapState`）で持ちます。書き換え（公開、高さ）は書き換えのロックで1つずつ順に行い、残してから、作り直した写しと差し替えます。読む側（`Current`、`CurrentVersion`、`CurrentProblems`、`CarrierHeightOf`）はロックを取らず、残している途中でも待ちません（2026-12-21）。
+- 下書きは、別のロックで順に読み書きします（下書きを残しているあいだも、版や高さを変えられます）。ロックの中で `await` はしません（残す先の呼び出しは同期です）。
 - **残してから、手元を変えます。** 残せなかったら（例外）、手元は変わりません。
 - 公開では、受け渡しパネルでなくなったパネルの高さを1つずつ消してから、版を残します（2026-12-10 に決定）。高さを消せなければ、公開しません（版も番号も変えません。消せたぶんの高さは戻さず、測り直します）。この2つは1つのトランザクションではありません。途中で落ちたときの残りは、次に開いたとき（`MapService.LoadAsync`）に、今の版の受け渡しパネルでない高さを消して片づけます。
 - ほかのコンテキストのロックは取りません。イベントも出しません。公開を交通整理へ知らせるのは、組み立ての `MapPublisher` です。

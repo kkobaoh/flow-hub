@@ -86,12 +86,12 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         // 格子（通常パネル）の先頭の 200枚に受け渡しパネルを1枚ずつ付け、前の 100枚を装置、あとの 100枚をステーションにする。AGV は 300枚めから並べる
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await map.PublishAsync(MapSnapshot.Create(
+        map.Publish(MapSnapshot.Create(
             Enumerable.Range(0, Size * Size).Select(i => new Panel(Panel(i), PanelType.Normal, false))
                 .Concat(Enumerable.Range(0, Count * 2).Select(i => new Panel(Transfer(i), PanelType.Transfer, false))),
             Grid.Edges(Size).Select(e => new Connection(new PanelId(e.From), new PanelId(e.To), Grid.DistanceMm, new Heading(e.Heading), OneWay: false))
                 .Concat(Enumerable.Range(0, Count * 2).Select(i => new Connection(Panel(i), Transfer(i), Grid.DistanceMm, new Heading(45), OneWay: false))),
-            drawing: Drawing()).Snapshot!, TestContext.Current.CancellationToken);
+            drawing: Drawing()).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);

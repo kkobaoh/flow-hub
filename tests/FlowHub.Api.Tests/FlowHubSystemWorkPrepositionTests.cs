@@ -45,7 +45,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
 
         var map = await MapDatabase.OpenAsync(b => Configure(b, MapDatabase.Schema), Initialize, Token);
-        await map.PublishAsync(MapSnapshot.Create(
+        map.Publish(MapSnapshot.Create(
             [new Panel(A, PanelType.Normal, false), new Panel(L, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false)],
             [new Connection(A, L, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)],
             drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
@@ -53,7 +53,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
                 [A] = new(new GridPosition(0, 1), CrossOffset.None, PanelOutline.None),
                 [L] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None),
                 [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
-            })).Snapshot!, TestContext.Current.CancellationToken);
+            })).Snapshot!);
         var traffic = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, Token);
         await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         await traffic.AddAgvAsync(Agv1, "small", Token);

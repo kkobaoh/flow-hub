@@ -40,16 +40,16 @@ public class MapDatabaseTests
         await LocalPostgres.DropSchemaAsync(options, MapDatabase.Schema, Token);
 
         var store = await OpenAsync(options);
-        await store.PublishAsync(Drawn(
+        store.Publish(Drawn(
             [new Panel(A, PanelType.Normal, false), new Panel(B, PanelType.Normal, false)],
-            [new Connection(A, B, 800, new Heading(0), OneWay: false)]).Snapshot!, TestContext.Current.CancellationToken);
+            [new Connection(A, B, 800, new Heading(0), OneWay: false)]).Snapshot!);
         var latest = Drawn(
             [new Panel(A, PanelType.Normal, false), new Panel(T, PanelType.Transfer, true)],
             [new Connection(A, T, 750, new Heading(90), OneWay: false)]).Snapshot!;
-        await store.PublishAsync(latest, TestContext.Current.CancellationToken);
+        store.Publish(latest);
 
         // PostgreSQL の日時の列は UTC しか受け付けないので、UTC 以外の時刻でも保存できることを確かめる
-        await store.SetCarrierHeightAsync(T, 120, new DateTimeOffset(2026, 11, 18, 18, 0, 0, TimeSpan.FromHours(9)), TestContext.Current.CancellationToken);
+        store.SetCarrierHeight(T, 120, new DateTimeOffset(2026, 11, 18, 18, 0, 0, TimeSpan.FromHours(9)));
 
         var reopened = await OpenAsync(options);
 

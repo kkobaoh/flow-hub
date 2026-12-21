@@ -1,6 +1,5 @@
 using FlowHub.Map.Application;
 using FlowHub.Map.Contracts;
-using FlowHub.Map.Domain;
 using FlowHub.Map.Infrastructure;
 
 namespace FlowHub.Map.Tests;
@@ -70,11 +69,11 @@ public class MapReadWhileWritingTests
     {
         var repository = new BlockingRepository();
         var service = new MapService(repository);
-        await service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken);
-        await service.SetCarrierHeightAsync(T, 120, T0, TestContext.Current.CancellationToken);
+        service.Publish(WithTransfer());
+        service.SetCarrierHeight(T, 120, T0);
         repository.BlockSaveVersion = true;
 
-        var publishing = Task.Run(() => service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        var publishing = Task.Run(() => service.Publish(WithTransfer()), TestContext.Current.CancellationToken);
         Assert.True(repository.Entered.Wait(Wait, TestContext.Current.CancellationToken));
 
         var read = Task.Run(() => (service.Current, service.CurrentVersion, service.CurrentProblems, service.CarrierHeightOf(T)), TestContext.Current.CancellationToken);
@@ -96,13 +95,13 @@ public class MapReadWhileWritingTests
     {
         var repository = new BlockingRepository();
         var service = new MapService(repository);
-        await service.PublishAsync(WithTransfer(), TestContext.Current.CancellationToken);
+        service.Publish(WithTransfer());
         repository.BlockWriteDraft = true;
 
-        var saving = Task.Run(() => service.SaveDraftAsync(0, new MapDraft(1000, [], []), T0, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        var saving = Task.Run(() => service.SaveDraft(0, new MapDraft(1000, [], []), T0), TestContext.Current.CancellationToken);
         Assert.True(repository.Entered.Wait(Wait, TestContext.Current.CancellationToken));
 
-        var set = Task.Run(() => service.SetCarrierHeightAsync(T, 130, T0, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        var set = Task.Run(() => service.SetCarrierHeight(T, 130, T0), TestContext.Current.CancellationToken);
         var finished = await Task.WhenAny(set, Task.Delay(Wait, TestContext.Current.CancellationToken));
 
         repository.Release.Set();

@@ -124,7 +124,7 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
     {
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await map.PublishAsync(MapSnapshot.Create(
+        map.Publish(MapSnapshot.Create(
             [new Panel(A, PanelType.Normal, false), new Panel(S, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false)],
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)],
             drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
@@ -132,7 +132,7 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
                 [A] = new(new GridPosition(0, 1), CrossOffset.None, PanelOutline.None),
                 [S] = new(new GridPosition(0, 0), CrossOffset.None, new Outline(-500, -1200, 2000, 1500)),
                 [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
-            })).Snapshot!, TestContext.Current.CancellationToken);
+            })).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);

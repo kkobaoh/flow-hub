@@ -116,7 +116,7 @@ public class TrafficServiceTests
     public async Task キャリアを下げるときはマップの設定の高さを入れる()
     {
         var (service, _, map) = await ReadyAt(new Pose("T", 0));
-        await map.SetCarrierHeightAsync(T, 120, Now, TestContext.Current.CancellationToken);
+        map.SetCarrierHeight(T, 120, Now);
 
         await service.LowerCarrierAsync(Agv, "transport-1", CancellationToken.None);
 
