@@ -1,3 +1,4 @@
+using FlowHub.Api.Observability;
 using FlowHub.PathPlanning;
 using FlowHub.Routing;
 using FlowHub.Api.Composition.Screens;
@@ -372,6 +373,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
         ApiSubscriptions.RegisterPartners(subscriptions, partners);
+        // メトリクス（P2）：様子の数は読まれたときに各コンテキストの読み口から数え、起きたことの数はイベントで記録する
+        var metrics = new FlowHubMetrics(dispatching.ListTransports, traffic.ListAgvs, hostReporting is null ? null : () => hostReporting.Channel.Pending.Count);
+        ApiSubscriptions.RegisterMetrics(subscriptions, metrics);
         subscribe(subscriptions);
         events.Freeze(); // 登録は起動のときだけ（届けている途中に一覧が変わらないように。R13。2026-12-21）
 
@@ -380,6 +384,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, consumableHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._hostReporting = hostReporting;
+        system._metrics = metrics;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
         system._partners = partners;
@@ -733,6 +738,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
     }
 
+    private FlowHubMetrics? _metrics;
+
+    /// <summary>メトリクス（P2。メーター FlowHub）。起動の口が作ってから渡す。</summary>
+    internal FlowHubMetrics Metrics => _metrics ?? throw new InvalidOperationException("メトリクスを作る前です。");
+
     public void Dispose()
     {
         _partners?.Dispose(); // 外の相手の知らせ（入庫）を先に止める
@@ -750,6 +760,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Consumables.Dispose();
         Dispatching.Dispose();
         Traffic.Dispose();
+        _metrics?.Dispose();
     }
 
     /// <summary>

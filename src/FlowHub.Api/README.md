@@ -579,6 +579,14 @@ sequenceDiagram
 - 組を選ぶ設定は、まだありません（選べる組が1つしかなく、設定の名前や既定値は振る舞いの仕様なので、本物ができたときに決めます）。
 - **搬送の頼みと報告の相手の上位システム** は、この組の外です（通信の形が決まって、本物があるため）。上位と連携するモードと、インテグレーテッドで上位とつなぐ設定では、上位へ報告を送るポートを、設定した上位の URL へ送る本物（Gateway の `HttpHostReportSink`）にします。設定の `Simulator:UseHost` が `true` のときだけ、仮の上位（Simulator の `HostSimulator`）にします（`HostReporting.CreateSink`）。仮の上位は、上位の代わりに頼みを出す入り口も持ち、組み立てが、上位との連携の窓口（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方）と後始末につなぎます。
 
+## メトリクス
+
+- `Observability/FlowHubMetrics.cs` が、メーター `FlowHub` で数を出します（製品化の P2。一覧は [docs/domain/system.md「メトリクス」](../../docs/domain/system.md#メトリクス2026-12-21-に決定)）。
+- 様子の数（割り当て待ち、AGV の状態と予約待ち、上位へためた報告）は、読まれたときに、配車・交通整理の読み口と、上位への報告の帳面から数えます。起きたことの数（割り当てまでの時間、外との通信の失敗）は、`Subscribers/MetricsSubscribers.cs` がイベントを受けて記録します（購読は `Subscriptions.cs` の `RegisterMetrics`）。
+- 割り当てまでの時間は、配車の割り当ての知らせ（`TransportAssigned`）の、頼まれた時刻（`RequestedAt`）から測ります。
+- 応答時間は、ASP.NET Core が標準で出す `http.server.request.duration` を使います。
+- 読み方の例：`dotnet-counters monitor -n FlowHub.Api --counters FlowHub,Microsoft.AspNetCore.Hosting`
+
 ## 設定（appsettings の項目）
 
 `FlowHubSettings.Read` が読みます。書いていないものは既定値です。**設定のキーと既定値の表は、ここが1つだけのもとです**（ほかの文書は、ここを指し、キーと既定値の表を写しません）。仮の相手の待ち時間（`Simulator:…`）の既定値は、仮の値です。

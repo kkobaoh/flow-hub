@@ -50,11 +50,12 @@ internal sealed class TransportQueue(long nextId = 1)
     /// <summary>
     /// 搬送を頼まれた。番号を付けて待ち行列に入れる。
     /// </summary>
-    public Transport Add(TransportRequest request)
+    /// <param name="requestedAt">頼まれた時刻（割り当てまでの時間を測るもと）。</param>
+    public Transport Add(TransportRequest request, DateTimeOffset requestedAt)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var transport = new Transport(new TransportId(_nextId++), request);
+        var transport = new Transport(new TransportId(_nextId++), request) { RequestedAt = requestedAt };
         _transports.Add(transport.Id, transport);
         return transport;
     }

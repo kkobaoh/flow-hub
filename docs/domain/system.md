@@ -298,6 +298,26 @@ sequenceDiagram
 - **ログインなしで読めます**（監視の道具がログインせずに読めるように）。中身を最小限にしているので、ほかの画面の口のようには守りません。
 - **冗長化の切り替え**（まだ作っていない）は、この口を見て判断し、切り替えたときは **再起動の決まりと同じ**（下の「再起動の決まり（まとめ）」。走っている搬送は取りやめた扱い）にします。切り替えにかけてよい時間と、冗長化の範囲は、現場に聞きます（docs/open-issues.md）。
 
+## メトリクス（2026-12-21 に決定）
+
+運用の人が、システムの様子を数で見るためのものです（製品化の P2）。
+
+- **出し方**：.NET 標準の `System.Diagnostics.Metrics` で、メーター **`FlowHub`** として出します。外へ送る道具（OpenTelemetry など）は、集める道具が決まったら足します（ユーザーが決定。今はサードパーティーのパッケージを足さない）。今は `dotnet-counters monitor -n FlowHub.Api --counters FlowHub,Microsoft.AspNetCore.Hosting` などで読みます。
+- **出す数**（ユーザーが決定。名前と区別は推奨で決定。覆せます）：
+
+| 名前 | 種類 | 中身 | 区別（タグ） |
+|---|---|---|---|
+| `flowhub.transports.waiting` | ゲージ | 割り当て待ちの搬送の件数 | `flowhub.requester`（要求元。一度出した要求元は、0 件でも出し続ける） |
+| `flowhub.transport.assignment.duration` | ヒストグラム（秒） | 搬送を頼まれてから AGV を割り当てるまでの時間。付け替えで割り当て待ちに戻して割り当て直したときも、はじめに頼まれた時刻から測る | `flowhub.requester` |
+| `flowhub.agvs` | ゲージ | AGV の台数 | `flowhub.agv.state`（状態。いない状態も 0 台として出す） |
+| `flowhub.agvs.waiting` | ゲージ | 走る途中で予約（順番）を待っている AGV の台数 | `flowhub.wait`（`blocked`：ほかの AGV にふさがれている、`turn`：全台の計画の順番待ち） |
+| `flowhub.host.reports.pending` | ゲージ | 上位へまだ届いていない報告の数（上位とつなぐときだけ出す） | なし |
+| `flowhub.external_calls.failed` | カウンター | 外との通信の失敗の数 | `flowhub.partner`（`device`・`station`・`loader`・`upstream`・`host`）、`flowhub.call`（`transferPermission`、`shipment`、`processingRequest`、`report` など） |
+| `http.server.request.duration` | ヒストグラム（秒。ASP.NET Core が標準で出す） | 応答時間。AGV の通知も画面の操作も HTTP なので、窓口ごとに出る | 窓口、状態など（ASP.NET Core の決まり） |
+
+- 外との通信の失敗に数えるもの：消耗品の管理の通信の失敗（`ExternalCallFailed`）、受け渡しの許可を送れなかった（ワーク・入れ物）、加工のリクエストに返事がなかった（装置が断ったのと、ワークの記録がないのは数えない）、上位へ報告が届かなくなった（届くようになったのは数えない）。
+- 数は、プロセスを起動してからのものです（再起動で 0 に戻る）。区別には、AGV やワークの ID のような数の多い値を使いません（集める道具が重くならないように）。
+
 ## 設定を2人が同時に保存したとき（2026-12-17 に決定）
 
 - 画面で直す設定（ストッカーの設定、消耗品の構成、ワークの設定など）には **版の番号** を持たせます。画面は、読んだときの版の番号を添えて保存し、そのあいだにほかの人が保存して版が進んでいたら、**あとから保存したほうを「ほかの人が変えました」で断ります**（何も変えない。マップの下書きと同じ）。

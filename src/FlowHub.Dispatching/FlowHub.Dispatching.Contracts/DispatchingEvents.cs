@@ -71,7 +71,8 @@ public enum UnknownTransportReport
 /// 上位との連携が、上位へ「AGV を割り当てた」と報告するのに使う（docs/domain/host-link.md「上位への報告」。2026-12-14）。
 /// </summary>
 /// <param name="Agv">割り当てた AGV。</param>
-public sealed record TransportAssigned(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv) : IIntegrationEvent;
+/// <param name="RequestedAt">搬送を頼まれた時刻（付け替えで割り当て待ちに戻したあとも、はじめに頼まれた時刻。割り当てまでの時間のメトリクスに使う。2026-12-21）。</param>
+public sealed record TransportAssigned(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv, DateTimeOffset RequestedAt) : IIntegrationEvent;
 
 /// <summary>搬送が完了した。</summary>
 public sealed record TransportCompleted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
