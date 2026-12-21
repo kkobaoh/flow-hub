@@ -93,6 +93,27 @@ public class ToolPlanningPlateRequestTests
     }
 
     [Fact]
+    public async Task プレートを運ぶキャリアは1回の判断で1回だけ読む()
+    {
+        // 判断の途中で変わっても、この回は同じものを使う（R1。もと #90）
+        var f = await SetupAsync();
+        Stock(f, S1, "A-1");
+        await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
+        await SetAsync(f, Device, (1, 1, null));
+        var reads = 0;
+        f.Intercept.Override("get_" + nameof(IConsumablesPlanning.PlateCarrier), _ =>
+        {
+            reads++;
+            return f.Consumables.PlateCarrier;
+        });
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(1, reads);
+        Assert.Equal([(S1, "D1", 1)], Orders(f));
+    }
+
+    [Fact]
     public async Task 古いものからなら載せる品種の一番古いものがあるステーションに頼む()
     {
         var f = await SetupAsync();

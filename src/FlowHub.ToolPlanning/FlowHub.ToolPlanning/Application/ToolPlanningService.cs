@@ -207,8 +207,11 @@ public sealed class ToolPlanningService(
 
         var now = timeProvider.GetUtcNow();
 
+        // プレートを運ぶキャリアの種類は、判断の最初に1回だけ読む（判断の途中で変わっても、この回は同じものを使う。R1。もと #90）
+        var plateCarrier = consumables.PlateCarrier;
+
         // AGV が積んだまま止まっているものを、ステーションの在庫より先に使う
-        await PlanCarriedAsync(now, cancellationToken).ConfigureAwait(false);
+        await PlanCarriedAsync(plateCarrier, now, cancellationToken).ConfigureAwait(false);
 
         var distances = new DistanceCache(dispatching);
         var shortages = new List<Shortage>();
@@ -313,10 +316,10 @@ public sealed class ToolPlanningService(
         }
 
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
-        await SettleChangedPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
-        await RequestPlatesAsync(distances, work.Outbox, cancellationToken).ConfigureAwait(false);
-        await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
-        await RequestPlateRecoveriesAsync(distances, cancellationToken).ConfigureAwait(false);
+        await SettleChangedPlatesAsync(plateCarrier, distances, cancellationToken).ConfigureAwait(false);
+        await RequestPlatesAsync(plateCarrier, distances, work.Outbox, cancellationToken).ConfigureAwait(false);
+        await RequestPlateDeliveriesAsync(plateCarrier, cancellationToken).ConfigureAwait(false);
+        await RequestPlateRecoveriesAsync(plateCarrier, distances, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -324,9 +327,9 @@ public sealed class ToolPlanningService(
     /// 出したステーションがわからないか行けなければ、その種類を扱うステーションのうち装置から一番近いところへ。どこにも行けなければ、頼まずに待つ。
     /// 優先度は置き場所の装置ごとの優先度、必要時刻は回収すると決めた時刻。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
     /// </summary>
-    private async Task RequestPlateRecoveriesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    private async Task RequestPlateRecoveriesAsync(PlateCarrier plateCarrier, DistanceCache distances, CancellationToken cancellationToken)
     {
-        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             foreach (var waiting in consumables.PlatesToRecover())
             {
@@ -444,9 +447,9 @@ public sealed class ToolPlanningService(
     /// 載っているものと同じ設定で空いている置き場所のうち、行けるところを、プレートを頼む順で選んで届け先にする。
     /// なければ、ステーションに置いたまま頼みを終える（もとの置き場所は、新しい設定でまた頼む）。ステーションへの頼みは、取り消さない。
     /// </summary>
-    private async Task SettleChangedPlatesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    private async Task SettleChangedPlatesAsync(PlateCarrier plateCarrier, DistanceCache distances, CancellationToken cancellationToken)
     {
-        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             return;
         }
@@ -469,9 +472,9 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>作れると応答があったか、できたプレートは、置き場所の優先度と必要時刻で、届ける搬送を頼む。</summary>
-    private async Task RequestPlateDeliveriesAsync(CancellationToken cancellationToken)
+    private async Task RequestPlateDeliveriesAsync(PlateCarrier plateCarrier, CancellationToken cancellationToken)
     {
-        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             foreach (var waiting in consumables.PlatesToDeliver())
             {
@@ -512,14 +515,14 @@ public sealed class ToolPlanningService(
     /// どこでも作れなければ、1回知らせる。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
     /// 「確かめてください」の置き場所は、人が解くまで頼まず、待っていることを知らせる（2026-12-11 に決定）。
     /// </summary>
-    private async Task RequestPlatesAsync(DistanceCache distances, OutboundCalls outbox, CancellationToken cancellationToken)
+    private async Task RequestPlatesAsync(PlateCarrier plateCarrier, DistanceCache distances, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         foreach (var (device, place) in consumables.PlatePlacesAwaitingCheck())
         {
             await consumables.NotifyPlateWaitingAsync(device, place, PlateWaitReason.PlaceNeedsCheck, cancellationToken).ConfigureAwait(false);
         }
 
-        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             foreach (var waiting in consumables.PlateNeeds())
             {
@@ -873,7 +876,7 @@ public sealed class ToolPlanningService(
     /// 積んだまま止まっている AGV のものの行き先を決める。届けられるものが装置で必要なら、不足の必要時刻が一番早い装置にだけ、
     /// 必要なものを届ける（残りがあれば、届けたあとに返す）。必要な装置がなければ、すぐにステーションへ返す。
     /// </summary>
-    private async Task PlanCarriedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task PlanCarriedAsync(PlateCarrier plateCarrier, DateTimeOffset now, CancellationToken cancellationToken)
     {
         foreach (var loadedBy in _trips.Held)
         {
@@ -884,7 +887,7 @@ public sealed class ToolPlanningService(
 
             if (consumables.TryGetPlateLoadedBy(loadedBy, out var plate))
             {
-                await PlanHeldPlateAsync(loadedBy, plate, now, cancellationToken).ConfigureAwait(false);
+                await PlanHeldPlateAsync(plateCarrier, loadedBy, plate, now, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -969,9 +972,9 @@ public sealed class ToolPlanningService(
     /// 載っている現物と同じ設定で空いている置き場所のうち、行けるところを、プレートを頼む順で1つ選んで届ける。
     /// なければ、出したステーションへ返す。ステーションにも行けなければ、積んだまま待つ。プレートを運ぶキャリアの種類を決めていなければ、何もしない。
     /// </summary>
-    private async Task PlanHeldPlateAsync(TransportId loadedBy, PlateRequestRecord plate, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task PlanHeldPlateAsync(PlateCarrier plateCarrier, TransportId loadedBy, PlateRequestRecord plate, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             return;
