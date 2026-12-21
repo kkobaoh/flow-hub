@@ -39,9 +39,28 @@ internal sealed class FakeDispatching : IDispatchingService
 
     public List<(TransportId Id, TransportOrder Order)> Orders { get; } = [];
 
+    /// <summary>1件ずつ頼まれた距離の数。</summary>
+    public int SingleDistanceRequests { get; private set; }
+
+    /// <summary>まとめて頼まれた距離の、頼みごとの件数。</summary>
+    public List<int> DistanceBatches { get; } = [];
+
     public async Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
     {
+        SingleDistanceRequests++;
         await BeforeEstimate();
+        return DistanceTo(destination);
+    }
+
+    public async Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> requests, CancellationToken cancellationToken)
+    {
+        DistanceBatches.Add(requests.Count);
+        await BeforeEstimate();
+        return [.. requests.Select(r => DistanceTo(r.To))];
+    }
+
+    private TravelDistance DistanceTo(PanelId destination)
+    {
         var distance = DistancesTo.TryGetValue(destination, out var known) ? known : 1000;
         return distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable;
     }

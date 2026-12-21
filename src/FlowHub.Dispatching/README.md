@@ -64,7 +64,7 @@ flowchart LR
 
 | 種類 | 型 | 中身 |
 |---|---|---|
-| 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`。後者は結果の型 `AgvTransportRequestResult` で返し、AGV がどこで止まるかわからなければ `Refused(StopPositionUnknown)` で断る。2026-12-17）、取りやめる（`CancelAsync`。範囲 `TransportCancelScope` で、割り当て前だけか、どの段階でもかを選ぶ。2026-12-21 に1つにした）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
+| 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`。後者は結果の型 `AgvTransportRequestResult` で返し、AGV がどこで止まるかわからなければ `Refused(StopPositionUnknown)` で断る。2026-12-17）、取りやめる（`CancelAsync`。範囲 `TransportCancelScope` で、割り当て前だけか、どの段階でもかを選ぶ。2026-12-21 に1つにした）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`。まとめて頼むなら `EstimateDistancesAsync`：1回のロックで、始まりごとに1回だけ経路を調べる。`PathDistance.ShortestTo`。2026-12-21。R17） |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
 | 窓口 | `ITransportEndpoints` | まだ終わっていない搬送（割り当て待ちも、割り当てたあとも、中断したものも）が、その受け渡しの相手を搬送元か搬送先にしているか（`HasTransportWith`。受け渡しの相手の登録が、受け渡しパネルを変えてよいかを確かめる。2026-12-17） |
 | 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain/host-link.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |

@@ -82,6 +82,23 @@ public class ToolPlanningStationChoiceTests
     }
 
     [Fact]
+    public async Task 届ける元と返す先の距離はまとめて配車に頼む()
+    {
+        // 1件ずつ頼むと、そのたびに配車のロックを取るので、まとめて1回で頼む（R17。もと #94）
+        var f = Setup();
+        At(f, "A-1", S1);
+        At(f, "A-2", S2);
+        f.Consumables.RegisterConsumable(new ConsumableId("B-1"), VarietyB, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        await SetAsync(f, 1); // B は設定にないので回収する。A は届ける
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(0, f.Dispatching.SingleDistanceRequests);
+        Assert.Equal([2, 2], f.Dispatching.DistanceBatches); // 回収の返す先（S1・S2）と、届ける元（S1・S2）
+        Assert.Equal([(DevicePanel, "B-1"), (P2, "A-2")], Deliveries(f));
+    }
+
+    [Fact]
     public async Task 近いステーションにそろわなければそろう遠いステーションから届ける()
     {
         var f = Setup();

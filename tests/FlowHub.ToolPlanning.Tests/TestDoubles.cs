@@ -20,7 +20,25 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>積んだまま止まっている AGV がいるパネル（積んだ搬送ごと）。載せていなければ、どこへも 0 で行ける。</summary>
     public Dictionary<TransportId, PanelId> AgvPanels { get; } = [];
 
+    /// <summary>1件ずつ頼まれた距離の数。</summary>
+    public int SingleDistanceRequests { get; private set; }
+
+    /// <summary>まとめて頼まれた距離の、頼みごとの件数。</summary>
+    public List<int> DistanceBatches { get; } = [];
+
     public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
+    {
+        SingleDistanceRequests++;
+        return Task.FromResult(DistanceOf(from, destination));
+    }
+
+    public Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)
+    {
+        DistanceBatches.Add(queries.Count);
+        return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(q => DistanceOf(q.From, q.To))]);
+    }
+
+    private TravelDistance DistanceOf(DistanceStart from, PanelId destination)
     {
         PanelId? start = from switch
         {
@@ -29,7 +47,7 @@ internal sealed class FakeDispatching : IDispatchingService
             _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
         };
         var distance = start is not null && Distances.TryGetValue((start, destination), out var known) ? known : 0;
-        return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
+        return distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable;
     }
 
     private long _nextId = 1;

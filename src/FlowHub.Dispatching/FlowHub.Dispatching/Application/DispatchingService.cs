@@ -1116,18 +1116,45 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 return Task.FromResult(TravelDistance.Unreachable);
             }
 
-            var (start, canTravelSpecialTransfer) = from switch
-            {
-                DistanceFromPanel panel => (panel.Panel, _agvs.All.Where(agv => agv.Carrier == panel.Carrier).Any(agv => _traffic.GetAgv(agv.Id).CanTravelSpecialTransfer)),
-                DistanceFromAgvHolding holding when _agvs.TryGetCargoHolder(holding.LoadedBy, out var holder)
-                    && _traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
-                DistanceFromAgvHolding => ((PanelId?)null, false),
-                _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
-            };
+            var (start, canTravelSpecialTransfer) = StartOf(from);
             var distance = start is null ? null : PathDistance.Shortest(map, start, destination, canTravelSpecialTransfer);
             return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
         }, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        return RunAsync(() =>
+        {
+            if (_mapStore.Current is not PublishedMap { Snapshot: var map })
+            {
+                return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(_ => TravelDistance.Unreachable)]);
+            }
+
+            // 始まりごとに1回だけ経路を調べる
+            var byStart = queries
+                .GroupBy(q => q.From)
+                .ToDictionary(
+                    group => group.Key,
+                    group => StartOf(group.Key) is ({ } start, var canTravelSpecialTransfer)
+                        ? PathDistance.ShortestTo(map, start, [.. group.Select(q => q.To)], canTravelSpecialTransfer)
+                        : null);
+            return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(q =>
+                byStart[q.From]?[q.To] is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable)]);
+        }, cancellationToken);
+    }
+
+    /// <summary>距離を測り始めるパネルと、特殊消耗品受け渡しパネルを走れるか（ロックの中で呼ぶ）。始まりがわからなければ、パネルは null。</summary>
+    private (PanelId? Start, bool CanTravelSpecialTransfer) StartOf(DistanceStart from) => from switch
+    {
+        DistanceFromPanel panel => (panel.Panel, _agvs.All.Where(agv => agv.Carrier == panel.Carrier).Any(agv => _traffic.GetAgv(agv.Id).CanTravelSpecialTransfer)),
+        DistanceFromAgvHolding holding when _agvs.TryGetCargoHolder(holding.LoadedBy, out var holder)
+            && _traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
+        DistanceFromAgvHolding => (null, false),
+        _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
+    };
 
     // ---- 寄せておく頼み（先回り） ----
 

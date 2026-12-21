@@ -80,3 +80,19 @@ public sealed record DistanceFromAgvHolding : DistanceStart
 
     public TransportId LoadedBy { get; }
 }
+
+/// <summary>まとめて見積もる距離の1件（どこから、どのパネルへ）。</summary>
+public sealed record DistanceRequest
+{
+    public DistanceRequest(DistanceStart From, PanelId To)
+    {
+        ArgumentNullException.ThrowIfNull(From);
+        ArgumentNullException.ThrowIfNull(To);
+        this.From = From;
+        this.To = To;
+    }
+
+    public DistanceStart From { get; }
+
+    public PanelId To { get; }
+}

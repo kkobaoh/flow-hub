@@ -107,6 +107,20 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
+    public async Task 距離はまとめて配車に頼む()
+    {
+        // 1件ずつ頼むと、そのたびに配車のロックを取るので、まとめて1回で頼む（R17。もと #94）
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Equal(0, f.Dispatching.SingleDistanceRequests);
+        Assert.Equal([1], f.Dispatching.DistanceBatches);
+        Assert.Single(f.Dispatching.Orders);
+    }
+
+    [Fact]
     public async Task 受け入れできる装置にどれも行けなければ頼まず1回だけ知らせる()
     {
         var f = await SetupAsync();

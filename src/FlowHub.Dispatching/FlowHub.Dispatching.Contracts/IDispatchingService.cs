@@ -41,4 +41,20 @@ public interface IDispatchingService
     /// </summary>
     /// <param name="from">測り始めるところ（パネルからなら、運ぶキャリアの種類も持つ）。</param>
     Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 経路の距離を、まとめて見積もる（<see cref="EstimateDistanceAsync"/> を1件ずつ頼んだのと同じ答えを、頼んだ順に返す）。
+    /// 配車は、1回のロックで、始まりごとに1回だけ経路を調べる（R17。もと #94）。既定は1件ずつ頼む（テストの偽物のため）。
+    /// </summary>
+    async Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        var distances = new List<TravelDistance>(queries.Count);
+        foreach (var query in queries)
+        {
+            distances.Add(await EstimateDistanceAsync(query.From, query.To, cancellationToken).ConfigureAwait(false));
+        }
+
+        return distances;
+    }
 }

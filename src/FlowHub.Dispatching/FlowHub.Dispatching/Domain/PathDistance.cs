@@ -68,6 +68,51 @@ internal static class PathDistance
     }
 
     /// <summary>
+    /// 1つのパネルから、いくつものパネルへの一番短い距離を、1回の探索で求める（どれも <see cref="Shortest"/> と同じ答え）。
+    /// </summary>
+    /// <returns>行き先ごとの距離（mm）。行けなければ null。</returns>
+    public static IReadOnlyDictionary<PanelId, int?> ShortestTo(MapSnapshot map, PanelId from, IReadOnlyCollection<PanelId> targets, bool canTravelSpecialTransfer)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(targets);
+        var (usable, next) = Graph(map, canTravelSpecialTransfer);
+        var result = targets.Distinct().ToDictionary(to => to, _ => (int?)null);
+        var remaining = usable.Contains(from) ? result.Keys.Where(usable.Contains).ToHashSet() : [];
+        if (remaining.Count == 0)
+        {
+            return result;
+        }
+
+        var distances = new Dictionary<PanelId, int> { [from] = 0 };
+        var queue = new PriorityQueue<PanelId, int>();
+        queue.Enqueue(from, 0);
+        while (remaining.Count > 0 && queue.TryDequeue(out var panel, out var distance))
+        {
+            if (distance > distances[panel])
+            {
+                continue;
+            }
+
+            if (remaining.Remove(panel))
+            {
+                result[panel] = distance;
+            }
+
+            foreach (var (_, neighbor, length) in next[panel])
+            {
+                var candidate = distance + length;
+                if (!distances.TryGetValue(neighbor, out var current) || candidate < current)
+                {
+                    distances[neighbor] = candidate;
+                    queue.Enqueue(neighbor, candidate);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// そのパネルから行けるパネル（そのパネルも含む）。一方通行は守る。行けるかを、何か所もまとめて調べるときに使う（経路を1回ずつ探さないため）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。走れなければ、そのパネル（始まりも）を通らない。</param>

@@ -85,6 +85,22 @@ public class DispatchingDistanceTests
     }
 
     [Fact]
+    public void 一つの始まりからまとめて求めた距離は1件ずつ求めた距離と同じ()
+    {
+        var map = Snapshot();
+        var targets = map.Panels.Select(p => p.Id).Append(new PanelId("Z")).ToArray();
+
+        foreach (var special in new[] { true, false })
+        {
+            foreach (var from in targets)
+            {
+                var all = PathDistance.ShortestTo(map, from, targets, special);
+                Assert.Equal(targets.Select(to => PathDistance.Shortest(map, from, to, special)), targets.Select(to => all[to]));
+            }
+        }
+    }
+
+    [Fact]
     public void 特殊消耗品受け渡しパネルは走れるときだけ通る()
     {
         var map = Snapshot();
@@ -115,6 +131,33 @@ public class DispatchingDistanceTests
         Assert.Equal(TravelDistance.Unreachable, await capable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierY), E, None));
         Assert.Equal(TravelDistance.Unreachable, await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierX), E, None));
         Assert.Equal(TravelDistance.Of(2000), await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierX), D, None));
+    }
+
+    [Fact]
+    public async Task まとめて頼んだ距離は1件ずつ頼んだ答えと同じものを頼んだ順に返す()
+    {
+        var service = Setup(canTravelSpecialTransfer: true);
+        DistanceRequest[] queries =
+        [
+            new(DistanceStart.FromPanel(S, CarrierX), E),
+            new(DistanceStart.FromPanel(S, CarrierX), D),
+            new(DistanceStart.FromPanel(S, CarrierY), E),
+            new(DistanceStart.FromPanel(B, CarrierX), S),
+            new(DistanceStart.FromAgvHolding(new TransportId(99)), S),
+            new(DistanceStart.FromPanel(S, CarrierX), new PanelId("Z")),
+            new(DistanceStart.FromPanel(S, CarrierX), E),
+        ];
+
+        var batch = await service.EstimateDistancesAsync(queries, None);
+
+        var oneByOne = new List<TravelDistance>();
+        foreach (var query in queries)
+        {
+            oneByOne.Add(await service.EstimateDistanceAsync(query.From, query.To, None));
+        }
+
+        Assert.Equal(oneByOne, batch);
+        Assert.Empty(await service.EstimateDistancesAsync([], None));
     }
 
     [Fact]

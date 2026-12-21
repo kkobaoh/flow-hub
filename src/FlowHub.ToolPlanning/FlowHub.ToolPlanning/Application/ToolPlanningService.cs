@@ -223,6 +223,15 @@ public sealed class ToolPlanningService(
         var noStation = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceSerialNumber, int>();
         var jams = new List<StockerJam>();
+
+        // 回収したものを返す先の候補までの距離は、まとめて1回で聞く
+        await distances.PrefetchAsync(
+            snapshot.Devices.SelectMany(view => view.Needs.Recoveries
+                .Where(item => CarriedByAgv(item.Kind, snapshot))
+                .SelectMany(item => StationsHandlingAll([item.Kind], snapshot).Select(station => new DistanceRequest(
+                    DistanceStart.FromPanel(view.Endpoint.Panel, LoadOf(item.Kind, snapshot).Carriage.Carrier),
+                    snapshot.StationEndpoint(station).Panel)))),
+            cancellationToken).ConfigureAwait(false);
         foreach (var view in snapshot.Devices)
         {
             var (device, needs) = (view.Device, view.Needs);
@@ -273,6 +282,11 @@ public sealed class ToolPlanningService(
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
         var supply = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, ConsumableKind Kind), int?>();
         var deviceEndpoints = snapshot.Devices.ToDictionary(d => d.Device, d => d.Endpoint);
+        await distances.PrefetchAsync(
+            shortages.SelectMany(shortage => snapshot.StationsHandling(shortage.Load.Kind).Select(station => new DistanceRequest(
+                DistanceStart.FromPanel(snapshot.StationEndpoint(station).Panel, shortage.Load.Carriage.Carrier),
+                deviceEndpoints[shortage.Device].Panel))),
+            cancellationToken).ConfigureAwait(false);
         foreach (var shortage in shortages)
         {
             foreach (var station in snapshot.StationsHandling(shortage.Load.Kind))
@@ -352,6 +366,7 @@ public sealed class ToolPlanningService(
         {
             var source = consumables.DeviceEndpoint(recovery.Device);
             var distance = new Dictionary<StationSerialNumber, int?>();
+            await distances.PrefetchAsync(DistanceStart.FromPanel(source.Panel, carrier), recovery.Handling.Select(c => consumables.StationEndpoint(c).Panel), cancellationToken).ConfigureAwait(false);
             foreach (var candidate in recovery.Handling)
             {
                 distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel, carrier), consumables.StationEndpoint(candidate).Panel, cancellationToken).ConfigureAwait(false);
@@ -548,6 +563,9 @@ public sealed class ToolPlanningService(
             }
 
             var measured = new List<(PlateStationCandidate Candidate, int? Distance)>();
+            var needPanel = consumables.DeviceEndpoint(need.Device).Panel;
+            await distances.PrefetchAsync(
+                candidates.Select(c => new DistanceRequest(DistanceStart.FromPanel(consumables.StationEndpoint(c.Station).Panel, carrier), needPanel)), cancellationToken).ConfigureAwait(false);
             foreach (var candidate in candidates)
             {
                 measured.Add((candidate, await distances.GetAsync(
@@ -1029,6 +1047,7 @@ public sealed class ToolPlanningService(
         DistanceStart from, IReadOnlyList<PlateDestination> destinations, DistanceCache distances, CancellationToken cancellationToken)
     {
         var reachable = new HashSet<DeviceSerialNumber>();
+        await distances.PrefetchAsync(from, destinations.Select(d => consumables.DeviceEndpoint(d.Device).Panel), cancellationToken).ConfigureAwait(false);
         foreach (var device in destinations.Select(d => d.Device).Distinct())
         {
             if (await distances.GetAsync(from, consumables.DeviceEndpoint(device).Panel, cancellationToken).ConfigureAwait(false) is not null)
@@ -1178,6 +1197,7 @@ public sealed class ToolPlanningService(
         ConsumableId consumable, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, PlanningSnapshot snapshot, DistanceCache distances, CancellationToken cancellationToken)
     {
         var distance = new Dictionary<StationSerialNumber, int?>();
+        await distances.PrefetchAsync(from, handling.Select(station => snapshot.StationEndpoint(station).Panel), cancellationToken).ConfigureAwait(false);
         foreach (var station in handling)
         {
             distance[station] = await distances.GetAsync(from, snapshot.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
@@ -1191,6 +1211,7 @@ public sealed class ToolPlanningService(
         IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyList<StationSerialNumber> handling, PlanningSnapshot snapshot, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
     {
         var distance = new Dictionary<StationSerialNumber, int?>();
+        await distances.PrefetchAsync(from, handling.Select(station => snapshot.StationEndpoint(station).Panel), cancellationToken).ConfigureAwait(false);
         foreach (var station in handling)
         {
             distance[station] = await distances.GetAsync(from, snapshot.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
@@ -1199,22 +1220,49 @@ public sealed class ToolPlanningService(
         return StationChooser.ReturnCarriedTo(origins, handling, station => distance.GetValueOrDefault(station));
     }
 
-    /// <summary>1回の判断のあいだ、同じ組の経路の距離を何度も配車に聞かない。</summary>
+    /// <summary>1回の判断のあいだ、同じ組の経路の距離を何度も配車に聞かない。まとめて聞けるものは、先に1回で聞く（R17。もと #94）。</summary>
     private sealed class DistanceCache(IDispatchingService dispatching)
     {
         private readonly Dictionary<(DistanceStart From, PanelId To), int?> _known = [];
+
+        /// <summary>まだ聞いていない組を、まとめて1回で配車に聞いて覚える。</summary>
+        public async Task PrefetchAsync(IEnumerable<DistanceRequest> queries, CancellationToken cancellationToken)
+        {
+            var missing = queries.DistinctBy(q => (q.From, q.To)).Where(q => !_known.ContainsKey((q.From, q.To))).ToArray();
+            if (missing.Length == 0)
+            {
+                return;
+            }
+
+            var answers = await dispatching.EstimateDistancesAsync(missing, cancellationToken).ConfigureAwait(false);
+            if (answers.Count != missing.Length)
+            {
+                throw new InvalidOperationException($"距離を {missing.Length}件頼んだのに、{answers.Count}件の答えが返りました。");
+            }
+
+            foreach (var (query, answer) in missing.Zip(answers))
+            {
+                _known[(query.From, query.To)] = MillimetersOf(answer);
+            }
+        }
+
+        /// <summary>1つの始まりから、いくつものパネルへの距離を、まとめて聞いて覚える。</summary>
+        public Task PrefetchAsync(DistanceStart from, IEnumerable<PanelId> destinations, CancellationToken cancellationToken) =>
+            PrefetchAsync(destinations.Select(to => new DistanceRequest(from, to)), cancellationToken);
+
+        private static int? MillimetersOf(TravelDistance distance) => distance switch
+        {
+            ReachableDistance reachable => reachable.Millimeters,
+            UnreachableDistance => null,
+            var other => throw new InvalidOperationException($"知らない距離の見積もりです（{other}）。"),
+        };
 
         /// <returns>経路の距離（mm）。行けなければ null。</returns>
         public async Task<int?> GetAsync(DistanceStart from, PanelId to, CancellationToken cancellationToken)
         {
             if (!_known.TryGetValue((from, to), out var distance))
             {
-                distance = await dispatching.EstimateDistanceAsync(from, to, cancellationToken).ConfigureAwait(false) switch
-                {
-                    ReachableDistance reachable => reachable.Millimeters,
-                    UnreachableDistance => null,
-                    var other => throw new InvalidOperationException($"知らない距離の見積もりです（{other}）。"),
-                };
+                distance = MillimetersOf(await dispatching.EstimateDistanceAsync(from, to, cancellationToken).ConfigureAwait(false));
                 _known[(from, to)] = distance;
             }
 

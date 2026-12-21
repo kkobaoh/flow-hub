@@ -62,13 +62,23 @@ public sealed class WorkPlanningService(
             var works = ledger.Works();
             var input = WorkReplanner.Prepare(works, reserved, ledger.Acceptances(), settings.CarrierFor, PlaceOf);
 
-            // 距離は、受け入れできる運ぶ先にだけ見積もる（運ぶ先の受け渡しパネルがわからなければ、行けないものとする）
+            // 距離は、受け入れできる運ぶ先にだけ見積もる（運ぶ先の受け渡しパネルがわからなければ、行けないものとする）。
+            // 配車には、まとめて1回で頼む（1件ずつ配車のロックを取らないため。R17。もと #94）
             Dictionary<(WorkId, WorkAcceptor), TravelDistance> distances = [];
-            foreach (var query in input.DistanceQueries())
+            var asking = input.DistanceQueries()
+                .Select(query => (Query: query, To: PlaceOf(query.Destination)))
+                .ToArray();
+            var known = asking.Where(a => a.To is not null).ToArray();
+            var answers = known.Length == 0 ? [] : await dispatching.EstimateDistancesAsync(
+                [.. known.Select(a => new DistanceRequest(DistanceStart.FromPanel(a.Query.From, a.Query.Carrier), a.To!.Panel))], cancellationToken).ConfigureAwait(false);
+            foreach (var (query, _) in asking.Where(a => a.To is null))
             {
-                distances[(query.Work, query.Destination)] = PlaceOf(query.Destination) is { } to
-                    ? await dispatching.EstimateDistanceAsync(DistanceStart.FromPanel(query.From, query.Carrier), to.Panel, cancellationToken).ConfigureAwait(false)
-                    : TravelDistance.Unreachable;
+                distances[(query.Work, query.Destination)] = TravelDistance.Unreachable;
+            }
+
+            foreach (var ((query, _), answer) in known.Zip(answers))
+            {
+                distances[(query.Work, query.Destination)] = answer;
             }
 
             var decision = WorkReplanner.Decide(input, (work, acceptor) => distances.GetValueOrDefault((work, acceptor), TravelDistance.Unreachable));
