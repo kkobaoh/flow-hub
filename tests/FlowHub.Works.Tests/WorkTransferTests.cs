@@ -532,6 +532,8 @@ public class WorkTransferTests
         var unknown = await f.Transfers.ReportTransferCompletedAsync(T7, W2, Token);
 
         Assert.Single(f.Gateway.Grants);
+        var repeated = Assert.Single(f.Events.Published.OfType<WorkTransferPermissionRepeated>()); // 2回目の頼みは、画面とログに1回知らせる
+        Assert.Equal((T1, W2, "loader:LD0001"), (repeated.Transport, repeated.Work, repeated.Endpoint));
         Assert.Equal(WorkTransferReportResult.AlreadyReported, again);
         Assert.Equal(WorkTransferReportResult.NotGranted, unknown);
         Assert.Equal([T1], f.Dispatching.Completed);

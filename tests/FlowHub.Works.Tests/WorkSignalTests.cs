@@ -153,6 +153,24 @@ public class WorkSignalTests
         Assert.Equal(ProcessingFinishedResult.WorkNotOnDevice, await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-2"), Token));
 
         Assert.Equal(before, f.Ledger.Works());
+        Assert.Equal(
+            [
+                (Fr1, new WorkId("W-9"), ProcessingFinishedResult.WorkNotFound),
+                (Dc1, new WorkId("W-1"), ProcessingFinishedResult.WorkNotOnDevice),
+                (Fr1, new WorkId("W-2"), ProcessingFinishedResult.WorkNotOnDevice),
+            ],
+            f.Events.Published.OfType<ProcessingFinishedMismatched>().Select(e => (e.Device, e.Work, e.Result)));
+    }
+
+    [Fact]
+    public async Task 重なって届いた加工が終わったは記録と合わないとして知らせない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
+
+        Assert.Equal(ProcessingFinishedResult.AlreadyFinished, await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token));
+
+        Assert.Empty(f.Events.Published.OfType<ProcessingFinishedMismatched>());
     }
 
     [Fact]

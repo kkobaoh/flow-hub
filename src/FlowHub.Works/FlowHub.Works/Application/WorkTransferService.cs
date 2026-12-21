@@ -90,11 +90,18 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         WorkTransferRefusal? refusal;
         WorkId? current;
         var grant = false;
+        WorkId? repeated = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             refusal = _ledger.CheckTransfer(work, requested.Transport, requested.Side, partner, directedByHost, out current);
-            if (refusal is null && current is not null && !_pending.ContainsKey(requested.Transport))
+            if (_pending.TryGetValue(requested.Transport, out var granted))
+            {
+                // 許可を出して、完了を待っている：2回は出さない（基本の原則3）。画面とログに知らせる（2026-12-21）
+                repeated = granted.Granted;
+                refusal = null;
+            }
+            else if (refusal is null && current is not null)
             {
                 // 同じ搬送に、許可を2回は出さない（基本の原則3）。許可で伝える ID は、今の ID（これからの受け渡しから、新しい ID を伝える）
                 _pending[requested.Transport] = new PendingWorkTransfer(work, current, requested.Side, partner, directedByHost);
@@ -104,6 +111,12 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         finally
         {
             _gate.Release();
+        }
+
+        if (repeated is { } repeatedWork)
+        {
+            await PublishAsync(new WorkTransferPermissionRepeated(Metadata(requested.Transport), requested.Transport, repeatedWork, requested.Endpoint)).ConfigureAwait(false);
+            return;
         }
 
         if (refusal is { } reason)

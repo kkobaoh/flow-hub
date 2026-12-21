@@ -70,12 +70,12 @@ internal static class WorkSignals
         ArgumentNullException.ThrowIfNull(devices);
         if (current.FindReported(work) is not { } record)
         {
-            return LedgerDecision.Unchanged(ProcessingFinishedResult.WorkNotFound, current);
+            return Mismatched(ProcessingFinishedResult.WorkNotFound);
         }
 
         if (record.Location is not OnDevice { Device: var at, Phase: var phase } || at != device)
         {
-            return LedgerDecision.Unchanged(ProcessingFinishedResult.WorkNotOnDevice, current);
+            return Mismatched(ProcessingFinishedResult.WorkNotOnDevice);
         }
 
         if (phase == DeviceWorkPhase.Finished)
@@ -105,6 +105,10 @@ internal static class WorkSignals
             Writes = [new LedgerWrite.SaveWork(finished)],
             Notices = [new LedgerNotice.WaitingChanged($"device:{device}")],
         };
+
+        // 記録と合わない知らせは、記録を変えずに、画面とログに知らせる（2026-12-21）
+        LedgerDecision<ProcessingFinishedResult> Mismatched(ProcessingFinishedResult result) =>
+            LedgerDecision.Unchanged(result, current) with { Notices = [new LedgerNotice.ProcessingFinishedMismatch(device, work, result)] };
     }
 
     /// <summary>

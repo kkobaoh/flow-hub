@@ -111,5 +111,8 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ProcessingRequestFailedNotifier(loggerFactory.CreateLogger<ProcessingRequestFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceAcceptanceOverCapacityNotifier(loggerFactory.CreateLogger<DeviceAcceptanceOverCapacityNotifier>(), notices));
         subscriptions.Subscribe(() => new TakenOutMismatchedNotifier(loggerFactory.CreateLogger<TakenOutMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new ProcessingFinishedMismatchedNotifier(loggerFactory.CreateLogger<ProcessingFinishedMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkEntryFromUnknownLoaderNotifier(loggerFactory.CreateLogger<WorkEntryFromUnknownLoaderNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkTransferPermissionRepeatedNotifier(loggerFactory.CreateLogger<WorkTransferPermissionRepeatedNotifier>(), notices));
     }
 }

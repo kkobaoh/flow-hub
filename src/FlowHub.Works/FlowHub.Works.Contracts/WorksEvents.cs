@@ -81,6 +81,24 @@ public enum WorkRemovalCause
 public sealed record TakenOutMismatched(EventMetadata Metadata, LoaderSerialNumber Loader, WorkId Work) : IIntegrationEvent;
 
 /// <summary>
+/// 装置の「加工が終わった」が、記録と合わないワーク（記録にない、その装置の上にない）について届いた（記録は変えない。画面とログに知らせる。2026-12-21）。
+/// 重なって届いた（もう加工が終わったとしてある）ときは出さない。
+/// </summary>
+/// <param name="Result">記録と合わなかったわけ（<see cref="ProcessingFinishedResult.WorkNotFound"/> か <see cref="ProcessingFinishedResult.WorkNotOnDevice"/>）。</param>
+public sealed record ProcessingFinishedMismatched(EventMetadata Metadata, DeviceSerialNumber Device, WorkId Work, ProcessingFinishedResult Result) : IIntegrationEvent;
+
+/// <summary>登録がないか、ワークの設定がないローダーから「入庫した」が届いた（記録は作らない。画面とログに知らせる。2026-12-21）。</summary>
+/// <param name="Read">ローダーが読んだワークの ID（読めなかったこともある）。</param>
+public sealed record WorkEntryFromUnknownLoader(EventMetadata Metadata, LoaderSerialNumber Loader, ReadWorkId Read) : IIntegrationEvent;
+
+/// <summary>
+/// 許可を出して完了を待っている搬送に、同じ受け渡しの許可がもう一度頼まれた（2回は出さない。基本の原則3。画面とログに知らせる。2026-12-21）。
+/// </summary>
+/// <param name="Work">許可で伝えたワークの ID。</param>
+/// <param name="Endpoint">頼まれた受け渡しの相手。</param>
+public sealed record WorkTransferPermissionRepeated(EventMetadata Metadata, TransportId Transport, WorkId Work, string Endpoint) : IIntegrationEvent;
+
+/// <summary>
 /// 装置の「受け入れできる」を、持てる数の空きがないはずなのに受けた（知らせを正として覚えた。食い違いを画面で知らせる。基本の原則4・5）。
 /// </summary>
 /// <param name="Held">装置の上のワークと、届ける途中（予約した）ワークの数。</param>

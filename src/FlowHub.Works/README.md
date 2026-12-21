@@ -483,6 +483,9 @@ classDiagram
 | `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
 | `DeviceAcceptanceOverCapacity` | 持てる数の空きがないはずなのに「受け入れできる」が届いた（知らせを正として覚えた） | 組み立て |
 | `TakenOutMismatched` | 「取り出された」が、そのローダーの上にないワークについて届いた（記録は変えない） | 組み立て |
+| `ProcessingFinishedMismatched` | 「加工が終わった」が、記録と合わないワーク（記録にない、その装置の上にない）について届いた（記録は変えない。重なって届いたときは出さない。2026-12-21） | 組み立て |
+| `WorkEntryFromUnknownLoader` | 登録がないか、ワークの設定がないローダーから「入庫した」が届いた（記録は作らない。2026-12-21） | 組み立て |
+| `WorkTransferPermissionRepeated` | 許可を出して完了を待っている搬送に、同じ受け渡しの許可がもう一度頼まれた（2回は出さない。`WorkTransferNotGranted` とは分け、上位へは断りとして報告しない。2026-12-21） | 組み立て |
 | `WorkLost` | ワークを所在不明にした（受け渡しの途中の取りやめ、AGV の中のまま再起動）。約束と違う ID のときは、`WorkTransferMismatched` で知らせる。出すのは `WorkLedger` だけ（Domain が返す知らせ `LedgerNotice.Lost` から。受け渡しの途中の取りやめは、搬送の流れの相関 ID） | 組み立て |
 | `WorkTransferMismatched` | 完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした） | 組み立て |
 | `WorkTransferNotGranted` | 記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる） | 組み立て |

@@ -94,7 +94,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         return ChangeAsync(
             current => settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is { Setting: LoaderConfigured { Setting: var loaderSetting } }
                 ? WorkEntries.Enter(current, loader, read, loaderSetting, timeProvider.GetUtcNow())
-                : LedgerDecision.Unchanged<WorkEntryResult>(new EntryLoaderUnknown(loader), current),
+                : LedgerDecision.Unchanged<WorkEntryResult>(new EntryLoaderUnknown(loader), current) with { Notices = [new LedgerNotice.EntryFromUnknownLoader(loader, read)] },
             cancellationToken);
     }
 
@@ -376,6 +376,12 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 break;
             case LedgerNotice.TakenOutMismatch { Loader: var loader, Work: var work }:
                 await PublishAsync(new TakenOutMismatched(EventMetadata.Start($"loader:{loader}", timeProvider), loader, work)).ConfigureAwait(false);
+                break;
+            case LedgerNotice.ProcessingFinishedMismatch { Device: var device, Work: var work, Result: var result }:
+                await PublishAsync(new ProcessingFinishedMismatched(EventMetadata.Start($"device:{device}", timeProvider), device, work, result)).ConfigureAwait(false);
+                break;
+            case LedgerNotice.EntryFromUnknownLoader { Loader: var loader, Read: var read }:
+                await PublishAsync(new WorkEntryFromUnknownLoader(EventMetadata.Start($"work-entry:{loader}", timeProvider), loader, read)).ConfigureAwait(false);
                 break;
             case LedgerNotice.OverCapacity { Device: var device, Held: var held, Capacity: var capacity }:
                 await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start($"device:{device}", timeProvider), device, held, capacity)).ConfigureAwait(false);

@@ -155,6 +155,8 @@ public class WorkLedgerTests
 
         Assert.IsType<EntryLoaderUnknown>(await f.Ledger.ReportEnteredAsync(new LoaderSerialNumber("LD0009"), ReadWorkId.Of(new WorkId("W-1")), Token));
         Assert.Empty(f.Ledger.Works());
+        var unknown = Assert.Single(f.Events.Published.OfType<WorkEntryFromUnknownLoader>()); // 画面とログに1回知らせる
+        Assert.Equal((new LoaderSerialNumber("LD0009"), ReadWorkId.Of(new WorkId("W-1"))), (unknown.Loader, unknown.Read));
     }
 
     [Fact]

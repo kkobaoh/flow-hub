@@ -147,6 +147,12 @@ internal abstract record LedgerNotice
     /// <summary>「取り出された」が、そのローダーの上にないワークについて届いた。</summary>
     internal sealed record TakenOutMismatch(LoaderSerialNumber Loader, WorkId Work) : LedgerNotice;
 
+    /// <summary>「加工が終わった」が、記録と合わないワークについて届いた。</summary>
+    internal sealed record ProcessingFinishedMismatch(DeviceSerialNumber Device, WorkId Work, ProcessingFinishedResult Result) : LedgerNotice;
+
+    /// <summary>登録がないか、ワークの設定がないローダーから「入庫した」が届いた。</summary>
+    internal sealed record EntryFromUnknownLoader(LoaderSerialNumber Loader, ReadWorkId Read) : LedgerNotice;
+
     /// <summary>持てる数の空きがないはずなのに「受け入れできる」が届いた。</summary>
     internal sealed record OverCapacity(DeviceSerialNumber Device, int Held, int Capacity) : LedgerNotice;
 

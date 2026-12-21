@@ -144,6 +144,75 @@ internal sealed partial class TakenOutMismatchedNotifier(ILogger<TakenOutMismatc
     private static partial void Log(ILogger logger, string loader, string work, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>装置の「加工が終わった」が、記録と合わないワークについて届いた（記録は変えない。2026-12-21）。</summary>
+internal sealed partial class ProcessingFinishedMismatchedNotifier(ILogger<ProcessingFinishedMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<ProcessingFinishedMismatched>
+{
+    public Task HandleAsync(ProcessingFinishedMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var why = integrationEvent.Result switch
+        {
+            ProcessingFinishedResult.WorkNotFound => "記録にありません",
+            ProcessingFinishedResult.WorkNotOnDevice => "記録ではその装置の上にありません",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Result, "記録と合わないわけではありません。"),
+        };
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, why, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "記録と合わないワークの加工が終わったと知らされました",
+            $"装置 {integrationEvent.Device} から、ワーク {integrationEvent.Work} の加工が終わったと知らされましたが、そのワークは{why}。記録は変えていません。現物と装置を確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} から、記録と合わないワーク {Work} の加工が終わったと知らされました（{Why}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string work, string why, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>登録がないか、ワークの設定がないローダーから「入庫した」が届いた（記録は作らない。2026-12-21）。</summary>
+internal sealed partial class WorkEntryFromUnknownLoaderNotifier(ILogger<WorkEntryFromUnknownLoaderNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkEntryFromUnknownLoader>
+{
+    public Task HandleAsync(WorkEntryFromUnknownLoader integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var work = integrationEvent.Read switch
+        {
+            WorkIdRead { Id: var id } => $"ワーク {id}",
+            WorkIdUnreadable => "ID の読めなかったワーク",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Read, "知らない、読んだ ID の形です。"),
+        };
+        Log(logger, integrationEvent.Loader.Value, work, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "登録のないローダーから入庫が届きました",
+            $"ローダー {integrationEvent.Loader} から、{work}を入庫したと知らされましたが、そのローダーは登録がないか、ワークの設定がありません。記録は作っていません。ローダーの登録と現物を確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "登録がないか、ワークの設定がないローダー {Loader} から、{Work}の入庫が届きました（記録は作らない）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string loader, string work, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>許可を出して完了を待っている搬送に、同じ受け渡しの許可がもう一度頼まれた（2回は出さない。2026-12-21）。</summary>
+internal sealed partial class WorkTransferPermissionRepeatedNotifier(ILogger<WorkTransferPermissionRepeatedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkTransferPermissionRepeated>
+{
+    public Task HandleAsync(WorkTransferPermissionRepeated integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Work.Value, integrationEvent.Endpoint, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "同じ受け渡しの許可がもう一度頼まれました",
+            $"搬送 {integrationEvent.Transport} のワーク {integrationEvent.Work} の受け渡し（{integrationEvent.Endpoint}）の許可が、もう一度頼まれました。許可はもう出してあるので、もう一度は出していません。相手が許可を受け取ったか、確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport} のワーク {Work} の受け渡し（{Endpoint}）の許可が、もう一度頼まれました（2回は出さない）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string work, string endpoint, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>ワークの所在がわからなくなった（運ばない。人が確かめて、取り除く。基本の原則2・5）。</summary>
 internal sealed partial class WorkLostNotifier(ILogger<WorkLostNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkLost>
 {
