@@ -68,23 +68,6 @@ internal sealed class FakeDispatching : IDispatchingService
         return Task.FromResult(id);
     }
 
-    public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken)
-    {
-        CancelCalls++;
-        if ((!Orders.Any(o => o.Id == id) && !FromAgvOrders.Any(o => o.Id == id)) || Cancelled.Contains(id))
-        {
-            throw new InvalidOperationException($"搬送 {id} はありません。");
-        }
-
-        if (Assigned.Contains(id))
-        {
-            return Task.FromResult(false);
-        }
-
-        Cancelled.Add(id);
-        return Task.FromResult(true);
-    }
-
     public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.FromResult(TransferCompletionResult.Accepted);
 
     /// <summary>AGV 自身を搬送元にした頼み（頼んだ順）。</summary>
@@ -108,8 +91,25 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>割り当てたあとでも取りやめるよう頼まれた搬送（頼まれた順）。</summary>
     public List<TransportId> CancelRequests { get; } = [];
 
-    public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
+    public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken)
     {
+        if (scope == TransportCancelScope.BeforeAssignment)
+        {
+            CancelCalls++;
+            if ((!Orders.Any(o => o.Id == id) && !FromAgvOrders.Any(o => o.Id == id)) || Cancelled.Contains(id))
+            {
+                return Task.FromResult(TransportCancelResult.UnknownTransport);
+            }
+
+            if (Assigned.Contains(id))
+            {
+                return Task.FromResult(TransportCancelResult.AlreadyAssigned);
+            }
+
+            Cancelled.Add(id);
+            return Task.FromResult(TransportCancelResult.Canceled);
+        }
+
         CancelRequests.Add(id);
         Cancelled.Add(id);
         return Task.FromResult(TransportCancelResult.Canceled);
@@ -124,7 +124,6 @@ internal sealed class FakeDispatching : IDispatchingService
         }
     }
 }
-
 
 internal sealed class NoStations : IStationGateway
 {
@@ -188,7 +187,6 @@ internal sealed class NoStations : IStationGateway
     }
 
     public List<ConsumableId> Shipments { get; } = [];
-
 
     public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken)
     {

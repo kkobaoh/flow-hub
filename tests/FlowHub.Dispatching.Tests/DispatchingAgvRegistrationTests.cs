@@ -18,7 +18,7 @@ public class DispatchingAgvRegistrationTests
         var id = await LoadedTransport(service, traffic);
         Assert.Equal(AgvRemovalResult.HasTransport, service.UnregisterAgv(Agv)); // 搬送を割り当てている
 
-        await service.CancelAsync(id, None); // 積んだまま止まる
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None); // 積んだまま止まる
         Assert.Equal(AgvRemovalResult.Loaded, service.UnregisterAgv(Agv));
         Assert.True(service.IsLoaded(Agv));
 

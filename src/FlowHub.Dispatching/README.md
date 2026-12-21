@@ -64,7 +64,7 @@ flowchart LR
 
 | 種類 | 型 | 中身 |
 |---|---|---|
-| 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`。後者は結果の型 `AgvTransportRequestResult` で返し、AGV がどこで止まるかわからなければ `Refused(StopPositionUnknown)` で断る。2026-12-17）、取りやめる（`CancelTransportAsync`、`CancelAsync`）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
+| 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`。後者は結果の型 `AgvTransportRequestResult` で返し、AGV がどこで止まるかわからなければ `Refused(StopPositionUnknown)` で断る。2026-12-17）、取りやめる（`CancelAsync`。範囲 `TransportCancelScope` で、割り当て前だけか、どの段階でもかを選ぶ。2026-12-21 に1つにした）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
 | 窓口 | `ITransportEndpoints` | まだ終わっていない搬送（割り当て待ちも、割り当てたあとも、中断したものも）が、その受け渡しの相手を搬送元か搬送先にしているか（`HasTransportWith`。受け渡しの相手の登録が、受け渡しパネルを変えてよいかを確かめる。2026-12-17） |
 | 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain/host-link.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
@@ -383,7 +383,7 @@ classDiagram
 | 状態 | 中身 |
 |---|---|
 | `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
-| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う（遅れた取りやめ `CancelAsync` と受け渡しの完了 `ReportTransferCompletedAsync` は、結果の型の `UnknownTransport` で返し、`UnknownTransportReported` を出して捨てる。2026-12-11 に決定。割り当て前の取りやめ `CancelTransportAsync` と、中断した搬送のやり直し・取りやめは、今までどおり例外） |
+| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う（遅れた取りやめ `CancelAsync` と受け渡しの完了 `ReportTransferCompletedAsync` は、結果の型の `UnknownTransport` で返し、`UnknownTransportReported` を出して捨てる。2026-12-11 に決定。割り当て前だけの取りやめも同じ。2026-12-21。中断した搬送のやり直し・取りやめは、今までどおり例外） |
 | `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。積んでいない AGV と、外した AGV を指す覚えは残さない |
 | `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
 | `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |

@@ -82,7 +82,7 @@ public class DispatchingChargingTests
     {
         var (service, traffic, events) = await Setup(A);
         var id = await LoadedTransport(service, traffic);
-        await service.CancelAsync(id, None); // 搬送先へ向かう途中で取りやめた
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None); // 搬送先へ向かう途中で取りやめた
         traffic.SetAgv(A);
         traffic.Moves.Clear();
         Assert.True(service.IsLoaded(Agv));
@@ -132,7 +132,7 @@ public class DispatchingChargingTests
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None); // 搬送を終えてから充電する
         Assert.Empty(events.Of<LoadedAgvWaitingForCharge>());
 
-        await service.CancelAsync(id, None); // 積んだまま止まった
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None); // 積んだまま止まった
         traffic.SetAgv(A);
 
         Assert.Equal(Agv, Assert.Single(events.Of<LoadedAgvWaitingForCharge>()).Agv);

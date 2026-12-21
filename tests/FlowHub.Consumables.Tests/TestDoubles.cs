@@ -24,13 +24,11 @@ internal sealed class NoDispatching : IDispatchingService
 
     public TransferReadiness TransferReadinessOf(TransportId id) => Readiness;
 
-    public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-    public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     /// <summary>受け渡しが済んだと知らされた搬送（知らされた順）。</summary>
     public List<TransportId> TransferCompleted { get; } = [];

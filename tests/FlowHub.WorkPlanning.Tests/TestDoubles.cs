@@ -60,14 +60,12 @@ internal sealed class FakeDispatching : IDispatchingService
 
     public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
     public List<TransportId> Canceled { get; } = [];
 
     /// <summary>取りやめを頼まれたときに返す結果（null なら、例外にする）。</summary>
     public TransportCancelResult? CancelResult { get; set; } = TransportCancelResult.Canceled;
 
-    public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
+    public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken)
     {
         Canceled.Add(id);
         return CancelResult is { } result ? Task.FromResult(result) : throw new IOException("取りやめを頼めません。");

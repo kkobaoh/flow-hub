@@ -25,7 +25,7 @@ public class DispatchingListingTests
             ],
             service.ListTransports());
 
-        await service.CancelAsync(second, None);
+        await service.CancelAsync(second, TransportCancelScope.AnyStage, None);
         await AdvanceToLoaded(service, traffic, first);
         await CompleteTransport(service, traffic, first);
         Assert.Empty(service.ListTransports());
@@ -45,7 +45,7 @@ public class DispatchingListingTests
         Assert.True(service.HasTransportWith("device-2")); // 割り当て待ちの搬送の搬送先
         Assert.False(service.HasTransportWith("device-9"));
 
-        await service.CancelAsync(second, None);
+        await service.CancelAsync(second, TransportCancelScope.AnyStage, None);
         await AdvanceToLoaded(service, traffic, first);
         await CompleteTransport(service, traffic, first);
         Assert.False(service.HasTransportWith("station-1"));

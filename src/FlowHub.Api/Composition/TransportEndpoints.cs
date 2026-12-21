@@ -45,7 +45,7 @@ internal static class TransportEndpoints
         // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）。取りやめたことは、割り当て前でもあとでも、配車がイベントで頼んだ側へ知らせる
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
         {
-            var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
+            var result = await dispatching.CancelAsync(new TransportId(id), TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
             // 知らない搬送（忘れた搬送など）も、業務の断りとして 200 と result（上位の窓口と同じ形。2026-12-21）
             return Results.Json(new { result = CancelResultText(result) });
         });

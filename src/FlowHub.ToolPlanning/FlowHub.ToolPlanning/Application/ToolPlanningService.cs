@@ -181,7 +181,7 @@ public sealed class ToolPlanningService(
             return true;
         }
 
-        if (!await dispatching.CancelTransportAsync(request.Transport, cancellationToken).ConfigureAwait(false))
+        if (!await CancelBeforeAssignmentAsync(request.Transport, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -390,6 +390,19 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
+    /// 割り当て前の搬送だけを取りやめる。取りやめたら true、もう割り当てていたら false（そのまま運ぶ）。
+    /// 頼んだ搬送を配車が知らないのは、こちらの覚えの誤りなので例外にする。
+    /// </summary>
+    private async Task<bool> CancelBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken) =>
+        await dispatching.CancelAsync(transport, TransportCancelScope.BeforeAssignment, cancellationToken).ConfigureAwait(false) switch
+        {
+            TransportCancelResult.Canceled => true,
+            TransportCancelResult.AlreadyAssigned => false,
+            TransportCancelResult.UnknownTransport => throw new InvalidOperationException($"搬送 {transport} はありません。"),
+            var other => throw new InvalidOperationException($"割り当て前だけの取りやめで、思わない結果です（{other}）。"),
+        };
+
+    /// <summary>
     /// 置き場所の設定が変わったプレートの搬送は、AGV を割り当てる前なら取りやめる（このあと、届け先を決め直す）。割り当てたあとならそのまま届ける。
     /// ステーションへの頼みは、取り消さない。
     /// </summary>
@@ -398,7 +411,7 @@ public sealed class ToolPlanningService(
         foreach (var stale in consumables.StalePlateDeliveries())
         {
             if (stale.Delivery is PlateDeliveryRequested { Transport: var transport }
-                && await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
+                && await CancelBeforeAssignmentAsync(transport, cancellationToken).ConfigureAwait(false))
             {
                 _trips.ForgetPlateTrip(transport);
                 consumables.NotePlateDeliveryCanceled(stale.Id);
@@ -414,14 +427,14 @@ public sealed class ToolPlanningService(
                 continue; // もう取りやめた（積んだまま止まっている、など）
             }
 
-            if (await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
+            if (await CancelBeforeAssignmentAsync(transport, cancellationToken).ConfigureAwait(false))
             {
                 _trips.ForgetPlateTrip(transport);
                 consumables.NotePlateDeliveryCanceled(blocked.Id);
             }
             else
             {
-                await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false); // 取りやめの知らせを受けて、後始末をする
+                await dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false); // 取りやめの知らせを受けて、後始末をする
             }
         }
     }
@@ -786,7 +799,7 @@ public sealed class ToolPlanningService(
         // 要らなくなったときだけ、CancelUnneededAsync で取りやめる
         foreach (var (id, trip) in _trips.Requests.Where(r => r.Trip.Kind != TripKind.Delivery))
         {
-            if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
+            if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 consumables.ReleaseReservations(trip.Cargo);
                 _trips.ForgetRequest(id);
@@ -795,7 +808,7 @@ public sealed class ToolPlanningService(
 
         foreach (var (id, carried) in _trips.CarriedTrips)
         {
-            if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
+            if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 consumables.ReleaseReservations(carried.Cargo);
                 _trips.ForgetCarriedTrip(id);
@@ -820,14 +833,14 @@ public sealed class ToolPlanningService(
             }
 
             // 割り当て前（出し直さずに残した届ける要求）なら、取りやめの知らせは来ないので、ここで予約を解いて忘れる
-            if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
+            if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 consumables.ReleaseReservations(trip.Cargo);
                 _trips.ForgetRequest(id);
             }
             else
             {
-                await dispatching.CancelAsync(id, cancellationToken).ConfigureAwait(false);
+                await dispatching.CancelAsync(id, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -835,7 +848,7 @@ public sealed class ToolPlanningService(
         {
             if (carried.Destination is CarriedDestination.Deliver { Device: var device } && !IsStillNeeded(TripKind.Delivery, device, carried.Cargo))
             {
-                await dispatching.CancelAsync(id, cancellationToken).ConfigureAwait(false);
+                await dispatching.CancelAsync(id, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
             }
         }
     }

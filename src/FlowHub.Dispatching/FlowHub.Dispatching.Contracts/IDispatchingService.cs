@@ -16,17 +16,13 @@ public interface IDispatchingService
     Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 割り当て前の搬送を取りやめる。割り当てたあとなら取りやめずに false を返す（そのまま運ぶ）。
-    /// 取りやめたら、<see cref="TransportCanceledBeforeAssignment"/> で知らせる。
-    /// </summary>
-    Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken);
-
-    /// <summary>
     /// 搬送を取りやめる。割り当て前なら待ち行列から外して <see cref="TransportCanceledBeforeAssignment"/> で知らせる。
-    /// 割り当てたあとでも、AGV へのコマンドの単位で取りやめ、<see cref="TransportCanceled"/> で知らせる。
+    /// 割り当てたあとは、<paramref name="scope"/> が <see cref="TransportCancelScope.AnyStage"/> なら AGV へのコマンドの単位で取りやめ、
+    /// <see cref="TransportCanceled"/> で知らせる。<see cref="TransportCancelScope.BeforeAssignment"/> なら取りやめずに
+    /// <see cref="TransportCancelResult.AlreadyAssigned"/> を返す（そのまま運ぶ）。
     /// 知らない搬送（忘れた搬送など）なら、<see cref="TransportCancelResult.UnknownTransport"/> を返して捨てる。
     /// </summary>
-    Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken);
+    Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken);
 
     /// <summary>システムの運転状態がスタートか（停止中は、自動で判断して頼みごとをしない）。</summary>
     bool IsRunning { get; }

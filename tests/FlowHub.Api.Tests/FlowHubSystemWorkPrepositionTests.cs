@@ -150,7 +150,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => LinkedOf(system).Link.Transports().All(t => t.Command != command)), $"{command} が終わりません。");
-        await system.Dispatching.CancelAsync(transport, Token); // 割り当て待ちのまま残った搬送を、片づける
+        await system.Dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, Token); // 割り当て待ちのまま残った搬送を、片づける
         await SettleAsync(system);
     }
 

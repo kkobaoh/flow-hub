@@ -178,7 +178,7 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
 
         var refused = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "bare", "output": "framed", "capacity": 2 }""");
         var otherItems = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "S", "input": "bare", "output": "framed", "capacity": 3 }""");
-        Assert.True(await system.Dispatching.CancelTransportAsync(transport, Token));
+        Assert.Equal(TransportCancelResult.Canceled, await system.Dispatching.CancelAsync(transport, TransportCancelScope.BeforeAssignment, Token));
         var afterCanceled = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "bare", "output": "framed", "capacity": 3 }""");
 
         Assert.Equal((HttpStatusCode.OK, "transferInProgress"), refused);

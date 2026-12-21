@@ -275,27 +275,6 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <summary>
-    /// 割り当て前の搬送を取りやめる。割り当てたあとなら取りやめずに false を返す（そのまま運ぶ）。
-    /// 取りやめたら、<see cref="TransportCanceledBeforeAssignment"/> で知らせる。
-    /// </summary>
-    public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) =>
-        RunAsync(async () =>
-        {
-            if (!_transports.TryGetValue(id, out var transport))
-            {
-                throw new InvalidOperationException($"搬送 {id} はありません。");
-            }
-
-            if (!_queue.Waiting.Any(t => t.Id == id))
-            {
-                return false;
-            }
-
-            await CancelWaitingAsync(transport, cancellationToken).ConfigureAwait(false);
-            return true;
-        }, cancellationToken);
-
-    /// <summary>
     /// 割り当て前の搬送を、待ち行列から外して取りやめ、要求元を添えて知らせる（割り当て前の取りやめは、どの入り口からでも、ここを通す）。
     /// </summary>
     private async Task CancelWaitingAsync(Transport transport, CancellationToken cancellationToken)
@@ -308,11 +287,12 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <summary>
-    /// 搬送を取りやめる。割り当て前なら待ち行列から外して <see cref="TransportCanceledBeforeAssignment"/> で知らせる。割り当てたあとなら、AGV へのコマンドの単位で取りやめる
-    /// （docs/domain/dispatching.md「搬送の流れ」）。運転状態が停止でも受け付ける。
+    /// 搬送を取りやめる。割り当て前なら待ち行列から外して <see cref="TransportCanceledBeforeAssignment"/> で知らせる。割り当てたあとなら、
+    /// 範囲がどの段階でもなら AGV へのコマンドの単位で取りやめ（docs/domain/dispatching.md「搬送の流れ」）、割り当て前だけなら取りやめない。
+    /// 運転状態が停止でも受け付ける。
     /// </summary>
     /// <remarks>知らない搬送（忘れた搬送など）なら、遅れて届いた取りやめとして捨てる（<see cref="TransportCancelResult.UnknownTransport"/>）。</remarks>
-    public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
+    public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             if (!_transports.TryGetValue(id, out var transport))
@@ -325,6 +305,16 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             {
                 await CancelWaitingAsync(transport, cancellationToken).ConfigureAwait(false);
                 return TransportCancelResult.Canceled;
+            }
+
+            switch (scope)
+            {
+                case TransportCancelScope.BeforeAssignment:
+                    return TransportCancelResult.AlreadyAssigned;
+                case TransportCancelScope.AnyStage:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(scope), scope, "知らない、取りやめる範囲です。");
             }
 
             var outcome = transport.RequestCancel();

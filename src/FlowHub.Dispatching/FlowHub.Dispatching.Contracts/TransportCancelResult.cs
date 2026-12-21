@@ -14,6 +14,9 @@ public enum TransportCancelResult
     /// <summary>搬送先で受け渡しの許可を出したあとなので、最後まで終えて完了にする（ものが搬送先に届くため）。</summary>
     Completing,
 
+    /// <summary>割り当て前だけを取りやめる頼み（<see cref="TransportCancelScope.BeforeAssignment"/>）で、もう割り当てていたので、取りやめずにそのまま運ぶ。</summary>
+    AlreadyAssigned,
+
     /// <summary>中断した、または終えた搬送なので、取りやめられない。</summary>
     NotCancelable,
 
@@ -22,6 +25,16 @@ public enum TransportCancelResult
     /// （ログに残し、画面には出さない。2026-12-11 に決定）。
     /// </summary>
     UnknownTransport,
+}
+
+/// <summary>取りやめる範囲。</summary>
+public enum TransportCancelScope
+{
+    /// <summary>割り当て前のときだけ取りやめる（割り当てたあとなら、そのまま運ぶ）。</summary>
+    BeforeAssignment,
+
+    /// <summary>どの段階でも取りやめる（割り当てたあとは、AGV へのコマンドの単位で）。</summary>
+    AnyStage,
 }
 
 /// <summary>受け渡しの完了を伝えた結果。</summary>

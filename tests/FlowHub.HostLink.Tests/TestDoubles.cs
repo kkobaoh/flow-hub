@@ -97,7 +97,7 @@ internal sealed class FakeDispatching : IDispatchingService
         return Task.FromResult(id);
     }
 
-    public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
+    public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken)
     {
         Canceled.Add(id);
         return Task.FromResult(CancelResult);
@@ -110,8 +110,6 @@ internal sealed class FakeDispatching : IDispatchingService
     }
 
     public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-    public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
 

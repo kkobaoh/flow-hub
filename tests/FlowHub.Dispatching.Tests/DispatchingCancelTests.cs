@@ -29,8 +29,8 @@ public class DispatchingCancelTests
         traffic.SetAgv(A, AgvState.EmergencyStopped); // 割り当てられる AGV がいない
         var id = await service.RequestTransportAsync(Order(), None);
 
-        var result = await service.CancelAsync(id, None);
-        var again = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
+        var again = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
 
         Assert.Equal(TransportCancelResult.Canceled, result);
         Assert.Empty(events.Of<TransportCanceled>()); // 止まった AGV はいないので、割り当てたあとの取りやめの知らせは出さない
@@ -48,12 +48,12 @@ public class DispatchingCancelTests
         traffic.SetAgv(A, AgvState.EmergencyStopped);
         var waiting = await service.RequestTransportAsync(Order(), None);
 
-        Assert.True(await service.CancelTransportAsync(waiting, None));
+        Assert.Equal(TransportCancelResult.Canceled, await service.CancelAsync(waiting, TransportCancelScope.BeforeAssignment, None));
         Assert.Equal(waiting, Assert.Single(events.Of<TransportCanceledBeforeAssignment>()).Transport);
 
         traffic.SetAgv(A);
         var assigned = await service.RequestTransportAsync(Order(), None);
-        Assert.False(await service.CancelTransportAsync(assigned, None));
+        Assert.Equal(TransportCancelResult.AlreadyAssigned, await service.CancelAsync(assigned, TransportCancelScope.BeforeAssignment, None));
         Assert.Single(events.Of<TransportCanceledBeforeAssignment>());
     }
 
@@ -63,7 +63,7 @@ public class DispatchingCancelTests
         var (service, traffic, events) = await Setup(A);
         var id = await service.RequestTransportAsync(Order(), None);
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
 
         Assert.Equal(TransportCancelResult.Canceled, result);
         Assert.Equal([Agv], traffic.Stops);
@@ -76,7 +76,7 @@ public class DispatchingCancelTests
     {
         var (service, traffic, _) = await Setup(A);
         var id = await service.RequestTransportAsync(Order(), None);
-        await service.CancelAsync(id, None);
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
 
         var next = await service.RequestTransportAsync(Order(), None);
 
@@ -89,7 +89,7 @@ public class DispatchingCancelTests
         var (service, traffic, events) = await Setup(A);
         var id = await LoweringAtSource(service, traffic);
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
         var beforeRaised = events.Of<TransportCanceled>().Count();
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
@@ -108,7 +108,7 @@ public class DispatchingCancelTests
         var id = await LoweringAtSource(service, traffic);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.ReportTransferCompletedAsync(id, None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
@@ -124,7 +124,7 @@ public class DispatchingCancelTests
         var (service, traffic, events) = await Setup(A);
         var id = await LoadedTransport(service, traffic);
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
 
         Assert.Equal(TransportCancelResult.Canceled, result);
         Assert.Equal([Agv], traffic.Stops);
@@ -136,7 +136,7 @@ public class DispatchingCancelTests
     {
         var (service, traffic, _) = await Setup(A);
         var id = await LoadedTransport(service, traffic);
-        await service.CancelAsync(id, None);
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         var moves = traffic.Moves.Count;
 
         await service.RequestTransportAsync(Order(), None);
@@ -152,7 +152,7 @@ public class DispatchingCancelTests
         traffic.SetAgv(D);
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
@@ -171,7 +171,7 @@ public class DispatchingCancelTests
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 搬送先の許可を頼んだ
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.ReportTransferCompletedAsync(id, None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
@@ -187,7 +187,7 @@ public class DispatchingCancelTests
         var interrupted = await service.RequestTransportAsync(Order(), None);
         await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
 
-        var result = await service.CancelAsync(interrupted, None);
+        var result = await service.CancelAsync(interrupted, TransportCancelScope.AnyStage, None);
 
         Assert.Equal(TransportCancelResult.NotCancelable, result);
         Assert.Empty(traffic.Stops);
@@ -198,7 +198,7 @@ public class DispatchingCancelTests
     {
         var (service, _, events) = await Setup(A);
 
-        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(new TransportId(99), None));
+        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(new TransportId(99), TransportCancelScope.AnyStage, None));
         var unknown = Assert.Single(events.Of<UnknownTransportReported>()); // ログに残して捨てる（画面には出さない）
         Assert.Equal((new TransportId(99), UnknownTransportReport.Cancel), (unknown.Transport, unknown.Report));
     }
@@ -210,7 +210,7 @@ public class DispatchingCancelTests
         var id = await LoweringAtSource(service, traffic);
         await service.StopAsync(None);
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
@@ -226,7 +226,7 @@ public class DispatchingCancelTests
         var id = await LoweringAtSource(service, traffic);
         await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
 
-        await service.CancelAsync(id, None);
+        await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
         var whileStopped = traffic.Raises.Count;
         await service.OnAgvResumedAsync(new AgvResumed(Meta(), Agv), None);
@@ -244,7 +244,7 @@ public class DispatchingCancelTests
         traffic.SetAgv(S);
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None); // キャリアを下げるコマンドは出さずにおく
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
 
         Assert.Equal(TransportCancelResult.Canceled, result);
         Assert.Empty(traffic.Lowers);
@@ -260,7 +260,7 @@ public class DispatchingCancelTests
         await service.StopAsync(None);
         await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可は頼まずにおく
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
         Assert.Equal(TransportCancelResult.Canceling, result);
@@ -279,7 +279,7 @@ public class DispatchingCancelTests
         await service.ReportTransferCompletedAsync(id, None); // キャリアを上げるコマンドは出さずにおく
         var beforeCancel = traffic.Raises.Count;
 
-        var result = await service.CancelAsync(id, None);
+        var result = await service.CancelAsync(id, TransportCancelScope.AnyStage, None);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
 
         Assert.Equal(0, beforeCancel);
@@ -298,13 +298,13 @@ public class DispatchingCancelTests
         var second = await service.RequestTransportAsync(Order(), None); // 待つ
         var third = await service.RequestTransportAsync(Order(), None); // 待つ
 
-        await service.CancelAsync(second, None);
-        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(second, None)); // 終わったばかりの搬送は覚えている
+        await service.CancelAsync(second, TransportCancelScope.AnyStage, None);
+        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(second, TransportCancelScope.AnyStage, None)); // 終わったばかりの搬送は覚えている
 
-        await service.CancelAsync(third, None);
+        await service.CancelAsync(third, TransportCancelScope.AnyStage, None);
 
-        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(third, None));
-        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(second, None)); // 古いほうは忘れた（知らない搬送と同じ）
+        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(third, TransportCancelScope.AnyStage, None));
+        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(second, TransportCancelScope.AnyStage, None)); // 古いほうは忘れた（知らない搬送と同じ）
     }
 
     [Fact]
@@ -314,9 +314,9 @@ public class DispatchingCancelTests
         var first = await LoadedTransport(service, traffic);
         await CompleteTransport(service, traffic, first);
         var second = await service.RequestTransportAsync(Order(), None);
-        await service.CancelAsync(second, None); // first を忘れた
+        await service.CancelAsync(second, TransportCancelScope.AnyStage, None); // first を忘れた
 
-        var cancel = await service.CancelAsync(first, None);
+        var cancel = await service.CancelAsync(first, TransportCancelScope.AnyStage, None);
         var completed = await service.ReportTransferCompletedAsync(first, None);
 
         Assert.Equal((TransportCancelResult.UnknownTransport, TransferCompletionResult.UnknownTransport), (cancel, completed));

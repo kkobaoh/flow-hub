@@ -198,7 +198,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // 覚えのない搬送を残さないよう、頼んだ搬送を取りやめてから、失敗をそのまま伝える（上位は、同じコマンド ID で送り直せる）
-            await _dispatching.CancelAsync(transport, CancellationToken.None).ConfigureAwait(false);
+            await _dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
@@ -242,7 +242,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
         }
 
         // 取りやめは、ロックの外で頼む。取りやめたら、答えを返す前に、ここで終わりにして報告する（配車の知らせとは重ならない）
-        var canceled = await _dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
+        var canceled = await _dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
         if (canceled == TransportCancelResult.Canceled)
         {
             await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -391,7 +391,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
         }
 
         // 取りやめは、ロックの外で頼む。取りやめられたら、ここで終わりにして報告する（受け渡しの途中などは、配車の知らせを待つ）
-        if (await _dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false) == TransportCancelResult.Canceled)
+        if (await _dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false) == TransportCancelResult.Canceled)
         {
             await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
         }

@@ -121,11 +121,11 @@ public class DispatchingServiceTests
         traffic.SetAgv(A, AgvState.EmergencyStopped);
         var id = await service.RequestTransportAsync(Order(), None);
 
-        var cancelled = await service.CancelTransportAsync(id, None);
+        var cancelled = await service.CancelAsync(id, TransportCancelScope.BeforeAssignment, None);
         traffic.SetAgv(A);
         await service.OnAgvResumedAsync(new AgvResumed(Meta(), Agv), None);
 
-        Assert.True(cancelled);
+        Assert.Equal(TransportCancelResult.Canceled, cancelled);
         Assert.Empty(traffic.Moves);
     }
 
@@ -135,18 +135,18 @@ public class DispatchingServiceTests
         var (service, traffic, _) = await Setup(A);
         var id = await service.RequestTransportAsync(Order(), None);
 
-        var cancelled = await service.CancelTransportAsync(id, None);
+        var cancelled = await service.CancelAsync(id, TransportCancelScope.BeforeAssignment, None);
 
-        Assert.False(cancelled);
+        Assert.Equal(TransportCancelResult.AlreadyAssigned, cancelled);
         Assert.Single(traffic.Moves);
     }
 
     [Fact]
-    public async Task 知らない搬送は取りやめられない()
+    public async Task 割り当て前だけの取りやめでも知らない搬送は捨てる()
     {
         var (service, _, _) = await Setup(A);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CancelTransportAsync(new TransportId(99), None));
+        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(new TransportId(99), TransportCancelScope.BeforeAssignment, None));
     }
 
     [Fact]

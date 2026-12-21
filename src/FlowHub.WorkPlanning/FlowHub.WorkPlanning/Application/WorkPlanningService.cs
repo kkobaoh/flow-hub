@@ -258,7 +258,7 @@ public sealed class WorkPlanningService(
         TransportCancelResult result;
         try
         {
-            result = await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
+            result = await dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception)
         {
