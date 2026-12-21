@@ -272,7 +272,7 @@ public class HostTransportRulesTests
     {
         var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
 
-        var advanced = command.Advance(progress, HostWaitingReason.NotWaiting);
+        var advanced = command.Advance(progress, HostWaitingReason.NotWaiting, Now);
 
         Assert.Equal((progress, ended), (advanced.Progress, advanced.Ended));
     }
@@ -281,12 +281,12 @@ public class HostTransportRulesTests
     public void 終わった頼みの進み具合は変えず同じ進み具合も変えない()
     {
         var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
-        var completed = command.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
-        var waiting = command.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute);
+        var completed = command.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting, Now);
+        var waiting = command.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute, Now);
 
-        Assert.Same(completed, completed.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting)); // 遅れて届いた取りやめ
-        Assert.Same(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute)); // 同じ知らせが重なった
-        Assert.NotSame(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier)); // わけが変わった
+        Assert.Same(completed, completed.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, Now)); // 遅れて届いた取りやめ
+        Assert.Same(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute, Now)); // 同じ知らせが重なった
+        Assert.NotSame(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier, Now)); // わけが変わった
     }
 
     [Theory]
@@ -303,9 +303,9 @@ public class HostTransportRulesTests
         var accepted = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
         var command = from == HostTransportProgress.Accepted
             ? accepted
-            : accepted.Advance(from, from == HostTransportProgress.Waiting ? HostWaitingReason.NoRoute : HostWaitingReason.NotWaiting);
+            : accepted.Advance(from, from == HostTransportProgress.Waiting ? HostWaitingReason.NoRoute : HostWaitingReason.NotWaiting, Now);
 
-        var assigned = command.AssignAgv();
+        var assigned = command.AssignAgv(Now);
 
         if (advances)
         {

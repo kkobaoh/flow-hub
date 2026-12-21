@@ -188,4 +188,14 @@ internal sealed class MemoryContainerCommandRepository : IHostContainerCommandRe
         Saved[command.Request.Command] = command;
         return Task.CompletedTask;
     }
+
+    public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        foreach (var command in commands)
+        {
+            Saved.Remove(command);
+        }
+
+        return Task.CompletedTask;
+    }
 }

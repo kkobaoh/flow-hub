@@ -114,11 +114,15 @@ public class HostLinkDatabaseTests
 
         await new DbHostCommandRepository(open).SaveAsync(command, Token);
         await new DbHostCommandRepository(open).SaveAsync(plain, Token);
-        var completed = command.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
+        var completed = command.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting, Now.AddMinutes(5));
         await new DbHostCommandRepository(open).SaveAsync(completed, Token);
 
         var loaded = (await new DbHostCommandRepository(open).LoadAsync(Token)).OrderBy(c => c.AcceptedAt).ToArray();
-        Assert.Equal([completed, plain], loaded);
+        Assert.Equal([completed, plain], loaded); // 終わった時刻（ProgressAt）も読み直せる
+
+        // 終わってから決めた期間がたった覚えを、コマンド ID で消す（2026-12-21）
+        await new DbHostCommandRepository(open).DeleteAsync([completed.Request.Command], Token);
+        Assert.Equal([plain], await new DbHostCommandRepository(open).LoadAsync(Token));
     }
 
     [Fact]

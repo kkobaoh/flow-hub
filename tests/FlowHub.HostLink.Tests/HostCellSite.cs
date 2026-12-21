@@ -222,4 +222,14 @@ internal sealed class MemoryDesignationRepository : IHostDesignationRepository
         Saved[designation.Request.Command] = designation;
         return Task.CompletedTask;
     }
+
+    public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        foreach (var command in commands)
+        {
+            Saved.Remove(command);
+        }
+
+        return Task.CompletedTask;
+    }
 }

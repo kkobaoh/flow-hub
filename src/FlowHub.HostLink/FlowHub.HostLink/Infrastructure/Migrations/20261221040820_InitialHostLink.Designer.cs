@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.HostLink.Infrastructure.Migrations
 {
     [DbContext(typeof(HostLinkDbContext))]
-    [Migration("20261219115521_InitialHostLink")]
+    [Migration("20261221040820_InitialHostLink")]
     partial class InitialHostLink
     {
         /// <inheritdoc />
@@ -63,6 +63,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("ProgressAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RequestedSourceKind")
                         .HasMaxLength(40)
@@ -151,6 +154,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTimeOffset>("ProgressAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RequestedSourceKind")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -213,6 +219,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("StatusAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("WorkId")
                         .IsRequired()

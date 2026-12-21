@@ -24,14 +24,18 @@ internal sealed record HostContainerCommand(HostContainerTransportRequest Reques
     /// <summary>もう終わったか（終わった、取りやめた。再起動で搬送が残らなかったものも）。終わった頼みは、今ある搬送に数えない。</summary>
     public bool Ended { get; init; }
 
+    /// <summary>進み具合を最後に変えた時刻（受けたときは、受けた時刻）。終わった頼みなら、終わった時刻（覚えを消す期間を、ここから数える）。</summary>
+    public DateTimeOffset ProgressAt { get; init; } = AcceptedAt;
+
     /// <summary>進み具合を進める（決まりは <see cref="HostProgressRules.Advance"/>。変わらなければ、この記録をそのまま返す）。</summary>
-    public HostContainerCommand Advance(HostTransportProgress progress, HostWaitingReason waiting) =>
-        With(HostProgressRules.Advance(new HostProgress(Progress, Waiting, Ended), progress, waiting));
+    /// <param name="at">知らせを受けた時刻（進み具合を変えたら、<see cref="ProgressAt"/> にする）。</param>
+    public HostContainerCommand Advance(HostTransportProgress progress, HostWaitingReason waiting, DateTimeOffset at) =>
+        With(HostProgressRules.Advance(new HostProgress(Progress, Waiting, Ended), progress, waiting), at);
 
     /// <summary>AGV を割り当てた（決まりは <see cref="HostProgressRules.AssignAgv"/>。変わらなければ、この記録をそのまま返す）。</summary>
-    public HostContainerCommand AssignAgv() => With(HostProgressRules.AssignAgv(new HostProgress(Progress, Waiting, Ended)));
+    public HostContainerCommand AssignAgv(DateTimeOffset at) => With(HostProgressRules.AssignAgv(new HostProgress(Progress, Waiting, Ended)), at);
 
-    private HostContainerCommand With(HostProgress? next) => next is null ? this : this with { Progress = next.Progress, Waiting = next.Waiting, Ended = next.Ended };
+    private HostContainerCommand With(HostProgress? next, DateTimeOffset at) => next is null ? this : this with { Progress = next.Progress, Waiting = next.Waiting, Ended = next.Ended, ProgressAt = at };
 }
 
 /// <summary>入れ物の頼みを判断するのに要る、今の様子（読んだときの写し）。</summary>

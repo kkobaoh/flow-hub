@@ -239,8 +239,16 @@ internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> create
                     row.Priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None),
                 DbHostReportRepository.Parse<HostDesignationState>(row.Answered),
                 DbHostReportRepository.Parse<HostDesignationStatus>(row.Status),
-                row.ReceivedAt)),
+                row.ReceivedAt) { StatusAt = row.StatusAt }),
         ];
+    }
+
+    public async Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var ids = commands.Select(c => c.Value).ToArray();
+        await using var context = createContext();
+        await context.Designations.Where(d => ids.Contains(d.CommandId)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SaveAsync(HostDesignation designation, CancellationToken cancellationToken)
@@ -268,6 +276,7 @@ internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> create
         row.Answered = designation.Answered.ToString();
         row.Status = designation.Status.ToString();
         row.ReceivedAt = designation.ReceivedAt.ToUniversalTime();
+        row.StatusAt = designation.StatusAt.ToUniversalTime();
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 }
@@ -325,8 +334,17 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
         row.Progress = command.Progress.ToString();
         row.Waiting = command.Waiting.ToString();
         row.Ended = command.Ended;
+        row.ProgressAt = command.ProgressAt.ToUniversalTime();
         row.AcceptedAt = command.AcceptedAt.ToUniversalTime();
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var ids = commands.Select(c => c.Value).ToArray();
+        await using var context = createContext();
+        await context.Commands.Where(c => ids.Contains(c.CommandId)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static HostCommand ToCommand(HostCommandRow row) =>
@@ -346,6 +364,7 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
             Progress = DbHostReportRepository.Parse<HostTransportProgress>(row.Progress),
             Waiting = DbHostReportRepository.Parse<HostWaitingReason>(row.Waiting),
             Ended = row.Ended,
+            ProgressAt = row.ProgressAt,
         };
 
     /// <summary>装置かローダーを、DB に残す形（種類とシリアルナンバー）にする。</summary>
@@ -418,8 +437,17 @@ internal sealed class DbHostContainerCommandRepository(Func<HostLinkDbContext> c
         row.Progress = command.Progress.ToString();
         row.Waiting = command.Waiting.ToString();
         row.Ended = command.Ended;
+        row.ProgressAt = command.ProgressAt.ToUniversalTime();
         row.AcceptedAt = command.AcceptedAt.ToUniversalTime();
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var ids = commands.Select(c => c.Value).ToArray();
+        await using var context = createContext();
+        await context.ContainerCommands.Where(c => ids.Contains(c.CommandId)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static HostContainerCommand ToCommand(HostContainerCommandRow row) =>
@@ -438,6 +466,7 @@ internal sealed class DbHostContainerCommandRepository(Func<HostLinkDbContext> c
             Progress = DbHostReportRepository.Parse<HostTransportProgress>(row.Progress),
             Waiting = DbHostReportRepository.Parse<HostWaitingReason>(row.Waiting),
             Ended = row.Ended,
+            ProgressAt = row.ProgressAt,
         };
 
     /// <summary>ステーションか装置を、DB に残す形（種類とシリアルナンバー）にする。</summary>

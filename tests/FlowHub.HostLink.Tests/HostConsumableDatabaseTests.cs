@@ -58,9 +58,20 @@ public sealed class HostConsumableDatabaseTests : IDisposable
 
         Assert.Equal([full, plain], (await Commands().LoadAsync(Token)).OrderBy(c => c.Request.Command.Value, StringComparer.Ordinal));
 
-        var completed = full.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
+        var completed = full.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting, Now.AddMinutes(5));
         await Commands().SaveAsync(completed, Token);
         Assert.Equal(completed, (await Commands().LoadAsync(Token)).Single(c => c.Request.Command == C1));
+    }
+
+    [Fact]
+    public async Task 受けた入れ物の頼みの覚えをコマンドIDで消せる()
+    {
+        await Commands().SaveAsync(new HostContainerCommand(new HostContainerTransportRequest(C1, P1, new PlateTypeId("BLADE"), Aa1), St1, new TransportId(5), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now), Token);
+        await Commands().SaveAsync(new HostContainerCommand(new HostContainerTransportRequest(C2, new ContainerId("P-2"), new PlateTypeId("BOARD"), St1), Aa1, new TransportId(6), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now), Token);
+
+        await Commands().DeleteAsync([C1], Token);
+
+        Assert.Equal([C2], (await Commands().LoadAsync(Token)).Select(c => c.Request.Command));
     }
 
     [Fact]

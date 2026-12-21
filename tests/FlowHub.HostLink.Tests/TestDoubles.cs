@@ -290,6 +290,16 @@ internal sealed class MemoryCommandRepository : IHostCommandRepository
         Saved[command.Request.Command] = command;
         return Task.CompletedTask;
     }
+
+    public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken)
+    {
+        foreach (var command in commands)
+        {
+            Saved.Remove(command);
+        }
+
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>残したものを覚えておく、装置とローダーの知らせの覚えの保存先。</summary>

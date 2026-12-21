@@ -3,6 +3,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Domain;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
@@ -174,6 +175,35 @@ public sealed class HostConsumableLinkServiceTests
         Assert.Empty(site.Link.Transports());
         Assert.Equal(AcceptedNow, await site.Link.RequestTransportAsync(IntoDevice(C1, P1), Token));
         Assert.Empty(site.Dispatching.Orders); // 2度運ばない
+    }
+
+    [Fact]
+    public async Task 終わった入れ物の頼みの覚えは終わってから30日で消し同じコマンドIDは新しい頼みとして受ける()
+    {
+        using var first = await HostConsumableSite.CreateAsync(Token);
+        await first.Link.RequestTransportAsync(IntoDevice(C1, P1), Token);
+        await first.SettleAsync(Token);
+        first.Dispose();
+        using var site = await HostConsumableSite.RestartAsync(first, Token); // C-1 は中断で終わる
+        await site.SettleAsync(Token);
+
+        site.Time.Advance(HostProgressRules.EndedRetention - TimeSpan.FromSeconds(1));
+        Assert.Equal(AcceptedNow, await site.Link.RequestTransportAsync(IntoDevice(C1, P1), Token));
+        Assert.Empty(site.Dispatching.Orders); // まだ覚えている
+
+        site.Time.Advance(TimeSpan.FromSeconds(1)); // ちょうど 30日
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(IntoDevice(C1, P1), Token));
+        Assert.Single(site.Dispatching.Orders); // 新しい頼みとして運ぶ
+
+        // 起動のときにも消す
+        site.Time.Advance(HostProgressRules.EndedRetention);
+        site.Dispose();
+        var again = await HostConsumableSite.RestartAsync(site, Token); // 運んでいた C-1 は、ここで中断で終わる（まだ消さない）
+        Assert.Equal([C1], again.Commands.Saved.Keys);
+        again.Time.Advance(HostProgressRules.EndedRetention);
+        again.Dispose();
+        using var last = await HostConsumableSite.RestartAsync(again, Token);
+        Assert.Empty(last.Commands.Saved);
     }
 
     [Fact]

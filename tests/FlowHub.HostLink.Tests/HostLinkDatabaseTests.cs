@@ -56,11 +56,15 @@ public sealed class HostLinkDatabaseTests : IDisposable
         Assert.Equal([pending, applied], (await Designations().LoadAsync(Token)).OrderBy(d => d.Request.Command.Value, StringComparer.Ordinal));
 
         // 入庫して当てた：同じコマンド ID の覚えを書き換える（返した答えは、そのまま）
-        await Designations().SaveAsync(pending with { Status = HostDesignationStatus.Applied }, Token);
+        await Designations().SaveAsync(pending.Close(HostDesignationStatus.Applied, Now.AddMinutes(5)), Token);
 
         var reloaded = (await Designations().LoadAsync(Token)).Single(d => d.Request.Command == C1);
         Assert.Equal((HostDesignationState.AwaitingEntry, HostDesignationStatus.Applied, false), (reloaded.Answered, reloaded.Status, reloaded.Pending));
         Assert.Equal(pending.Request, reloaded.Request);
+        Assert.Equal(Now.AddMinutes(5), reloaded.StatusAt); // 使い終えた時刻（覚えを消す期間を、ここから数える）
+
+        await Designations().DeleteAsync([C1], Token);
+        Assert.Equal([C2], (await Designations().LoadAsync(Token)).Select(d => d.Request.Command));
     }
 
     [Fact]
@@ -158,13 +162,31 @@ public sealed class HostLinkDatabaseTests : IDisposable
 
         Assert.Equal([full, plain], (await Commands().LoadAsync(Token)).OrderBy(c => c.AcceptedAt));
 
-        var ended = full.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
+        var ended = full.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting, Now.AddMinutes(5));
         await Commands().SaveAsync(ended, Token);
 
         var reloaded = (await Commands().LoadAsync(Token)).OrderBy(c => c.AcceptedAt).ToArray();
         Assert.Equal([ended, plain], reloaded);
         Assert.True(reloaded[0].Ended);
         Assert.Equal(full.Request, reloaded[0].Request); // 同じコマンド ID の頼みと、中身を比べられる
+    }
+
+    [Fact]
+    public async Task 受けた頼みの覚えをコマンドIDで消せる()
+    {
+        HostCommand Plain(HostCommandId id) => new(
+            new HostWorkTransportRequest(id, W1, WorkAcceptor.Device(Fr1)),
+            new WorkNumber(12),
+            WorkAcceptor.Loader(Ld1),
+            new HostDispatch.Requested(new TransportId(7)),
+            new HostRequestAccepted(HostWaitingReason.NotWaiting),
+            Now);
+        await Commands().SaveAsync(Plain(C1), Token);
+        await Commands().SaveAsync(Plain(C2), Token);
+
+        await Commands().DeleteAsync([C1], Token);
+
+        Assert.Equal([C2], (await Commands().LoadAsync(Token)).Select(c => c.Request.Command));
     }
 
     [Fact]

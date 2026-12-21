@@ -43,27 +43,32 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
     /// <summary>もう終わったか（終わった、取りやめた。再起動で搬送が残らなかったものも）。終わった頼みは、今ある搬送に数えない。</summary>
     public bool Ended { get; init; }
 
+    /// <summary>進み具合を最後に変えた時刻（受けたときは、受けた時刻）。終わった頼みなら、終わった時刻（覚えを消す期間を、ここから数える）。</summary>
+    public DateTimeOffset ProgressAt { get; init; } = AcceptedAt;
+
     /// <summary>
     /// 進み具合を進める。もう終わった頼みと、同じ進み具合（待っているなら、同じわけ）は、変えずにこの記録をそのまま返す
     /// （同じ知らせが重なって届いても、遅れて届いても、結果が変わらない）。終わった・取りやめたで、終わりにする。
     /// </summary>
-    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting) =>
-        With(HostProgressRules.Advance(new HostProgress(Progress, Waiting, Ended), progress, waiting));
+    /// <param name="at">知らせを受けた時刻（進み具合を変えたら、<see cref="ProgressAt"/> にする）。</param>
+    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting, DateTimeOffset at) =>
+        With(HostProgressRules.Advance(new HostProgress(Progress, Waiting, Ended), progress, waiting), at);
 
     /// <summary>
     /// AGV を割り当てた。まだ積んでいない頼み（受けた、待っている）だけを進める。もう「AGV を割り当てた」より先へ進んだ頼み（積んだ、降ろした、中断した、終わった）と、
     /// 付け替えのあとに割り当て直された頼み（進み具合は「AGV を割り当てた」のまま）は、変えずにこの記録をそのまま返す（遅れて届いた知らせで、進み具合を戻さない）。
     /// </summary>
-    public HostCommand AssignAgv() => With(HostProgressRules.AssignAgv(new HostProgress(Progress, Waiting, Ended)));
+    public HostCommand AssignAgv(DateTimeOffset at) => With(HostProgressRules.AssignAgv(new HostProgress(Progress, Waiting, Ended)), at);
 
     /// <summary>決めた進み具合にする（変わらなければ、この記録をそのまま返す）。</summary>
-    private HostCommand With(HostProgress? next) => next is null
+    private HostCommand With(HostProgress? next, DateTimeOffset at) => next is null
         ? this
         : this with
         {
             Progress = next.Progress,
             Waiting = next.Waiting,
             Ended = next.Ended,
+            ProgressAt = at,
 
             // 待たせたまま終わった頼みは、配車へ頼まないまま終わった
             Dispatch = next.Ended && Dispatch is HostDispatch.Held ? HostDispatch.NotRequested : Dispatch,

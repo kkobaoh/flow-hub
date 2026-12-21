@@ -382,7 +382,7 @@ public class HostHoldRulesTests
         var held = Held("C-1", W1, Loader, Device(Fr1));
 
         var requested = held.Requested(new TransportId(3), holdsAcceptance: true);
-        var canceled = held.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting);
+        var canceled = held.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, Now);
 
         Assert.Equal(new HostDispatch.Requested(new TransportId(3)) { HoldsAcceptance = true }, requested.Dispatch);
         Assert.Equal(new HostDispatch.Requested(new TransportId(3)), requested.WithoutAcceptance().Dispatch);

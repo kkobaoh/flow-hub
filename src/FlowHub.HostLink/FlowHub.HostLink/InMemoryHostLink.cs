@@ -191,6 +191,8 @@ public static class InMemoryHostLink
         public Task<IReadOnlyList<HostDesignation>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<HostDesignation>>([]);
 
         public Task SaveAsync(HostDesignation designation, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>何も残さない、時間の実績の保存先（実績は、窓口がメモリーに持つ）。</summary>
@@ -217,6 +219,8 @@ public static class InMemoryHostLink
         public Task<IReadOnlyList<HostCommand>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<HostCommand>>([]);
 
         public Task SaveAsync(HostCommand command, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>何も残さない、受けた入れ物の頼みの保存先（頼みは、窓口がメモリーに持つ）。</summary>
@@ -225,6 +229,8 @@ public static class InMemoryHostLink
         public Task<IReadOnlyList<HostContainerCommand>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<HostContainerCommand>>([]);
 
         public Task SaveAsync(HostContainerCommand command, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>何も残さない、報告の帳面の保存先（報告は、帳面がメモリーに持つ）。</summary>

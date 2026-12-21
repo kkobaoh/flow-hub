@@ -32,6 +32,15 @@ internal sealed record HostDesignation(HostDesignationRequest Request, HostDesig
     /// <summary>入庫を待っているか（まだ当てていない）。</summary>
     public bool Pending => Status == HostDesignationStatus.AwaitingEntry;
 
+    /// <summary>今の様子にした時刻（受けたときは、受けた時刻）。使い終えた指定なら、使い終えた時刻（覚えを消す期間を、ここから数える。2026-12-21）。</summary>
+    public DateTimeOffset StatusAt { get; init; } = ReceivedAt;
+
+    /// <summary>使い終えた（当てた、上位が取り消した、入庫のときに当てられなかった）。</summary>
+    /// <exception cref="ArgumentException">入庫を待つ様子を渡したとき（使い終えていない）。</exception>
+    public HostDesignation Close(HostDesignationStatus status, DateTimeOffset at) => status == HostDesignationStatus.AwaitingEntry
+        ? throw new ArgumentException("入庫を待つ様子は、使い終えた様子ではありません。", nameof(status))
+        : this with { Status = status, StatusAt = at };
+
     /// <summary>受けたときに返した答え。</summary>
     public HostDesignationAccepted Answer => new(Answered);
 }

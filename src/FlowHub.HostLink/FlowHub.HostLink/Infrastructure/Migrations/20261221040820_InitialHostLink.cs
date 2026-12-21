@@ -38,6 +38,7 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     Progress = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
                     Waiting = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
                     Ended = table.Column<bool>(type: "boolean", nullable: false),
+                    ProgressAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     AcceptedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -66,6 +67,7 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     Progress = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
                     Waiting = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
                     Ended = table.Column<bool>(type: "boolean", nullable: false),
+                    ProgressAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     AcceptedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -85,7 +87,8 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     Priority = table.Column<int>(type: "integer", nullable: true),
                     Answered = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
                     Status = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
-                    ReceivedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    ReceivedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    StatusAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {

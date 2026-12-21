@@ -47,6 +47,9 @@ internal sealed class HostCommandRow
 
     public bool Ended { get; set; }
 
+    /// <summary>進み具合を最後に変えた時刻（UTC）。終わった頼みなら、終わった時刻（覚えを消す期間を、ここから数える。2026-12-21）。</summary>
+    public DateTimeOffset ProgressAt { get; set; }
+
     /// <summary>受けた時刻（UTC）。</summary>
     public DateTimeOffset AcceptedAt { get; set; }
 }
@@ -120,6 +123,9 @@ internal sealed class HostDesignationRow
 
     /// <summary>受けた時刻（UTC）。</summary>
     public DateTimeOffset ReceivedAt { get; set; }
+
+    /// <summary>今の様子にした時刻（UTC）。使い終えた指定なら、使い終えた時刻（覚えを消す期間を、ここから数える。2026-12-21）。</summary>
+    public DateTimeOffset StatusAt { get; set; }
 }
 
 /// <summary>前の起動のときの、ワークの搬送のモードの印（1行だけ。モードを変えて再起動したかを決めるため）。</summary>
@@ -247,6 +253,9 @@ internal sealed class HostContainerCommandRow
     public string Waiting { get; set; } = string.Empty;
 
     public bool Ended { get; set; }
+
+    /// <summary>進み具合を最後に変えた時刻（UTC）。終わった頼みなら、終わった時刻（覚えを消す期間を、ここから数える。2026-12-21）。</summary>
+    public DateTimeOffset ProgressAt { get; set; }
 
     /// <summary>受けた時刻（UTC）。</summary>
     public DateTimeOffset AcceptedAt { get; set; }

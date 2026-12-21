@@ -16,6 +16,9 @@ internal interface IHostContainerCommandRepository
 
     /// <summary>加えるか、同じコマンド ID の覚えを書き換える。</summary>
     Task SaveAsync(HostContainerCommand command, CancellationToken cancellationToken);
+
+    /// <summary>覚えを消す（終わってから決めた期間がたった頼み。2026-12-21）。</summary>
+    Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -106,15 +109,35 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
                     var loaded = command;
                     if (!command.Ended)
                     {
-                        loaded = command with { Progress = HostTransportProgress.Interrupted, Waiting = HostWaitingReason.NotWaiting, Ended = true };
+                        loaded = command with { Progress = HostTransportProgress.Interrupted, Waiting = HostWaitingReason.NotWaiting, Ended = true, ProgressAt = _timeProvider.GetUtcNow() };
                         await _repository.SaveAsync(loaded, cancellationToken).ConfigureAwait(false);
                         reports.Add(new HostContainerProgressReport(loaded.Request.Command, loaded.Request.Container, HostTransportProgress.Interrupted));
                     }
 
                     _commands[loaded.Request.Command] = loaded;
                 }
+
+                await ForgetEndedAsync(_timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             },
             cancellationToken);
+
+    /// <summary>
+    /// 終わってから決めた期間（<see cref="HostProgressRules.EndedRetention"/>）がたった頼みの覚えを消す（ロックの中で）。DB から消してから、手元から消す。
+    /// </summary>
+    private async Task ForgetEndedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var forgettable = _commands.Values.Where(c => HostProgressRules.IsForgettable(c.Ended, c.ProgressAt, now)).Select(c => c.Request.Command).ToArray();
+        if (forgettable.Length == 0)
+        {
+            return;
+        }
+
+        await _repository.DeleteAsync(forgettable, cancellationToken).ConfigureAwait(false);
+        foreach (var id in forgettable)
+        {
+            _commands.Remove(id);
+        }
+    }
 
     public async Task<HostRequestAnswer> RequestTransportAsync(HostContainerTransportRequest request, CancellationToken cancellationToken)
     {
@@ -124,6 +147,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
             async reports =>
             {
                 var now = _timeProvider.GetUtcNow();
+                await ForgetEndedAsync(now, cancellationToken).ConfigureAwait(false);
                 var record = _containers.Containers().FirstOrDefault(c => c.Id == request.Container);
                 var facts = new HostContainerTransportFacts(
                     _commands.GetValueOrDefault(request.Command),
@@ -221,7 +245,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
         var canceled = await _dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
         if (canceled == TransportCancelResult.Canceled)
         {
-            await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
 
         return HostEventReports.CancelResultOf(canceled);
@@ -269,23 +293,23 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
     // ---- 配車のイベント ----
 
     internal Task OnTransportAssignedAsync(TransportAssigned assigned, CancellationToken cancellationToken) =>
-        OnProgressAsync(assigned.Metadata, assigned.Requester, assigned.Transport, c => c.AssignAgv(), cancellationToken);
+        OnProgressAsync(assigned.Metadata, assigned.Requester, assigned.Transport, c => c.AssignAgv(_timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken) =>
-        OnProgressAsync(completed.Metadata, completed.Requester, completed.Transport, c => c.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting), cancellationToken);
+        OnProgressAsync(completed.Metadata, completed.Requester, completed.Transport, c => c.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken) =>
-        OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting), cancellationToken);
+        OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransportCanceledBeforeAssignmentAsync(TransportCanceledBeforeAssignment canceled, CancellationToken cancellationToken) =>
-        OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting), cancellationToken);
+        OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransportInterruptedAsync(TransportInterrupted interrupted, CancellationToken cancellationToken) =>
-        OnProgressAsync(interrupted.Metadata, interrupted.Requester, interrupted.Transport, c => c.Advance(HostTransportProgress.Interrupted, HostWaitingReason.NotWaiting), cancellationToken);
+        OnProgressAsync(interrupted.Metadata, interrupted.Requester, interrupted.Transport, c => c.Advance(HostTransportProgress.Interrupted, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransportUnassignableAsync(TransportUnassignable unassignable, CancellationToken cancellationToken) =>
         OnProgressAsync(
-            unassignable.Metadata, unassignable.Requester, unassignable.Transport, c => c.Advance(HostTransportProgress.Waiting, HostEventReports.WaitingOf(unassignable.Reason)), cancellationToken);
+            unassignable.Metadata, unassignable.Requester, unassignable.Transport, c => c.Advance(HostTransportProgress.Waiting, HostEventReports.WaitingOf(unassignable.Reason), _timeProvider.GetUtcNow()), cancellationToken);
 
     internal Task OnTransferOverdueAsync(TransferOverdue overdue, CancellationToken cancellationToken) =>
         overdue.Requester != HostLinkTransports.ConsumableRequester
@@ -330,7 +354,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
             {
                 if (HostEventReports.ProgressOf(changed.Before, changed.After) is var (transport, progress))
                 {
-                    await AdvanceLockedAsync(transport, c => c.Advance(progress, HostWaitingReason.NotWaiting), reports, cancellationToken).ConfigureAwait(false);
+                    await AdvanceLockedAsync(transport, c => c.Advance(progress, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), reports, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (HostEventReports.LocationChange(changed.Container, changed.Before, changed.After) is { } report)
@@ -369,7 +393,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
         // 取りやめは、ロックの外で頼む。取りやめられたら、ここで終わりにして報告する（受け渡しの途中などは、配車の知らせを待つ）
         if (await _dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false) == TransportCancelResult.Canceled)
         {
-            await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await LockedAsync(reports => AdvanceLockedAsync(transport, c => c.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow()), reports, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
     }
 

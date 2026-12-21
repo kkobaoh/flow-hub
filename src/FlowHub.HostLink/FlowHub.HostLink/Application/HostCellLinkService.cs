@@ -16,6 +16,9 @@ internal interface IHostDesignationRepository
 
     /// <summary>加えるか、同じコマンド ID の覚えを書き換える。</summary>
     Task SaveAsync(HostDesignation designation, CancellationToken cancellationToken);
+
+    /// <summary>覚えを消す（使い終えてから決めた期間がたった指定。2026-12-21）。</summary>
+    Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -133,6 +136,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                     _designations[designation.Request.Command] = designation;
                 }
 
+                await ForgetUsedAsync(_timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
                 RefreshPending();
             },
             cancellationToken).ConfigureAwait(false);
@@ -148,6 +152,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         await LockedAsync(
             async reports =>
             {
+                await ForgetUsedAsync(_timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
                 var decision = HostDesignationRules.Decide(request, FactsFor(request));
                 why = decision.Why;
                 switch (decision)
@@ -209,7 +214,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                         result = refused;
                         break;
                     case HostCancelDecision.DropRemembered { Designation: var pending }:
-                        await SaveAsync(pending with { Status = HostDesignationStatus.Canceled }, cancellationToken).ConfigureAwait(false);
+                        await SaveAsync(pending.Close(HostDesignationStatus.Canceled, _timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                         result = HostDesignationCancelResult.Canceled;
                         break;
                     case HostCancelDecision.Withdraw:
@@ -502,13 +507,13 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         switch (result)
         {
             case DesignationResult.Designated:
-                await SaveAsync(pending with { Status = HostDesignationStatus.Applied }, cancellationToken).ConfigureAwait(false);
+                await SaveAsync(pending.Close(HostDesignationStatus.Applied, _timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                 return new RememberedApplied();
             case DesignationResult.WorkNotFound:
                 return new RememberedKept();
             default:
                 var refusal = HostDesignationRules.RefusalOf(result);
-                await SaveAsync(pending with { Status = HostDesignationStatus.RefusedAtEntry }, cancellationToken).ConfigureAwait(false);
+                await SaveAsync(pending.Close(HostDesignationStatus.RefusedAtEntry, _timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                 return new RememberedRefused(refusal);
         }
     }
@@ -693,6 +698,25 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         var remembered = new HostDesignation(request, HostDesignationState.AwaitingEntry, HostDesignationStatus.AwaitingEntry, _timeProvider.GetUtcNow());
         await SaveAsync(remembered, cancellationToken).ConfigureAwait(false);
         return remembered.Answer;
+    }
+
+    /// <summary>
+    /// 使い終えてから決めた期間（<see cref="HostProgressRules.EndedRetention"/>）がたった指定の覚えを消す（ロックの中で）。DB から消してから、手元から消す。
+    /// 入庫を待っている指定は消さない。消したあとに同じコマンド ID が届いたら、新しい指定として判断する（docs/domain/host-link.md）。
+    /// </summary>
+    private async Task ForgetUsedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var forgettable = _designations.Values.Where(d => HostProgressRules.IsForgettable(!d.Pending, d.StatusAt, now)).Select(d => d.Request.Command).ToArray();
+        if (forgettable.Length == 0)
+        {
+            return;
+        }
+
+        await _repository.DeleteAsync(forgettable, cancellationToken).ConfigureAwait(false);
+        foreach (var id in forgettable)
+        {
+            _designations.Remove(id);
+        }
     }
 
     /// <summary>指定の覚えを、残してから、メモリーに入れる（ロックの中で）。</summary>

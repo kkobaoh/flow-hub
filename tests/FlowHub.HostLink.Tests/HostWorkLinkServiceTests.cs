@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Domain;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
@@ -603,6 +604,54 @@ public class HostWorkLinkServiceTests
         using var again = await HostLinkSite.RestartAsync(site, Token);
         await again.SettleAsync(Token);
         Assert.Single(again.Delivered, Progress(C1, HostTransportProgress.Interrupted));
+    }
+
+    [Fact]
+    public async Task 終わった頼みの覚えは終わってから30日で消し同じコマンドIDは新しい頼みとして受ける()
+    {
+        var first = await AcceptedAsync();
+        first.Dispose();
+        using var site = await HostLinkSite.RestartAsync(first, Token); // C-1 は中断で終わる（終わった時刻は、再起動した時刻）
+        await site.SettleAsync(Token);
+
+        site.Time.Advance(HostProgressRules.EndedRetention - TimeSpan.FromSeconds(1));
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        Assert.Empty(site.Dispatching.Orders); // まだ覚えている：前の答えを返し、運ばない
+
+        site.Time.Advance(TimeSpan.FromSeconds(1)); // ちょうど 30日
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        Assert.Single(site.Dispatching.Orders); // 消したので、新しい頼みとして運ぶ
+        Assert.Equal(site.Time.GetUtcNow(), site.Commands.Saved[C1].AcceptedAt);
+    }
+
+    [Fact]
+    public async Task 終わってから30日たった頼みの覚えはほかの頼みを受けるときにも起動のときにも消し終わっていない頼みは消さない()
+    {
+        var first = await AcceptedAsync();
+        first.Dispose();
+        using var site = await HostLinkSite.RestartAsync(first, Token); // C-1 は終わり
+        await site.SettleAsync(Token);
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(FromLoader(C2), Token)); // C-2 は終わっていない
+
+        site.Time.Advance(HostProgressRules.EndedRetention);
+        await site.Link.RequestTransportAsync(FromLoader(new HostCommandId("C-3")), Token); // 同じワークを運んでいるので断られるが、覚えは片付ける
+
+        Assert.Equal([C2], site.Commands.Saved.Keys);
+    }
+
+    [Fact]
+    public async Task 起動のときに終わってから30日たった頼みの覚えを消す()
+    {
+        var first = await AcceptedAsync();
+        first.Dispose();
+        var second = await HostLinkSite.RestartAsync(first, Token); // C-1 は終わり
+        await second.SettleAsync(Token);
+        second.Time.Advance(HostProgressRules.EndedRetention);
+        second.Dispose();
+
+        using var site = await HostLinkSite.RestartAsync(second, Token);
+
+        Assert.Empty(site.Commands.Saved);
     }
 
     [Fact]

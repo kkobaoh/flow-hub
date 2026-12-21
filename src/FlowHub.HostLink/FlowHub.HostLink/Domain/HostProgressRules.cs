@@ -14,6 +14,16 @@ internal sealed record HostProgress(HostTransportProgress Progress, HostWaitingR
 internal static class HostProgressRules
 {
     /// <summary>
+    /// 終わった頼みの覚え（コマンド ID ごと）を残す期間。終わってから、この期間がたったら消す（ちょうどで消す）。
+    /// 同じコマンド ID に前の答えを返すのは、上位の送り直しを捨てるためで、送り直しは数日のうちに起きるため（docs/domain/host-link.md。2026-12-16 に推奨で決定）。
+    /// </summary>
+    public static readonly TimeSpan EndedRetention = TimeSpan.FromDays(30);
+
+    /// <summary>覚えを消してよいか：終わっていて、終わってから <see cref="EndedRetention"/> がたった。終わっていない頼みは消さない。</summary>
+    /// <param name="endedAt">終わった時刻（終わった頼みの、進み具合を最後に変えた時刻）。</param>
+    public static bool IsForgettable(bool ended, DateTimeOffset endedAt, DateTimeOffset now) => ended && now - endedAt >= EndedRetention;
+
+    /// <summary>
     /// 進み具合を進める。もう終わった頼みと、同じ進み具合（待っているなら、同じわけ）は、変えずに null を返す
     /// （同じ知らせが重なって届いても、遅れて届いても、結果が変わらない）。終わった・取りやめたで、終わりにする。
     /// </summary>

@@ -94,6 +94,40 @@ public sealed class HostCellLinkServiceTests
     }
 
     [Fact]
+    public async Task 使い終えた指定の覚えは使い終えてから30日で消し同じコマンドIDは新しい指定として受ける()
+    {
+        using var site = await HostCellSite.CreateAsync(Token);
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token));
+        site.Time.Advance(TimeSpan.FromDays(100)); // 入庫を待っているあいだは、消さない
+        Assert.Equal(HostDesignationCancelResult.Canceled, await site.Link.CancelDesignationAsync(W1, Token)); // ここで使い終える
+
+        site.Time.Advance(HostProgressRules.EndedRetention - TimeSpan.FromSeconds(1));
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token)); // まだ覚えている：前の答えを返す
+        Assert.Equal(HostDesignationStatus.Canceled, site.Designations.Saved[D1].Status);
+        Assert.Empty(site.Link.PendingDesignations());
+
+        site.Time.Advance(TimeSpan.FromSeconds(1)); // ちょうど 30日
+        Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token));
+
+        Assert.Equal(HostDesignationStatus.AwaitingEntry, site.Designations.Saved[D1].Status); // 新しい指定として覚えた
+        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None)], site.Link.PendingDesignations());
+    }
+
+    [Fact]
+    public async Task 起動のときに使い終えてから30日たった指定の覚えを消す()
+    {
+        var before = await HostCellSite.CreateAsync(Token);
+        await before.Link.DesignateAsync(Designation(D1, W1), Token);
+        await before.Link.CancelDesignationAsync(W1, Token);
+        before.Time.Advance(HostProgressRules.EndedRetention);
+        before.Dispose();
+
+        using var site = await HostCellSite.RestartAsync(before, Token);
+
+        Assert.Empty(site.Designations.Saved);
+    }
+
+    [Fact]
     public async Task 入庫の前に覚えた指定は再起動しても残り入庫したら当たる()
     {
         var before = await HostCellSite.CreateAsync(Token);

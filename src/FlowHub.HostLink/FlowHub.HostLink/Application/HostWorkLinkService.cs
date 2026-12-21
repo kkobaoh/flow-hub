@@ -16,6 +16,9 @@ internal interface IHostCommandRepository
 
     /// <summary>加えるか、同じコマンド ID の覚えを書き換える。</summary>
     Task SaveAsync(HostCommand command, CancellationToken cancellationToken);
+
+    /// <summary>覚えを消す（終わってから決めた期間がたった頼み。2026-12-21）。</summary>
+    Task DeleteAsync(IReadOnlyCollection<HostCommandId> commands, CancellationToken cancellationToken);
 }
 
 /// <summary>装置とローダーの知らせの覚えを残す先（コネクテッド）。</summary>
@@ -248,6 +251,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                             Progress = HostTransportProgress.Interrupted,
                             Waiting = HostWaitingReason.NotWaiting,
                             Ended = true,
+                            ProgressAt = _timeProvider.GetUtcNow(),
                             Dispatch = command.Dispatch is HostDispatch.Requested ? command.WithoutAcceptance().Dispatch : HostDispatch.NotRequested,
                         };
                         await _repository.SaveAsync(loaded, cancellationToken).ConfigureAwait(false);
@@ -256,8 +260,29 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
                     _commands[loaded.Request.Command] = loaded;
                 }
+
+                await ForgetEndedAsync(_timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 終わってから決めた期間（<see cref="HostProgressRules.EndedRetention"/>）がたった頼みの覚えを消す（ロックの中で）。DB から消してから、手元から消す。
+    /// 消したあとに同じコマンド ID が届いたら、新しい頼みとして判断する（docs/domain/host-link.md「上位からの搬送の頼み」）。
+    /// </summary>
+    private async Task ForgetEndedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var forgettable = _commands.Values.Where(c => HostProgressRules.IsForgettable(c.Ended, c.ProgressAt, now)).Select(c => c.Request.Command).ToArray();
+        if (forgettable.Length == 0)
+        {
+            return;
+        }
+
+        await _repository.DeleteAsync(forgettable, cancellationToken).ConfigureAwait(false);
+        foreach (var id in forgettable)
+        {
+            _commands.Remove(id);
+        }
     }
 
     public async Task<HostRequestAnswer> RequestTransportAsync(HostWorkTransportRequest request, CancellationToken cancellationToken)
@@ -268,6 +293,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             async reports =>
             {
                 var now = _timeProvider.GetUtcNow();
+                await ForgetEndedAsync(now, cancellationToken).ConfigureAwait(false);
                 var record = _ledger.Works().FirstOrDefault(w => w.Id == request.Work);
                 var facts = new HostTransportFacts(
                     _commands.GetValueOrDefault(request.Command),
@@ -381,8 +407,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
                     // 待ちが解けたことは、進み具合「受けた」で報告する（運転が停止なら、停止で待っていると報告する）
                     var requested = _dispatching.IsRunning
-                        ? command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Accepted, HostWaitingReason.NotWaiting)
-                        : command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Waiting, HostWaitingReason.OperationStopped);
+                        ? command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Accepted, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow())
+                        : command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Waiting, HostWaitingReason.OperationStopped, _timeProvider.GetUtcNow());
                     await SaveOrCancelAsync(requested, transport, cancellationToken).ConfigureAwait(false);
                     Remember(requested);
                     switch (basis)
@@ -402,7 +428,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                         new HostTransportReleased(MetadataOf(requested), requested.Request.Command, requested.Request.Work, basis, why), CancellationToken.None).ConfigureAwait(false);
                     break;
                 case HostHoldDecision.Wait { Command: var command, Reason: var reason, Why: var why }:
-                    var waiting = command.Advance(HostTransportProgress.Waiting, reason);
+                    var waiting = command.Advance(HostTransportProgress.Waiting, reason, _timeProvider.GetUtcNow());
                     if (!ReferenceEquals(waiting, command))
                     {
                         await _repository.SaveAsync(waiting, cancellationToken).ConfigureAwait(false);
@@ -780,7 +806,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     internal Task OnTransportAssignedAsync(TransportAssigned assigned, CancellationToken cancellationToken) =>
         assigned.Requester != HostLinkTransports.WorkRequester
             ? Task.CompletedTask
-            : OnEventAsync(assigned.Metadata, reports => AdvanceLockedAsync(assigned.Transport, command => command.AssignAgv(), reports, cancellationToken), cancellationToken);
+            : OnEventAsync(assigned.Metadata, reports => AdvanceLockedAsync(assigned.Transport, command => command.AssignAgv(_timeProvider.GetUtcNow()), reports, cancellationToken), cancellationToken);
 
     internal Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken) =>
         OnProgressAsync(completed.Metadata, completed.Requester, completed.Transport, HostTransportProgress.Completed, HostWaitingReason.NotWaiting, cancellationToken);
@@ -1062,7 +1088,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// 上位の頼みでない搬送、もう終わった頼み、同じ進み具合なら、何もしない（<see cref="HostCommand.Advance"/>）。
     /// </summary>
     private Task AdvanceLockedAsync(TransportId transport, HostTransportProgress progress, HostWaitingReason waiting, List<HostReportContent> reports, CancellationToken cancellationToken) =>
-        AdvanceLockedAsync(transport, command => command.Advance(progress, waiting), reports, cancellationToken);
+        AdvanceLockedAsync(transport, command => command.Advance(progress, waiting, _timeProvider.GetUtcNow()), reports, cancellationToken);
 
     /// <summary>
     /// その搬送の頼みを、Domain の決まり（<paramref name="advance"/>）で進める（ロックの中で）。変わったら、残してから、報告に足す。変わらなければ、何もしない。
@@ -1102,7 +1128,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>待たせている頼みを、取りやめて終わりにする（ロックの中で）。残してから、取りやめたと報告する。</summary>
     private async Task EndHeldAsync(HostCommand held, List<HostReportContent> reports, CancellationToken cancellationToken)
     {
-        var canceled = held.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting);
+        var canceled = held.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, _timeProvider.GetUtcNow());
         await _repository.SaveAsync(canceled, cancellationToken).ConfigureAwait(false);
         Remember(canceled);
         reports.Add(new HostTransportProgressReport(canceled.Request.Command, HostTransportProgress.Canceled));

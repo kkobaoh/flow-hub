@@ -61,6 +61,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTimeOffset>("ProgressAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RequestedSourceKind")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -148,6 +151,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTimeOffset>("ProgressAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RequestedSourceKind")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -210,6 +216,9 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("StatusAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("WorkId")
                         .IsRequired()
