@@ -213,6 +213,8 @@ public sealed class ToolPlanningService(
         // AGV が積んだまま止まっているものを、ステーションの在庫より先に使う
         await PlanCarriedAsync(plateCarrier, now, cancellationToken).ConfigureAwait(false);
 
+        // 判断に要る装置ごとの様子は、1回で写す（装置ごとに消耗品の管理のロックを取り直さないため。R1。もと #89）
+        var snapshot = consumables.ReadPlanningSnapshot();
         var distances = new DistanceCache(dispatching);
         var shortages = new List<Shortage>();
         var recoveries = new List<Recovery>();
@@ -221,28 +223,28 @@ public sealed class ToolPlanningService(
         var noStation = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceSerialNumber, int>();
         var jams = new List<StockerJam>();
-        foreach (var device in consumables.Devices)
+        foreach (var view in snapshot.Devices)
         {
-            var needs = consumables.EvaluateDevice(device);
+            var (device, needs) = (view.Device, view.Needs);
             if (needs.StockerJammed)
             {
                 jams.Add(new StockerJam(device, [.. needs.Shortages.Where(s => s.Value > 0).OrderBy(s => s.Key.Value, StringComparer.Ordinal).Select(s => new LackingVariety(s.Key, s.Value))]));
             }
 
             freeSlots[device] = needs.FreeSlots - _pendingPicks.Where(p => p.Trip.Device == device).Sum(p => p.Trip.Cargo.Count);
-            shortages.AddRange(ShortagesOf(device, needs, now));
-            foreach (var item in needs.Recoveries.Where(item => CarriedByAgv(item.Kind)))
+            shortages.AddRange(ShortagesOf(view, snapshot, now));
+            foreach (var item in needs.Recoveries.Where(item => CarriedByAgv(item.Kind, snapshot)))
             {
                 recovering.Add(item.Consumable);
-                var load = LoadOf(item.Kind);
-                var handling = StationsHandlingAll([item.Kind]);
+                var load = LoadOf(item.Kind, snapshot);
+                var handling = StationsHandlingAll([item.Kind], snapshot);
                 if (handling.Count == 0)
                 {
                     noStation.Add(item.Consumable); // その種類を扱うステーションがないので、回収を頼まずに待つ（2026-12-10 に推奨で決定）
                     continue;
                 }
 
-                var station = await ReturnStationAsync(item.Consumable, handling, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
+                var station = await ReturnStationAsync(item.Consumable, handling, DistanceStart.FromPanel(view.Endpoint.Panel, load.Carriage.Carrier), snapshot, distances, cancellationToken).ConfigureAwait(false);
                 if (station is null)
                 {
                     unreturnable.Add(item.Consumable); // 返す先に行けないので、回収を頼まずに待つ
@@ -251,7 +253,7 @@ public sealed class ToolPlanningService(
                 {
                     recoveries.Add(new Recovery(device, item, _clock.RecoverySince(item.Consumable, now), load, station)
                     {
-                        Priority = TransportPriorities.OfRecovery(item, variety => consumables.PriorityOf(device, variety)),
+                        Priority = TransportPriorities.OfRecovery(item, view.PriorityOf),
                     });
                 }
             }
@@ -270,13 +272,14 @@ public sealed class ToolPlanningService(
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
         var supply = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, ConsumableKind Kind), int?>();
+        var deviceEndpoints = snapshot.Devices.ToDictionary(d => d.Device, d => d.Endpoint);
         foreach (var shortage in shortages)
         {
-            foreach (var station in consumables.StationsHandling(shortage.Load.Kind))
+            foreach (var station in snapshot.StationsHandling(shortage.Load.Kind))
             {
                 supply[(station, shortage.Device, shortage.Load.Kind)] = await distances.GetAsync(
-                    DistanceStart.FromPanel(consumables.StationEndpoint(station).Panel, shortage.Load.Carriage.Carrier),
-                    consumables.DeviceEndpoint(shortage.Device).Panel,
+                    DistanceStart.FromPanel(snapshot.StationEndpoint(station).Panel, shortage.Load.Carriage.Carrier),
+                    deviceEndpoints[shortage.Device].Panel,
                     cancellationToken).ConfigureAwait(false);
             }
         }
@@ -898,13 +901,14 @@ public sealed class ToolPlanningService(
                 continue;
             }
 
+            // 前の AGV のぶんの予約で変わるので、AGV ごとに写す
+            var snapshot = consumables.ReadPlanningSnapshot();
             var shortages = new List<Shortage>();
             var freeSlots = new Dictionary<DeviceSerialNumber, int>();
-            foreach (var device in consumables.Devices)
+            foreach (var view in snapshot.Devices)
             {
-                var needs = consumables.EvaluateDevice(device);
-                freeSlots[device] = needs.FreeSlots;
-                shortages.AddRange(ShortagesOf(device, needs, now));
+                freeSlots[view.Device] = view.Needs.FreeSlots;
+                shortages.AddRange(ShortagesOf(view, snapshot, now));
             }
 
             var decision = CarriedPlanner.Decide(carried, shortages, freeSlots);
@@ -914,7 +918,7 @@ public sealed class ToolPlanningService(
                 // そのうち、積んでいるものをいちばん多く出したステーション。同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近いところ。
                 // 運ぶのは積んでいる AGV なので、距離はその AGV で測る（消耗品の種類がわからなくても、キャリアの種類を推し量らない）
                 var kinds = consumables.KindsOf([.. carried.Select(c => c.Id)]).Distinct().ToArray();
-                var handling = StationsHandlingAll(kinds);
+                var handling = StationsHandlingAll(kinds, snapshot);
                 if (kinds.Length > 0 && handling.Count == 0)
                 {
                     // 積んでいる種類（1種類でも）をすべて扱うステーションがないので、積んだまま待つ（2026-12-10 に推奨で決定）
@@ -923,8 +927,9 @@ public sealed class ToolPlanningService(
                 }
 
                 var station = await CarriedReturnStationAsync(
-                    [.. carried.Select(c => consumables.OriginOf(c.Id))],
+                    [.. carried.Select(c => snapshot.OriginOf(c.Id))],
                     handling,
+                    snapshot,
                     DistanceStart.FromAgvHolding(loadedBy),
                     new DistanceCache(dispatching),
                     cancellationToken).ConfigureAwait(false);
@@ -935,7 +940,7 @@ public sealed class ToolPlanningService(
                     continue;
                 }
 
-                if (await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), CarriedDestination.Return), consumables.StationEndpoint(station.Station), now, cancellationToken).ConfigureAwait(false)
+                if (await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), CarriedDestination.Return), snapshot.StationEndpoint(station.Station), now, cancellationToken).ConfigureAwait(false)
                     is not AgvTransportRequestResult.Requested { Transport: var returned })
                 {
                     // どこで止まるかわからないと、配車が断った。積んだまま待つ（わかったら、次の判断で頼む）
@@ -958,7 +963,7 @@ public sealed class ToolPlanningService(
 
             consumables.ReserveForDelivery(deliver.Device, deliver.Picks);
             var trip = new CarriedTrip(loadedBy, deliver.Picks, new CarriedDestination.Deliver(deliver.Device, deliver.CargoRemains));
-            if (await RequestCarriedAsync(trip, consumables.DeviceEndpoint(deliver.Device), deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
+            if (await RequestCarriedAsync(trip, snapshot.Devices.Single(d => d.Device == deliver.Device).Endpoint, deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
             {
                 // どこで止まるかわからないと、配車が断った。届ける予約を戻して、積んだまま待つ（わかったら、次の判断で頼む）
                 consumables.ReleaseReservations(deliver.Picks);
@@ -1060,24 +1065,25 @@ public sealed class ToolPlanningService(
         return result;
     }
 
-    private Shortage[] ShortagesOf(DeviceSerialNumber device, DeviceNeeds needs, DateTimeOffset now)
+    private Shortage[] ShortagesOf(DevicePlanningView view, PlanningSnapshot snapshot, DateTimeOffset now)
     {
-        _clock.KeepShortages(device, needs.Shortages.Keys);
+        var device = view.Device;
+        _clock.KeepShortages(device, view.Needs.Shortages.Keys);
 
         // ステーションに出す消耗品を頼んでいる途中の往復のぶんは、もう手当てしたものとして引く
-        return PendingPicks.Remaining(device, needs.Shortages, _pendingPicks.Select(p => p.Trip))
-            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)))
+        return PendingPicks.Remaining(device, view.Needs.Shortages, _pendingPicks.Select(p => p.Trip))
+            .Where(pair => CarriedByAgv(snapshot.KindOf(pair.Key), snapshot))
             .Select(pair => new Shortage(
                 device,
                 pair.Key,
                 pair.Value,
                 _clock.ShortageSince(device, pair.Key, now),
-                LoadOf(consumables.KindOf(pair.Key))) { Priority = TransportPriorities.Of(consumables.PriorityOf(device, pair.Key)) })
+                LoadOf(snapshot.KindOf(pair.Key), snapshot)) { Priority = TransportPriorities.Of(view.PriorityOf(pair.Key)) })
             .ToArray();
     }
 
     /// <summary>専用 AGV 搬送の消耗品の種類か（プレート搬送は、プレートごと届ける）。</summary>
-    private bool CarriedByAgv(ConsumableKind kind) => Carriages.IsCarriedByAgv(consumables.SettingsOf(kind));
+    private static bool CarriedByAgv(ConsumableKind kind, PlanningSnapshot snapshot) => Carriages.IsCarriedByAgv(snapshot.SettingsOf(kind));
 
     /// <summary>
     /// その消耗品の種類を運ぶキャリアの種類。プレート搬送なら、プレートを運ぶキャリアの種類（決めていなければ null）。
@@ -1090,7 +1096,7 @@ public sealed class ToolPlanningService(
     };
 
     /// <summary>専用 AGV 搬送の消耗品の種類の、キャリアの設定。</summary>
-    private CarrierLoad LoadOf(ConsumableKind kind) => Carriages.LoadOf(consumables.SettingsOf(kind));
+    private static CarrierLoad LoadOf(ConsumableKind kind, PlanningSnapshot snapshot) => Carriages.LoadOf(snapshot.SettingsOf(kind));
 
     /// <summary>
     /// 要求を出す。消耗品を予約してから、配車に頼む。
@@ -1162,32 +1168,32 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// 返すものの消耗品の種類を、すべて扱うステーション（<see cref="StationChooser.HandlingAll"/>）。種類がわからなければ、どのステーションも候補にする。
     /// </summary>
-    private IReadOnlyList<StationSerialNumber> StationsHandlingAll(IReadOnlyCollection<ConsumableKind> kinds) =>
-        StationChooser.HandlingAll(kinds, consumables.Stations, consumables.StationsHandling);
+    private static IReadOnlyList<StationSerialNumber> StationsHandlingAll(IReadOnlyCollection<ConsumableKind> kinds, PlanningSnapshot snapshot) =>
+        StationChooser.HandlingAll(kinds, snapshot.Stations, snapshot.StationsHandling);
 
     /// <summary>
     /// 回収したものを返すステーション（<see cref="StationChooser.ReturnTo"/>）。候補は <paramref name="handling"/> のうちから選ぶ。
     /// </summary>
-    private async Task<StationChoice?> ReturnStationAsync(
-        ConsumableId consumable, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
+    private static async Task<StationChoice?> ReturnStationAsync(
+        ConsumableId consumable, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, PlanningSnapshot snapshot, DistanceCache distances, CancellationToken cancellationToken)
     {
         var distance = new Dictionary<StationSerialNumber, int?>();
         foreach (var station in handling)
         {
-            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
+            distance[station] = await distances.GetAsync(from, snapshot.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
         }
 
-        return StationChooser.ReturnTo(consumables.OriginOf(consumable), handling, station => distance.GetValueOrDefault(station));
+        return StationChooser.ReturnTo(snapshot.OriginOf(consumable), handling, station => distance.GetValueOrDefault(station));
     }
 
     /// <summary>積んだまま止まった AGV のものを返すステーションを選ぶ（<see cref="StationChooser.ReturnCarriedTo"/>）。</summary>
-    private async Task<StationChoice?> CarriedReturnStationAsync(
-        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
+    private static async Task<StationChoice?> CarriedReturnStationAsync(
+        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyList<StationSerialNumber> handling, PlanningSnapshot snapshot, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
     {
         var distance = new Dictionary<StationSerialNumber, int?>();
         foreach (var station in handling)
         {
-            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
+            distance[station] = await distances.GetAsync(from, snapshot.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
         }
 
         return StationChooser.ReturnCarriedTo(origins, handling, station => distance.GetValueOrDefault(station));

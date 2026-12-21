@@ -67,6 +67,9 @@ public interface IConsumablesPlanning
 
     DeviceNeeds EvaluateDevice(DeviceSerialNumber device);
 
+    /// <summary>1回の判断に要る様子を、1回で写す（装置ごとの不足と回収・受け渡し口・優先度、ステーション、種類と品種、消耗品を出したステーション）。</summary>
+    PlanningSnapshot ReadPlanningSnapshot();
+
     /// <summary>
     /// 出した要求がまだ要るかを判断するための様子を、1回で写す（運ぶもののぶんの予約を外して判断した不足と回収と、運ぶものの所在と品種。予約は元のまま）。
     /// 登録されていない消耗品があれば例外。

@@ -95,6 +95,33 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => state.Locked(() => state.Evaluate(device));
 
     /// <summary>
+    /// 搬送計画が1回の判断に要る様子を、1回のロックで写す（装置ごとの受け渡し口・不足と回収・優先度、ステーション、種類と品種、
+    /// ステーションの外にある消耗品を出したステーション）。装置ごとに何度もロックを取り直さないため（R1。もと #89）。
+    /// </summary>
+    public PlanningSnapshot ReadPlanningSnapshot() => state.Locked(() =>
+    {
+        var devices = state.Catalog.Devices.Keys
+            .Select(device => new DevicePlanningView(
+                device,
+                new TransferEndpoint(state.Layout(device).TransferPanel, Endpoints.Device(device)),
+                state.Evaluate(device),
+                state.Catalog.Settings.TryGetValue(device, out var setting)
+                    ? new Dictionary<VarietyId, DevicePriority>(setting.Priorities)
+                    : new Dictionary<VarietyId, DevicePriority>()))
+            .ToArray();
+        var origins = state.Ledger.Items
+            .Select(c => (c.Id, Station: state.Ledger.OriginOf(c.Id)))
+            .Where(o => o.Station is not null)
+            .ToDictionary(o => o.Id, o => o.Station!);
+        return new PlanningSnapshot(
+            devices,
+            [.. state.Catalog.Stations.Values],
+            new Dictionary<ConsumableKind, ConsumableKindSettings>(state.Catalog.Kinds),
+            state.Catalog.Varieties.ToDictionary(v => v.Key, v => v.Value.Kind),
+            origins);
+    });
+
+    /// <summary>
     /// 出した要求がまだ要るかを判断するための様子を、1回のロックで写す：運ぶもののぶんの予約を外して判断した装置の不足と回収と、
     /// 運ぶものの今の所在と品種。予約は元のとおりに戻す（そのあいだ、予約のない在庫はほかから見えない）。
     /// </summary>

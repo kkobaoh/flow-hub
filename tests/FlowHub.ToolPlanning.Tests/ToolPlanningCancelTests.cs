@@ -493,6 +493,38 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 判断に要る装置ごとの様子は1回で写し装置ごとに聞き直さない()
+    {
+        // 1回の判断で、消耗品の管理のロックを何十回も取り直さないため（R1。もと #89）。届ける・回収する・積んだままのものを返す、のどれもあるとき
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        Carried(f, "B-1", VarietyB);
+        await SetAsync(f, (VarietyA, 1));
+        var asked = new List<string>();
+        foreach (var name in new[]
+        {
+            nameof(IConsumablesPlanning.EvaluateDevice), nameof(IConsumablesPlanning.PriorityOf), nameof(IConsumablesPlanning.KindOf),
+            nameof(IConsumablesPlanning.SettingsOf), nameof(IConsumablesPlanning.StationsHandling), nameof(IConsumablesPlanning.OriginOf),
+            "get_" + nameof(IConsumablesPlanning.Devices), "get_" + nameof(IConsumablesPlanning.Stations),
+        })
+        {
+            f.Intercept.Override(name, _ =>
+            {
+                asked.Add(name);
+                throw new InvalidOperationException($"{name} を聞かない");
+            });
+        }
+
+        await CanceledAsync(f, Held, loaded: true); // 積んだまま止まったので、判断をやり直す
+
+        Assert.Empty(asked);
+        Assert.Single(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["A-1"]));
+        Assert.Single(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["Z-1"]));
+        Assert.Single(f.Dispatching.ActiveFromAgvOrders);
+    }
+
+    [Fact]
     public async Task まだ要るかの判断では予約を解いて付け直さず1回で写して判断する()
     {
         // 予約を解いてから付け直すまでのあいだに、予約のない在庫がほかから見えないように（R1。もと #57）

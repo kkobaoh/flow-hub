@@ -186,6 +186,52 @@ public class ConsumablesPlanningTests
     }
 
     [Fact]
+    public async Task 判断に要る様子を1回で写す()
+    {
+        // 装置ごとの受け渡し口・不足と回収・優先度、ステーション、種類と品種、回収するものを出したステーション（R1。もと #89）
+        var f = Setup();
+        AtStation(f, "C-1", VarietyA);
+        var z = InStocker(f, "C-Z", VarietyZ, 1);
+        await f.Service.SetStockerSettingAsync(
+            Device,
+            new Dictionary<VarietyId, int> { [VarietyA] = 2 },
+            new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) },
+            None);
+
+        var snapshot = f.Service.ReadPlanningSnapshot();
+
+        var device = Assert.Single(snapshot.Devices);
+        Assert.Equal(Device, device.Device);
+        Assert.Equal(f.Service.DeviceEndpoint(Device), device.Endpoint);
+        Assert.Equal(f.Service.EvaluateDevice(Device), device.Needs, new NeedsComparer());
+        Assert.Equal(DevicePriority.Rank(1), device.PriorityOf(VarietyA));
+        Assert.Equal(DevicePriority.Unranked, device.PriorityOf(VarietyB));
+        Assert.Equal([Station], snapshot.Stations);
+        Assert.Equal(f.Service.StationEndpoint(Station), snapshot.StationEndpoint(Station));
+        Assert.Equal([Station], snapshot.StationsHandling(ConsumableKind.GrinderWheel));
+        Assert.Empty(snapshot.StationsHandling(ConsumableKind.DicingBlade));
+        Assert.Equal(ConsumableKind.GrinderWheel, snapshot.KindOf(VarietyA));
+        Assert.Equal(f.Service.SettingsOf(ConsumableKind.GrinderWheel), snapshot.SettingsOf(ConsumableKind.GrinderWheel));
+        Assert.Equal(ConsumableOrigin.Unknown, snapshot.OriginOf(z));
+        Assert.Throws<InvalidOperationException>(() => snapshot.KindOf(new VarietyId("Q")));
+        Assert.Throws<InvalidOperationException>(() => snapshot.SettingsOf(ConsumableKind.DicingBlade));
+        Assert.Throws<InvalidOperationException>(() => snapshot.StationEndpoint(new StationSerialNumber("S9")));
+    }
+
+    /// <summary>判断の結果の比べ方（中のリストと辞書を、中身で比べる）。</summary>
+    private sealed class NeedsComparer : IEqualityComparer<DeviceNeeds>
+    {
+        public bool Equals(DeviceNeeds? x, DeviceNeeds? y) =>
+            x is not null && y is not null
+            && x.FreeSlots == y.FreeSlots
+            && x.StockerJammed == y.StockerJammed
+            && x.Shortages.OrderBy(s => s.Key.Value).SequenceEqual(y.Shortages.OrderBy(s => s.Key.Value))
+            && x.Recoveries.SequenceEqual(y.Recoveries);
+
+        public int GetHashCode(DeviceNeeds obj) => obj.FreeSlots;
+    }
+
+    [Fact]
     public async Task 要求のぶんの予約を外して判断し運ぶものの所在と品種と一緒に返して予約は元に戻す()
     {
         var f = Setup();
