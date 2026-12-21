@@ -7,6 +7,32 @@ using FlowHub.Works.Domain;
 namespace FlowHub.Works.Application;
 
 /// <summary>
+/// 受け渡しの窓口（<see cref="WorkTransferService"/>）が使う、ワークの記録の口（具体の <see cref="WorkLedger"/> に頼らないため。テストで「記録が断った」場面を作れる。R12。2026-12-21）。
+/// </summary>
+internal interface IWorkTransferLedger
+{
+    IReadOnlyList<WorkRecord> Works();
+
+    WorkTransferRefusal? CheckTransfer(WorkNumber work, TransportId transport, TransferSide side, WorkAcceptor partner, bool directedByHost, out WorkId? current);
+
+    DeviceDataName? DeviceDataFor(WorkNumber work, DeviceSerialNumber device, out WorkId? current);
+
+    WorkId? RemovedIdOf(WorkNumber work);
+
+    Task LoadedAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken);
+
+    Task UnloadedAsync(WorkNumber work, WorkAcceptor partner, CancellationToken cancellationToken);
+
+    Task InterruptTransferAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken);
+
+    Task MarkLostAsync(WorkNumber work, WorkLostReason reason, CancellationToken cancellationToken);
+
+    Task MarkProcessingAsync(WorkNumber work, DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    Task MarkProcessingNeedsCheckAsync(WorkNumber work, DeviceSerialNumber device, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// ワークの受け渡しの窓口（docs/domain/works.md「装置とのやり取り（ワーク）」）。配車の「許可がほしい」を受けて、装置かローダーにワークの ID つきの許可を出し、
 /// 完了を受けてワークの所在を変え（積んだら AGV の中、装置で降ろしたら装置の上で加工中、ローダーで降ろしたら出庫した）、配車に伝える。
 /// </summary>
@@ -16,7 +42,7 @@ namespace FlowHub.Works.Application;
 /// </remarks>
 public sealed class WorkTransferService : IWorkTransfers, IDisposable
 {
-    private readonly WorkLedger _ledger;
+    private readonly IWorkTransferLedger _ledger;
     private readonly ITransferDesk _desk;
     private readonly IWorkProcessingGateway _processing;
     private readonly IDispatchingService _dispatching;
@@ -33,7 +59,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>出し直している途中の加工のリクエスト（ワークごと。重なった出し直しは、これの終わりを待つ）。中で await しないので、lock で守る。</summary>
     private readonly Dictionary<WorkNumber, Task<ProcessingRetryResult>> _retrying = [];
 
-    internal WorkTransferService(WorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
+    internal WorkTransferService(IWorkTransferLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
         _ledger = ledger;
         _desk = desk;

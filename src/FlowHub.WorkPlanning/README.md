@@ -243,7 +243,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `WorkTransports.Requester` | 決まりごと | ワークの搬送の要求元（`works`。ワークの管理の `WorkTransportRequests.Requester` と同じ値） |
-| `WorkTransportRequested` | イベント | 搬送を頼んだ。何を頼んだか（`Decision`）と、そう選んだわけ（`Reason`）の文を持つ。組み立てがログに出す（画面では知らせない） |
+| `WorkTransportRequested` | イベント | 搬送を頼んだ。ワーク、搬送、搬送元と運ぶ先（`From`、`To`。受け渡す相手の参照）、そう選んだわけの値（距離 `DistanceMillimeters`、運ぶ先が知らせた時刻 `PulledAt`）を持つ。組み立てが文にしてログに出す（画面では知らせない） |
 | `WorkTransportWaiting` | イベント | 搬送を頼めずに待っている（待ち始めたときに1回）。わけは `WorkTransportWaitingReason`。組み立てが画面とログで知らせる |
 
 - ほかのコンテキストに見せる窓口のインターフェースと、ポートはありません。`WorkPlanningService` は、組み立てだけが使います。

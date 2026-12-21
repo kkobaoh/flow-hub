@@ -116,20 +116,15 @@ internal sealed partial class WorkSettingsService
     }
 
     /// <summary>レシピを変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
-    private async Task<RecipeSaveResult> ChangeRecipeAsync(
+    private Task<RecipeSaveResult> ChangeRecipeAsync(
         Func<WorkSettingsSnapshot, Task<(RecipeSaveResult Result, WorkSettingsSnapshot Next)>> change,
         CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var (result, next) = await change(_settings).ConfigureAwait(false);
-            _settings = next.Sorted();
-            return result;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+        => LockedAsync(
+            async () =>
+            {
+                var (result, next) = await change(_settings).ConfigureAwait(false);
+                _settings = next.Sorted();
+                return result;
+            },
+            cancellationToken);
 }

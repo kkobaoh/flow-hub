@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.ExceptionServices;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -104,8 +103,10 @@ public sealed class WorkPlanningService(
                     EventMetadata.Start($"transport:{transport}", timeProvider),
                     trip.Work,
                     transport,
-                    $"搬送 #{transport}：ワーク {trip.Work} を {TransferPartnerReference.DisplayName(m.From.Endpoint)} から {TransferPartnerReference.DisplayName(to.Endpoint)} へ",
-                    string.Create(CultureInfo.InvariantCulture, $"受け入れできる運ぶ先のうち一番近い（{trip.DistanceMillimeters} mm、{trip.PulledAt:yyyy-MM-dd HH:mm:ss} に受け入れできると知らせた）")));
+                    m.From.Endpoint,
+                    to.Endpoint,
+                    trip.DistanceMillimeters,
+                    trip.PulledAt));
             }
 
             // 待ち始めたときに1回だけ知らせる（わけが変わったら、また知らせる。待たなくなったら忘れる）。

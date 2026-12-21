@@ -47,6 +47,8 @@ public class WorkPlanningServiceTests
         Assert.Equal([new WorkReservation(W1, WorkAcceptor.Device(Fr1))], f.Ledger.Reservations());
         var requested = Assert.Single(f.Events.Published.OfType<WorkTransportRequested>());
         Assert.Equal((W1, id), (requested.Work, requested.Transport));
+        Assert.Equal(("loader:LD0001", "device:FR0001"), (requested.From, requested.To)); // 文ではなく値で運ぶ（文にするのは購読者。R12。2026-12-21）
+        Assert.True(requested.DistanceMillimeters > 0);
     }
 
     [Fact]

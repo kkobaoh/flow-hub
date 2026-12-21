@@ -150,6 +150,18 @@ public class WorkDomainRulesTests
     }
 
     [Fact]
+    public void 終わった工程の数はレシピの工程の数の範囲に限る()
+    {
+        var recipe = RecipeOf("FR0001|DC0001");
+        var designated = new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 2);
+
+        Assert.Equal(2, designated.CompletedSteps);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => designated with { CompletedSteps = 3 });
+    }
+
+    [Fact]
     public void 記録にないワークと指定を待っているワークの所在は直さない()
     {
         var awaiting = WorkAt("所在不明") with { Stage = new AwaitingDesignation() };

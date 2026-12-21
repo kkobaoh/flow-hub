@@ -1,3 +1,5 @@
+using System.Globalization;
+using FlowHub.Equipment.Contracts;
 using FlowHub.Identity.Contracts;
 using FlowHub.WorkPlanning.Contracts;
 using FlowHub.BuildingBlocks.Contracts;
@@ -14,7 +16,9 @@ internal sealed partial class WorkTransportRequestedLogger(ILogger<WorkTransport
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        Log(logger, integrationEvent.Decision, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        var decision = $"搬送 #{integrationEvent.Transport}：ワーク {integrationEvent.Work} を {TransferPartnerReference.DisplayName(integrationEvent.From)} から {TransferPartnerReference.DisplayName(integrationEvent.To)} へ";
+        var reason = string.Create(CultureInfo.InvariantCulture, $"受け入れできる運ぶ先のうち一番近い（{integrationEvent.DistanceMillimeters} mm、{integrationEvent.PulledAt:yyyy-MM-dd HH:mm:ss} に受け入れできると知らせた）");
+        Log(logger, decision, reason, m.EventId, m.CorrelationId, m.CausationId);
         return Task.CompletedTask;
     }
 

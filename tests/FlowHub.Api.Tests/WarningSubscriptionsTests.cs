@@ -429,11 +429,14 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ワークの搬送を頼んだことは選んだわけと一緒に情報としてログに残し画面では知らせない()
     {
-        var (logs, notices) = await PublishAllAsync(new WorkTransportRequested(EventMetadata.Start("transport:3", Time), new WorkId("W-1"), new TransportId(3), "搬送 #3：ワーク W-1 を LD0001 から FR0001 へ", "一番近い"));
+        var pulledAt = new DateTimeOffset(2026, 12, 21, 9, 30, 0, TimeSpan.Zero);
+        var (logs, notices) = await PublishAllAsync(new WorkTransportRequested(EventMetadata.Start("transport:3", Time), new WorkId("W-1"), new TransportId(3), "loader:LD0001", "device:FR0001", 1200, pulledAt));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
-        Assert.Contains("搬送 #3：ワーク W-1 を LD0001 から FR0001 へ", log.Message, StringComparison.Ordinal);
+        Assert.Contains("搬送 #3：ワーク W-1 を LD0001 から FR0001 へ", log.Message, StringComparison.Ordinal); // 文にするのは購読者
+        Assert.Contains("1200 mm", log.Message, StringComparison.Ordinal);
+        Assert.Contains("2026-12-21 09:30:00", log.Message, StringComparison.Ordinal);
         Assert.Empty(notices);
     }
 

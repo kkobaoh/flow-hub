@@ -126,44 +126,41 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     private volatile WorkSettingsSnapshot _settings = WorkSettingsSnapshot.Empty;
 
     /// <summary>残してある設定を読む（起動のとき）。</summary>
-    public async Task LoadAsync(CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var loaded = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
-
-            // ワークの設定のある装置を、使っている相手として付け直す。装置の登録になければ、起動を止める
-            List<string> missing = [];
-            foreach (var setting in loaded.Devices)
+    public Task LoadAsync(CancellationToken cancellationToken) =>
+        LockedAsync(
+            async () =>
             {
-                if (await devices.HoldAsync(setting.Device, Holder, cancellationToken).ConfigureAwait(false) == RegistrationResult.NotFound)
+                var loaded = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+
+                // ワークの設定のある装置を、使っている相手として付け直す。装置の登録になければ、起動を止める
+                List<string> missing = [];
+                foreach (var setting in loaded.Devices)
                 {
-                    missing.Add(setting.Device.Value);
+                    if (await devices.HoldAsync(setting.Device, Holder, cancellationToken).ConfigureAwait(false) == RegistrationResult.NotFound)
+                    {
+                        missing.Add(setting.Device.Value);
+                    }
                 }
-            }
 
-            if (missing.Count > 0)
-            {
-                throw new InvalidOperationException($"ワークの設定のある装置（{string.Join("、", missing)}）が、装置の登録（Equipment）にありません。");
-            }
+                if (missing.Count > 0)
+                {
+                    throw new InvalidOperationException($"ワークの設定のある装置（{string.Join("、", missing)}）が、装置の登録（Equipment）にありません。");
+                }
 
-            // 設定のあるローダーが登録になければ、起動を止める（登録にあって設定のないローダーは、一覧に「設定がない」と出す）
-            var missingLoaders = loaded.Loaders.Keys.Where(l => devices.Find(l) is not RegisteredLoader).Select(l => l.Value).Order(StringComparer.Ordinal).ToArray();
-            if (missingLoaders.Length > 0)
-            {
-                throw new InvalidOperationException($"ワークの設定のあるローダー（{string.Join("、", missingLoaders)}）が、ローダーの登録（Equipment）にありません。");
-            }
+                // 設定のあるローダーが登録になければ、起動を止める（登録にあって設定のないローダーは、一覧に「設定がない」と出す）
+                var missingLoaders = loaded.Loaders.Keys.Where(l => devices.Find(l) is not RegisteredLoader).Select(l => l.Value).Order(StringComparer.Ordinal).ToArray();
+                if (missingLoaders.Length > 0)
+                {
+                    throw new InvalidOperationException($"ワークの設定のあるローダー（{string.Join("、", missingLoaders)}）が、ローダーの登録（Equipment）にありません。");
+                }
 
-            // レシピで同じ工程に並んだ装置の組を、装置の登録に付け直す（DB には残さない）
-            await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(loaded.Recipes), cancellationToken).ConfigureAwait(false);
-            _settings = loaded;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+                // レシピで同じ工程に並んだ装置の組を、装置の登録に付け直す（DB には残さない）
+                await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(loaded.Recipes), cancellationToken).ConfigureAwait(false);
+                _settings = loaded;
+
+                return true;
+            },
+            cancellationToken);
 
     public IReadOnlyList<WorkSizeId> Sizes() => _settings.Sizes;
 

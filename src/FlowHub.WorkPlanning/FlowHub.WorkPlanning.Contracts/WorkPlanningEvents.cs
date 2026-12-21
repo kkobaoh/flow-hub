@@ -14,9 +14,12 @@ public static class WorkTransports
 /// <summary>
 /// ワークの搬送を頼んだ。どこから・どこへ、なぜそう選んだか（距離、運ぶ先が知らせた時刻）を残す（ログに出すだけで、画面では知らせない。基本の原則5）。
 /// </summary>
-/// <param name="Decision">何を頼んだか（搬送 #12：ワーク W-1 を LD0001 から FR0001 へ など）。</param>
-/// <param name="Reason">そう選んだわけ。</param>
-public sealed record WorkTransportRequested(EventMetadata Metadata, WorkId Work, TransportId Transport, string Decision, string Reason) : IIntegrationEvent;
+/// <param name="From">運ぶもとの受け渡しの相手（<c>loader:LD0001</c> など。文にするのは購読者）。</param>
+/// <param name="To">運ぶ先の受け渡しの相手。</param>
+/// <param name="DistanceMillimeters">運ぶもとから運ぶ先までの距離（選んだわけ。受け入れできる運ぶ先のうち一番近い）。</param>
+/// <param name="PulledAt">運ぶ先が、受け入れできると知らせた時刻（選んだわけ）。</param>
+public sealed record WorkTransportRequested(
+    EventMetadata Metadata, WorkId Work, TransportId Transport, string From, string To, int DistanceMillimeters, DateTimeOffset PulledAt) : IIntegrationEvent;
 
 /// <summary>ワークの搬送を頼めずに待っている（待ち始めたときに1回。基本の原則5）。</summary>
 public sealed record WorkTransportWaiting(EventMetadata Metadata, WorkId Work, WorkTransportWaitingReason Reason) : IIntegrationEvent;

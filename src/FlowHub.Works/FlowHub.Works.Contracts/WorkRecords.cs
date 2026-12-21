@@ -272,8 +272,24 @@ public sealed record AwaitingDesignation : WorkStage
 }
 
 /// <summary>指定が済んだ。レシピは入庫のときに写したもの（あとで直しても変わらない）。</summary>
-/// <param name="CompletedSteps">終わった工程の数（0 なら、最初の工程へ運ぶのを待っている）。</param>
-public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage;
+/// <param name="CompletedSteps">終わった工程の数（0 なら、最初の工程へ運ぶのを待っている）。0 からレシピの工程の数までに限る。</param>
+public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage
+{
+    /// <summary>終わった工程の数。<c>with</c> で変えるときも、範囲を確かめる。</summary>
+    public int CompletedSteps
+    {
+        get;
+        init => field = InRange(value, Recipe);
+    } = InRange(CompletedSteps, Recipe);
+
+    private static int InRange(int completedSteps, Recipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        ArgumentOutOfRangeException.ThrowIfNegative(completedSteps);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(completedSteps, recipe.Steps.Count);
+        return completedSteps;
+    }
+}
 
 /// <summary>
 /// ワークの入庫のもと（このシステムが、そのワークを初めて知ったところ）。ローダーに入庫したか、上位が「この装置の上にある」と知らせたか
