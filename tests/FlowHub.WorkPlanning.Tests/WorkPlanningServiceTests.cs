@@ -107,6 +107,27 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
+    public async Task 判断のあいだも画面は頼んだ搬送の一覧をロックで待たずに読める()
+    {
+        // 判断は、配車の答えを待つあいだもロックを持つので、画面の読みは写しから返す（R17。もと #94）
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.CreateRoot($"transport:{id}", f.Time), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
+        IReadOnlyDictionary<TransportId, WorkNumber>? seen = null;
+        f.Dispatching.BeforeEstimate = async () => seen = await Task.Run(f.Service.ActiveTrips, Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
+
+        await f.Service.ReplanAsync(Token);
+
+        Assert.NotNull(seen);
+        Assert.Empty(seen);
+        Assert.Equal(2, f.Dispatching.Orders.Count);
+        Assert.Single(f.Service.ActiveTrips());
+    }
+
+    [Fact]
     public async Task 距離はまとめて配車に頼む()
     {
         // 1件ずつ頼むと、そのたびに配車のロックを取るので、まとめて1回で頼む（R17。もと #94）

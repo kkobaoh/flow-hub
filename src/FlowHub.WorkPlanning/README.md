@@ -223,7 +223,7 @@ classDiagram
 
 | 型 | 場所 | 役割 |
 |---|---|---|
-| `WorkPlanningService` | `Application/WorkPlanningService.cs` | 窓口。`ReplanAsync`（選び直して頼む）、`OnTransportCanceledAsync`（頼んだ搬送の記録を消す。積む前の取りやめなら予約も解く）、`OnTransportCompletedAsync`（頼んだ搬送の記録を消す）、`OnWorkRemovedAsync`（積む前の搬送を取りやめる）、`ActiveTrips`（頼んだ搬送とワーク） |
+| `WorkPlanningService` | `Application/WorkPlanningService.cs` | 窓口。`ReplanAsync`（選び直して頼む）、`OnTransportCanceledAsync`（頼んだ搬送の記録を消す。積む前の取りやめなら予約も解く）、`OnTransportCompletedAsync`（頼んだ搬送の記録を消す）、`OnWorkRemovedAsync`（積む前の搬送を取りやめる）、`ActiveTrips`（頼んだ搬送とワーク。ロックで待たずに、変えたときに置き直す写しを返す。距離は配車の `EstimateDistancesAsync` でまとめて1回で頼む。2026-12-21。R17） |
 | `WorkPlanningSubscriptions` | `Application/Subscriptions.cs` | 購読の登録 |
 | `WorkReplanner` | `Domain/WorkReplanner.cs` | 選び直しの判断の純粋な関数。`Prepare`（運べるかの仕分け、見積もる距離）、`Decide`（選んだ搬送と待つわけ）、`ToNotice`（前に知らせた待つわけとの差分） |
 | `WorkTripPlanner` | `Domain/WorkTripPlanner.cs` | 運ぶ先と運ぶワークを選ぶ純粋な関数（`Plan`）。入力は `WaitingWork` と `DestinationPull`、出力は `WorkTripPlan` |

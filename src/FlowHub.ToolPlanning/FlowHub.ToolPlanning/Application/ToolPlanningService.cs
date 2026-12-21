@@ -25,6 +25,15 @@ public sealed class ToolPlanningService(
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    /// <summary>
+    /// 出した搬送の要求の写し（画面が読む。ロックを外すたびに置き直す）。判断は配車の答えを待つあいだもロックを持つので、
+    /// 画面はロックで待たずに写しを読む（R17。もと #94）。
+    /// </summary>
+    private TripsView _tripsView = new([], []);
+
+    /// <summary>出した搬送の要求の写し（要求と、プレートを届ける搬送）。</summary>
+    private sealed record TripsView(IReadOnlyList<TripSummary> Trips, IReadOnlyList<(TransportId Transport, PlateRequestId Plate)> Plates);
+
     /// <summary>不足と回収が始まった時刻の覚え（必要時刻のもと）。</summary>
     private readonly NeedClock _clock = new();
 
@@ -49,24 +58,22 @@ public sealed class ToolPlanningService(
 
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>出した搬送の要求の写しを置き直してから、ロックを外す（ロックの中で呼ぶ）。</summary>
+    private void ReleaseGate()
+    {
+        Volatile.Write(ref _tripsView, new TripsView(_trips.Summaries(), _trips.PlateTrips));
+        _gate.Release();
+    }
+
     /// <summary>
     /// 出した搬送の要求のうち、まだ完了も取りやめもしていないものの中身（搬送の番号ごと。画面の搬送の一覧に出す）。
     /// </summary>
-    /// <remarks>要求を写してからロックを外し、そのあとで消耗品の管理に品種を聞く（ロックの中からほかの集約を呼ばないため）。</remarks>
+    /// <remarks>
+    /// ロックで待たず、最後にロックを外したときの要求の写しを使う（判断の途中の様子は見せない）。品種は、そのあとで消耗品の管理に聞く。
+    /// </remarks>
     public IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports()
     {
-        _gate.Wait();
-        IReadOnlyList<TripSummary> trips;
-        IReadOnlyList<(TransportId Transport, PlateRequestId Plate)> plates;
-        try
-        {
-            trips = _trips.Summaries();
-            plates = _trips.PlateTrips;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        var (trips, plates) = Volatile.Read(ref _tripsView);
 
         // もう記録にない消耗品も、品種のわからないものとして数える
         var descriptions = trips.ToDictionary(
@@ -694,7 +701,7 @@ public sealed class ToolPlanningService(
             }
             finally
             {
-                _gate.Release();
+                ReleaseGate();
             }
         }
         catch
@@ -737,7 +744,7 @@ public sealed class ToolPlanningService(
                 }
                 finally
                 {
-                    _gate.Release();
+                    ReleaseGate();
                 }
             }
         }
@@ -758,7 +765,7 @@ public sealed class ToolPlanningService(
 
         await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         _pendingPicks.RemoveAll(picks.Contains);
-        _gate.Release();
+        ReleaseGate();
     }
 
     /// <summary>
@@ -810,7 +817,7 @@ public sealed class ToolPlanningService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 

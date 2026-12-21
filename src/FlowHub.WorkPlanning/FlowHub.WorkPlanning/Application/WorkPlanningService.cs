@@ -32,6 +32,11 @@ public sealed class WorkPlanningService(
     /// </summary>
     private readonly Dictionary<TransportId, WorkNumber> _trips = [];
 
+    /// <summary>
+    /// <see cref="_trips"/> の写し（画面が読む。変えるたびに置き直す）。判断は配車の答えを待つあいだもロックを持つので、画面はロックで待たずに写しを読む（R17。もと #94）。
+    /// </summary>
+    private IReadOnlyDictionary<TransportId, WorkNumber> _tripsView = new Dictionary<TransportId, WorkNumber>();
+
     /// <summary>取りやめを頼んで、まだ頼んだ搬送の記録に残っている搬送（同じ取りやめを重ねて頼まない）。</summary>
     private readonly HashSet<TransportId> _cancelRequested = [];
 
@@ -109,6 +114,7 @@ public sealed class WorkPlanningService(
                 }
 
                 _trips[transport] = number;
+                PublishTrips();
                 events.Add(new WorkTransportRequested(
                     EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), timeProvider),
                     trip.Work,
@@ -288,8 +294,17 @@ public sealed class WorkPlanningService(
     private WorkNumber? ForgetTrip(TransportId transport)
     {
         _cancelRequested.Remove(transport);
-        return _trips.Remove(transport, out var work) ? work : null;
+        if (!_trips.Remove(transport, out var work))
+        {
+            return null;
+        }
+
+        PublishTrips();
+        return work;
     }
+
+    /// <summary>頼んだ搬送の記録の写しを置き直す（ロックの中で、記録を変えたあとに呼ぶ）。</summary>
+    private void PublishTrips() => Volatile.Write(ref _tripsView, new Dictionary<TransportId, WorkNumber>(_trips));
 
     /// <summary>ロックを取って、状態を変える（通信はしない）。</summary>
     private async Task LockedAsync(Action change)
@@ -305,19 +320,11 @@ public sealed class WorkPlanningService(
         }
     }
 
-    /// <summary>頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワークの変わらない内部の番号）。</summary>
-    public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips()
-    {
-        _gate.Wait();
-        try
-        {
-            return new Dictionary<TransportId, WorkNumber>(_trips);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    /// <summary>
+    /// 頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワークの変わらない内部の番号）。
+    /// ロックで待たず、最後に変えたときの写しを返す（判断の途中で頼んだものは、頼んだ時点で入る）。
+    /// </summary>
+    public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => Volatile.Read(ref _tripsView);
 
     /// <summary>受け入れる相手の、受け渡しをする場所（登録になければ null）。</summary>
     private TransferPlace? PlaceOf(WorkAcceptor acceptor) => DestinationKind.Of(acceptor).PlaceIn(equipment);

@@ -82,6 +82,27 @@ public class ToolPlanningStationChoiceTests
     }
 
     [Fact]
+    public async Task 判断のあいだも画面は搬送の一覧をロックで待たずに読める()
+    {
+        // 判断は、配車の答えを待つあいだもロックを持つので、画面の読みは写しから返す（R17。もと #94）
+        var f = Setup();
+        At(f, "A-1", S1);
+        await SetAsync(f, 1);
+        await f.Planning.ReplanAsync(None);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        IReadOnlyDictionary<TransportId, FlowHub.ToolPlanning.Contracts.TransportDescription>? seen = null;
+        f.Dispatching.BeforeEstimate = async () => seen = await Task.Run(f.Planning.DescribeTransports, None).WaitAsync(TimeSpan.FromSeconds(5), None);
+        At(f, "A-2", S2);
+        await SetAsync(f, 2);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.NotNull(seen);
+        Assert.Equal([id], seen.Keys); // 判断の前の様子
+        Assert.Equal(2, f.Planning.DescribeTransports().Count);
+    }
+
+    [Fact]
     public async Task 届ける元と返す先の距離はまとめて配車に頼む()
     {
         // 1件ずつ頼むと、そのたびに配車のロックを取るので、まとめて1回で頼む（R17。もと #94）

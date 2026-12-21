@@ -32,10 +32,14 @@ internal sealed class FakeDispatching : IDispatchingService
         return Task.FromResult(DistanceOf(from, destination));
     }
 
-    public Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)
+    /// <summary>距離を見積もる前にすること（見積もっているあいだ、搬送計画はロックを持っている）。</summary>
+    public Func<Task> BeforeEstimate { get; set; } = () => Task.CompletedTask;
+
+    public async Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)
     {
         DistanceBatches.Add(queries.Count);
-        return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(q => DistanceOf(q.From, q.To))]);
+        await BeforeEstimate();
+        return [.. queries.Select(q => DistanceOf(q.From, q.To))];
     }
 
     private TravelDistance DistanceOf(DistanceStart from, PanelId destination)
