@@ -20,10 +20,10 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
         var session = UserLoginEndpoints.ReadTicket(Context.User);
         if (session is null) { Context.Abort(); return; }
         connections.Active[Context.ConnectionId] = new ScreenConnection(session, Context);
+        var account = await users.GetCurrentAccountAsync(session, Context.ConnectionAborted).ConfigureAwait(false);
+        if (account is null) { Context.Abort(); return; }
         foreach (var message in feed.Current())
         {
-            var account = await users.GetCurrentAccountAsync(session, Context.ConnectionAborted).ConfigureAwait(false);
-            if (account is null) { Context.Abort(); return; }
             if (ScreenAccess.Project(message, account.Permissions) is { } payload)
                 await Clients.Caller.SendAsync(message.Method, payload, Context.ConnectionAborted).ConfigureAwait(false);
         }

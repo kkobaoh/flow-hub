@@ -50,4 +50,29 @@ public class TrafficMapTests
         Assert.True(Reaches(after, "C"));
         Assert.False(Reaches(after, "B"));
     }
+
+    [Fact]
+    public void 計画用のマップと特殊消耗品受け渡しパネルの一覧はマップの版ごとに1回だけ作る()
+    {
+        var store = TrafficFactory.MapOf(Corridor("B").Panels, Corridor("B").Connections);
+        var map = new TrafficMap(store);
+
+        var planning = map.PlanningMap();
+        var headings = map.SpecialPanelHeadings();
+        var special = map.SpecialTransferPanels();
+
+        Assert.Same(planning, map.PlanningMap());
+        Assert.Same(headings, map.SpecialPanelHeadings());
+        Assert.Same(special, map.SpecialTransferPanels());
+        Assert.Equal(["A", "B"], planning.Nodes.Select(n => n.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(45, headings["B"]);
+        Assert.Equal(["B"], special);
+
+        store.Publish(Corridor("C"));
+
+        Assert.NotSame(planning, map.PlanningMap());
+        Assert.Equal(["A", "C"], map.PlanningMap().Nodes.Select(n => n.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["C"], map.SpecialTransferPanels());
+        Assert.Equal(45, map.SpecialPanelHeadings()["C"]);
+    }
 }

@@ -63,7 +63,7 @@ internal sealed class FleetPlanning(
         // 初めて AGV を登録するまでは、経路もパネルを通る順番もない。
         if (_passingGate is null) return;
 
-        var planningMap = PlanningMapFactory.FromMap(map.Current);
+        var planningMap = map.PlanningMap();
         var specialPanels = map.SpecialPanelHeadings();
         var obstacles = new List<PlanningObstacle>();
         var participants = new List<AgvEntry>();
@@ -140,7 +140,7 @@ internal sealed class FleetPlanning(
 
         var obstacles = others.Where(e => e.IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
         var fixedAgents = others.Where(e => !e.IsFixedInPlan).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
-        var request = new PlanningRequest(PlanningMapFactory.FromMap(map.Current), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, options.Horizon);
+        var request = new PlanningRequest(map.PlanningMap(), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, options.Horizon);
         var result = fleetPlanner.Plan(request);
         var plan = result.Plans.Single(p => p.AgentId == agent.Id);
         if (plan.Status != PlanStatus.Planned)

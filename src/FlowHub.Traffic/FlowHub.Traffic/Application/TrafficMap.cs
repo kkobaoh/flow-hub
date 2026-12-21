@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.PathPlanning.Contracts;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Domain;
 
@@ -11,13 +12,32 @@ namespace FlowHub.Traffic.Application;
 /// </summary>
 internal sealed class TrafficMap(IMapStore mapStore)
 {
-    /// <summary>充電ピンのあるパネルを集めたマップの版と、その ID。</summary>
-    private (MapSnapshot? Map, HashSet<string> Panels) _chargingPins = (null, []);
+    /// <summary>
+    /// マップの版ごとに1回だけ作って持つもの（どれも、作ったあとは変わらない。入れ替えは参照の1回の書き込み）：
+    /// 経路のグラフ（特殊消耗品受け渡しパネルを走れる AGV・走れない AGV）、全台の計画用のマップ、特殊消耗品受け渡しパネルとその角度、充電ピンのあるパネル。
+    /// </summary>
+    private sealed record Derived(
+        MapSnapshot Map,
+        RouteGraph WithSpecial,
+        RouteGraph WithoutSpecial,
+        PlanningMap Planning,
+        IReadOnlyDictionary<string, int> SpecialHeadings,
+        IReadOnlySet<string> SpecialPanels,
+        IReadOnlySet<string> ChargingPins)
+    {
+        public static Derived Of(MapSnapshot map) => new(
+            map,
+            RouteGraphFactory.FromMap(map, canTravelSpecialTransfer: true),
+            RouteGraphFactory.FromMap(map, canTravelSpecialTransfer: false),
+            PlanningMapFactory.FromMap(map),
+            map.Panels
+                .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is LoweringHeadingAt)
+                .ToDictionary(panel => panel.Id.Value, panel => ((LoweringHeadingAt)panel.CarrierLoweringHeading).Heading.Degrees),
+            map.Panels.Where(panel => panel.Type == PanelType.SpecialTransfer).Select(panel => panel.Id.Value).ToHashSet(),
+            map.Panels.Where(panel => panel.HasChargingPin).Select(panel => panel.Id.Value).ToHashSet());
+    }
 
-    /// <summary>経路のグラフを作ったマップの版と、特殊消耗品受け渡しパネルを走れる AGV・走れない AGV のグラフ（入れ替えは参照の1回の書き込み）。</summary>
-    private sealed record RouteGraphs(MapSnapshot Map, RouteGraph WithSpecial, RouteGraph WithoutSpecial);
-
-    private RouteGraphs? _routeGraphs;
+    private Derived? _derived;
 
     /// <summary>今のマップ。</summary>
     /// <exception cref="InvalidOperationException">マップがまだ公開されていないとき。</exception>
@@ -25,33 +45,22 @@ internal sealed class TrafficMap(IMapStore mapStore)
         mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
     /// <summary>
-    /// 今のマップの、経路のグラフ（移動コストの見積もりや、1台の経路に使う）。見積もりのたびに作り直すと重いので、マップの版ごとに1回だけ作って持つ
-    /// （グラフは、作ったあとは変わらない）。
+    /// 今のマップの、経路のグラフ（移動コストの見積もりや、1台の経路に使う）。見積もりのたびに作り直すと重いので、マップの版ごとに1回だけ作って持つ。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。走れなければ、そのパネルを取り除いたグラフ。</param>
     /// <exception cref="InvalidOperationException">マップがまだ公開されていないとき。</exception>
-    public RouteGraph RouteGraphFor(bool canTravelSpecialTransfer)
-    {
-        var map = Current;
-        var graphs = _routeGraphs;
-        if (graphs is null || !ReferenceEquals(graphs.Map, map))
-        {
-            graphs = new RouteGraphs(map, RouteGraphFactory.FromMap(map, canTravelSpecialTransfer: true), RouteGraphFactory.FromMap(map, canTravelSpecialTransfer: false));
-            _routeGraphs = graphs;
-        }
+    public RouteGraph RouteGraphFor(bool canTravelSpecialTransfer) =>
+        canTravelSpecialTransfer ? DerivedOf(Current).WithSpecial : DerivedOf(Current).WithoutSpecial;
 
-        return canTravelSpecialTransfer ? graphs.WithSpecial : graphs.WithoutSpecial;
-    }
+    /// <summary>今のマップの、全台の経路の計画に渡すマップ（マップの版ごとに1回だけ作る）。</summary>
+    /// <exception cref="InvalidOperationException">マップがまだ公開されていないとき。</exception>
+    public PlanningMap PlanningMap() => DerivedOf(Current).Planning;
 
     /// <summary>特殊消耗品受け渡しパネルと、そのキャリアを下ろす角度。</summary>
-    public Dictionary<string, int> SpecialPanelHeadings() =>
-        Current.Panels
-            .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is LoweringHeadingAt)
-            .ToDictionary(panel => panel.Id.Value, panel => ((LoweringHeadingAt)panel.CarrierLoweringHeading).Heading.Degrees);
+    public IReadOnlyDictionary<string, int> SpecialPanelHeadings() => DerivedOf(Current).SpecialHeadings;
 
     /// <summary>特殊消耗品受け渡しパネル（走れない AGV が入れないノード）。</summary>
-    public HashSet<string> SpecialTransferPanels() =>
-        Current.Panels.Where(panel => panel.Type == PanelType.SpecialTransfer).Select(panel => panel.Id.Value).ToHashSet();
+    public IReadOnlySet<string> SpecialTransferPanels() => DerivedOf(Current).SpecialPanels;
 
     /// <summary>予約されている充電ポート（充電ピンのあるパネル）。マップがまだ公開されていなければ空。</summary>
     public HashSet<PanelId> ReservedChargingPorts(PanelReservations reservations) =>
@@ -64,18 +73,19 @@ internal sealed class TrafficMap(IMapStore mapStore)
     /// 充電ピンのあるパネルか。マップがまだ公開されていなければ false。
     /// 後始末のたびに全台で引くので、充電ピンのあるパネルは、マップの版ごとに1回だけ集める。
     /// </summary>
-    public bool HasChargingPin(string panel)
+    public bool HasChargingPin(string panel) =>
+        mapStore.Current is PublishedMap { Snapshot: var map } && DerivedOf(map).ChargingPins.Contains(panel);
+
+    /// <summary>その版から引いたもの。版が変わっていたら作り直す。</summary>
+    private Derived DerivedOf(MapSnapshot map)
     {
-        if (mapStore.Current is not PublishedMap { Snapshot: var map })
+        var derived = _derived;
+        if (derived is null || !ReferenceEquals(derived.Map, map))
         {
-            return false;
+            derived = Derived.Of(map);
+            _derived = derived;
         }
 
-        if (!ReferenceEquals(_chargingPins.Map, map))
-        {
-            _chargingPins = (map, map.Panels.Where(p => p.HasChargingPin).Select(p => p.Id.Value).ToHashSet());
-        }
-
-        return _chargingPins.Panels.Contains(panel);
+        return derived;
     }
 }

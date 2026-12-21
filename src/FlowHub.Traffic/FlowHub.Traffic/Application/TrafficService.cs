@@ -1315,7 +1315,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     }
 
     /// <summary>特殊消耗品受け渡しパネルと、そのキャリアを下ろす角度。</summary>
-    private Dictionary<string, int> SpecialPanelHeadings() => _map.SpecialPanelHeadings();
+    private IReadOnlyDictionary<string, int> SpecialPanelHeadings() => _map.SpecialPanelHeadings();
 
     /// <summary>予約されている充電ポート（充電ピンのあるパネル）。</summary>
     private HashSet<PanelId> ReservedChargingPorts() => _map.ReservedChargingPorts(_reservations);
