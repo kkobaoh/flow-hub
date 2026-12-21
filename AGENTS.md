@@ -19,6 +19,7 @@
 | [docs/architecture.md](docs/architecture.md) | 構成のくわしい決まり（コンテキストの責務、依存の図、ルール、コンテキストの間のやり取り、DB、ディレクトリとビルド）。プロジェクトや依存、公開の型、DB、イベントを変えるときに読みます |
 | [docs/design-checklist.md](docs/design-checklist.md) | 設計の観点のくわしい中身（副作用の分離、契約による設計、抽象化、安全側、再起動と永続化）。コードを書く前とレビューの前に読みます |
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、確かめ、初期データ、シミュレーター、新しい機能をどこに置くか、ディレクトリ） |
+| [scripts/backup/README.md](scripts/backup/README.md) | DB のバックアップの手順（はじめの設定、毎日の取り方、戻し方、試し方） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
 | [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |
 | 各プロジェクトの README.md（`src/FlowHub.<名前>/README.md`、`tools/FlowHub.<名前>/README.md`、`frontend/README.md`） | そのプロジェクトのくわしい説明と、4つの図（システム構成、ユースケース、ドメインモデル、オブジェクト）。一覧は [docs/diagrams/README.md](docs/diagrams/README.md#プロジェクトごとの図)。**プロジェクトの中を変えたら、その README の図と説明も直します** |

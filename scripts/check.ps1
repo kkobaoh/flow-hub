@@ -6,11 +6,12 @@
     次を順に流し、1つでも失敗したら、そこで止めて 0 以外の終了コードを返す。
       1. サーバーのビルド（警告はエラー）
       2. サーバーのテスト（アーキテクチャテストを含む。PostgreSQL は使わない）
-      3. 画面の型チェック
-      4. 画面のテスト（Vitest）
-      5. 画面のビルド
-      6. サーバーなしの画面の E2E（モック）
-      7. 文書の Mermaid の図が描けるか
+      3. バックアップの部品のテスト（PostgreSQL は使わない）
+      4. 画面の型チェック
+      5. 画面のテスト（Vitest）
+      6. 画面のビルド
+      7. サーバーなしの画面の E2E（モック）
+      8. 文書の Mermaid の図が描けるか
     -Integration を付けると、最後にローカルの PostgreSQL で統合テストも流す（接続文字列は、ユーザーシークレットか環境変数。
     tests/FlowHub.IntegrationTests/README.md）。
     Windows PowerShell 5.1 と PowerShell 7（Linux の CI）のどちらでも動く。
@@ -97,6 +98,7 @@ if ($Install) {
 
 Invoke-Step -Name 'サーバーのビルド' -Directory $root -Command { dotnet build }
 Invoke-Step -Name 'サーバーのテスト' -Directory $root -Command { dotnet test --no-build }
+Invoke-Step -Name 'バックアップの部品のテスト' -Directory $root -Command { & (Join-Path $root 'scripts/backup/Test-FlowHubBackupModule.ps1') }
 Invoke-Step -Name '画面の型チェック' -Directory $frontend -Command { npm run typecheck }
 Invoke-Step -Name '画面のテスト' -Directory $frontend -Command { npm test }
 Invoke-Step -Name '画面のビルド' -Directory $frontend -Command { npm run build }

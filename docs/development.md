@@ -82,12 +82,13 @@ flowchart LR
 |---|---|---|
 | 1 | サーバーのビルド | `dotnet build`（警告はエラー） |
 | 2 | サーバーのテスト | `dotnet test --no-build`（アーキテクチャテストを含む。PostgreSQL は使わない） |
-| 3 | 画面の型チェック | `npm run typecheck` |
-| 4 | 画面のテスト | `npm test`（Vitest） |
-| 5 | 画面のビルド | `npm run build` |
-| 6 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
-| 7 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
-| 8 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
+| 3 | バックアップの部品のテスト | `scripts/backup/Test-FlowHubBackupModule.ps1`（PostgreSQL は使わない） |
+| 4 | 画面の型チェック | `npm run typecheck` |
+| 5 | 画面のテスト | `npm test`（Vitest） |
+| 6 | 画面のビルド | `npm run build` |
+| 7 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
+| 8 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
+| 9 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
 
 - 1つでも失敗したら、そこで止めて 0 以外の終了コードを返します。最後に、確かめごとの結果と時間の表を出します。
 - **PostgreSQL の統合テストは、CI では流しません**（社内で Docker を使えないため）。DB の部分を変えた人が、push する前にローカルで `-Integration` を付けて流します。
