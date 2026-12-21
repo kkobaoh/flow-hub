@@ -23,6 +23,6 @@ public class FirstAdministratorServiceTests
         var result = await service.CheckLoginAsync(matches: false, Now, failureLimit: 2, TimeSpan.FromMinutes(15), Token);
 
         Assert.Equal(SetupLoginResult.Locked, result);
-        Assert.Equal(new SetupLoginState(0, Now.AddMinutes(15).UtcTicks), store.SetupLogin);
+        Assert.Equal(new LoginAttempts(0, Now.AddMinutes(15).UtcTicks), store.SetupLogin);
     }
 }

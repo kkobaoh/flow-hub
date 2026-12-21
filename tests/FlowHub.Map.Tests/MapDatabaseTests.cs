@@ -289,7 +289,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         var store = await OpenAsync();
         store.Publish(ThreePanels());
 
-        Assert.Throws<ArgumentException>(() => store.SetCarrierHeight(A, 120, T0));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));

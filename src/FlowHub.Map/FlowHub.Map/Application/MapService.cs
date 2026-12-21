@@ -135,42 +135,30 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     /// <summary>
     /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使い、使うことにしたら残す。人が空にした時刻より古い測定は捨てる（同じ時刻なら使う）。
     /// </summary>
-    public void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
+    public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
-        lock (_lock)
-        {
-            var map = _current ?? throw new InvalidOperationException("マップを公開する前は、キャリアの高さを設定できません。");
-            if (!IsTransferPanel(map, panel))
-            {
-                throw new ArgumentException($"{panel} は受け渡しパネルではありません。", nameof(panel));
-            }
+        return ChangeHeight(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Measured, setAt)), IsSuperseded);
 
-            if (_heights.TryGetValue(panel, out var existing) && existing.SetAt > setAt)
-            {
-                return; // すでに新しい設定がある
-            }
-
-            if (_clearedAt.TryGetValue(panel, out var clearedAt) && clearedAt > setAt)
-            {
-                return; // 人が空にする前に測ったもの（遅れて届いた）
-            }
-
-            Change(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Measured, setAt)));
-        }
+        bool IsSuperseded() =>
+            (_heights.TryGetValue(panel, out var existing) && existing.SetAt > setAt) // すでに新しい設定がある
+            || (_clearedAt.TryGetValue(panel, out var clearedAt) && clearedAt > setAt); // 人が空にする前に測ったもの（遅れて届いた）
     }
 
     public CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
-        return ChangeManually(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Manual, setAt)));
+        return ChangeHeight(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Manual, setAt)), static () => false);
     }
 
     public CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt) =>
-        ChangeManually(panel, new CarrierHeightClearedAt(setAt));
+        ChangeHeight(panel, new CarrierHeightClearedAt(setAt), static () => false);
 
-    /// <summary>人が画面から入れた高さを、公開中の版の受け渡しパネルなら残して使う。</summary>
-    private CarrierHeightSaveResult ChangeManually(PanelId panel, CarrierHeightChange change)
+    /// <summary>
+    /// 高さを、公開中の版の受け渡しパネルなら残して使う。人が入れたときも AGV が測ったときも、ここを通す。
+    /// <paramref name="isSuperseded"/> は、ロックの中で、もっと新しい設定があるかを確かめる（人が入れたものは、いつも使う）。
+    /// </summary>
+    private CarrierHeightSaveResult ChangeHeight(PanelId panel, CarrierHeightChange change, Func<bool> isSuperseded)
     {
         lock (_lock)
         {
@@ -182,6 +170,11 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             if (!IsTransferPanel(map, panel))
             {
                 return CarrierHeightSaveResult.NotTransferPanel;
+            }
+
+            if (isSuperseded())
+            {
+                return CarrierHeightSaveResult.Superseded;
             }
 
             Change(panel, change);

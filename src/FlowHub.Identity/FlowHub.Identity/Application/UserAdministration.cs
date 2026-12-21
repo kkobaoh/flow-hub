@@ -18,9 +18,7 @@ internal sealed class UserAdministration(IIdentityRepository repository)
         await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return new AddUserResult.Forbidden();
 
-        UserId id;
-        try { id = new UserId(userId); }
-        catch (ArgumentException) { return new AddUserResult.InvalidId(); }
+        if (!UserId.TryCreate(userId, out var id)) return new AddUserResult.InvalidId();
         if (await work.FindUserAsync(id.Value, token).ConfigureAwait(false) is not null) return new AddUserResult.Duplicate();
         // 新しい利用者には、デフォルトのロールを付ける（管理者のロールは、デフォルトにできない）
         var roleId = (await work.DefaultRoleIdsAsync(token).ConfigureAwait(false)).Single(role => role != InitialRoles.Administrator.Id);

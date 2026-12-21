@@ -33,10 +33,14 @@ internal sealed class FirstAdministratorService(IIdentityRepository repository) 
 
     public Task<bool> IsSetupCompleteAsync(CancellationToken cancellationToken) => repository.IsSetupCompleteAsync(cancellationToken);
 
-    /// <exception cref="ArgumentException">ID が空か、初期設定専用の setup のとき。</exception>
+    /// <summary>最初の管理者を作る。ID が空か、初期設定専用の setup なら <see cref="FirstAdministratorResult.InvalidId"/> で断る。</summary>
     public async Task<FirstAdministratorResult> CreateAsync(string userId, CancellationToken cancellationToken)
     {
-        var id = new UserId(userId);
+        if (!UserId.TryCreate(userId, out var id))
+        {
+            return new FirstAdministratorResult.InvalidId();
+        }
+
         if (await repository.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false))
         {
             return new FirstAdministratorResult.AlreadyCompleted();

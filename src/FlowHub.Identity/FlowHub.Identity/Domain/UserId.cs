@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Domain;
@@ -10,11 +11,21 @@ internal sealed record UserId
     public UserId(string input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        Value = input.AsSpan().Trim(TrimCharacters).ToString();
-        if (Value.Length == 0 || Value == "setup")
-        {
-            throw new ArgumentException("空の ID と初期設定専用の setup はユーザーに登録できません。", nameof(input));
-        }
+        Value = Normalize(input) ?? throw new ArgumentException("空の ID と初期設定専用の setup はユーザーに登録できません。", nameof(input));
+    }
+
+    /// <summary>利用者の ID として使える入力なら作る（空か、初期設定専用の setup なら false。業務の断りとして使う）。</summary>
+    public static bool TryCreate(string? input, [NotNullWhen(true)] out UserId? id)
+    {
+        id = input is not null && Normalize(input) is not null ? new UserId(input) : null;
+        return id is not null;
+    }
+
+    /// <summary>前後の空白を除いた ID。使えなければ null。</summary>
+    private static string? Normalize(string input)
+    {
+        var value = input.AsSpan().Trim(TrimCharacters).ToString();
+        return value.Length == 0 || value == "setup" ? null : value;
     }
 
     public string Value { get; }

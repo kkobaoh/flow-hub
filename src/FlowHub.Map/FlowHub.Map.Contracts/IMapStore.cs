@@ -24,11 +24,12 @@ public interface IMapStore
     CarrierHeightState CarrierHeightOf(PanelId panel);
 
     /// <summary>
-    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う。
+    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う（古ければ <see cref="CarrierHeightSaveResult.Superseded"/>）。
+    /// マップを公開する前なら <see cref="CarrierHeightSaveResult.NoMap"/>、受け渡しパネル（特殊消耗品受け渡しパネルを含む）でなければ
+    /// <see cref="CarrierHeightSaveResult.NotTransferPanel"/> を返し、保存しない。
     /// </summary>
-    /// <exception cref="InvalidOperationException">マップを公開する前のとき。</exception>
-    /// <exception cref="ArgumentException">受け渡しパネル（特殊消耗品受け渡しパネルを含む）でないとき。</exception>
-    void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+    /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
+    CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
 }
 

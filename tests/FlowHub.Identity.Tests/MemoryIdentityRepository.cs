@@ -18,7 +18,7 @@ internal sealed class MemoryIdentityRepository : IIdentityRepository
     public Dictionary<string, StoredSession> Sessions { get; } = [];
 
     /// <summary>初期設定のログインの失敗の数え方。</summary>
-    public SetupLoginState SetupLogin { get; private set; } = new(0, 0);
+    public LoginAttempts SetupLogin { get; private set; } = new(0, 0);
 
     /// <summary>初期設定を終えたか。</summary>
     public bool SetupComplete { get; private set; }
@@ -58,7 +58,7 @@ internal sealed class MemoryIdentityRepository : IIdentityRepository
 
     public Task<StoredSetupLogin> ReadSetupLoginAsync(CancellationToken token) => Task.FromResult(new StoredSetupLogin(SetupLogin, _setupLoginVersion));
 
-    public Task<bool> TrySaveSetupLoginAsync(SetupLoginState next, long expectedVersion, CancellationToken token)
+    public Task<bool> TrySaveSetupLoginAsync(LoginAttempts next, long expectedVersion, CancellationToken token)
     {
         if (ConcurrentSetupFailuresToSimulate > 0)
         {

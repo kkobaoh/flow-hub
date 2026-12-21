@@ -27,9 +27,7 @@ internal sealed class UserAuthentication(IIdentityRepository repository)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
-        UserId id;
-        try { id = new UserId(userId); }
-        catch (ArgumentException) { return new UserLoginResult.Denied(); }
+        if (!UserId.TryCreate(userId, out var id)) return new UserLoginResult.Denied();
 
         while (true)
         {
@@ -37,7 +35,7 @@ internal sealed class UserAuthentication(IIdentityRepository repository)
             if (user is null || password is null) return new UserLoginResult.Denied();
             if (now.UtcTicks < user.LockedUntilTicks) return new UserLoginResult.Locked();
             var matches = Verify(user, password);
-            var state = new SetupLoginState(user.Failures, user.LockedUntilTicks);
+            var state = new LoginAttempts(user.Failures, user.LockedUntilTicks);
             var (result, next) = state.Check(matches, now, limit, lockDuration);
             var recordLogin = matches && (user.LastLoginTicks is null || user.LastLoginTicks < now.UtcTicks);
             if (recordLogin || state != next)

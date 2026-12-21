@@ -107,14 +107,10 @@ internal static class SetupEndpoints
                 return Results.BadRequest();
             }
 
-            FirstAdministratorResult result;
-            try
+            var result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
+            if (result is FirstAdministratorResult.InvalidId)
             {
-                result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
-            }
-            catch (ArgumentException ex) when (ex.ParamName == "input")
-            {
-                return Results.BadRequest();
+                return Results.BadRequest(); // 入力の誤り（空か、初期設定専用の setup）
             }
 
             await context.SignOutAsync(Scheme).ConfigureAwait(false);

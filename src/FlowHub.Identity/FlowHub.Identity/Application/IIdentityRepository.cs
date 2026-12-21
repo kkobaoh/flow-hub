@@ -22,7 +22,7 @@ internal sealed record StoredRole(string Id, string Name, bool IsDefault, long I
 internal sealed record StoredAccount(StoredUser User, string RoleName, IReadOnlyList<string> Permissions);
 
 /// <summary>初期設定のログインの失敗の数え方と、その版。</summary>
-internal sealed record StoredSetupLogin(SetupLoginState State, long Version);
+internal sealed record StoredSetupLogin(LoginAttempts State, long Version);
 
 /// <summary>サーバーに残したログイン。</summary>
 /// <param name="LastSeenTicks">最後に使った時刻（UTC の tick。1分ごとに書く）。</param>
@@ -64,7 +64,7 @@ internal interface IIdentityRepository
     Task<StoredSetupLogin> ReadSetupLoginAsync(CancellationToken token);
 
     /// <summary>初期設定のログインの失敗の数え方を書き換える。読んだあとにほかで書き換わっていれば、書かずに false。</summary>
-    Task<bool> TrySaveSetupLoginAsync(SetupLoginState next, long expectedVersion, CancellationToken token);
+    Task<bool> TrySaveSetupLoginAsync(LoginAttempts next, long expectedVersion, CancellationToken token);
 
     /// <summary>最初の管理者を加え、初期設定を終えたことを、いっしょに残す。もう終わっていれば、何も残さずに false。</summary>
     Task<bool> TryCompleteSetupAsync(StoredUser administrator, CancellationToken token);

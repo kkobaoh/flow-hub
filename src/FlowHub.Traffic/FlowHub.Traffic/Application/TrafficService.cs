@@ -963,7 +963,19 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             var outcome = entry.Travel.OnCarrierHeightMeasured(number, heightMm);
             if (outcome == NotificationOutcome.Accepted)
             {
-                _mapStore.SetCarrierHeight(new PanelId(entry.Travel.Position!.NodeId), heightMm, _timeProvider.GetUtcNow());
+                var panel = new PanelId(entry.Travel.Position!.NodeId);
+                switch (_mapStore.SetCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
+                {
+                    case CarrierHeightSaveResult.Saved:
+                    case CarrierHeightSaveResult.Superseded:
+                        break;
+                    case CarrierHeightSaveResult.NoMap:
+                    case CarrierHeightSaveResult.NotTransferPanel:
+                        // 受け渡しパネルで下げているときだけ測るので、ここへは来ない（来たら、記録と現場がずれている）
+                        throw new InvalidOperationException($"AGV {id} が測ったキャリアの高さを、{panel} に設定できません。公開中のマップの受け渡しパネルではありません。");
+                    default:
+                        throw new InvalidOperationException("知らない、キャリアの高さの設定の結果です。");
+                }
             }
 
             return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);

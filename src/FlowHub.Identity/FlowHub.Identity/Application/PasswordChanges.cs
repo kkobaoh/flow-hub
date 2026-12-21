@@ -25,7 +25,7 @@ internal sealed class PasswordChanges(IIdentityRepository repository)
             var user = await repository.FindUserAsync(session.UserId, token).ConfigureAwait(false);
             if (user is null || user.MustChangePassword || SessionOf(user) != session) return new PasswordChangeResult.Expired();
             if (now.UtcTicks < user.LockedUntilTicks) return new PasswordChangeResult.Locked();
-            var (result, next) = new SetupLoginState(user.Failures, user.LockedUntilTicks).Check(Verify(user, current), now, limit, lockDuration);
+            var (result, next) = new LoginAttempts(user.Failures, user.LockedUntilTicks).Check(Verify(user, current), now, limit, lockDuration);
             var updated = WithLoginState(user, next, result);
             PasswordChangeResult outcome;
             switch (result)

@@ -29,6 +29,19 @@ public class FirstAdministratorTests
         Assert.Equal(1, await db.SetupCompletions.CountAsync(token));
     }
 
+    [Theory]
+    [InlineData("setup")]
+    [InlineData("　")]
+    public async Task 使えないIDは結果で断り初期設定を完了しない(string userId)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var database = await SqliteIdentity.CreateAsync(token);
+        var service = new FirstAdministratorService(new DbIdentityRepository(database.Options));
+
+        Assert.IsType<FirstAdministratorResult.InvalidId>(await service.CreateAsync(userId, token));
+        Assert.False(await service.IsSetupCompleteAsync(token));
+    }
+
     [Fact]
     public async Task 管理者の保存が失敗した場合は初期設定を完了しない()
     {

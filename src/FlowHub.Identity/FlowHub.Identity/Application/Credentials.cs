@@ -21,7 +21,7 @@ internal static class Credentials
     public static string Hash(StoredUser user, string password) => Hasher.HashPassword(user, password);
 
     /// <summary>ログインの失敗の数え方を移す。ロックがかかったら、ロックの世代を進める（画面で見たロックと見分けるため）。</summary>
-    public static StoredUser WithLoginState(StoredUser user, SetupLoginState next, SetupLoginResult result) =>
+    public static StoredUser WithLoginState(StoredUser user, LoginAttempts next, SetupLoginResult result) =>
         user with
         {
             Failures = next.Failures,

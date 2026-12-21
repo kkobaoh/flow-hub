@@ -251,10 +251,10 @@ internal sealed class DbIdentityRepository(DbContextOptions<IdentityDbContext> o
     {
         await using var db = new IdentityDbContext(options);
         var row = await db.SetupLogin.AsNoTracking().SingleAsync(token).ConfigureAwait(false);
-        return new StoredSetupLogin(new SetupLoginState(row.Failures, row.LockedUntilTicks), row.Version);
+        return new StoredSetupLogin(new LoginAttempts(row.Failures, row.LockedUntilTicks), row.Version);
     }
 
-    public async Task<bool> TrySaveSetupLoginAsync(SetupLoginState next, long expectedVersion, CancellationToken token)
+    public async Task<bool> TrySaveSetupLoginAsync(LoginAttempts next, long expectedVersion, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(next);
         await using var db = new IdentityDbContext(options);

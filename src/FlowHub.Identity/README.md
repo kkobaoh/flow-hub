@@ -46,8 +46,8 @@
 | Domain | `Permission`、`InitialRoles`（`InitialRoles.cs`） | パーミッションの一覧（enum）と、最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
 | Domain | `PermissionNames`（`UserSessions.cs`） | パーミッションの名前（enum の名前を、先頭を小文字にしたもの。例：`viewTransports`）。付け外しできるのは、`userAdmin` のほかです。 |
 | Domain | `RoleKind`、`RoleRules` | ロールの種類（変えられる、管理者）と、決まり（利用者を管理できるか、デフォルトにできるか、ロールを変えてよいか、ログインしておける時間の読み方）。 |
-| Domain | `SetupLoginState` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
-| Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。 |
+| Domain | `LoginAttempts` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
+| Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。業務の断りは `TryCreate` で判断します（例外を捕まえない。最初の管理者の使えない ID は `FirstAdministratorResult.InvalidId`）。 |
 | Domain | `UserSessions` | 資格の印の作り方（パスワードのハッシュの SHA-256）。 |
 | Domain | `LoginSessions` | セッションの番号の作り方、最後に使った時刻を書き直す間隔（1分）、片付けてよいかの判断。 |
 | Infrastructure | `DbIdentityRepository`、`DbIdentityWork` | 保存先の実装（EF Core）。決まりごとは持ちません。 |
@@ -69,7 +69,7 @@ flowchart LR
     subgraph identity["FlowHub.Identity"]
         Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
         Service["Application<br/>UserLoginService（振り分け）→ UserAuthentication、<br/>PasswordChanges、UserAdministration、RoleAdministration<br/>FirstAdministratorService、RoleDirectoryService、<br/>IIdentityRepository、IIdentityWork"]
-        Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>SetupLoginState、UserSessions、LoginSessions、UserId"]
+        Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
         Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
     end
 
@@ -182,7 +182,7 @@ classDiagram
         <<最初のロール>>
         閲覧のみ・運用・保守・管理者
     }
-    class SetupLoginState {
+    class LoginAttempts {
         <<失敗の数え方>>
         int 続けて失敗した回数
         ロックが解ける時刻
@@ -211,7 +211,7 @@ classDiagram
     InitialRoles ..> Role : 最初に作る
     UserSession ..> User : 資格の印で確かめる
     LoginSession "*" --> "1" User
-    User ..> SetupLoginState : ログインの失敗を数える
+    User ..> LoginAttempts : ログインの失敗を数える
 ```
 
 - 資格の印は、パスワードのハッシュから作ります。パスワードを変えるか、仮パスワードを出すと印が変わり、それより前の `UserSession` は使えなくなります。

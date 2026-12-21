@@ -268,10 +268,10 @@ classDiagram
 - **`IMapStore`**（読む側。交通整理、配車など）
   - `Current`：今の版（`NoPublishedMap` か `PublishedMap`）。`CurrentVersion`：版の番号（まだなら 0）。
   - `CarrierHeightOf(panel)`：キャリアの高さ（`NoCarrierHeight` か `CarrierHeightSetting`）。
-  - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。公開の前と、受け渡しパネルでないときは例外です。
+  - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`。2026-12-21 に手入力とそろえた）。
 - **`IMapEditor`**（編集する側。組み立てだけ。`IMapStore` を含みます）
   - `Publish(snapshot)`：次の番号の版として残し、今の版にします。
-  - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`）。
+  - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`。人が入れたものは、いつも使う）。
   - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
 - **値の型**：`PanelId`、`Heading`、`Panel`、`Connection`、`MapSnapshot`、`MapDrawing`、`MapDraft` と下書きの部品、`MapValidationOptions`、`MapValidationError`（`MapValidationErrorCode` は21種類）。
 - 時刻は、呼ぶ側が引数（`setAt`、`savedAt`）で渡します。マップは時計を持ちません。
