@@ -25,7 +25,7 @@
 |---|---|---|---|
 | #13 | 本物の E2E と、E2E の書き方 | 本物の E2E が `fullyParallel` のまま（状態を変える spec を直列に）。e2e-mock の `if (await dialog.isVisible())`。探し方の関数を `testing/queries.ts` に（もとレビューの残り） | frontend/README.md |
 | P2〜P8 | 製品化 | 下の「製品化」の P2（メトリクス）、P3（ログ）、P4（バックアップ）、P5（マイグレーションの運用）、P6（Windows サービス）、P7（セキュリティ）、P8（長時間の負荷試験） | |
-| R2〜R4、R7、R12、R17 | レビューの残り | 下の「レビューの残り」 | |
+| R3、R4、R7、R12、R17 | レビューの残り | 下の「レビューの残り」 | |
 
 ## C：あとで
 
@@ -86,7 +86,7 @@
 | 番号 | 優先度 | まとめ | 中身（もとの番号ごと） |
 |---|---|---|---|
 | R1 | B（A の 5 で一緒にやってもよい） | 消耗品の搬送計画の判断を、1回の写しで行う | <ul><li>もと #57（ToolPlanning）：「まだ要るか」の判断で、予約を解く → 判断する → 付け直す、を別々のロックで行う（`ToolPlanningService`。そのあいだ予約のない在庫が見え、途中の例外で予約が戻らない）。S3 と一緒に1回の問い合わせか写しにする</li><li>もと #89（S3 ToolPlanning）：1回の判断で消耗品の管理のロックを何十回も取り直すのをやめ、判断に要る様子を1回で写す問い合わせにする</li><li>もと #90（S4 ToolPlanning）：プレートのキャリアが決まっていないかの確かめ（`CarrierNotSet` が4か所）を、判断の最初の1回に</li></ul> |
-| R2 | B | ToolPlanning の判断を Domain へ | <ul><li>もと #58：判断が Application に残る（`PlatePlanner`・`UnneededRequests` は Domain へ出した。残りを出す）</li><li>もと #60 の後半：ロックを持ったままイベントを公開する約束を、コードかテストで固める。本体からは `station:ST0001` の文字が消えた。残りは、テストの 17 か所の `station:ST0001` の文字（`TransferPartnerReference` を使う）</li></ul> |
+| R2 | B | ToolPlanning の判断を Domain へ | 2026-12-21 に直した（残っていた計算「出す ID を頼んでいる途中の往復のぶんを不足から引く」を Domain の `PendingPicks` へ。ほかの判断はすでに Domain にあり、Application は呼ぶ順番だけ。ロックの中から公開してよい約束は `IEventPublisher` の契約として書き、バスのテストで確かめる。テストの参照の文字は `Endpoint.Device(…)`・`Endpoint.Station(…)`（`TransferPartnerReference` を通す）に）。この行は、次に表を見直すときに消す |
 | R3 | B | 相手の本体を組まないテスト | <ul><li>もと #59（ToolPlanning）：テストがすべて本物の `ConsumablesService` を組む（細い口か写しができたら、軽い偽物に）。分岐のテストの抜け（途中で失敗したときの後始末など）を確かめる</li><li>もと #63（WorkPlanning）：テストが Works と Equipment の本体を組む（「予約を断られた」のような場面を作れない）</li></ul> |
 | R4 | B | テストの偽物の形を本物に合わせる | <ul><li>もと #43（画面）：HTTP の答えのモックが `parse…` を通らない（様子のモックは通している）。モックが JSON の形を作って `parse…` を通す</li><li>もと #47（Routing・PathPlanning）：動き方・所要時間・同じコストの選び方が2つにあるのに、そろっていることを確かめるテストがない（同じ小さなグラフを両方に流す）</li><li>もと #77（AgvSimulator）：Gateway の JSON と `AgvWire` を突き合わせるテストがない。つなぎ方と動きが1つの型</li></ul> |
 | R5 | B | 文字の約束事を型に寄せる | 2026-12-21 に直した（相関 ID は `CorrelationIds.Of` に寄せ、配車の `TransportReassigned` も `transport:…` に。配車の `RunAsync` は `CancellationToken` を受ける。`TransferPartnerReference.Of(TransferPartner)`・`TryParse` を足し、`EquipmentRegistrations` を Domain へ）。推奨で決定（2026-12-21。覆せます）：AGV から出す搬送の搬送元の参照 `agv:…` は、搬送の一覧に出る値なので残す。消耗品の `CausedBy` は、どのコンテキストも使わず、イベントを連鎖させない決まりなので、通さない。この行は、次に表を見直すときに消す |

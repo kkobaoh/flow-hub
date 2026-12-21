@@ -256,3 +256,11 @@ internal sealed class RecordingTransferDesk : ITransferDesk
     public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) =>
         throw new NotSupportedException("テストは、完了を消耗品の管理に直接渡します。");
 }
+
+/// <summary>配車に渡す「受け渡しの相手」の参照（書き方は Equipment の <see cref="TransferPartnerReference"/> にだけ置く）。</summary>
+internal static class Endpoint
+{
+    public static string Device(string serialNumber) => TransferPartnerReference.Of(new DeviceSerialNumber(serialNumber));
+
+    public static string Station(string serialNumber) => TransferPartnerReference.Of(new StationSerialNumber(serialNumber));
+}

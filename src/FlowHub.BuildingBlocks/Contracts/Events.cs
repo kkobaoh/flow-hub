@@ -53,6 +53,12 @@ public interface IEventSubscriber<in TEvent>
 /// <summary>
 /// イベントを公開する。公開できるのは Application の層だけ。
 /// </summary>
+/// <remarks>
+/// 約束：<see cref="PublishAsync"/> は、イベントをためるだけで、購読者を呼ばない（届けるのは、組み立てが後始末で呼ぶ
+/// <c>IEventDelivery.FlushAsync</c>）。そのため、公開する側は、自分のロックを持ったまま公開してよく、購読者から自分のロックを取り直されて
+/// 止まることはない（実装の <c>InProcessEventBus</c> のテスト「公開したイベントはFlushするまで届けない」で確かめる）。
+/// 実装を差し替えるとき（アウトボックスなど）も、この約束を守る。
+/// </remarks>
 public interface IEventPublisher
 {
     Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)

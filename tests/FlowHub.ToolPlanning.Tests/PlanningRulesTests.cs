@@ -294,4 +294,28 @@ public class PlanningRulesTests
         Assert.Empty(plan.Trips);
         Assert.Equal([A1], plan.UnreachableDesignated);
     }
+
+    [Fact]
+    public void 出すIDを頼んでいる途中の往復のぶんを不足から引きなくなった品種は外す()
+    {
+        Trip[] picking =
+        [
+            Delivery() with { PickCounts = [new PickCount(DrillA, 2)] },
+            Delivery() with { PickCounts = [new PickCount(DrillA, 1), new PickCount(DrillB, 3)] },
+            new Trip(TripKind.Delivery, D2, Station, Load, [], TransportPriority.Unranked, T0) { PickCounts = [new PickCount(DrillA, 5)] }, // ほかの装置のぶんは引かない
+        ];
+        var shortages = new Dictionary<VarietyId, int> { [DrillA] = 4, [DrillB] = 3 };
+
+        var remaining = PendingPicks.Remaining(D1, shortages, picking);
+
+        Assert.Equal([KeyValuePair.Create(DrillA, 1)], remaining);
+    }
+
+    [Fact]
+    public void 頼んでいる途中の往復がなければ不足はそのまま()
+    {
+        var shortages = new Dictionary<VarietyId, int> { [DrillA] = 2 };
+
+        Assert.Equal([KeyValuePair.Create(DrillA, 2)], PendingPicks.Remaining(D1, shortages, []));
+    }
 }

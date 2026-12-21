@@ -209,8 +209,8 @@ public class ToolPlanningServiceTests
         var order = Assert.Single(f.Dispatching.Orders).Order;
         Assert.Equal(ConsumablesService.Requester, order.Requester);
         Assert.Equal(["A-1", "A-2"], order.CargoRefs);
-        Assert.Equal((new PanelId("S"), "station:S1"), (order.SourcePanel, order.SourceEndpoint));
-        Assert.Equal((new PanelId("D"), "device:D1"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal((new PanelId("S"), Endpoint.Station("S1")), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("D"), Endpoint.Device("D1")), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(Carrier, order.Carrier);
         Assert.Equal(T0, order.NeededBy);
     }
@@ -409,7 +409,7 @@ public class ToolPlanningServiceTests
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(["device:D2", "device:D1"], f.Dispatching.Orders.Select(o => o.Order.DestinationEndpoint)); // 必要時刻は D1 が早いが、優先度は D2 が先
+        Assert.Equal([Endpoint.Device("D2"), Endpoint.Device("D1")], f.Dispatching.Orders.Select(o => o.Order.DestinationEndpoint)); // 必要時刻は D1 が早いが、優先度は D2 が先
     }
 
     [Fact]
@@ -588,8 +588,8 @@ public class ToolPlanningServiceTests
 
         var order = Assert.Single(f.Dispatching.Orders).Order;
         Assert.Equal(["Z-1"], order.CargoRefs);
-        Assert.Equal((new PanelId("D"), "device:D1"), (order.SourcePanel, order.SourceEndpoint));
-        Assert.Equal((new PanelId("S"), "station:S1"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal((new PanelId("D"), Endpoint.Device("D1")), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("S"), Endpoint.Station("S1")), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(T0, order.NeededBy);
     }
 

@@ -163,7 +163,7 @@ public class ToolPlanningCancelTests
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, ["A-1"], "station:S1", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
         // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
@@ -196,7 +196,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
-        Assert.Equal((Held, new PanelId("D"), "device:D1", T0, false), (order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.NeededBy, order.CargoRemains));
+        Assert.Equal((Held, new PanelId("D"), Endpoint.Device("D1"), T0, false), (order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.NeededBy, order.CargoRemains));
         Assert.Equal(["A-1"], CargoOf(order));
     }
 
@@ -293,7 +293,7 @@ public class ToolPlanningCancelTests
         // 行けるようになったら、次の判断で返す
         f.Dispatching.Distances[(here, new PanelId("S"))] = 300;
         await f.Planning.ReplanAsync(None);
-        Assert.Equal("station:S1", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
+        Assert.Equal(Endpoint.Station("S1"), Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
-        Assert.Equal((new PanelId("S"), "station:S1", T0.AddMinutes(3), false), (order.DestinationPanel, order.DestinationEndpoint, order.NeededBy, order.CargoRemains));
+        Assert.Equal((new PanelId("S"), Endpoint.Station("S1"), T0.AddMinutes(3), false), (order.DestinationPanel, order.DestinationEndpoint, order.NeededBy, order.CargoRemains));
         Assert.Equal(["A-1", "Z-1"], CargoOf(order));
     }
 
@@ -328,7 +328,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
-        Assert.Equal((new PanelId("S2"), "station:S2"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal((new PanelId("S2"), Endpoint.Station("S2")), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(["DB-1"], CargoOf(order));
     }
 
@@ -364,7 +364,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
-        Assert.Equal("station:S3", order.DestinationEndpoint);
+        Assert.Equal(Endpoint.Station("S3"), order.DestinationEndpoint);
         Assert.Equal(["DB-1", "PB-1"], CargoOf(order));
     }
 
@@ -426,7 +426,7 @@ public class ToolPlanningCancelTests
         f.Dispatching.AssignAll();
         var recovery = Assert.Single(f.Dispatching.Orders);
         Assert.Equal(["Z-1", "Z-2"], recovery.Order.CargoRefs);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery.Id, ConsumablesService.Requester, ["Z-1", "Z-2"], "device:D1", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery.Id, ConsumablesService.Requester, ["Z-1", "Z-2"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(recovery.Id, [new ConsumableId("Z-1"), new ConsumableId("Z-2")], None);
         var here = new PanelId("X");
@@ -437,7 +437,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, recovery.Id, loaded: true);
 
         var back = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
-        Assert.Equal("station:S1", back.DestinationEndpoint);
+        Assert.Equal(Endpoint.Station("S1"), back.DestinationEndpoint);
         Assert.Equal(["Z-1", "Z-2"], CargoOf(back));
     }
 
@@ -538,10 +538,10 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], "station:S1", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], "device:D1", TransferSide.Unload), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Device("D1"), TransferSide.Unload), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
 
@@ -565,7 +565,7 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["Z-1"], "device:D1", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["Z-1"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("Z-1")], None);
 

@@ -180,7 +180,7 @@ public class ToolPlanningPlateRequestTests
 
         var order = Assert.Single(f.Dispatching.Orders).Order;
         Assert.Equal(
-            (ConsumablesService.Requester, P2, "station:S2", new PanelId("D"), "device:D1", new CarrierTypeId("plate"), TransportPriority.Rank(1), T0),
+            (ConsumablesService.Requester, P2, Endpoint.Station("S2"), new PanelId("D"), Endpoint.Device("D1"), new CarrierTypeId("plate"), TransportPriority.Rank(1), T0),
             (order.Requester, order.SourcePanel, order.SourceEndpoint, order.DestinationPanel, order.DestinationEndpoint, order.Carrier, order.Priority, order.NeededBy));
         Assert.Equal([$"plate:{request}"], order.CargoRefs);
         var description = f.Planning.DescribeTransports()[Assert.Single(f.Dispatching.Orders).Id];
@@ -252,7 +252,7 @@ public class ToolPlanningPlateRequestTests
         f.Dispatching.AssignAll();
 
         // ステーションで積む
-        await TransferAsync(f, loadedBy, request, "station:S2", TransferSide.Load);
+        await TransferAsync(f, loadedBy, request, Endpoint.Station("S2"), TransferSide.Load);
         Assert.Equal(new OnAgv(loadedBy), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
 
         if (beforeCancel is not null)
@@ -282,14 +282,14 @@ public class ToolPlanningPlateRequestTests
 
         var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
         Assert.Equal(
-            (ConsumablesService.Requester, loadedBy, new PanelId("D"), "device:D1", TransportPriority.First, false),
+            (ConsumablesService.Requester, loadedBy, new PanelId("D"), Endpoint.Device("D1"), TransportPriority.First, false),
             (order.Requester, order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.Priority, order.CargoRemains));
         Assert.Equal([$"plate:{request}"], order.CargoRefs);
         Assert.Single(f.Stations.PlateOrders); // もとの置き場所は頼み中のままなので、新しくは頼まない
         Assert.Equal(TransportPurpose.DeliveryFromAgv, f.Planning.DescribeTransports()[id].Purpose);
 
         // 装置で降ろしたら、置き場所にプレートが置かれる
-        await TransferAsync(f, id, request, "device:D1", TransferSide.Unload);
+        await TransferAsync(f, id, request, Endpoint.Device("D1"), TransferSide.Unload);
         Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
         Assert.Null(f.Consumables.PlateRequest(request));
     }
@@ -304,11 +304,11 @@ public class ToolPlanningPlateRequestTests
         });
 
         var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
-        Assert.Equal("device:D2", order.DestinationEndpoint);
+        Assert.Equal(Endpoint.Device("D2"), order.DestinationEndpoint);
         Assert.Equal((Other, 1), (f.Consumables.PlateRequest(request)!.Device, f.Consumables.PlateRequest(request)!.Place));
         Assert.Contains(f.Consumables.PlateNeeds(), n => n.Device == Device && n.Place == 1); // もとの置き場所は、また要るところ
 
-        await TransferAsync(f, id, request, "device:D2", TransferSide.Unload);
+        await TransferAsync(f, id, request, Endpoint.Device("D2"), TransferSide.Unload);
         Assert.Equal(new OnPlate(Other, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
     }
 
@@ -318,12 +318,12 @@ public class ToolPlanningPlateRequestTests
         var (f, request, loadedBy) = await HeldAsync((fixture, _) => SetAsync(fixture, Device, (1, 2, 1)));
 
         var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
-        Assert.Equal((loadedBy, P2, "station:S2", TransportPriority.First), (order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.Priority));
+        Assert.Equal((loadedBy, P2, Endpoint.Station("S2"), TransportPriority.First), (order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.Priority));
         Assert.Equal([$"plate:{request}"], order.CargoRefs);
         Assert.Equal(TransportPurpose.ReturnFromAgv, f.Planning.DescribeTransports()[id].Purpose);
 
         f.Time.SetUtcNow(T0.AddMinutes(30));
-        await TransferAsync(f, id, request, "station:S2", TransferSide.Unload);
+        await TransferAsync(f, id, request, Endpoint.Station("S2"), TransferSide.Unload);
 
         Assert.Equal(new AtStation(S2), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
         Assert.Null(f.Consumables.PlateRequest(request));
@@ -348,7 +348,7 @@ public class ToolPlanningPlateRequestTests
         // ステーションへ行けるようになったら、次の判断で返す
         f.Dispatching.Distances[(new PanelId("X"), P2)] = 300;
         await f.Planning.ReplanAsync(None);
-        Assert.Equal("station:S2", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
+        Assert.Equal(Endpoint.Station("S2"), Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
     }
 
     [Fact]
@@ -383,8 +383,8 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var delivery = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.AssignAll();
-        await TransferAsync(f, delivery, request, "station:S2", TransferSide.Load);
-        await TransferAsync(f, delivery, request, "device:D1", TransferSide.Unload);
+        await TransferAsync(f, delivery, request, Endpoint.Station("S2"), TransferSide.Load);
+        await TransferAsync(f, delivery, request, Endpoint.Device("D1"), TransferSide.Unload);
         await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester), None);
         Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
         return f;
@@ -401,7 +401,7 @@ public class ToolPlanningPlateRequestTests
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, ["placed-plate:1:D1"], "device:D1", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, ["placed-plate:1:D1"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
         // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
@@ -424,7 +424,7 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal(2, f.Dispatching.Orders.Count);
         var (id, order) = f.Dispatching.Orders[1];
         Assert.Equal(
-            (new PanelId("D"), "device:D1", P2, "station:S2", new CarrierTypeId("plate"), TransportPriority.Rank(1), T0.AddMinutes(40)),
+            (new PanelId("D"), Endpoint.Device("D1"), P2, Endpoint.Station("S2"), new CarrierTypeId("plate"), TransportPriority.Rank(1), T0.AddMinutes(40)),
             (order.SourcePanel, order.SourceEndpoint, order.DestinationPanel, order.DestinationEndpoint, order.Carrier, order.Priority, order.NeededBy));
         Assert.Equal(["placed-plate:1:D1"], order.CargoRefs);
         var description = f.Planning.DescribeTransports()[id];
@@ -579,7 +579,7 @@ public class ToolPlanningPlateRequestTests
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, [PlateCargo.Of(request)], "station:S2", TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, [PlateCargo.Of(request)], Endpoint.Station("S2"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
         await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
@@ -608,7 +608,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
 
         var order = Assert.Single(f.Dispatching.Orders, o => o.Order.CargoRefs.SequenceEqual([$"plate:{request}"])).Order;
-        Assert.Equal(("device:D2", TransportPriority.Rank(2)), (order.DestinationEndpoint, order.Priority));
+        Assert.Equal((Endpoint.Device("D2"), TransportPriority.Rank(2)), (order.DestinationEndpoint, order.Priority));
         Assert.Equal((Other, 1), (f.Consumables.PlateRequest(request)!.Device, f.Consumables.PlateRequest(request)!.Place));
     }
 

@@ -271,10 +271,11 @@ classDiagram
 | `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |
 | `PlateRequestOrder`、`PlateDestinationOrder` | プレートを頼む順、届け先を選ぶ順 |
 | `CarriedPlanner`、`CarriedDecision` | 積んだまま止まった AGV のものを、届けるか返すか |
+| `PendingPicks` | ステーションに出す ID を頼んでいる途中の往復のぶんを、装置の不足から引く（同じ不足に二重に頼まない。2026-12-21 に Application から出した） |
 | `PlatePlanner`、`HeldPlateDecision`、`PlateRecoveryDecision` | プレートの届け先（頼む順で行ける最初の置き場所）、積んだまま止まったプレートを届けるか返すか待つか、頼むステーション（行けるところから選び方で）、回収するプレートを返すステーションと待つわけ |
 | `UnneededRequests`、`RequestCheck` | 割り当て済みの要求を確かめるか（積み込んだ回収と、降ろし終えた届ける要求は取りやめない）と、その要求のぶんを数えずに判断してまだ要るか |
 
-`NeedClock` から `CarriedPlanner` までは、`PlanningRules.cs` にあります。
+`NeedClock` から `PendingPicks` までは、`PlanningRules.cs` にあります。
 
 - 「まだ要るか」の判断に使う様子は、`ToolPlanningService` が、予約を解く → 判断する → 予約を付け直す、の順に消耗品の管理を3回呼んで作ります（別々のロック。docs/backlog.md の R1 に載せています。消耗品の管理の公開の口を変えないと1回にできないので、残しています）。
 
@@ -288,7 +289,7 @@ classDiagram
 ## ロックと後始末
 
 - ロックは `ToolPlanningService` の `_gate`（`SemaphoreSlim`）の1つだけです。入り口は `LockedAsync` を通ります（`DescribeTransports` と `OnTransportCompletedAsync` は、記録を読む・消すだけなので、自分でロックを取ります）。
-- ロックの中から、消耗品の管理と配車を呼びます。ロックを取る順番は、搬送計画 → 消耗品の管理 → 配車です（逆の向きには呼ばれません。イベントは、ためてから届くので、ロックの中から公開しても自分には戻りません）。
+- ロックの中から、消耗品の管理と配車を呼びます。ロックを取る順番は、搬送計画 → 消耗品の管理 → 配車です（逆の向きには呼ばれません。イベントは、ためてから届くので、ロックの中から公開しても自分には戻りません。これは公開の口 `IEventPublisher` の約束です。2026-12-21）。
 - 外部への通信は、ロックの中では `OutboundCalls` にためるだけにして、ロックを外してから送ります。処理が途中で失敗しても、ためた通信は送ります（消耗品の管理は、もう頼んだものとして状態を進めているため）。
 - ステーションに出す ID を頼むのは、ロックを外してからです。頼んでいる途中の往復（`_pendingPicks`）のぶんは、次の判断で在庫と空きから引いて数え、同じ不足に二重に頼みません。返ったらロックを取り直し、消耗品の管理が確かめ直してから予約を付けます。失敗したら、頼んでいる途中の往復を忘れて、次の判断でまた頼みます。
 - `DescribeTransports` は、記録を写してからロックを外し、そのあとで消耗品の管理に品種を聞きます。

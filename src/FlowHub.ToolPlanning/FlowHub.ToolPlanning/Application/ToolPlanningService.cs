@@ -1065,16 +1065,12 @@ public sealed class ToolPlanningService(
         _clock.KeepShortages(device, needs.Shortages.Keys);
 
         // ステーションに出す消耗品を頼んでいる途中の往復のぶんは、もう手当てしたものとして引く
-        int Picking(VarietyId variety) => _pendingPicks
-            .Where(p => p.Trip.Device == device)
-            .Sum(p => p.Trip.PickCounts.Where(c => c.Variety == variety).Sum(c => c.Count));
-
-        return needs.Shortages
-            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)) && pair.Value - Picking(pair.Key) > 0)
+        return PendingPicks.Remaining(device, needs.Shortages, _pendingPicks.Select(p => p.Trip))
+            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)))
             .Select(pair => new Shortage(
                 device,
                 pair.Key,
-                pair.Value - Picking(pair.Key),
+                pair.Value,
                 _clock.ShortageSince(device, pair.Key, now),
                 LoadOf(consumables.KindOf(pair.Key))) { Priority = TransportPriorities.Of(consumables.PriorityOf(device, pair.Key)) })
             .ToArray();

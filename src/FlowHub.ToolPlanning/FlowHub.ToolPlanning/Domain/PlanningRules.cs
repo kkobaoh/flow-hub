@@ -224,3 +224,25 @@ internal static class CarriedPlanner
         return new CarriedDecision.DeliverTo(target.Device, picks, since, CargoRemains: picks.Count < carried.Count);
     }
 }
+
+/// <summary>ステーションに出す ID を頼んでいる途中の往復の数え方（同じ不足に、二重に頼まないため）。</summary>
+internal static class PendingPicks
+{
+    /// <summary>
+    /// その装置の不足（品種ごとの数）から、頼んでいる途中の往復でその装置へ届けるぶんを引いた残り。残りが 0 以下の品種は外す。並びは不足の並びのまま。
+    /// </summary>
+    public static IReadOnlyList<KeyValuePair<VarietyId, int>> Remaining(
+        DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> shortages, IEnumerable<Trip> picking)
+    {
+        ArgumentNullException.ThrowIfNull(shortages);
+        ArgumentNullException.ThrowIfNull(picking);
+        var inFlight = picking
+            .Where(trip => trip.Device == device)
+            .SelectMany(trip => trip.PickCounts)
+            .GroupBy(count => count.Variety)
+            .ToDictionary(group => group.Key, group => group.Sum(count => count.Count));
+        return [.. shortages
+            .Select(pair => KeyValuePair.Create(pair.Key, pair.Value - inFlight.GetValueOrDefault(pair.Key)))
+            .Where(pair => pair.Value > 0)];
+    }
+}
