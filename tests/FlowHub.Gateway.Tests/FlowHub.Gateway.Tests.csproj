@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Gateway\FlowHub.Gateway.csproj" />
+    <!-- AGV のシミュレーターの通信の形（AgvWire）を、Gateway の JSON と突き合わせる（AgvWireContractTests） -->
+    <ProjectReference Include="..\..\tools\FlowHub.AgvSimulator\FlowHub.AgvSimulator.csproj" />
   </ItemGroup>
 
 </Project>
