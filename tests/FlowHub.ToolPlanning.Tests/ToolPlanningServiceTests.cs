@@ -153,7 +153,7 @@ public class ToolPlanningServiceTests
 
         Assert.Equal(new TransportDescription(TransportPurpose.Recovery, TransportMethod.AbnormalRecovery, [new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("X-9")]), f.Planning.DescribeTransports()[recovery]);
 
-        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester), None);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("test", f.Time), recovery, ConsumablesService.Requester), None);
         Assert.False(f.Planning.DescribeTransports().ContainsKey(recovery));
     }
 
@@ -857,7 +857,7 @@ public class ToolPlanningServiceTests
 
     // ---- ステーション ----
 
-    private static EventMetadata Meta() => EventMetadata.Start("test", new FakeTimeProvider(T0));
+    private static EventMetadata Meta() => EventMetadata.CreateRoot("test", new FakeTimeProvider(T0));
 
     // ---- ストッカーの詰まり（plan.md ST0002） ----
 

@@ -55,7 +55,7 @@ public class ConsumablesStatusTests
     }
 
     private static TransferPermissionRequested Permission(string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), new TransportId(1), ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), new TransportId(1), ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     private static DeviceStatus DeviceOf(ConsumablesService service) => Assert.Single(service.ReadStatuses().Devices);
 

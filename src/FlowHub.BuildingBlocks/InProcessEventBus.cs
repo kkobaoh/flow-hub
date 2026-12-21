@@ -11,7 +11,7 @@ namespace FlowHub.BuildingBlocks;
 /// 組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドがイベントを届けている途中に足されることがある。
 /// 一覧は、足すたびに作り直した写しで持ち、届ける側は、そのイベントを届けはじめたときの写しを使う（足した購読は、次に届けはじめるイベントから届く）。
 /// </remarks>
-public sealed class EventSubscriptions
+internal sealed class EventSubscriptions : IEventSubscriptions
 {
     private readonly Lock _adding = new();
     private volatile Registration[] _handlers = [];
@@ -86,10 +86,10 @@ public sealed class EventSubscriptions
 /// 届けている途中に呼ばれた FlushAsync は何もせずに戻る（そのあいだに公開されたイベントは、届けている側が続けて届ける）。
 /// </para>
 /// </remarks>
-public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEventPublisher, IEventDelivery
+internal sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEventPublisher, IEventDelivery
 {
     /// <summary>イベントを届けるときのトレースの発生元。</summary>
-    public static readonly ActivitySource ActivitySource = new("FlowHub.Events");
+    public static readonly ActivitySource ActivitySource = new(InProcessEvents.ActivitySourceName);
 
     private readonly ConcurrentQueue<IIntegrationEvent> _pending = new();
 

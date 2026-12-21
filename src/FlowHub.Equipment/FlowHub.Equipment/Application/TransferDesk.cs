@@ -114,7 +114,7 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         }
 
         await _publisher.PublishAsync(
-            new TransferReported(EventMetadata.Start(CorrelationIds.Of("transport", transport), _timeProvider), transport, granted.Requester, granted.Partner, side, transferred),
+            new TransferReported(EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), _timeProvider), transport, granted.Requester, granted.Partner, side, transferred),
             CancellationToken.None).ConfigureAwait(false);
         return result;
     }

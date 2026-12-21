@@ -11,6 +11,6 @@ internal sealed class DispatchingNotices(IEventPublisher publisher, TimeProvider
     public Task PublishAsync(string correlationId, Func<EventMetadata, IIntegrationEvent> create, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return publisher.PublishAsync(create(EventMetadata.Start(correlationId, timeProvider)), cancellationToken);
+        return publisher.PublishAsync(create(EventMetadata.CreateRoot(correlationId, timeProvider)), cancellationToken);
     }
 }

@@ -23,7 +23,7 @@ public class InProcessEventBusTests
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
     private static EventMetadata Metadata(string correlationId = "transport-1") =>
-        EventMetadata.Start(correlationId, new FakeTimeProvider(Now));
+        EventMetadata.CreateRoot(correlationId, new FakeTimeProvider(Now));
 
     [Fact]
     public async Task 公開したイベントはFlushするまで届けない()
@@ -432,7 +432,7 @@ public class InProcessEventBusTests
         subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "a"));
         var bus = new InProcessEventBus(subscriptions);
 
-        await bus.PublishAsync(new SomethingHappened(EventMetadata.Start("x", new FakeTimeProvider(Now)), "one"), CancellationToken.None);
+        await bus.PublishAsync(new SomethingHappened(EventMetadata.CreateRoot("x", new FakeTimeProvider(Now)), "one"), CancellationToken.None);
         var idleBefore = await DeliverAsync(bus); // 組み立ては、届ける側の口だけを知る（アウトボックスに替えられるように）
 
         Assert.False(idleBefore);
@@ -452,7 +452,7 @@ public class InProcessEventBusTests
     [Fact]
     public void 流れの始まりのイベントはきっかけを持たない()
     {
-        var metadata = EventMetadata.Start("transport-1", new FakeTimeProvider(Now));
+        var metadata = EventMetadata.CreateRoot("transport-1", new FakeTimeProvider(Now));
 
         Assert.NotEqual(Guid.Empty, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -463,9 +463,9 @@ public class InProcessEventBusTests
     [Fact]
     public void きっかけのあるイベントは同じ流れのIDときっかけのIDを持つ()
     {
-        var cause = EventMetadata.Start("transport-1", new FakeTimeProvider(Now));
+        var cause = EventMetadata.CreateRoot("transport-1", new FakeTimeProvider(Now));
 
-        var metadata = EventMetadata.CausedBy(cause, new FakeTimeProvider(Now.AddSeconds(1)));
+        var metadata = EventMetadata.CreateFrom(cause, new FakeTimeProvider(Now.AddSeconds(1)));
 
         Assert.NotEqual(cause.EventId, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -476,6 +476,6 @@ public class InProcessEventBusTests
     [Fact]
     public void 流れのIDは空にできない()
     {
-        Assert.Throws<ArgumentException>(() => EventMetadata.Start(" ", new FakeTimeProvider(Now)));
+        Assert.Throws<ArgumentException>(() => EventMetadata.CreateRoot(" ", new FakeTimeProvider(Now)));
     }
 }

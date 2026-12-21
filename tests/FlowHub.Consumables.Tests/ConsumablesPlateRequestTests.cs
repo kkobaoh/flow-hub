@@ -216,7 +216,7 @@ public class ConsumablesPlateRequestTests
         var carried = new ConsumableId("A-9");
         f.Service.RegisterConsumable(carried, DicingBladeA, ConsumableKind.DicingBlade, ConsumableCondition.New, new OnAgv(transport));
         await f.Service.OnTransferPermissionRequestedAsync(
-            new TransferPermissionRequested(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, [carried.Value], Endpoints.Station(Near), TransferSide.Unload), None);
+            new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), transport, ConsumablesService.Requester, [carried.Value], Endpoints.Station(Near), TransferSide.Unload), None);
 
         await f.Service.ReportTransferCompletedAsync(transport, [carried], None);
 

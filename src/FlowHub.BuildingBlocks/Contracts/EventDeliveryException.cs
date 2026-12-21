@@ -1,4 +1,4 @@
-namespace FlowHub.BuildingBlocks;
+namespace FlowHub.BuildingBlocks.Contracts;
 
 /// <summary>
 /// イベントを受けた処理（ハンドラー）が失敗した。どのイベントを、どのハンドラーが、どの流れで処理しそこねたかを持つ。

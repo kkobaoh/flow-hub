@@ -113,7 +113,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
     {
         var record = system.WorkLedger.Works().Single(w => w.Id == work);
         await system.Events.PublishAsync(
-            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [record.Number.CargoRef], endpoint, side),
+            new TransferPermissionRequested(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [record.Number.CargoRef], endpoint, side),
             Token);
         await SettleAsync(system);
         Assert.True(
@@ -125,7 +125,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
     /// <summary>配車の「完了した」を届ける。仮の相手の知らせの後始末と重なることがあるので、頼みが終わるまで待つ。</summary>
     private static async Task CompleteAsync(FlowHubSystem system, TransportId transport, HostCommandId command)
     {
-        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
+        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => StatusOf(system, command) is null), $"{command} が終わりません。");
     }
@@ -212,7 +212,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         var first = TripOf(system, W1);
 
         // 1個めの搬送が中断した：押さえていた知らせを手放し、待っていた2個めが、その知らせで運ばれる
-        await system.Events.PublishAsync(new TransportInterrupted(EventMetadata.Start($"transport:{first}", TimeProvider.System), first, HostLinkTransports.WorkRequester), Token);
+        await system.Events.PublishAsync(new TransportInterrupted(EventMetadata.CreateRoot($"transport:{first}", TimeProvider.System), first, HostLinkTransports.WorkRequester), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2), "待っていた頼みを、配車へ頼んでいません。");
         Assert.Equal(HostTransportProgress.Interrupted, StatusOf(system, C1)!.Progress); // 中断は、上位へ報告する

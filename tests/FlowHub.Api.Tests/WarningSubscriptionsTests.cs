@@ -55,9 +55,9 @@ public class WarningSubscriptionsTests
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var board = InMemoryNotices.Create(Time);
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
-        var bus = new InProcessEventBus(subscriptions);
 
         await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
@@ -68,7 +68,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 搬送の中断を警告としてログに残し画面で知らせる()
     {
-        var metadata = EventMetadata.Start("transport:7", Time);
+        var metadata = EventMetadata.CreateRoot("transport:7", Time);
 
         var (log, notice) = await PublishAsync(new TransportInterrupted(metadata, new TransportId(7), "consumables"));
 
@@ -84,7 +84,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 予約が取れず止まっていることを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new MoveBlocked(EventMetadata.Start("transport:7", Time), new AgvSerialNumber("AG0001"), new PanelId("T")));
+        var (log, notice) = await PublishAsync(new MoveBlocked(EventMetadata.CreateRoot("transport:7", Time), new AgvSerialNumber("AG0001"), new PanelId("T")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 行ける充電ポートがないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new NoChargingPortAvailable(EventMetadata.Start("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
+        var (log, notice) = await PublishAsync(new NoChargingPortAvailable(EventMetadata.CreateRoot("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("行ける充電ポートがありません", notice.Title);
@@ -106,7 +106,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 積んだまま充電を待っていることを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new LoadedAgvWaitingForCharge(EventMetadata.Start("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
+        var (log, notice) = await PublishAsync(new LoadedAgvWaitingForCharge(EventMetadata.CreateRoot("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -117,7 +117,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task マニュアルで並べた動作を捨てたことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new ManualStepsDropped(EventMetadata.Start("manual:AG0001", Time), new AgvSerialNumber("AG0001")));
+        var (log, notice) = await PublishAsync(new ManualStepsDropped(EventMetadata.CreateRoot("manual:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("マニュアルの動作を途中で止めました", notice.Title);
@@ -127,7 +127,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task コマンドの番号を数え直したことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvCommandNumbersRecounted(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), LastIssued: 1, LastReceived: 57));
+        var (log, notice) = await PublishAsync(new AgvCommandNumbersRecounted(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), LastIssued: 1, LastReceived: 57));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -139,7 +139,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 急ぎの搬送へ付け替えたことをログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new TransportReassigned(EventMetadata.Start("15", Time), new AgvSerialNumber("AG0001"), new TransportId(12), new TransportId(15)));
+        var (log, notice) = await PublishAsync(new TransportReassigned(EventMetadata.CreateRoot("15", Time), new AgvSerialNumber("AG0001"), new TransportId(12), new TransportId(15)));
 
         Assert.Equal(LogLevel.Information, log.Level);
         Assert.Equal("AGV を急ぎの搬送へ付け替えました", notice.Title);
@@ -149,7 +149,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 充電できていないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvChargingFailed(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("SB2")));
+        var (log, notice) = await PublishAsync(new AgvChargingFailed(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("SB2")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("充電できていません", notice.Title);
@@ -159,7 +159,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 通信が切れているおそれを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvContactLost(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), new DateTimeOffset(2026, 12, 11, 0, 30, 15, TimeSpan.Zero)));
+        var (log, notice) = await PublishAsync(new AgvContactLost(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), new DateTimeOffset(2026, 12, 11, 0, 30, 15, TimeSpan.Zero)));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -171,7 +171,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 停止したときに止める場所がなかったことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new NoParkingSpace(EventMetadata.Start("park:AG0001", Time), new AgvSerialNumber("AG0001")));
+        var (log, notice) = await PublishAsync(new NoParkingSpace(EventMetadata.CreateRoot("park:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("止める場所がなく、その場で止めました", notice.Title);
@@ -181,9 +181,9 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 外部との通信の失敗を相手と中身と一緒に画面で知らせる()
     {
-        var (log, device) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("transport:3", Time), new DevicePartner(new DeviceSerialNumber("DD0001")), ExternalCall.TransferPermission));
-        var (_, station) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("station:ST0002", Time), new StationPartner(new StationSerialNumber("ST0002")), ExternalCall.PlateRequest));
-        var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("replenishment:DA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
+        var (log, device) = await PublishAsync(new ExternalCallFailed(EventMetadata.CreateRoot("transport:3", Time), new DevicePartner(new DeviceSerialNumber("DD0001")), ExternalCall.TransferPermission));
+        var (_, station) = await PublishAsync(new ExternalCallFailed(EventMetadata.CreateRoot("station:ST0002", Time), new StationPartner(new StationSerialNumber("ST0002")), ExternalCall.PlateRequest));
+        var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.CreateRoot("replenishment:DA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("外部との通信に失敗しました", device.Title);
@@ -196,9 +196,9 @@ public class WarningSubscriptionsTests
     public async Task 装置の登録と消耗品の設定がずれたまま残ったことをずれ方と一緒に画面で知らせる()
     {
         var device = new DeviceSerialNumber("DR0001");
-        var (log, added) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.AddedWithoutSettings));
-        var (_, changed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.ChangedWithoutSettings));
-        var (_, removed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.RemovedSettingsOnly));
+        var (log, added) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.CreateRoot("device:DR0001", Time), device, RegistrationDivergence.AddedWithoutSettings));
+        var (_, changed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.CreateRoot("device:DR0001", Time), device, RegistrationDivergence.ChangedWithoutSettings));
+        var (_, removed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.CreateRoot("device:DR0001", Time), device, RegistrationDivergence.RemovedSettingsOnly));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("装置の登録と消耗品の設定がずれています", added.Title);
@@ -210,7 +210,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ステーションの登録と消耗品の設定がずれたまま残ったことを画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new StationRegistrationDiverged(EventMetadata.Start("station:ST0001", Time), new StationSerialNumber("ST0001"), RegistrationDivergence.RemovedSettingsOnly));
+        var (log, notice) = await PublishAsync(new StationRegistrationDiverged(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), RegistrationDivergence.RemovedSettingsOnly));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("ステーションの登録と消耗品の設定がずれています", notice.Title);
@@ -220,7 +220,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ローダーの登録とワークの設定がずれたまま残ったことを画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new LoaderRegistrationDiverged(EventMetadata.Start("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), LoaderDivergence.AddedWithoutSettings));
+        var (log, notice) = await PublishAsync(new LoaderRegistrationDiverged(EventMetadata.CreateRoot("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), LoaderDivergence.AddedWithoutSettings));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("ローダーの登録とワークの設定がずれています", notice.Title);
@@ -232,9 +232,9 @@ public class WarningSubscriptionsTests
     public async Task 入庫したワークに仮のIDを付けたことと置ける数を超えたことを画面で知らせる()
     {
         var loader = new LoaderSerialNumber("LD0001");
-        var (log, unreadable) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start("work-entry:LD0001", Time), new WorkId("TMP-000001"), loader, TemporaryIdReason.Unreadable));
-        var (_, duplicated) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start("work-entry:LD0001", Time), new WorkId("TMP-000002"), loader, new IdDuplicated(new WorkId("W-1"))));
-        var (_, over) = await PublishAsync(new LoaderOverfilled(EventMetadata.Start("work-entry:LD0001", Time), loader, 3, 2));
+        var (log, unreadable) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.CreateRoot("work-entry:LD0001", Time), new WorkId("TMP-000001"), loader, TemporaryIdReason.Unreadable));
+        var (_, duplicated) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.CreateRoot("work-entry:LD0001", Time), new WorkId("TMP-000002"), loader, new IdDuplicated(new WorkId("W-1"))));
+        var (_, over) = await PublishAsync(new LoaderOverfilled(EventMetadata.CreateRoot("work-entry:LD0001", Time), loader, 3, 2));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("ID を読めなかったので、仮の ID TMP-000001", unreadable.Detail, StringComparison.Ordinal);
@@ -246,8 +246,8 @@ public class WarningSubscriptionsTests
     public async Task 消耗品の搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
         ConsumableId[] ids = [new("C-1"), new("C-2")];
-        var (log, unreachable) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.ReturnStationUnreachable));
-        var (_, designated) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.DesignatedStationUnreachable));
+        var (log, unreachable) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:C-1", Time), ids, TransportWaitReason.ReturnStationUnreachable));
+        var (_, designated) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:C-1", Time), ids, TransportWaitReason.DesignatedStationUnreachable));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("消耗品の搬送を頼めずに待っています", unreachable.Title);
@@ -261,7 +261,7 @@ public class WarningSubscriptionsTests
     {
         ConsumableId[] ids = [new("C-1")];
 
-        var (_, notice) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.NoStationForKind));
+        var (_, notice) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:C-1", Time), ids, TransportWaitReason.NoStationForKind));
 
         Assert.Contains("回収する消耗品の種類を扱うステーションがなく", notice.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("積んだまま", notice.Detail, StringComparison.Ordinal);
@@ -271,7 +271,7 @@ public class WarningSubscriptionsTests
     public async Task 積んでいる種類をすべて扱うステーションがなくて待っていることを画面で知らせる()
     {
         ConsumableId[] ids = [new("DB-1"), new("PB-1")];
-        var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:DB-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
+        var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:DB-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
 
         Assert.Equal("消耗品の搬送を頼めずに待っています", mixed.Title);
         Assert.Contains("DB-1、PB-1", mixed.Detail, StringComparison.Ordinal);
@@ -282,7 +282,7 @@ public class WarningSubscriptionsTests
     public async Task 積んでいるものが1種類でも種類をすべて扱うステーションがない文が読める()
     {
         // 1種類だけでも同じわけで知らせるので（FX-8）、「種類の違うものが混ざっていて」とは書かない
-        var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:DB-1", Time), [new ConsumableId("DB-1")], TransportWaitReason.NoStationForAllKinds));
+        var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:DB-1", Time), [new ConsumableId("DB-1")], TransportWaitReason.NoStationForAllKinds));
 
         Assert.Contains("DB-1", single.Detail, StringComparison.Ordinal);
         Assert.Contains("種類をすべて扱うステーションがなく", single.Detail, StringComparison.Ordinal);
@@ -292,10 +292,10 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task プレートの搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
-        var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.CarrierNotSet));
-        var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.HeldPlateUnreachable));
-        var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.ReturnStationUnreachable));
-        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.NoStationForKind));
+        var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.CarrierNotSet));
+        var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.HeldPlateUnreachable));
+        var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.ReturnStationUnreachable));
+        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.NoStationForKind));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title);
@@ -308,7 +308,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 置き場所の確かめてくださいでプレートを頼めずに待っていることを画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.PlaceNeedsCheck));
+        var (log, notice) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.PlaceNeedsCheck));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("プレートの搬送を頼めずに待っています", notice.Title);
@@ -319,8 +319,8 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));
-        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DD0001:3", Time), new DeviceSerialNumber("DD0001"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.CreateRoot("plate:DD0001:3", Time), new DeviceSerialNumber("DD0001"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title);
@@ -333,8 +333,8 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録にないプレートの置き場所に戻したことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, Recorded: true, UnrecordedPlateReport.ReturnedToPlate));
-        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DD0001:3", Time), new DeviceSerialNumber("DD0001"), 3, Recorded: false, UnrecordedPlateReport.ReturnedToPlate));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, Recorded: true, UnrecordedPlateReport.ReturnedToPlate));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.CreateRoot("plate:DD0001:3", Time), new DeviceSerialNumber("DD0001"), 3, Recorded: false, UnrecordedPlateReport.ReturnedToPlate));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("戻しました", log.Message, StringComparison.Ordinal);
@@ -347,10 +347,10 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task プレートの応答がないことと作れないことと中身の違いを警告としてログに残し画面で知らせる()
     {
-        var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), new DeviceSerialNumber("DD0001"), 2));
+        var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.CreateRoot("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), new DeviceSerialNumber("DD0001"), 2));
         var (_, shortage) = await PublishAsync(new PlateShortageNoticed(
-            EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateTypeId("PL"), new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [new StationSerialNumber("ST0002")])));
-        var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), [new ConsumableId("C-1")]));
+            EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateTypeId("PL"), new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [new StationSerialNumber("ST0002")])));
+        var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.CreateRoot("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log1.Level);
         Assert.Equal("ステーションからプレートの応答がありません", unanswered.Title);
@@ -364,7 +364,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 補充が入庫されないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new ReplenishmentOverdue(EventMetadata.Start("replenishment:DR-5", Time), new VarietyId("DR-5"), 3, new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.FromHours(9))));
+        var (log, notice) = await PublishAsync(new ReplenishmentOverdue(EventMetadata.CreateRoot("replenishment:DR-5", Time), new VarietyId("DR-5"), 3, new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.FromHours(9))));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("DR-5", log.Message, StringComparison.Ordinal);
@@ -377,7 +377,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 計画に入らないAGVへの動かす頼みを断られたことはログに残し画面では知らせない()
     {
-        var (logs, notices) = await PublishAllAsync(new AgvMoveRefused(EventMetadata.Start("charge:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("CP1"), ControlStatus.Manual));
+        var (logs, notices) = await PublishAllAsync(new AgvMoveRefused(EventMetadata.CreateRoot("charge:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("CP1"), ControlStatus.Manual));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Warning, log.Level);
@@ -390,7 +390,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 知らない搬送への遅れた知らせを捨てたことはログに残し画面では知らせない()
     {
-        var (logs, notices) = await PublishAllAsync(new UnknownTransportReported(EventMetadata.Start("transport:7", Time), new TransportId(7), UnknownTransportReport.TransferCompleted));
+        var (logs, notices) = await PublishAllAsync(new UnknownTransportReported(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), UnknownTransportReport.TransferCompleted));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Warning, log.Level);
@@ -403,7 +403,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 寄り道させたことは選んだわけと一緒に情報としてログに残し画面では知らせない()
     {
-        var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.Start("transport:7", Time), new AgvSerialNumber("AG0002"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));
+        var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.CreateRoot("transport:7", Time), new AgvSerialNumber("AG0002"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
@@ -417,7 +417,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ワークを運べずに待っているわけを警告としてログに残しワークを見られる人に知らせる()
     {
-        var (logs, notices) = await PublishAllAsync(new WorkTransportWaiting(EventMetadata.Start("work:W-1", Time), new WorkId("W-1"), WorkTransportWaitingReason.CarrierNotSet));
+        var (logs, notices) = await PublishAllAsync(new WorkTransportWaiting(EventMetadata.CreateRoot("work:W-1", Time), new WorkId("W-1"), WorkTransportWaitingReason.CarrierNotSet));
 
         Assert.Equal(LogLevel.Warning, Assert.Single(logs).Level);
         var notice = Assert.Single(notices);
@@ -430,7 +430,7 @@ public class WarningSubscriptionsTests
     public async Task ワークの搬送を頼んだことは選んだわけと一緒に情報としてログに残し画面では知らせない()
     {
         var pulledAt = new DateTimeOffset(2026, 12, 21, 9, 30, 0, TimeSpan.Zero);
-        var (logs, notices) = await PublishAllAsync(new WorkTransportRequested(EventMetadata.Start("transport:3", Time), new WorkId("W-1"), new TransportId(3), "loader:LD0001", "device:FR0001", 1200, pulledAt));
+        var (logs, notices) = await PublishAllAsync(new WorkTransportRequested(EventMetadata.CreateRoot("transport:3", Time), new WorkId("W-1"), new TransportId(3), "loader:LD0001", "device:FR0001", 1200, pulledAt));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
@@ -443,10 +443,10 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ワークの所在不明と受け渡しの食い違いと許可を出さなかったことと送れなかったことを警告として知らせる()
     {
-        var (_, lost) = await PublishAsync(new WorkLost(EventMetadata.Start("work:W-1", Time), new WorkId("W-1"), WorkLostReason.RestartedOnAgv));
-        var (_, mismatch) = await PublishAsync(new WorkTransferMismatched(EventMetadata.Start("transport:3", Time), new TransportId(3), new WorkId("W-1"), new WorkId("W-X")));
-        var (_, notGranted) = await PublishAsync(new WorkTransferNotGranted(EventMetadata.Start("transport:3", Time), new TransportId(3), "W-1", "device:FR0001", WorkTransferRefusal.WorkNotThere));
-        var (log, failed) = await PublishAsync(new WorkTransferGrantFailed(EventMetadata.Start("transport:3", Time), new TransportId(3), new WorkId("W-1"), "FR0001", "timeout"));
+        var (_, lost) = await PublishAsync(new WorkLost(EventMetadata.CreateRoot("work:W-1", Time), new WorkId("W-1"), WorkLostReason.RestartedOnAgv));
+        var (_, mismatch) = await PublishAsync(new WorkTransferMismatched(EventMetadata.CreateRoot("transport:3", Time), new TransportId(3), new WorkId("W-1"), new WorkId("W-X")));
+        var (_, notGranted) = await PublishAsync(new WorkTransferNotGranted(EventMetadata.CreateRoot("transport:3", Time), new TransportId(3), "W-1", "device:FR0001", WorkTransferRefusal.WorkNotThere));
+        var (log, failed) = await PublishAsync(new WorkTransferGrantFailed(EventMetadata.CreateRoot("transport:3", Time), new TransportId(3), new WorkId("W-1"), "FR0001", "timeout"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("再起動", lost.Detail, StringComparison.Ordinal);
@@ -458,9 +458,9 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 加工のリクエストの失敗と持てる数の食い違いと取り出しの食い違いを警告として知らせる()
     {
-        var (log, processing) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.Refused, "デバイスデータがない"));
-        var (_, over) = await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start("device:FR0001", Time), new DeviceSerialNumber("FR0001"), 2, 2));
-        var (_, taken) = await PublishAsync(new TakenOutMismatched(EventMetadata.Start("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), new WorkId("W-1")));
+        var (log, processing) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.CreateRoot("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.Refused, "デバイスデータがない"));
+        var (_, over) = await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.CreateRoot("device:FR0001", Time), new DeviceSerialNumber("FR0001"), 2, 2));
+        var (_, taken) = await PublishAsync(new TakenOutMismatched(EventMetadata.CreateRoot("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), new WorkId("W-1")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("要確認", processing.Detail, StringComparison.Ordinal);
@@ -471,7 +471,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 降ろしたワークの記録がなく加工のリクエストを出せなかったことを警告として知らせる()
     {
-        var (log, notice) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.WorkMissing, "ワークの記録がありません"));
+        var (log, notice) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.CreateRoot("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.WorkMissing, "ワークの記録がありません"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("出せませんでした", notice.Detail, StringComparison.Ordinal);
@@ -481,9 +481,9 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録と合わない加工の終わりと登録のないローダーの入庫と同じ許可の再依頼を警告として知らせる()
     {
-        var (finishedLog, finished) = await PublishAsync(new ProcessingFinishedMismatched(EventMetadata.Start("device:FR0001", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-9"), ProcessingFinishedResult.WorkNotFound));
-        var (enteredLog, entered) = await PublishAsync(new WorkEntryFromUnknownLoader(EventMetadata.Start("work-entry:LD0009", Time), new LoaderSerialNumber("LD0009"), ReadWorkId.Unreadable));
-        var (repeatedLog, repeated) = await PublishAsync(new WorkTransferPermissionRepeated(EventMetadata.Start("transport:1", Time), new TransportId(1), new WorkId("W-2"), "loader:LD0001"));
+        var (finishedLog, finished) = await PublishAsync(new ProcessingFinishedMismatched(EventMetadata.CreateRoot("device:FR0001", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-9"), ProcessingFinishedResult.WorkNotFound));
+        var (enteredLog, entered) = await PublishAsync(new WorkEntryFromUnknownLoader(EventMetadata.CreateRoot("work-entry:LD0009", Time), new LoaderSerialNumber("LD0009"), ReadWorkId.Unreadable));
+        var (repeatedLog, repeated) = await PublishAsync(new WorkTransferPermissionRepeated(EventMetadata.CreateRoot("transport:1", Time), new TransportId(1), new WorkId("W-2"), "loader:LD0001"));
 
         Assert.All([finishedLog, enteredLog, repeatedLog], l => Assert.Equal(LogLevel.Warning, l.Level));
         Assert.Contains("記録にありません", finished.Detail, StringComparison.Ordinal);
@@ -494,7 +494,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 受け渡しの完了を配車へ伝えられなかったことをログと画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new TransferCompletionNotRelayed(EventMetadata.Start("transport:7", Time), new TransportId(7), "つながらない"));
+        var (log, notice) = await PublishAsync(new TransferCompletionNotRelayed(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "つながらない"));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Contains("届け直したら、伝え直します", notice.Detail, StringComparison.Ordinal);
@@ -503,12 +503,13 @@ public class WarningSubscriptionsTests
     [Fact]
     public void 警告のイベントを購読する()
     {
-        var subscriptions = new EventSubscriptions();
+        var events = new InProcessEvents();
+        var subscriptions = events.Subscriptions;
         using var factory = LoggerFactory.Create(_ => { });
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(AgvMoveRefused), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(LoadedAgvWaitingForCharge), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(UnknownTransportReported), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvContactLost), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(AgvCommandNumbersRecounted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(TransferCompletionNotRelayed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(ContainerTransferMismatched), typeof(ContainerLocationChanged), typeof(ContainerTransferNotGranted), typeof(ContainerTransferGrantFailed), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched), typeof(ProcessingFinishedMismatched), typeof(WorkEntryFromUnknownLoader), typeof(WorkTransferPermissionRepeated)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(AgvMoveRefused), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(LoadedAgvWaitingForCharge), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(UnknownTransportReported), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvContactLost), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(AgvCommandNumbersRecounted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(TransferCompletionNotRelayed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(ContainerTransferMismatched), typeof(ContainerLocationChanged), typeof(ContainerTransferNotGranted), typeof(ContainerTransferGrantFailed), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched), typeof(ProcessingFinishedMismatched), typeof(WorkEntryFromUnknownLoader), typeof(WorkTransferPermissionRepeated)], events.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -516,9 +517,9 @@ public class WarningSubscriptionsTests
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var board = InMemoryNotices.Create(Time);
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
-        var bus = new InProcessEventBus(subscriptions);
 
         await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
@@ -531,7 +532,7 @@ public class WarningSubscriptionsTests
     [InlineData(IgnoredReportReason.Unexpected, "予期しない通知を無視しました")]
     public async Task 意味のわからない通知と予期しない通知は警告としてログに残し画面で知らせる(IgnoredReportReason reason, string title)
     {
-        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.AlarmCleared, 12, reason));
+        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.AlarmCleared, 12, reason));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -549,7 +550,7 @@ public class WarningSubscriptionsTests
     [InlineData(IgnoredReportReason.Detached)]
     public async Task 重複と古い通知と異常のときの食い違いと切り離し中のエラーはログに残すだけ(IgnoredReportReason reason)
     {
-        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.Moved, 12, reason));
+        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.Moved, 12, reason));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
@@ -560,7 +561,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task AGVが異常になったことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001")));
+        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
@@ -571,7 +572,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 待ちの輪を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new WaitCycleDetected(EventMetadata.Start("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
+        var (log, notice) = await PublishAsync(new WaitCycleDetected(EventMetadata.CreateRoot("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001、AG0002", log.Message, StringComparison.Ordinal);
@@ -582,7 +583,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 逃がしたことを理由と一緒にログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvEscaped(EventMetadata.Start("agv:AG0002", Time), new AgvSerialNumber("AG0002"), new PanelId("S1"), "搬送のない AGV を選びました。"));
+        var (log, notice) = await PublishAsync(new AgvEscaped(EventMetadata.CreateRoot("agv:AG0002", Time), new AgvSerialNumber("AG0002"), new PanelId("S1"), "搬送のない AGV を選びました。"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("搬送のない AGV を選びました。", log.Message, StringComparison.Ordinal);
@@ -594,7 +595,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 逃がせないことをエラーとしてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.Start("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
+        var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("待ちの輪を解けません", notice.Title);
@@ -605,7 +606,7 @@ public class WarningSubscriptionsTests
     public async Task 搬送の段階と合わない知らせを警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new TransportReportMismatched(
-            EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", TransportReportKind.CarrierRaised));
+            EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "consumables", TransportReportKind.CarrierRaised));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("7", log.Message, StringComparison.Ordinal);
@@ -621,7 +622,7 @@ public class WarningSubscriptionsTests
     public async Task 受け渡しの許可を断ったことをエラーとしてログに残し画面で知らせる(TransferRefusalReason reason, string because)
     {
         var (log, notice) = await PublishAsync(new TransferPermissionRefused(
-            EventMetadata.Start("transport:7", Time), new TransportId(7), new DeviceSerialNumber("D1"), reason, [new ConsumableId("C-1")]));
+            EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), new DeviceSerialNumber("D1"), reason, [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
@@ -636,7 +637,7 @@ public class WarningSubscriptionsTests
     public async Task 受け渡しのIDの食い違いを警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new TransferMismatched(
-            EventMetadata.Start("transport:7", Time), new TransportId(7), [new ConsumableId("C-2")], [new ConsumableId("C-3")], [new ConsumableId("C-X")]));
+            EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), [new ConsumableId("C-2")], [new ConsumableId("C-3")], [new ConsumableId("C-X")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("C-2", log.Message, StringComparison.Ordinal);
@@ -651,7 +652,7 @@ public class WarningSubscriptionsTests
     public async Task 装置の通知と記録の食い違いを警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new DeviceReportMismatched(
-            EventMetadata.Start("device:D1", Time), new DeviceSerialNumber("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
+            EventMetadata.CreateRoot("device:D1", Time), new DeviceSerialNumber("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
@@ -664,7 +665,7 @@ public class WarningSubscriptionsTests
     public async Task ステーションの知らせと記録の食い違いを警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new StationReportMismatched(
-            EventMetadata.Start("station:S1", Time), new StationSerialNumber("S1"), StationReportKind.Shipped, [new ConsumableId("C-1")]));
+            EventMetadata.CreateRoot("station:S1", Time), new StationSerialNumber("S1"), StationReportKind.Shipped, [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("S1", log.Message, StringComparison.Ordinal);
@@ -679,11 +680,11 @@ public class WarningSubscriptionsTests
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var board = InMemoryNotices.Create(Time);
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
-        var bus = new InProcessEventBus(subscriptions);
 
-        await bus.PublishAsync(new PlanningDecided(EventMetadata.Start("transport:12", Time), "搬送 #12：station:ST0001 から device:AA0001 へ 2個を届ける", "DR-5：ST0001 から（選び方は近い順）"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new PlanningDecided(EventMetadata.CreateRoot("transport:12", Time), "搬送 #12：station:ST0001 から device:AA0001 へ 2個を届ける", "DR-5：ST0001 から（選び方は近い順）"), TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
 
         var log = Assert.Single(provider.Entries);
@@ -696,8 +697,8 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ステーションが出す消耗品の返事がないか届けられないときはログに残し初めてのときだけ画面で知らせる()
     {
-        var (log, noAnswer) = await PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: true));
-        var (_, undeliverable) = await PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.Undeliverable, [new ConsumableId("T-9")], FirstTime: true));
+        var (log, noAnswer) = await PublishAsync(new StationPickFailed(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: true));
+        var (_, undeliverable) = await PublishAsync(new StationPickFailed(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.Undeliverable, [new ConsumableId("T-9")], FirstTime: true));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("ステーションから、出す消耗品の返事がありません", noAnswer.Title);
@@ -707,10 +708,10 @@ public class WarningSubscriptionsTests
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var board = InMemoryNotices.Create(Time);
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
-        var bus = new InProcessEventBus(subscriptions);
-        await bus.PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: false), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new StationPickFailed(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: false), TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
         Assert.Single(provider.Entries); // 2回目からはログだけ
         Assert.Empty(board.Recent);
@@ -719,7 +720,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 運べるAGVがいない搬送を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new TransportUnassignable(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", UnassignableReason.NoRoute, new CarrierTypeId("X"), new PanelId("ST")));
+        var (log, notice) = await PublishAsync(new TransportUnassignable(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "consumables", UnassignableReason.NoRoute, new CarrierTypeId("X"), new PanelId("ST")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("搬送 #7 を運べる AGV がいません", notice.Title);
@@ -729,7 +730,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ストッカーの詰まりを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:AA0001", Time), new DeviceSerialNumber("AA0001"), [new LackingVariety(new VarietyId("DA"), 2)]));
+        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.CreateRoot("stocker:AA0001", Time), new DeviceSerialNumber("AA0001"), [new LackingVariety(new VarietyId("DA"), 2)]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("AA0001 のストッカーに空きがなく、届けられません", notice.Title);
@@ -739,7 +740,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 受け渡しが終わらないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", new AgvSerialNumber("AG0001"), "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)));
+        var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "consumables", new AgvSerialNumber("AG0001"), "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("搬送 #7 の受け渡しが終わりません", notice.Title);

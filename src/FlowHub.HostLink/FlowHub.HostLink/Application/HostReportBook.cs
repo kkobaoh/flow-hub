@@ -121,7 +121,7 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         if (appended.Dropped is [var oldest, ..] dropped)
         {
             await publisher.PublishAsync(
-                new HostReportsDropped(EventMetadata.Start("host-reports", timeProvider), dropped.Count, oldest.Sequence, dropped[^1].Sequence),
+                new HostReportsDropped(EventMetadata.CreateRoot("host-reports", timeProvider), dropped.Count, oldest.Sequence, dropped[^1].Sequence),
                 CancellationToken.None).ConfigureAwait(false);
         }
 
@@ -321,7 +321,7 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
                 return;
             case HostReachNotice.Lost or HostReachNotice.Restored:
                 await publisher.PublishAsync(
-                    new HostConnectionChanged(EventMetadata.Start("host-reports", timeProvider), change.Notice == HostReachNotice.Restored, detail),
+                    new HostConnectionChanged(EventMetadata.CreateRoot("host-reports", timeProvider), change.Notice == HostReachNotice.Restored, detail),
                     CancellationToken.None).ConfigureAwait(false);
                 return;
             default:

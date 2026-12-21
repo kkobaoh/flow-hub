@@ -62,7 +62,7 @@ public class ConsumablesPlanningTests
     }
 
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     // ---- AGV が積んだまま止まっているもの ----
 

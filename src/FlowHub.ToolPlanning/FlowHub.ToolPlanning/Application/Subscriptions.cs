@@ -12,7 +12,7 @@ namespace FlowHub.ToolPlanning.Application;
 /// </summary>
 public static class ToolPlanningSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, ToolPlanningService service)
+    public static void Register(IEventSubscriptions subscriptions, ToolPlanningService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

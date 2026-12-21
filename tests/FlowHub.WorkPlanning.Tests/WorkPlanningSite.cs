@@ -29,7 +29,7 @@ internal sealed class WorkPlanningSite
     private static readonly HashSet<PanelId> Panels = [new("P1"), new("P2"), new("P3"), new("P4"), new("L1")];
 
     private readonly WorkTransferService _transfers;
-    private readonly InProcessEventBus _bus;
+    private readonly InProcessEvents _bus;
 
     private WorkPlanningSite(
         WorkPlanningService service, IWorkLedger ledger, IWorkSettings settings, IEquipmentRegistry equipment, FakeDispatching dispatching, RecordingPublisher events, FakeTimeProvider time)
@@ -44,10 +44,9 @@ internal sealed class WorkPlanningSite
 
         // 配車とのあいだのイベント（受け渡しの許可、スタート）は、本物と同じ購読で届ける。ワークの管理と搬送計画が出すイベントは、Events に覚えるだけ
         _transfers = InMemoryWorks.CreateTransfers(ledger, Partners, Partners, dispatching, events, time);
-        var subscriptions = new EventSubscriptions();
-        WorksSubscriptions.Register(subscriptions, _transfers);
-        WorkPlanningSubscriptions.Register(subscriptions, service);
-        _bus = new InProcessEventBus(subscriptions);
+        _bus = new InProcessEvents();
+        WorksSubscriptions.Register(_bus.Subscriptions, _transfers);
+        WorkPlanningSubscriptions.Register(_bus.Subscriptions, service);
     }
 
     public WorkPlanningService Service { get; }
@@ -149,5 +148,5 @@ internal sealed class WorkPlanningSite
         return _transfers.ReportTransferCompletedAsync(transport, granted.Work, cancellationToken);
     }
 
-    private EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);
+    private EventMetadata Metadata(TransportId transport) => EventMetadata.CreateRoot($"transport:{transport}", Time);
 }

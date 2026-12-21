@@ -1,4 +1,5 @@
 using FlowHub.Api.Composition.Screens;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
@@ -62,7 +63,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
     public abstract IReadOnlyList<ContainerRecord> LostOnRestart { get; }
 
     /// <summary>入れ物の記録と、上位との連携（消耗品）が購読するイベントを登録する。</summary>
-    public abstract void Subscribe(EventSubscriptions subscriptions);
+    public abstract void Subscribe(IEventSubscriptions subscriptions);
 
     /// <summary>画面の現場の操作（入れ物の所在を直す、取り除いた）の窓口を開く（組み込まなければ、開かない）。</summary>
     public abstract void MapEndpoints(IEndpointRouteBuilder endpoints, ILogger logger);
@@ -89,7 +90,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
 
         public override IReadOnlyList<ContainerRecord> LostOnRestart => [];
 
-        public override void Subscribe(EventSubscriptions subscriptions)
+        public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 入れ物の記録も上位との連携もないので、購読するものがない
         }
@@ -154,7 +155,7 @@ internal abstract class ConsumableHostLinkPart : IDisposable
 
         public override IReadOnlyList<ContainerRecord> LostOnRestart => ledger.LostOnRestart;
 
-        public override void Subscribe(EventSubscriptions subscriptions)
+        public override void Subscribe(IEventSubscriptions subscriptions)
         {
             ContainerSubscriptions.Register(subscriptions, ledger);
             HostConsumableSubscriptions.Register(subscriptions, service);

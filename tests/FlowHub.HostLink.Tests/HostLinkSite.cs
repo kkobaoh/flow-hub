@@ -27,7 +27,9 @@ internal sealed class HostLinkSite : IDisposable
     public static readonly DeviceSerialNumber Dc1 = new("DC0001");
     private static readonly HashSet<PanelId> Panels = [new("P1"), new("P2"), new("L1")];
 
-    private readonly EventSubscriptions _subscriptions = new();
+    private readonly InProcessEvents _events = new();
+
+    private IEventSubscriptions _subscriptions => _events.Subscriptions;
     private readonly List<IDisposable> _owned = [];
 
     private HostLinkSite(FakeTimeProvider time, HostLinkSite? previous, HostLinkMode mode)
@@ -39,7 +41,7 @@ internal sealed class HostLinkSite : IDisposable
         Processes = previous?.Processes ?? new MemoryProcessRepository();
         Commands = previous?.Commands ?? new MemoryCommandRepository();
         Reports = previous?.Reports ?? new MemoryReportRepository();
-        Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
+        Bus = new RecordingBus(_events);
         Equipment = InMemoryEquipment.Create();
         Settings = InMemoryWorks.Create(Equipment);
         Ledger = InMemoryWorks.CreateLedger(Settings, Bus, time);
@@ -174,7 +176,7 @@ internal sealed class HostLinkSite : IDisposable
         await SettleAsync(cancellationToken);
     }
 
-    public EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);
+    public EventMetadata Metadata(TransportId transport) => EventMetadata.CreateRoot($"transport:{transport}", Time);
 
     /// <summary>配車の「許可がほしい」を届け、相手が受け渡しを終えたことにする（ワークの受け渡しが、所在を変えて配車に伝える）。</summary>
     public async Task TransferAsync(TransportId transport, WorkId work, string endpoint, TransferSide side, CancellationToken cancellationToken)

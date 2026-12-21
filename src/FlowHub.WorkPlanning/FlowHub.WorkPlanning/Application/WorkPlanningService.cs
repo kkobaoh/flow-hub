@@ -100,7 +100,7 @@ public sealed class WorkPlanningService(
 
                 _trips[transport] = number;
                 events.Add(new WorkTransportRequested(
-                    EventMetadata.Start(CorrelationIds.Of("transport", transport), timeProvider),
+                    EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), timeProvider),
                     trip.Work,
                     transport,
                     m.From.Endpoint,
@@ -115,7 +115,7 @@ public sealed class WorkPlanningService(
             var noticed = works.Where(w => _noticed.ContainsKey(w.Number)).ToDictionary(w => w.Id, w => _noticed[w.Number]);
             foreach (var notice in WorkReplanner.ToNotice(noticed, decision.Waiting))
             {
-                events.Add(new WorkTransportWaiting(EventMetadata.Start(CorrelationIds.Of("work", notice.Work), timeProvider), notice.Work, notice.Reason));
+                events.Add(new WorkTransportWaiting(EventMetadata.CreateRoot(CorrelationIds.Of("work", notice.Work), timeProvider), notice.Work, notice.Reason));
             }
 
             _noticed.Clear();

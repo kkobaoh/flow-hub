@@ -121,7 +121,7 @@ public class ConsumablesStationKindTests
         service.RegisterConsumable(new ConsumableId("P-2"), GrinderWheelA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(GrinderWheelStation));
         var transport = new TransportId(1);
         await service.OnTransferPermissionRequestedAsync(
-            new TransferPermissionRequested(EventMetadata.Start("test", TimeProvider.System), transport, ConsumablesService.Requester, ["P-1"], Endpoints.Station(GrinderWheelStation), TransferSide.Load),
+            new TransferPermissionRequested(EventMetadata.CreateRoot("test", TimeProvider.System), transport, ConsumablesService.Requester, ["P-1"], Endpoints.Station(GrinderWheelStation), TransferSide.Load),
             None);
 
         await service.ReportTransferCompletedAsync(transport, [new ConsumableId("P-1")], None);

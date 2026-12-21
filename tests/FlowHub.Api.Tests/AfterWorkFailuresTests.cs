@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;

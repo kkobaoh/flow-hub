@@ -18,9 +18,9 @@ public interface IIntegrationEvent
 public sealed record EventMetadata(Guid EventId, string CorrelationId, Guid? CausationId, DateTimeOffset OccurredAt)
 {
     /// <summary>
-    /// 流れの始まりのイベントのメタデータを作る。
+    /// 流れの始まり（根）のイベントのメタデータを作る。きっかけのイベントはない（<see cref="CausationId"/> は null）。
     /// </summary>
-    public static EventMetadata Start(string correlationId, TimeProvider timeProvider)
+    public static EventMetadata CreateRoot(string correlationId, TimeProvider timeProvider)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -29,9 +29,9 @@ public sealed record EventMetadata(Guid EventId, string CorrelationId, Guid? Cau
     }
 
     /// <summary>
-    /// きっかけのイベントから、同じ流れの次のイベントのメタデータを作る。
+    /// きっかけのイベントのメタデータから、同じ流れの次のイベントのメタデータを作る（流れの ID を引き継ぎ、きっかけの ID にそのイベントの ID を入れる）。
     /// </summary>
-    public static EventMetadata CausedBy(EventMetadata cause, TimeProvider timeProvider)
+    public static EventMetadata CreateFrom(EventMetadata cause, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(cause);
         ArgumentNullException.ThrowIfNull(timeProvider);

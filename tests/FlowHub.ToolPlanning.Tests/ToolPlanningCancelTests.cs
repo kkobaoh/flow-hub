@@ -59,7 +59,7 @@ public class ToolPlanningCancelTests
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
     private static Task CanceledAsync(ToolPlanningFixture f, TransportId transport, bool loaded) =>
-        f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, Agv, loaded), None);
+        f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), transport, ConsumablesService.Requester, Agv, loaded), None);
 
     private static string[] CargoOf(AgvTransportOrder order) => order.CargoRefs.ToArray();
 
@@ -97,7 +97,7 @@ public class ToolPlanningCancelTests
     // ---- 割り当て前の取りやめの知らせ（画面で取りやめた、など。この窓口が頼んだ取りやめではない） ----
 
     private static Task CanceledBeforeAssignmentAsync(ToolPlanningFixture f, TransportId transport, string requester = ConsumablesService.Requester) =>
-        f.Planning.OnTransportCanceledBeforeAssignmentAsync(new TransportCanceledBeforeAssignment(EventMetadata.Start("test", f.Time), transport, requester), None);
+        f.Planning.OnTransportCanceledBeforeAssignmentAsync(new TransportCanceledBeforeAssignment(EventMetadata.CreateRoot("test", f.Time), transport, requester), None);
 
     [Fact]
     public async Task 割り当て前に取りやめたと知らされたら頼んだ搬送の覚えを消し予約を解いて要求を出し直す()
@@ -160,14 +160,14 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var first = Assert.Single(f.Dispatching.Orders).Id;
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), first, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
         // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, Agv, Loaded: false, CargoLost: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), first, ConsumablesService.Requester, Agv, Loaded: false, CargoLost: true), None);
 
         Assert.Single(f.Dispatching.Orders); // システムからは、また届けに行かない
         Assert.Equal(new LostLocation(), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
@@ -179,7 +179,7 @@ public class ToolPlanningCancelTests
         var f = Setup();
         Carried(f, "A-1", VarietyA);
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), Held, "work", Agv, Loaded: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), Held, "work", Agv, Loaded: true), None);
 
         Assert.Empty(f.Dispatching.FromAgvOrders);
     }
@@ -409,8 +409,8 @@ public class ToolPlanningCancelTests
     {
         // 回収の途中で取りやめた AGV に、S2 が出した Z-1 と S1 が出した Z-2 が載っている。AGV からは S1 が近い。
         // 前は、出したステーションのわかる最初のもの（Z-1）の出した S2 へ返していた（FX-9。推奨で決定。2026-12-10）
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
         var s2 = new StationSerialNumber("S2");
@@ -426,7 +426,7 @@ public class ToolPlanningCancelTests
         f.Dispatching.AssignAll();
         var recovery = Assert.Single(f.Dispatching.Orders);
         Assert.Equal(["Z-1", "Z-2"], recovery.Order.CargoRefs);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery.Id, ConsumablesService.Requester, ["Z-1", "Z-2"], Endpoint.Device("D1"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), recovery.Id, ConsumablesService.Requester, ["Z-1", "Z-2"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(recovery.Id, [new ConsumableId("Z-1"), new ConsumableId("Z-2")], None);
         var here = new PanelId("X");
@@ -451,7 +451,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
         var delivery = Assert.Single(f.Dispatching.FromAgvOrders).Id;
 
-        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester), None);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("test", f.Time), delivery, ConsumablesService.Requester), None);
         await f.Planning.ReplanAsync(None);
 
         var back = f.Dispatching.ActiveFromAgvOrders.Last();
@@ -468,7 +468,7 @@ public class ToolPlanningCancelTests
         var back = Assert.Single(f.Dispatching.FromAgvOrders).Id;
 
         // 記録の上では、まだ AGV の中に残っている（受け渡しの完了の通知と食い違った）
-        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), back, ConsumablesService.Requester), None);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("test", f.Time), back, ConsumablesService.Requester), None);
         await f.Planning.ReplanAsync(None);
 
         Assert.Single(f.Dispatching.FromAgvOrders); // もう返すよう頼まない（配車は、その AGV を積んだままとは扱わないため）
@@ -529,8 +529,8 @@ public class ToolPlanningCancelTests
     {
         // 降ろし終えてから搬送が終わる（キャリアを上げる）までの間に、判断をやり直す（降ろし終えた知らせで在庫が変わるため）。
         // このとき、届いた消耗品に予約を付け直すと、受け渡し部にあるぶんと予約のぶんで2重に数えてしまう（plan.md AS-9）
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
         f.Consumables.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
@@ -538,10 +538,10 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Station("S1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Device("D1"), TransferSide.Unload), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), id, ConsumablesService.Requester, ["A-1"], Endpoint.Device("D1"), TransferSide.Unload), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
 
@@ -556,8 +556,8 @@ public class ToolPlanningCancelTests
     public async Task 積み込んだあとの回収の要求は取りやめない()
     {
         // 消耗品の管理が、配車の「搬送の許可を出してほしい」を受けて、受け渡しの完了で所在を AGV の中にする
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
         f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
@@ -565,7 +565,7 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["Z-1"], Endpoint.Device("D1"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), id, ConsumablesService.Requester, ["Z-1"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("Z-1")], None);
 

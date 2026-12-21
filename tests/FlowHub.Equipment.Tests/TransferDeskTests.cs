@@ -94,7 +94,7 @@ public class TransferDeskTests
         var (desk, _, events) = Setup();
         await desk.GrantAsync("works", Device, T1, TransferSide.Unload, new Contents("W-1"), Token);
 
-        await desk.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("transport:1", new FakeTimeProvider(Now)), T1, "works", new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), Token);
+        await desk.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("transport:1", new FakeTimeProvider(Now)), T1, "works", new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), Token);
         var result = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("W-1"), Token);
 
         Assert.Equal(TransferReportResult.NotGranted, result);

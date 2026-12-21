@@ -28,7 +28,9 @@ internal sealed class HostConsumableSite : IDisposable
     public static readonly ContainerPlace St1Place = ContainerPlace.Station(St1);
     public static readonly ContainerPlace Aa1Place = ContainerPlace.Device(Aa1);
 
-    private readonly EventSubscriptions _subscriptions = new();
+    private readonly InProcessEvents _events = new();
+
+    private IEventSubscriptions _subscriptions => _events.Subscriptions;
 
     private HostConsumableSite(FakeTimeProvider time, HostConsumableSite? previous, HostSystemReporting systemReporting)
     {
@@ -37,7 +39,7 @@ internal sealed class HostConsumableSite : IDisposable
         Sink = previous?.Sink ?? new RecordingSink();
         Commands = previous?.Commands ?? new MemoryContainerCommandRepository();
         Reports = previous?.Reports ?? new MemoryReportRepository();
-        Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
+        Bus = new RecordingBus(_events);
         Consumables = new ConsumablesService(Dispatching, Desk, new NoStations(), new NoUpstream(), Bus, time);
         Consumables.RegisterProcessType(new ProcessTypeId("カット"));
         Consumables.RegisterPlateType(new PlateTypeSettings(Blade, 10));
@@ -123,7 +125,7 @@ internal sealed class HostConsumableSite : IDisposable
         await SettleAsync(cancellationToken);
     }
 
-    public EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);
+    public EventMetadata Metadata(TransportId transport) => EventMetadata.CreateRoot($"transport:{transport}", Time);
 
     /// <summary>配車が、入れ物の受け渡しの許可を頼み、相手（ステーションか装置）が、その入れ物の ID で完了を知らせた。</summary>
     public async Task TransferAsync(TransportId transport, TransferSide side, ContainerPlace partner, ContainerId order, ContainerId reported, CancellationToken cancellationToken)

@@ -189,7 +189,7 @@ internal static class TestSetup
     }
 
     /// <summary>決まった時刻から始まる時計でイベントのメタデータを作る。</summary>
-    public static EventMetadata Meta(DateTimeOffset now) => EventMetadata.Start("test", new FakeTimeProvider(now));
+    public static EventMetadata Meta(DateTimeOffset now) => EventMetadata.CreateRoot("test", new FakeTimeProvider(now));
 
     /// <summary>充電残量がわかっている AGV にする（100% の通知を届ける）。</summary>
     public static Task ReportFullBatteryAsync(DispatchingService service, AgvSerialNumber agv, DateTimeOffset now) =>

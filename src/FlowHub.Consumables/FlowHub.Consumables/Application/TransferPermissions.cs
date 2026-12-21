@@ -108,7 +108,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
                         case SlotsRefused refusal:
                             // 許可を出さない（搬送は受け渡し待ちのまま止まる）
                             refused = new TransferPermissionRefused(
-                                EventMetadata.Start(CorrelationIds.Of("transport", requested.Transport), state.Time), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
+                                EventMetadata.CreateRoot(CorrelationIds.Of("transport", requested.Transport), state.Time), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
                             break;
                         default:
                             throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
@@ -279,7 +279,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
             if (report.HasMismatch)
             {
                 await outbound.PublishAsync(
-                    new TransferMismatched(EventMetadata.Start(CorrelationIds.Of("transport", transport), state.Time), transport, report.Missing, report.Unexpected, report.UnknownIds),
+                    new TransferMismatched(EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), state.Time), transport, report.Missing, report.Unexpected, report.UnknownIds),
                     cancellationToken).ConfigureAwait(false);
             }
         }
@@ -299,7 +299,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
         }
         catch (Exception failure) when (failure is not OutOfMemoryException and not OperationCanceledException)
         {
-            await outbound.PublishAsync(new TransferCompletionNotRelayed(EventMetadata.Start(CorrelationIds.Of("transport", transport), state.Time), transport, failure.Message), cancellationToken).ConfigureAwait(false);
+            await outbound.PublishAsync(new TransferCompletionNotRelayed(EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), state.Time), transport, failure.Message), cancellationToken).ConfigureAwait(false);
             throw;
         }
 

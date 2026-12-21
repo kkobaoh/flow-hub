@@ -54,7 +54,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
 
         // 空のプレートの不足は、画面で知らせるだけ（上位へは送らない。上位とやり取りするのは、補充・段取り替えのエラー・出庫の指示の3つだけ）
         await outbound.PublishAsync(
-            new PlateShortageNoticed(EventMetadata.Start(CorrelationIds.Of("plate", need.Device, need.Place), state.Time), need.Device, need.Place, need.PlateType, lack),
+            new PlateShortageNoticed(EventMetadata.CreateRoot(CorrelationIds.Of("plate", need.Device, need.Place), state.Time), need.Device, need.Place, need.PlateType, lack),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -356,7 +356,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         if (unrecorded)
         {
             await outbound.PublishAsync(
-                new UnrecordedPlateReported(EventMetadata.Start(CorrelationIds.Of("plate", device, place), state.Time), device, place, Recorded: decided, UnrecordedPlateReport.RecoveryInstruction), cancellationToken).ConfigureAwait(false);
+                new UnrecordedPlateReported(EventMetadata.CreateRoot(CorrelationIds.Of("plate", device, place), state.Time), device, place, Recorded: decided, UnrecordedPlateReport.RecoveryInstruction), cancellationToken).ConfigureAwait(false);
         }
 
         if (decided)
@@ -379,7 +379,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         if (first)
         {
             await outbound.PublishAsync(
-                new PlateTransportWaiting(EventMetadata.Start(CorrelationIds.Of("plate", device, place), state.Time), device, place, reason), cancellationToken).ConfigureAwait(false);
+                new PlateTransportWaiting(EventMetadata.CreateRoot(CorrelationIds.Of("plate", device, place), state.Time), device, place, reason), cancellationToken).ConfigureAwait(false);
         }
     }
 

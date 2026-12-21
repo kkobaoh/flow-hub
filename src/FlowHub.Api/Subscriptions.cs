@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.Notifications.Contracts;
 
@@ -13,7 +14,7 @@ namespace FlowHub.Api;
 internal static class ApiSubscriptions
 {
     /// <summary>上位との連携（FlowHub.HostLink）のイベントの購読（報告を捨てた、上位へ送れなくなった、頼みを待たせた・待たせていた頼みを配車へ頼んだ）。上位と連携するときだけ、イベントが出る。</summary>
-    public static void RegisterHostLink(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices)
+    public static void RegisterHostLink(IEventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(loggerFactory);
@@ -28,7 +29,7 @@ internal static class ApiSubscriptions
     }
 
     /// <summary>外の相手の組へ伝えるイベントの購読（画面で知らせた空のプレートの不足。外の相手へは送らず、仮の相手の組では人が足すまねをする）。</summary>
-    public static void RegisterPartners(EventSubscriptions subscriptions, Composition.IExternalPartners partners)
+    public static void RegisterPartners(IEventSubscriptions subscriptions, Composition.IExternalPartners partners)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(partners);
@@ -36,7 +37,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new EmptyPlatesShortToPartners(partners));
     }
 
-    public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
+    public static void Register(IEventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
     {
         ArgumentNullException.ThrowIfNull(reloadFleet);
         ArgumentNullException.ThrowIfNull(subscriptions);

@@ -15,8 +15,9 @@
 
 ## 第1段：土台
 
-- [ ] [BuildingBlocks/Contracts/Events.cs](../src/FlowHub.BuildingBlocks/Contracts/Events.cs) → [InProcessEventBus.cs](../src/FlowHub.BuildingBlocks/InProcessEventBus.cs)
+- [ ] [BuildingBlocks/Contracts/Events.cs](../src/FlowHub.BuildingBlocks/Contracts/Events.cs) → [Contracts/IEventSubscriptions.cs](../src/FlowHub.BuildingBlocks/Contracts/IEventSubscriptions.cs)・[Contracts/IEventDelivery.cs](../src/FlowHub.BuildingBlocks/Contracts/IEventDelivery.cs) → 入り口の [InProcessEvents.cs](../src/FlowHub.BuildingBlocks/InProcessEvents.cs) → 中の [InProcessEventBus.cs](../src/FlowHub.BuildingBlocks/InProcessEventBus.cs)
   - イベントを介してコンテキスト同士をつなぐ仕組みを学びます。
+  - 公開の範囲を確かめます。`Contracts` の型だけが public で、それ以外は internal です。例外は、組み立てとテストが作る直下の入り口 `InProcessEvents` だけです（ほかのコンテキストの `InMemory…`・`…Database` と同じ決まり）。メタデータは `EventMetadata.CreateRoot`（流れの始まり）と `CreateFrom`（きっかけのあるイベント）で作ります。
   - 届けている途中に呼ばれた `FlushAsync` はすぐ戻ること、届け終えたかは `IsIdle` で見ることを確かめます（[BuildingBlocks の README](../src/FlowHub.BuildingBlocks/README.md#届け方のくわしい決まり)。テストの `SettleAsync` がこれを使います）。
 - [ ] [tests/FlowHub.ArchitectureTests](../tests/FlowHub.ArchitectureTests/)
   - 依存のルールを、コードでどう守らせているかがわかります。

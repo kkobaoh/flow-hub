@@ -15,7 +15,7 @@ namespace FlowHub.HostLink.Application;
 /// </remarks>
 public static class HostConsumableSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, HostConsumableLinkService service)
+    public static void Register(IEventSubscriptions subscriptions, HostConsumableLinkService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

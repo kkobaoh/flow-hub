@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Identity.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.Notifications.Contracts;

@@ -51,7 +51,7 @@ public class EmptyPlatesShortToPartnersTests
         using var partners = new RecordingPartners();
         var plate = new PlateTypeId("PL");
         var shortage = new PlateShortageNoticed(
-            EventMetadata.Start("plate:DD0001:2", TimeProvider.System),
+            EventMetadata.CreateRoot("plate:DD0001:2", TimeProvider.System),
             new DeviceSerialNumber("DD0001"),
             2,
             plate,

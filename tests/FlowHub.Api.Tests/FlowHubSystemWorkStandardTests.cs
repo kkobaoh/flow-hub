@@ -292,7 +292,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
         var number = Assert.Single(system.WorkLedger.Works()).Number;
         TransferPermissionRequested Permission(string endpoint, TransferSide side) =>
-            new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
+            new(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
 
         // 配車の「許可がほしい」を届ける（AGV は動かさない）。仮のローダーと装置が、受け渡しを終えたと知らせてくる
         await system.Events.PublishAsync(Permission("loader:LD0001", TransferSide.Load), Token);
@@ -331,7 +331,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
         var number = Assert.Single(system.WorkLedger.Works()).Number;
         TransferPermissionRequested Permission(string endpoint, TransferSide side) =>
-            new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
+            new(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
 
         // 運ぶ：配車の知らせ（積む許可がほしい、降ろす許可がほしい、完了した）を届けて、AGV の走行の代わりにする。受け渡しは、仮のローダーと装置が終える
         await system.Events.PublishAsync(Permission("loader:LD0001", TransferSide.Load), Token);
@@ -342,7 +342,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is OnDevice));
         await system.WhenSimulatorIdleAsync();
         await SettleAsync(system);
-        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
+        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
         await SettleAsync(system);
 
         Assert.True(await TestWait.EventuallyAsync(() => host.Received.Count >= 9), $"仮の上位に届いた報告が {host.Received.Count} 件です。");
@@ -379,7 +379,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
         // 積んだ（AGV の中）：入庫のもとのローダー（インテグレーテッドなら「戻る予定」）は、もう数えない。搬送先は、まだ運んでいる途中
         await system.Events.PublishAsync(
-            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
+            new TransferPermissionRequested(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await system.WorkSettings.RemoveDeviceSettingAsync(Aa1, Token));
@@ -463,7 +463,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
         // 積んだ（AGV の中）ところで、人が現物を確かめて、装置の上に直す
         await system.Events.PublishAsync(
-            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
+            new TransferPermissionRequested(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
         var withSteps = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0001", "phase": "finished", "completedSteps": 1 }""");
@@ -541,7 +541,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal((agv, AgvPosition.Unknown, view.State, view.Control), (listed.Agv, listed.Position, listed.State, listed.Control));
 
         // 交通整理の「異常になった」を、本物と同じ購読で受けて、警報として報告する
-        await system.Events.PublishAsync(new AgvFaulted(EventMetadata.Start($"agv:{agv}", TimeProvider.System), agv), Token);
+        await system.Events.PublishAsync(new AgvFaulted(EventMetadata.CreateRoot($"agv:{agv}", TimeProvider.System), agv), Token);
         await SettleAsync(system);
 
         var delivered = await DeliveredAsync(system, 2);

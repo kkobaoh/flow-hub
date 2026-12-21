@@ -9,7 +9,7 @@ namespace FlowHub.Equipment.Application;
 /// </summary>
 public static class EquipmentSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, TransferDesk desk)
+    public static void Register(IEventSubscriptions subscriptions, TransferDesk desk)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(desk);

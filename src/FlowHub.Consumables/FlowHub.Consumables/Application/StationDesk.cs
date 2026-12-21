@@ -330,7 +330,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         await outbound.PublishAsync(
             new StationPickFailed(
-                EventMetadata.Start(CorrelationIds.Of("station", station), state.Time),
+                EventMetadata.CreateRoot(CorrelationIds.Of("station", station), state.Time),
                 station,
                 result.Refused,
                 returned is null ? StationPickProblem.NoAnswer : StationPickProblem.Undeliverable,
@@ -511,7 +511,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         if (mismatch)
         {
-            await outbound.PublishAsync(new PlateContentsMismatched(EventMetadata.Start(CorrelationIds.Of("plate", request), state.Time), request, station!, made), cancellationToken).ConfigureAwait(false);
+            await outbound.PublishAsync(new PlateContentsMismatched(EventMetadata.CreateRoot(CorrelationIds.Of("plate", request), state.Time), request, station!, made), cancellationToken).ConfigureAwait(false);
         }
 
         await outbound.PublishStockChangedAsync(CorrelationIds.Of("plate", request), cancellationToken).ConfigureAwait(false);
@@ -579,7 +579,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         }
 
         await outbound.PublishAsync(
-            new PlateRequestUnanswered(EventMetadata.Start(CorrelationIds.Of("plate", request), state.Time), request, record.Station, record.Device, record.Place),
+            new PlateRequestUnanswered(EventMetadata.CreateRoot(CorrelationIds.Of("plate", request), state.Time), request, record.Station, record.Device, record.Place),
             CancellationToken.None).ConfigureAwait(false);
         return true;
     }

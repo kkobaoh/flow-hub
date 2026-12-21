@@ -162,7 +162,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
         if (unrecorded)
         {
             await outbound.PublishAsync(
-                new UnrecordedPlateReported(EventMetadata.Start(CorrelationIds.Of("plate", device, place), state.Time), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
+                new UnrecordedPlateReported(EventMetadata.CreateRoot(CorrelationIds.Of("plate", device, place), state.Time), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
                 cancellationToken).ConfigureAwait(false);
         }
 

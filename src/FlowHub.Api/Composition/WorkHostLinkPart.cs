@@ -173,7 +173,7 @@ internal abstract class WorkHostLinkPart : IDisposable
     public abstract void AttachTimerFailures(Func<string, Exception, Task> onFailure);
 
     /// <summary>上位との連携が購読するイベントを登録する。</summary>
-    public abstract void Subscribe(EventSubscriptions subscriptions);
+    public abstract void Subscribe(IEventSubscriptions subscriptions);
 
     /// <summary>報告を裏で送り終えたあとの、組み立ての後始末をつなぐ。</summary>
     public abstract void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork);
@@ -221,7 +221,7 @@ internal abstract class WorkHostLinkPart : IDisposable
             // タイマーがない
         }
 
-        public override void Subscribe(EventSubscriptions subscriptions)
+        public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 上位との連携がないので、購読するものがない
         }
@@ -322,7 +322,7 @@ internal abstract class WorkHostLinkPart : IDisposable
             // タイマーがない（報告を送り直すタイマーは、報告の帳面が持つ）
         }
 
-        public override void Subscribe(EventSubscriptions subscriptions) => HostCellSubscriptions.Register(subscriptions, _service);
+        public override void Subscribe(IEventSubscriptions subscriptions) => HostCellSubscriptions.Register(subscriptions, _service);
 
         public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _service.AttachAfterBackgroundWork(afterBackgroundWork);
 
@@ -400,7 +400,7 @@ internal abstract class WorkHostLinkPart : IDisposable
         /// <summary>先回りを見直すタイマーの処理を、終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenPrepositionIdleAsync() => _service.WhenPrepositionIdleAsync();
 
-        public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
+        public override void Subscribe(IEventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
 
         public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _service.AttachAfterBackgroundWork(afterBackgroundWork);
 

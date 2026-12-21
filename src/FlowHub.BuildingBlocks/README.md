@@ -17,14 +17,17 @@
 | `CorrelationIds` | `Contracts/CorrelationIds.cs` | 一連の流れの ID の書き方（`Of("transport", id)` → `transport:12`）。「流れの名前:鍵:鍵…」の形をここにだけ置き、流れの名前は使う側のコンテキストが決めます（2026-12-21）。 |
 | `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
 | `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |
-| `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドが届けている途中に足されることがあるので、一覧は足すたびに作り直した写しで持ちます。届ける側は、そのイベントを届けはじめたときの写しを使い、足した購読には次のイベントから届きます（2026-12-18。それまでは、届けている途中に足すと「一覧が変わった」の例外で届けるのが失敗した）。 |
-| `IEventDelivery` | `IEventDelivery.cs` | イベントを届ける側の口（`FlushAsync`・`IsIdle`）。組み立てが後始末で使う（2026-12-21）。 |
-| `InProcessEventBus` | `InProcessEventBus.cs` | `IEventPublisher` と `IEventDelivery` の実装。公開したイベントをためて、`FlushAsync` で届けます。 |
-| `EventDeliveryException`、`EventHandlingFailure` | `EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
+| `IEventSubscriptions` | `Contracts/IEventSubscriptions.cs` | 購読を登録する口（`Subscribe`）。コンテキストの `Subscriptions.cs` は、この口だけを受け取ります（2026-12-21）。 |
+| `InProcessEvents` | `InProcessEvents.cs` | **入り口**（直下で public なのは、これだけ）。購読の一覧と、公開する口（`IEventPublisher`）・届ける口（`IEventDelivery`）をまとめて持ちます。組み立てとテストが作ります。`Subscriptions`、`Freeze`、`IsFrozen`、`SubscribedEventTypes`、トレースの発生元の名前 `ActivitySourceName`（2026-12-21）。 |
+| `EventSubscriptions`（internal） | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。組み立てたあとに足す購読（構成を比べるシミュレーションの数え上げなど）は、ほかのスレッドが届けている途中に足されることがあるので、一覧は足すたびに作り直した写しで持ちます。届ける側は、そのイベントを届けはじめたときの写しを使い、足した購読には次のイベントから届きます（2026-12-18。それまでは、届けている途中に足すと「一覧が変わった」の例外で届けるのが失敗した）。 |
+| `IEventDelivery` | `Contracts/IEventDelivery.cs` | イベントを届ける側の口（`FlushAsync`・`IsIdle`）。組み立てが後始末で使う（2026-12-21）。 |
+| `InProcessEventBus`（internal） | `InProcessEventBus.cs` | `IEventPublisher` と `IEventDelivery` の実装（入り口 `InProcessEvents` が中で使う）。公開したイベントをためて、`FlushAsync` で届けます。 |
+| `EventDeliveryException`、`EventHandlingFailure` | `Contracts/EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
 
-- `EventMetadata` は、2つの作り方だけを使います。流れの始まりは `EventMetadata.Start(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CausedBy(cause, timeProvider)` です。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
-- `EventSubscriptions.Subscribe` には、ハンドラーを作る関数を渡します。ハンドラーは、届けるたびに作ります。
-- **購読の登録は起動のときだけです。** 組み立てを終えたら `Freeze` で固め、そのあとの `Subscribe` は例外にします（届けている途中に一覧が変わらないように。R13。2026-12-21）。
+- `EventMetadata` は、2つの作り方だけを使います。流れの始まり（根）は `EventMetadata.CreateRoot(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CreateFrom(cause, timeProvider)` です（2026-12-21 に `Start`・`CausedBy` から名前を変えた）。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
+- 公開の範囲：`Contracts` の型は public、それ以外は internal です。例外は直下の入り口 `InProcessEvents` だけです（docs/architecture.md「ディレクトリとビルド」の、直下は入り口だけ、の決まり。2026-12-21）。
+- `IEventSubscriptions.Subscribe` には、ハンドラーを作る関数を渡します。ハンドラーは、届けるたびに作ります。
+- **購読の登録は起動のときだけです。** 組み立てを終えたら `InProcessEvents.Freeze` で固め、そのあとの `Subscribe` は例外にします（届けている途中に一覧が変わらないように。R13。2026-12-21）。
 - 届ける側の口は `IEventDelivery`（`FlushAsync`・`IsIdle`）で、公開する側の口（`IEventPublisher`）と分けています。組み立ては、届ける側の口だけを使います（失われないアウトボックス方式に替えるときは、この口の実装を差し替える。R13。2026-12-21）。
 
 ## システム構成
@@ -33,18 +36,18 @@
 flowchart LR
     subgraph users["参照してよい側"]
         Contexts["Map、Traffic、Dispatching、Equipment、<br/>Consumables、ToolPlanning、Works、WorkPlanning<br/>（Routing、PathPlanning、Notifications、Identity は参照しない）"]
-        Api["FlowHub.Api<br/>（InProcessEventBus を作り、購読を登録し、<br/>後始末で届け、失敗を知らせる）"]
+        Api["FlowHub.Api<br/>（InProcessEvents を作り、購読を登録し、<br/>後始末で届け、失敗を知らせる）"]
     end
 
     subgraph bb["FlowHub.BuildingBlocks"]
         Contracts["Contracts<br/>IIntegrationEvent、EventMetadata、<br/>IEventSubscriber、IEventPublisher"]
-        Bus["InProcessEventBus、EventSubscriptions、<br/>EventDeliveryException、EventHandlingFailure"]
+        Bus["入り口 InProcessEvents（中は internal の<br/>InProcessEventBus、EventSubscriptions）、<br/>Contracts の IEventSubscriptions、IEventDelivery、<br/>EventDeliveryException、EventHandlingFailure"]
     end
 
     Trace["System.Diagnostics.Activity<br/>（トレース。発生元は FlowHub.Events）"]
 
     Contexts -->|"IEventPublisher で公開、<br/>IEventSubscriber で購読"| Contracts
-    Contexts -->|"Subscriptions.cs で<br/>EventSubscriptions に登録"| Bus
+    Contexts -->|"Subscriptions.cs で<br/>IEventSubscriptions に登録"| Bus
     Api --> Bus
     Bus -.実装.-> Contracts
     Bus --> Trace
@@ -52,7 +55,7 @@ flowchart LR
 
 - 最初は「DB のコミット後に、プロセスの中で届ける」実装です。必要になったら、失われないアウトボックス方式に差し替えます。このため、購読する側は、同じイベントが2回届いても結果が変わらないように作ります。
 - プロセスが落ちると、まだ届けていないイベントは失われます。
-- 組み立て（`FlowHub.Api` の `FlowHubSystem`）が、`EventSubscriptions` と `InProcessEventBus` を1つずつ作ります。届けるのは、後始末（`FlowHubSystem.AfterWorkAsync`）の `FlushAsync` だけです。
+- 組み立て（`FlowHub.Api` の `FlowHubSystem`）が、入り口の `InProcessEvents` を1つ作ります。届けるのは、後始末（`FlowHubSystem.AfterWorkAsync`）の `FlushAsync` だけです。
 - 失敗したハンドラーがあっても（ハンドラーを作れなかったときも）、ほかのハンドラーには届けてから、`EventDeliveryException` でまとめて失敗を返します。失敗の1つずつ（`EventHandlingFailure`）は、イベントの種類の名前、ハンドラーの名前、一連の流れの ID、もとの例外を持ちます。自動ではやり直しません。組み立て（`FlowHub.Api` の `AfterWorkFailures`）が、1つずつログと画面で知らせます。
 - どのコンテキストが参照してよいかの決まりのもとは、`tests/FlowHub.ArchitectureTests/ContextRules.cs` です。今、イベントを公開したり購読したりしているのは、Traffic、Dispatching、Equipment、Consumables、ToolPlanning、Works、WorkPlanning と、組み立て（FlowHub.Api）です。
 - 購読を登録する順は、`FlowHubSystem` に書いてあります（Dispatching、Consumables、ToolPlanning、WorkPlanning、Works、Equipment、最後に FlowHub.Api の購読者）。
@@ -96,8 +99,8 @@ classDiagram
         string CorrelationId 一連の流れの ID
         Guid? CausationId 直接のきっかけ
         DateTimeOffset OccurredAt
-        Start(correlationId, timeProvider)$
-        CausedBy(cause, timeProvider)$
+        CreateRoot(correlationId, timeProvider)$
+        CreateFrom(cause, timeProvider)$
     }
     class IEventPublisher {
         <<interface>>
@@ -107,10 +110,23 @@ classDiagram
         <<interface>>
         HandleAsync(TEvent)
     }
-    class EventSubscriptions {
+    class IEventSubscriptions {
+        <<interface>>
         Subscribe(createHandler)
+    }
+    class InProcessEvents {
+        <<入り口>>
+        Subscriptions
         Freeze()
         SubscribedEventTypes
+        PublishAsync(TEvent)
+        FlushAsync()
+        ActivitySourceName$
+    }
+    class EventSubscriptions {
+        <<internal>>
+        Subscribe(createHandler)
+        Freeze()
     }
     class IEventDelivery {
         <<interface>>
@@ -118,10 +134,9 @@ classDiagram
         IsIdle
     }
     class InProcessEventBus {
-        <<ためて、あとで届ける>>
+        <<internal。ためて、あとで届ける>>
         PublishAsync(TEvent)
         FlushAsync()
-        ActivitySource$
     }
     class EventDeliveryException {
         <<AggregateException>>
@@ -135,15 +150,18 @@ classDiagram
     }
 
     IIntegrationEvent --> EventMetadata
-    InProcessEventBus ..|> IEventPublisher
-    InProcessEventBus ..|> IEventDelivery
+    InProcessEvents ..|> IEventPublisher
+    InProcessEvents ..|> IEventDelivery
+    InProcessEvents --> InProcessEventBus
+    InProcessEvents --> EventSubscriptions
+    EventSubscriptions ..|> IEventSubscriptions
     InProcessEventBus --> EventSubscriptions
     InProcessEventBus ..> EventDeliveryException : 失敗をまとめて投げる
     EventDeliveryException "1" *-- "*" EventHandlingFailure
     EventSubscriptions "1" o-- "*" IEventSubscriber~TEvent~ : イベントの種類ごと
 ```
 
-- `FlushAsync` は `InProcessEventBus` だけのメソッドです（`IEventPublisher` にはありません）。コンテキストは公開するだけで、届けるタイミングは組み立てが決めます。
+- `FlushAsync` は届ける口（`IEventDelivery`。入り口 `InProcessEvents` が実装）のメソッドです（`IEventPublisher` にはありません）。コンテキストは公開するだけで、届けるタイミングは組み立てが決めます。
 - `EventDeliveryException.InnerExceptions` は、ハンドラーが投げた例外そのものです（`Failures` と同じ順）。
 
 ## オブジェクト
@@ -154,7 +172,7 @@ classDiagram
 classDiagram
     direction LR
 
-    class bus["バス : InProcessEventBus"] {
+    class bus["バス : InProcessEvents"] {
         ためているイベント = 1件
     }
     class ev["取りやめた : TransportCanceled"] {

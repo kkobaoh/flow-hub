@@ -27,7 +27,7 @@ internal sealed class EventDeliveryWatch
     /// <summary>
     /// すべての種類のイベントと目印の購読を登録する（起動の口で呼ぶ。登録は起動のときだけ。2026-12-21）。
     /// </summary>
-    public void Subscribe(EventSubscriptions subscriptions)
+    public void Subscribe(IEventSubscriptions subscriptions)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         var count = typeof(EventDeliveryWatch).GetMethod(nameof(Count), BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -55,7 +55,7 @@ internal sealed class EventDeliveryWatch
             var mark = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
             Volatile.Write(ref _mark, mark);
             var system = _system ?? throw new InvalidOperationException("見張る組み立てを、まだつないでいません。");
-            await system.Events.PublishAsync(new DeliveryMark(EventMetadata.Start("delivery-mark", TimeProvider.System)), cancellationToken).ConfigureAwait(false);
+            await system.Events.PublishAsync(new DeliveryMark(EventMetadata.CreateRoot("delivery-mark", TimeProvider.System)), cancellationToken).ConfigureAwait(false);
             await system.AfterWorkAsync(cancellationToken).ConfigureAwait(false);
             var delivered = await mark.Task.WaitAsync(Limit, cancellationToken).ConfigureAwait(false);
             if (delivered == before)
@@ -67,7 +67,7 @@ internal sealed class EventDeliveryWatch
         }
     }
 
-    private void Count<TEvent>(EventSubscriptions subscriptions)
+    private void Count<TEvent>(IEventSubscriptions subscriptions)
         where TEvent : IIntegrationEvent => subscriptions.Subscribe(() => new Listener<TEvent>(_ => Interlocked.Increment(ref _delivered)));
 
     /// <summary>目印のイベント（だれにも意味がない。届いた順を知るためだけに出す）。</summary>

@@ -1154,7 +1154,7 @@ public sealed class ToolPlanningService(
 
     /// <summary>頼んだものと、そう選んだわけを残す（ログに出すだけ）。</summary>
     private Task DecidedAsync(string correlationId, string decision, string reason, CancellationToken cancellationToken) =>
-        publisher.PublishAsync(new PlanningDecided(EventMetadata.Start(correlationId, timeProvider), decision, reason), cancellationToken);
+        publisher.PublishAsync(new PlanningDecided(EventMetadata.CreateRoot(correlationId, timeProvider), decision, reason), cancellationToken);
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

@@ -100,7 +100,7 @@ public class HostDirectedTransferTests
     }
 
     private static TransferPermissionRequested Permission(string requester, TransportId transport, WorkId work, string endpoint, TransferSide side) =>
-        new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, requester, [TestWorkNumbers.Of(work).CargoRef], endpoint, side);
+        new(EventMetadata.CreateRoot($"transport:{transport}", new FakeTimeProvider(Start)), transport, requester, [TestWorkNumbers.Of(work).CargoRef], endpoint, side);
 
     private static WorkRecord Work(Fixture f, WorkId id) => f.Ledger.Works().Single(w => w.Id == id);
 
@@ -179,7 +179,7 @@ public class HostDirectedTransferTests
         await f.Transfers.OnTransferPermissionRequestedAsync(Permission(Host, T1, W2, "loader:LD0001", TransferSide.Load), Token);
 
         await f.Transfers.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("transport:1", new FakeTimeProvider(Start)), T1, Host, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
+            new TransportCanceled(EventMetadata.CreateRoot("transport:1", new FakeTimeProvider(Start)), T1, Host, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
 
         Assert.Equal(new WorkLocationUnknown(WorkLostReason.TransferInterrupted), Work(f, W2).Location);
     }

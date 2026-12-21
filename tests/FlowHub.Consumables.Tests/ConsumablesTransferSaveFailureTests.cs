@@ -55,7 +55,7 @@ public class ConsumablesTransferSaveFailureTests
         service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         service.RegisterConsumable(C2, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await service.OnTransferPermissionRequestedAsync(
-            new TransferPermissionRequested(EventMetadata.Start("test", new FakeTimeProvider(Now)), Transport1, ConsumablesService.Requester, [C1.Value, C2.Value], Endpoints.Station(Station), TransferSide.Load),
+            new TransferPermissionRequested(EventMetadata.CreateRoot("test", new FakeTimeProvider(Now)), Transport1, ConsumablesService.Requester, [C1.Value, C2.Value], Endpoints.Station(Station), TransferSide.Load),
             None);
         saved.SavedConsumables.Clear();
         history.Entries.Clear();

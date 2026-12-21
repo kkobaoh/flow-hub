@@ -739,7 +739,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     /// <summary>判断のわけを、イベントで知らせる（組み立てが、ログに残す。ロックの外で）。</summary>
     private Task NoticeAsync(HostCellDecisionKind kind, string subject, string why) =>
-        _publisher.PublishAsync(new HostCellDecided(EventMetadata.Start("host-cell", _timeProvider), kind, subject, why), CancellationToken.None);
+        _publisher.PublishAsync(new HostCellDecided(EventMetadata.CreateRoot("host-cell", _timeProvider), kind, subject, why), CancellationToken.None);
 
     /// <summary>ロックを取る、ただ1つの包み（<see cref="HostLinkLock"/>。中で決めた報告を、ロックを持ったまま帳面に足す）。</summary>
     private Task LockedAsync(Func<List<HostReportContent>, Task> action, CancellationToken cancellationToken) => _lock.LockedAsync(action, cancellationToken);

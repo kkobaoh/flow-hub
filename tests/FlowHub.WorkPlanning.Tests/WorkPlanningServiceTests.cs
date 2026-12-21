@@ -141,7 +141,7 @@ public class WorkPlanningServiceTests
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        EventMetadata Metadata() => EventMetadata.Start("work:W-1", f.Time);
+        EventMetadata Metadata() => EventMetadata.CreateRoot("work:W-1", f.Time);
 
         await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, f.NumberOf(W1), new InAgv(id), WorkRemovalCause.RemovedByUser), Token);
         Assert.Empty(f.Dispatching.Canceled);
@@ -162,14 +162,14 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.CancelResult = answer;
-        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+        WorkRemoved Removed() => new(EventMetadata.CreateRoot("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
 
         await f.Service.OnWorkRemovedAsync(Removed(), Token);
         await f.Service.OnWorkRemovedAsync(Removed(), Token); // 同じ知らせが重なって届いた
 
         Assert.Equal([id], f.Dispatching.Canceled);
         Assert.Equal([id], f.Service.ActiveTrips().Keys); // 取りやめ・完了の知らせで消す
-        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, WorkTransports.Requester), Token);
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("x", f.Time), id, WorkTransports.Requester), Token);
         Assert.Empty(f.Service.ActiveTrips());
     }
 
@@ -181,7 +181,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.CancelResult = TransportCancelResult.UnknownTransport;
-        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+        WorkRemoved Removed() => new(EventMetadata.CreateRoot("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
 
         await f.Service.OnWorkRemovedAsync(Removed(), Token);
 
@@ -197,7 +197,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.CancelResult = null;
-        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+        WorkRemoved Removed() => new(EventMetadata.CreateRoot("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
 
         await Assert.ThrowsAsync<IOException>(() => f.Service.OnWorkRemovedAsync(Removed(), Token));
         Assert.Equal([id], f.Service.ActiveTrips().Keys);
@@ -217,10 +217,10 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
 
-        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, "consumables"), Token);
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("x", f.Time), id, "consumables"), Token);
         Assert.Equal([id], f.Service.ActiveTrips().Keys);
 
-        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, WorkTransports.Requester), Token);
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("x", f.Time), id, WorkTransports.Requester), Token);
         Assert.Empty(f.Service.ActiveTrips());
     }
 
@@ -232,7 +232,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         var agv = new AgvSerialNumber("AG0001");
-        EventMetadata Metadata() => EventMetadata.Start($"transport:{id}", f.Time);
+        EventMetadata Metadata() => EventMetadata.CreateRoot($"transport:{id}", f.Time);
 
         await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, "consumables", agv, Loaded: false), Token);
         Assert.Single(f.Ledger.Reservations());
@@ -250,7 +250,7 @@ public class WorkPlanningServiceTests
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        TransportCanceledBeforeAssignment Canceled(string requester) => new(EventMetadata.Start($"transport:{id}", f.Time), id, requester);
+        TransportCanceledBeforeAssignment Canceled(string requester) => new(EventMetadata.CreateRoot($"transport:{id}", f.Time), id, requester);
 
         // 配車からのイベントとして、本物と同じ購読で届ける（画面で、割り当て前の搬送を取りやめたとき）
         await f.PublishAsync(Canceled("consumables"), Token);
@@ -273,7 +273,7 @@ public class WorkPlanningServiceTests
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
-        EventMetadata Metadata() => EventMetadata.Start($"transport:{id}", f.Time);
+        EventMetadata Metadata() => EventMetadata.CreateRoot($"transport:{id}", f.Time);
 
         await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: true), Token);
 
@@ -333,7 +333,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start($"transport:{id}", f.Time), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
+            new TransportCanceled(EventMetadata.CreateRoot($"transport:{id}", f.Time), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
         f.Dispatching.DistancesTo[new PanelId("P1")] = null;
         await f.Service.ReplanAsync(Token);
 
@@ -398,7 +398,7 @@ public class WorkPlanningServiceTests
         Assert.Empty(f.Dispatching.Orders);
 
         f.Dispatching.IsRunning = true;
-        await f.PublishAsync(new OperationStarted(EventMetadata.Start("operation", f.Time)), Token);
+        await f.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", f.Time)), Token);
 
         Assert.Equal([f.NumberOf(W1).CargoRef], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
     }

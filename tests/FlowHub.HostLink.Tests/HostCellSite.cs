@@ -30,7 +30,9 @@ internal sealed class HostCellSite : IDisposable
     public static readonly WorkSizeId Size12 = new("12インチ");
     private static readonly HashSet<PanelId> Panels = [new("P1"), new("P2"), new("L1")];
 
-    private readonly EventSubscriptions _subscriptions = new();
+    private readonly InProcessEvents _events = new();
+
+    private IEventSubscriptions _subscriptions => _events.Subscriptions;
     private readonly List<IDisposable> _owned = [];
 
     private HostCellSite(FakeTimeProvider time, HostCellSite? previous)
@@ -39,7 +41,7 @@ internal sealed class HostCellSite : IDisposable
         Sink = previous?.Sink ?? new RecordingSink();
         Designations = previous?.Designations ?? new MemoryDesignationRepository();
         Reports = previous?.Reports ?? new MemoryReportRepository();
-        Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
+        Bus = new RecordingBus(_events);
         Equipment = InMemoryEquipment.Create();
         Settings = InMemoryWorks.Create(Equipment);
         Ledger = InMemoryWorks.CreateLedger(Settings, Bus, time);
@@ -104,7 +106,7 @@ internal sealed class HostCellSite : IDisposable
         await site.Link.LoadAsync(cancellationToken);
 
         // 本物の配車と同じく、スタートに変わったら、スタートを知らせる（届くのは、たまったイベントを届けるとき）
-        site.Operation.Started = () => site.Bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), CancellationToken.None);
+        site.Operation.Started = () => site.Bus.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", site.Time)), CancellationToken.None);
         return site;
     }
 
@@ -140,7 +142,7 @@ internal sealed class HostCellSite : IDisposable
         await SettleAsync(cancellationToken);
     }
 
-    public EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);
+    public EventMetadata Metadata(TransportId transport) => EventMetadata.CreateRoot($"transport:{transport}", Time);
 
     /// <summary>ローダーの「入庫した」を、ワークの記録に渡し、そのあとで窓口に伝える（組み立てと同じ流れ）。</summary>
     public async Task<WorkEntryResult> EnterAsync(WorkId work, CancellationToken cancellationToken)

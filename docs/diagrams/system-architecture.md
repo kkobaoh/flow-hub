@@ -124,6 +124,6 @@ flowchart TD
 ```
 
 - この図は、プロジェクトと DB のスキーマの対応と、つなぎ（Gateway、Simulator）がどのコンテキストへ写すかだけを描いています。**コンテキストの間の依存の向き** は、[docs/architecture.md](../architecture.md) の図（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）にあります。BuildingBlocks への線は省いています。
-- イベントは、依存と逆の向き（参照される側から、参照する側へ）に、コミットのあとプロセスの中で届きます（BuildingBlocks の `InProcessEventBus`）。
+- イベントは、依存と逆の向き（参照される側から、参照する側へ）に、コミットのあとプロセスの中で届きます（BuildingBlocks の `InProcessEvents`）。
 - ルーティングと全台の経路の計画は状態を持たず、DB もありません。消耗品の搬送計画とワークの搬送計画は、状態をメモリにだけ持ち、DB はありません。Equipment の「装置を使っている相手」も DB に残さず、ワークの管理が起動のたびに付け直します。
 - `clients/` は `src/` を参照しません。サーバーで `FlowHub.Client` を参照するのは、外部との窓口だけです。

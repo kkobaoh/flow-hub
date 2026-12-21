@@ -125,7 +125,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     {
         var record = system.WorkLedger.Works().Single(w => w.Id == work);
         await system.Events.PublishAsync(
-            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [record.Number.CargoRef], endpoint, side),
+            new TransferPermissionRequested(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [record.Number.CargoRef], endpoint, side),
             Token);
         await SettleAsync(system);
         Assert.True(
@@ -147,7 +147,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         var transport = TripOf(system, work);
         await TransferAsync(system, transport, work, "loader:LD0001", TransferSide.Load);
         await TransferAsync(system, transport, work, "device:AA0001", TransferSide.Unload);
-        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
+        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.CreateRoot($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
         await SettleAsync(system);
         Assert.True(await TestWait.EventuallyAsync(() => LinkedOf(system).Link.Transports().All(t => t.Command != command)), $"{command} が終わりません。");
         await system.Dispatching.CancelAsync(transport, TransportCancelScope.AnyStage, Token); // 割り当て待ちのまま残った搬送を、片づける

@@ -11,7 +11,7 @@ namespace FlowHub.Dispatching.Application;
 /// </summary>
 public static class DispatchingSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, DispatchingService service)
+    public static void Register(IEventSubscriptions subscriptions, DispatchingService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

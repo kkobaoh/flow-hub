@@ -133,7 +133,7 @@ internal sealed class WaitCycleWatch(
             case WaitCycleStage.None:
                 break; // 見張りをやめたあとに、タイマーが来た
             case WaitCycleStage.Watching when cycle.Count > 0:
-                _pendingEvents.Add(new WaitCycleDetected(EventMetadata.Start("wait-cycle", timeProvider), cycle));
+                _pendingEvents.Add(new WaitCycleDetected(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle));
                 fleet.ReplanAll();
                 _stage = WaitCycleStage.Replanned;
                 StartTimer();
@@ -205,7 +205,7 @@ internal sealed class WaitCycleWatch(
             case NoEscape:
                 if (_stage != WaitCycleStage.Stuck)
                 {
-                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.Start("wait-cycle", timeProvider), cycle));
+                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle));
                 }
 
                 _stage = WaitCycleStage.Stuck;

@@ -197,7 +197,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var first = Assert.Single(f.Dispatching.Orders).Id;
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
 
         Assert.Equal(2, f.Dispatching.Orders.Count);
         Assert.Equal([new ConsumableId("A-1")], f.Planning.DescribeTransports()[f.Dispatching.Orders[1].Id].CargoIds);
@@ -260,17 +260,17 @@ public class ToolPlanningPlateRequestTests
             await beforeCancel(f, loadedBy);
         }
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), loadedBy, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), loadedBy, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true), None);
         return (f, request, loadedBy);
     }
 
     /// <summary>配車の「搬送の許可を出してほしい」を消耗品の管理に届け、受け渡しの完了を知らせる。</summary>
     private static async Task TransferAsync(ToolPlanningFixture f, TransportId transport, PlateRequestId request, string endpoint, TransferSide side)
     {
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, [$"plate:{request}"], endpoint, side), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), transport, ConsumablesService.Requester, [$"plate:{request}"], endpoint, side), None);
         await bus.FlushAsync(None);
         await f.Consumables.ReportTransferCompletedAsync(transport, [new ConsumableId("A-1")], None);
     }
@@ -385,7 +385,7 @@ public class ToolPlanningPlateRequestTests
         f.Dispatching.AssignAll();
         await TransferAsync(f, delivery, request, Endpoint.Station("S2"), TransferSide.Load);
         await TransferAsync(f, delivery, request, Endpoint.Device("D1"), TransferSide.Unload);
-        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester), None);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("test", f.Time), delivery, ConsumablesService.Requester), None);
         Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
         return f;
     }
@@ -398,14 +398,14 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var recovery = f.Dispatching.Orders[1].Id;
         f.Dispatching.AssignAll();
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, ["placed-plate:1:D1"], Endpoint.Device("D1"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), recovery, ConsumablesService.Requester, ["placed-plate:1:D1"], Endpoint.Device("D1"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
         // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), recovery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
 
         Assert.Equal(2, f.Dispatching.Orders.Count); // 届けた搬送と、取りやめた回収だけ
         Assert.Equal(new LostLocation(), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
@@ -469,7 +469,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var first = f.Dispatching.Orders[1].Id;
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
 
         Assert.Equal(3, f.Dispatching.Orders.Count);
         Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[2].Order.CargoRefs);
@@ -576,13 +576,13 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var delivery = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.AssignAll();
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, [PlateCargo.Of(request)], Endpoint.Station("S2"), TransferSide.Load), None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("test", f.Time), delivery, ConsumablesService.Requester, [PlateCargo.Of(request)], Endpoint.Station("S2"), TransferSide.Load), None);
         await bus.FlushAsync(None);
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", f.Time), delivery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
         await f.Planning.ReplanAsync(None);
         await f.Planning.ReplanAsync(None);
 

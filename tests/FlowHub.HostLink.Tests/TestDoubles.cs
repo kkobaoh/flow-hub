@@ -20,7 +20,7 @@ internal sealed class FakeAgvDirectory : IAgvDirectory
 }
 
 /// <summary>公開されたイベントを、出た順に覚えてから、本物と同じ購読で届ける口へ渡す。</summary>
-internal sealed class RecordingBus(InProcessEventBus bus) : IEventPublisher
+internal sealed class RecordingBus(InProcessEvents bus) : IEventPublisher
 {
     public List<IIntegrationEvent> Published { get; } = [];
 

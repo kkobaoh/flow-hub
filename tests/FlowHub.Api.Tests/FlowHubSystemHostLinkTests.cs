@@ -125,7 +125,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     private static FlowHub.Traffic.Contracts.AgvFaulted Faulted(string agv) =>
-        new(FlowHub.BuildingBlocks.Contracts.EventMetadata.Start($"agv:{agv}", TimeProvider.System), new FlowHub.Traffic.Contracts.AgvSerialNumber(agv));
+        new(FlowHub.BuildingBlocks.Contracts.EventMetadata.CreateRoot($"agv:{agv}", TimeProvider.System), new FlowHub.Traffic.Contracts.AgvSerialNumber(agv));
 
     [Fact]
     public async Task スタンダードで上位のURLとキーがあれば起動し報告を上位のURLへ連番つきのJSONで送る()

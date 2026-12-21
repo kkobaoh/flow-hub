@@ -220,7 +220,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         var measuring = false;
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == InProcessEventBus.ActivitySource.Name,
+            ShouldListenTo = source => source.Name == InProcessEvents.ActivitySourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = activity =>
             {

@@ -469,7 +469,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     public async Task<Func<Task>> HoldEventDeliveryAsync()
     {
         await SettleAsync();
-        var mark = new DeliveryHold(EventMetadata.Start("delivery-hold", Clock));
+        var mark = new DeliveryHold(EventMetadata.CreateRoot("delivery-hold", Clock));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _hold.Arm(mark, entered, release.Task);

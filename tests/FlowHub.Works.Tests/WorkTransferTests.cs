@@ -148,7 +148,7 @@ public class WorkTransferTests
     /// <summary>配車の「許可がほしい」。運ぶものは、ワークの ID で渡し、運ぶものの参照（ワークの変わらない内部の番号）にして頼む。</summary>
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params string[] cargo) =>
         new(
-            EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)),
+            EventMetadata.CreateRoot($"transport:{transport}", new FakeTimeProvider(Start)),
             transport,
             WorkTransportRequests.Requester,
             [.. (cargo.Length == 0 ? ["W-2"] : cargo).Select(id => TestWorkNumbers.Of(new WorkId(id)).CargoRef)],
@@ -156,7 +156,7 @@ public class WorkTransferTests
             side);
 
     private static TransportCanceled Canceled(TransportId transport, bool loaded, bool cargoLost) =>
-        new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);
+        new(EventMetadata.CreateRoot($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);
 
     private static WorkRecord Work(Fixture f, WorkId id) => f.Ledger.Works().Single(w => w.Id == id);
 
@@ -179,12 +179,12 @@ public class WorkTransferTests
     public async Task 受け渡しの窓口から届いた完了のうちワークの管理が許可を出したものだけを扱う()
     {
         var f = await SetupAsync();
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         WorksSubscriptions.Register(subscriptions, f.Transfers);
-        var bus = new InProcessEventBus(subscriptions);
         await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
         TransferReported Reported(string requester) =>
-            new(EventMetadata.Start("transport:1", f.Time), T1, requester, TransferPartner.Loader(Ld1), TransferSide.Load, new WorkTransferred(W2));
+            new(EventMetadata.CreateRoot("transport:1", f.Time), T1, requester, TransferPartner.Loader(Ld1), TransferSide.Load, new WorkTransferred(W2));
 
         await bus.PublishAsync(Reported("consumables"), Token);
         await bus.FlushAsync(Token);
@@ -193,18 +193,18 @@ public class WorkTransferTests
         await bus.PublishAsync(Reported(WorkTransportRequests.Requester), Token);
         await bus.FlushAsync(Token);
         Assert.Equal(new InAgv(T1), Work(f, W2).Location);
-        Assert.Contains(typeof(TransferReported), subscriptions.SubscribedEventTypes);
+        Assert.Contains(typeof(TransferReported), bus.SubscribedEventTypes);
     }
 
     [Fact]
     public async Task 受け渡しの窓口が同じ完了を届け直しても重なりとして捨て降ろしの許可のあとでも降ろしの完了としない()
     {
         var f = await SetupAsync();
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         WorksSubscriptions.Register(subscriptions, f.Transfers);
-        var bus = new InProcessEventBus(subscriptions);
         TransferReported Reported(TransferSide side) =>
-            new(EventMetadata.Start("transport:1", f.Time), T1, WorkTransportRequests.Requester, TransferPartner.Loader(Ld1), side, new WorkTransferred(W2));
+            new(EventMetadata.CreateRoot("transport:1", f.Time), T1, WorkTransportRequests.Requester, TransferPartner.Loader(Ld1), side, new WorkTransferred(W2));
         await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
         await bus.PublishAsync(Reported(TransferSide.Load), Token);
         await bus.PublishAsync(Reported(TransferSide.Load), Token); // 届け直し

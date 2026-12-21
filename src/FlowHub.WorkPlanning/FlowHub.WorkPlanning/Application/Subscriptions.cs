@@ -10,7 +10,7 @@ namespace FlowHub.WorkPlanning.Application;
 /// </summary>
 public static class WorkPlanningSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, WorkPlanningService service)
+    public static void Register(IEventSubscriptions subscriptions, WorkPlanningService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

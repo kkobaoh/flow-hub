@@ -82,7 +82,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     ];
 
     private FlowHubSystem(
-        InProcessEventBus events,
+        InProcessEvents events,
         TrafficService traffic,
         DispatchingService dispatching,
         ConsumablesService consumables,
@@ -125,7 +125,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         _firstAdministrator = firstAdministrator;
     }
 
-    public InProcessEventBus Events { get; }
+    public InProcessEvents Events { get; }
 
     /// <summary>
     /// イベントを届ける側の口（後始末で届ける。手が空いたかも、ここで読む）。公開する側の口（<see cref="Events"/>）とは分ける。
@@ -192,7 +192,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// コンテキストの購読は、ここではなく、コンテキストごとの Subscriptions.cs に書く。
     /// </summary>
     public static Task<FlowHubSystem> StartAsync(
-        FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<EventSubscriptions> subscribe, CancellationToken cancellationToken)
+        FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<IEventSubscriptions> subscribe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -210,7 +210,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <param name="createPartners">外の相手の組を作る（本物の通信ができたら、本物の組を作る関数に差し替える）。</param>
     /// <param name="subscribe">足したいイベントの購読を登録する（起動のときだけ）。</param>
     internal static async Task<FlowHubSystem> StartAsync(
-        FlowHubSettings settings, Func<IExternalPartners> createPartners, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<EventSubscriptions> subscribe, CancellationToken cancellationToken)
+        FlowHubSettings settings, Func<IExternalPartners> createPartners, TimeProvider timeProvider, ILoggerFactory loggerFactory, Action<IEventSubscriptions> subscribe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(createPartners);
@@ -248,8 +248,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, transportEndpoints, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
         // イベントの届け先を先に作る（ワークの管理は、ローダーの登録と設定のずれを知らせる）。届けるのは、組み立て終えたあと
-        var subscriptions = new EventSubscriptions();
-        var events = new InProcessEventBus(subscriptions);
+        var events = new InProcessEvents();
+        var subscriptions = events.Subscriptions;
         var workSettings = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, deviceRegistry, events, timeProvider, cancellationToken).ConfigureAwait(false);
         // ローダーと装置を「ワークが使っている」の数え方は、ワークの搬送のモードで決めて渡す（ワークの管理は、モードを知らない）。
         // 上位と連携しているときに数える「運んでいる途中の搬送先」は、あとで開く上位との連携の窓口から読む（開くまでは、ない）
@@ -373,7 +373,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
         ApiSubscriptions.RegisterPartners(subscriptions, partners);
         subscribe(subscriptions);
-        subscriptions.Freeze(); // 登録は起動のときだけ（届けている途中に一覧が変わらないように。R13。2026-12-21）
+        events.Freeze(); // 登録は起動のときだけ（届けている途中に一覧が変わらないように。R13。2026-12-21）
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(

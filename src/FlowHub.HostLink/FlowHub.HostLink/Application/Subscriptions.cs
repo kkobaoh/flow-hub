@@ -15,7 +15,7 @@ namespace FlowHub.HostLink.Application;
 /// </remarks>
 public static class HostLinkSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, HostWorkLinkService service)
+    public static void Register(IEventSubscriptions subscriptions, HostWorkLinkService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);
@@ -163,7 +163,7 @@ internal sealed class HostWorkTransferGrantFailedSubscriber(HostWorkLinkService 
 /// </remarks>
 public static class HostCellSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, HostCellLinkService service)
+    public static void Register(IEventSubscriptions subscriptions, HostCellLinkService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

@@ -465,7 +465,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private Task PublishHeldBackAsync(HostCommand command, HostWaitingReason reason, string why) =>
         _publisher.PublishAsync(new HostTransportHeldBack(MetadataOf(command), command.Request.Command, command.Request.Work, reason, why), CancellationToken.None);
 
-    private EventMetadata MetadataOf(HostCommand command) => EventMetadata.Start(CorrelationIds.Of("host-command", command.Request.Command), _timeProvider);
+    private EventMetadata MetadataOf(HostCommand command) => EventMetadata.CreateRoot(CorrelationIds.Of("host-command", command.Request.Command), _timeProvider);
 
     /// <summary>待たせている頼み（ロックの中で）。</summary>
     private HostCommand[] HeldCommands() => [.. _held.Select(id => _commands[id])];

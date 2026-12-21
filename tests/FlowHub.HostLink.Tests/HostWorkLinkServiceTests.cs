@@ -199,7 +199,7 @@ public class HostWorkLinkServiceTests
         Assert.Equal((HostTransportProgress.Waiting, HostWaitingReason.OperationStopped), (site.Link.Transports()[0].Progress, site.Link.Transports()[0].Waiting));
 
         site.Dispatching.IsRunning = true;
-        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+        await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", site.Time)), Token);
 
         Assert.Equal(new HostOperationReport(HostOperationState.Started), site.Delivered[^1]);
         Assert.Equal(new HostSystemStatus(HostOperationState.Started), site.Link.SystemStatus());
@@ -216,7 +216,7 @@ public class HostWorkLinkServiceTests
         Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
 
         // 画面でスタートして（配車の知らせが届いてから）、画面で停止した
-        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+        await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", site.Time)), Token);
         await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
         await site.SettleAsync(Token);
         Assert.Equal(
@@ -236,12 +236,12 @@ public class HostWorkLinkServiceTests
 
         // 画面でスタートした（配車の知らせは、まだ届いていない）すぐあとに、画面で停止した
         await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
-        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token); // 遅れて届いた、スタートの知らせ
+        await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", site.Time)), Token); // 遅れて届いた、スタートの知らせ
         await site.SettleAsync(Token);
         Assert.Equal([new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
 
         // 次のスタートは、知らせが届いたときに報告する
-        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+        await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", site.Time)), Token);
         await site.SettleAsync(Token);
         Assert.Equal(
             [new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped), new HostOperationReport(HostOperationState.Started)],
@@ -374,8 +374,8 @@ public class HostWorkLinkServiceTests
     {
         using var site = await AcceptedAsync();
         var number = site.Ledger.Works().Single().Number;
-        var moved = new WorkLocationChanged(EventMetadata.Start("work:W-1", site.Time), W1, number, new OnLoader(Ld1), new WorkLocationUnknown(WorkLostReason.TransferInterrupted));
-        var started = new OperationStarted(EventMetadata.Start("operation", site.Time));
+        var moved = new WorkLocationChanged(EventMetadata.CreateRoot("work:W-1", site.Time), W1, number, new OnLoader(Ld1), new WorkLocationUnknown(WorkLostReason.TransferInterrupted));
+        var started = new OperationStarted(EventMetadata.CreateRoot("operation", site.Time));
 
         await site.PublishAsync(moved, Token);
         await site.PublishAsync(moved, Token); // 届け直し（同じ EventId）
@@ -511,7 +511,7 @@ public class HostWorkLinkServiceTests
     public async Task AGVの異常と緊急停止と通信が切れているおそれを警報として報告し消えたことは報告しない()
     {
         using var site = await HostLinkSite.CreateAsync(Token); // 上位の頼みの搬送がなくても、AGV の警報は報告する
-        EventMetadata Meta() => EventMetadata.Start("agv:AG0001", site.Time);
+        EventMetadata Meta() => EventMetadata.CreateRoot("agv:AG0001", site.Time);
         var lastContact = new DateTimeOffset(2026, 12, 14, 8, 57, 0, TimeSpan.Zero);
 
         var faulted = new AgvFaulted(Meta(), Agv1);

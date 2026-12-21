@@ -198,7 +198,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             throw;
         }
 
-        await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.Start(CorrelationIds.Of("agv", id), _timeProvider), id), cancellationToken).ConfigureAwait(false);
+        await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.CreateRoot(CorrelationIds.Of("agv", id), _timeProvider), id), cancellationToken).ConfigureAwait(false);
         return AgvContact.Unconfigured;
     }
 
@@ -1196,7 +1196,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         // 充電ポートの予約を外したら、空いたことを知らせる（充電ポートが空くのを待っている AGV がいるかもしれない）
         foreach (var port in start.ReservedChargingPorts.Except(ReservedChargingPorts()))
         {
-            var metadata = EventMetadata.Start(CorrelationIds.Of("charging-port", port), _timeProvider);
+            var metadata = EventMetadata.CreateRoot(CorrelationIds.Of("charging-port", port), _timeProvider);
             await _publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
         }
     }
@@ -1208,7 +1208,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             foreach (var create in entry.PendingEvents)
             {
-                var metadata = EventMetadata.Start(entry.CorrelationId ?? CorrelationIds.Of("agv", entry.Travel.Id), _timeProvider);
+                var metadata = EventMetadata.CreateRoot(entry.CorrelationId ?? CorrelationIds.Of("agv", entry.Travel.Id), _timeProvider);
                 await _publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
             }
 

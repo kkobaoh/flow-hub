@@ -32,19 +32,19 @@ public sealed class ContainerSubscriptionsTests
         consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("カット"), new PlateCarriage(Blade)));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]));
         using var ledger = await InMemoryContainers.CreateAsync(consumables, dispatching, desk, new IgnoringPublisher(), time, Requester, Token);
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ContainerSubscriptions.Register(subscriptions, ledger);
-        var bus = new InProcessEventBus(subscriptions);
         await ledger.RegisterFoundAsync(P1, Blade, ContainerPlace.Station(Station), Token);
 
-        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("t", time), T1, Requester, [P1.CargoRef], "station:ST0001", TransferSide.Load), Token);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.CreateRoot("t", time), T1, Requester, [P1.CargoRef], "station:ST0001", TransferSide.Load), Token);
         await bus.FlushAsync(Token);
-        await bus.PublishAsync(new TransferReported(EventMetadata.Start("t", time), T1, Requester, TransferPartner.Station(Station), TransferSide.Load, new ContainerTransferred(P1)), Token);
+        await bus.PublishAsync(new TransferReported(EventMetadata.CreateRoot("t", time), T1, Requester, TransferPartner.Station(Station), TransferSide.Load, new ContainerTransferred(P1)), Token);
         await bus.FlushAsync(Token);
 
         Assert.Single(desk.All);
         Assert.Equal(new ContainerInAgv(T1), Assert.Single(ledger.Containers()).Location);
-        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransferReported), typeof(TransportCanceled)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransferReported), typeof(TransportCanceled)], bus.SubscribedEventTypes);
 
         // 窓口は、消耗品の管理の構成から、入れ物を運ぶために要る写しを作る
         Assert.Equal(new ContainerSetup([Blade], PlateCarrier.NotSet, [new ContainerSite(ContainerPlace.Station(Station), new PanelId("S"), [Blade])]), ledger.Setup());

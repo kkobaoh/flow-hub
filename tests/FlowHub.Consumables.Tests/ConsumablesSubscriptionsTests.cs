@@ -20,18 +20,18 @@ public class ConsumablesSubscriptionsTests
         var transfers = new RecordingTransferDesk();
         using var service = ConsumablesFixture.Create(transfers: transfers, time: new FakeTimeProvider(FixedNow));
         service.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.GrinderWheel]));
-        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         ConsumablesSubscriptions.Register(subscriptions, service);
-        var bus = new InProcessEventBus(subscriptions);
 
         await bus.PublishAsync(
             new TransferPermissionRequested(
-                EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), new TransportId(1), ConsumablesService.Requester, ["C-1"], "station:S1", TransferSide.Load),
+                EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), new TransportId(1), ConsumablesService.Requester, ["C-1"], "station:S1", TransferSide.Load),
             CancellationToken.None);
         await bus.FlushAsync(CancellationToken.None);
 
         Assert.Equal([new TransportId(1)], transfers.StationGrants.Select(g => g.Transport));
-        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled), typeof(TransferReported)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled), typeof(TransferReported)], bus.SubscribedEventTypes);
     }
 
     // ---- 受け渡しの完了（受け渡す相手 Equipment から） ----
@@ -54,13 +54,13 @@ public class ConsumablesSubscriptionsTests
         service.RegisterConsumable(C1, new VarietyId("A"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await service.OnTransferPermissionRequestedAsync(
             new TransferPermissionRequested(
-                EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Load),
+                EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Load),
             CancellationToken.None);
         return (service, dispatching);
     }
 
     private static TransferReported Reported(string requester, TransferredItems transferred) =>
-        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, requester, TransferPartner.Station(Station), TransferSide.Load, transferred);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), Transport1, requester, TransferPartner.Station(Station), TransferSide.Load, transferred);
 
     [Fact]
     public async Task ほかの要求元が許可を出した受け渡しの完了は扱わず消耗品の管理のものは所在を変えて配車に伝える()
@@ -105,7 +105,7 @@ public class ConsumablesSubscriptionsTests
         await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None);
         await service.OnTransferPermissionRequestedAsync(
             new TransferPermissionRequested(
-                EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Unload),
+                EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Unload),
             CancellationToken.None);
 
         await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None); // 積み込みの完了の届け直し
@@ -128,7 +128,7 @@ public class ConsumablesSubscriptionsTests
 
         // 配車は、受け渡しは済んだと記録したので、積んだまま止まったとして取りやめを知らせる（所在不明ではない）
         await new TransportCanceledSubscriber(service).HandleAsync(
-            new TransportCanceled(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: false),
+            new TransportCanceled(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: false),
             CancellationToken.None);
 
         Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location);

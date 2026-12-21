@@ -64,13 +64,13 @@ internal sealed class ConsumablesOutbound(IEventPublisher publisher, TimeProvide
             if (failed)
             {
                 await publisher.PublishAsync(
-                    new ExternalCallFailed(EventMetadata.Start(correlationId, timeProvider), call.Partner, call.Call), CancellationToken.None).ConfigureAwait(false);
+                    new ExternalCallFailed(EventMetadata.CreateRoot(correlationId, timeProvider), call.Partner, call.Call), CancellationToken.None).ConfigureAwait(false);
             }
         }
     }
 
     public Task PublishStockChangedAsync(string correlationId, CancellationToken cancellationToken) =>
-        publisher.PublishAsync(new StockChanged(EventMetadata.Start(CorrelationIds.Of("stock", correlationId), timeProvider)), cancellationToken);
+        publisher.PublishAsync(new StockChanged(EventMetadata.CreateRoot(CorrelationIds.Of("stock", correlationId), timeProvider)), cancellationToken);
 
     /// <summary>装置からの通知が記録と食い違っていたら、知らせる。</summary>
     public async Task PublishMismatchAsync(DeviceSerialNumber device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
@@ -78,7 +78,7 @@ internal sealed class ConsumablesOutbound(IEventPublisher publisher, TimeProvide
         if (report.Mismatched.Count > 0)
         {
             await publisher.PublishAsync(
-                new DeviceReportMismatched(EventMetadata.Start(CorrelationIds.Of("device", device), timeProvider), device, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
+                new DeviceReportMismatched(EventMetadata.CreateRoot(CorrelationIds.Of("device", device), timeProvider), device, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed class ConsumablesOutbound(IEventPublisher publisher, TimeProvide
         if (report.Mismatched.Count > 0)
         {
             await publisher.PublishAsync(
-                new StationReportMismatched(EventMetadata.Start(CorrelationIds.Of("station", station), timeProvider), station, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
+                new StationReportMismatched(EventMetadata.CreateRoot(CorrelationIds.Of("station", station), timeProvider), station, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
         }
     }
 }

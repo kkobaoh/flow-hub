@@ -5,7 +5,7 @@ namespace FlowHub.LayoutSimulator;
 
 /// <summary>
 /// 起動の口で登録しておき、処理はあとでつなぐ購読（数え上げの入れ物は、起動したあとに作るため）。購読の登録は起動のときだけなので
-/// （<see cref="EventSubscriptions.Freeze"/>。R13。2026-12-21）、購読そのものは起動の口で足し、届いたものを、つないだ処理へ渡す。つなぐ前に届いたものは捨てる。
+/// （<see cref="IEventSubscriptions.Freeze"/>。R13。2026-12-21）、購読そのものは起動の口で足し、届いたものを、つないだ処理へ渡す。つなぐ前に届いたものは捨てる。
 /// </summary>
 internal sealed class EventTap<TEvent>
     where TEvent : IIntegrationEvent
@@ -13,7 +13,7 @@ internal sealed class EventTap<TEvent>
     private volatile Action<TEvent>? _handle;
 
     /// <summary>購読を登録する（起動の口で呼ぶ）。</summary>
-    public void Subscribe(EventSubscriptions subscriptions)
+    public void Subscribe(IEventSubscriptions subscriptions)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         subscriptions.Subscribe(() => new Listener(this));

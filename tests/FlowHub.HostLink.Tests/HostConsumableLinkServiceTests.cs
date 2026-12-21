@@ -227,8 +227,8 @@ public sealed class HostConsumableLinkServiceTests
 
         foreach (var site in new[] { alone, withWorks })
         {
-            await site.PublishAsync(new AgvFaulted(EventMetadata.Start("t", site.Time), new AgvSerialNumber("AG0001")), Token);
-            await site.PublishAsync(new OperationStarted(EventMetadata.Start("t", site.Time)), Token);
+            await site.PublishAsync(new AgvFaulted(EventMetadata.CreateRoot("t", site.Time), new AgvSerialNumber("AG0001")), Token);
+            await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("t", site.Time)), Token);
             await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
             await site.SettleAsync(Token);
         }
@@ -247,7 +247,7 @@ public sealed class HostConsumableLinkServiceTests
         // 起動のときの停止。そのあと、画面でスタートした（配車の知らせは、まだ届いていない）すぐあとに、画面で停止した
         await site.Link.NoticeStoppedOnLaunchAsync(Token);
         await site.Link.NoticeStoppedOnScreenAsync(wasRunning: true, Token);
-        await site.PublishAsync(new OperationStarted(EventMetadata.Start("t", site.Time)), Token); // 遅れて届いた、スタートの知らせ
+        await site.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("t", site.Time)), Token); // 遅れて届いた、スタートの知らせ
         await site.SettleAsync(Token);
 
         Assert.Equal(

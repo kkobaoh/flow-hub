@@ -53,7 +53,7 @@ public class ConsumablesPlateTransferTests
     }
 
     private static TransferPermissionRequested Permission(string endpoint, TransferSide side, PlateRequestId request) =>
-        new(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, [PlateCargo.Of(request)], endpoint, side);
+        new(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, [PlateCargo.Of(request)], endpoint, side);
 
     private static async Task LoadAndUnloadAsync(Fixture f, IReadOnlyList<ConsumableId> loaded)
     {
@@ -103,7 +103,7 @@ public class ConsumablesPlateTransferTests
         await LoadAndUnloadAsync(f, [A1, A2]);
 
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
 
         Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
         Assert.Null(f.Service.PlateRequest(f.Request));
@@ -118,7 +118,7 @@ public class ConsumablesPlateTransferTests
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
 
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
 
         Assert.Null(f.Service.PlateRequest(f.Request));
         Assert.Empty(f.Service.PlateNeeds());
@@ -132,7 +132,7 @@ public class ConsumablesPlateTransferTests
         await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
         await LoadAndUnloadAsync(f, [A1, A2]);
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
         Assert.True(Status(f).PlatePlaces[0].NeedsCheck);
         Assert.False(Status(f).PlatePlaces[1].NeedsCheck);
         var before = f.Events.Published.OfType<StockChanged>().Count();
@@ -154,7 +154,7 @@ public class ConsumablesPlateTransferTests
         var f = await RequestedAsync();
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
 
         Assert.Equal(ConfigurationChangeResult.PlacesOccupied, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 0), Panels, None));
         Assert.True(f.Service.ReadConfiguration().Devices.Single(d => d.Device == Device).InUse);
@@ -166,7 +166,7 @@ public class ConsumablesPlateTransferTests
         var f = await RequestedAsync();
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
 
         await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.PlaceNeedsCheck, None);
         await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.PlaceNeedsCheck, None);
@@ -280,7 +280,7 @@ public class ConsumablesPlateTransferTests
     }
 
     private static TransferPermissionRequested RecoveryPermission(TransportId transport, string endpoint, TransferSide side) =>
-        new(EventMetadata.Start("test", TimeProvider.System), transport, ConsumablesService.Requester, [PlacedPlateCargo.Of(Device, 1)], endpoint, side);
+        new(EventMetadata.CreateRoot("test", TimeProvider.System), transport, ConsumablesService.Requester, [PlacedPlateCargo.Of(Device, 1)], endpoint, side);
 
     [Fact]
     public async Task 載っている消耗品がすべて廃棄になったら自動でプレートの回収を決める()
@@ -499,7 +499,7 @@ public class ConsumablesPlateTransferTests
         await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Device(Device), TransferSide.Load), None);
 
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), recovering, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.CreateRoot("test", TimeProvider.System), recovering, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
         f.Service.NotePlateRecoveryCanceled(Device, 1); // 搬送計画が、取りやめを受けて呼ぶ
 
         Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);

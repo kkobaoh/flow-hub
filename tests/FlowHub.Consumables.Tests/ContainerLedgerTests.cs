@@ -37,10 +37,10 @@ public sealed class ContainerLedgerTests
     private ContainerLedger Create() => new(_store, () => Setup, _dispatching, _desk, _events, _time, Requester);
 
     private TransferPermissionRequested Permission(TransferSide side, ContainerPlace partner, string? cargo = null, string requester = Requester) =>
-        new(EventMetadata.Start("t", _time), T1, requester, [cargo ?? P1.CargoRef], partner.Endpoint, side);
+        new(EventMetadata.CreateRoot("t", _time), T1, requester, [cargo ?? P1.CargoRef], partner.Endpoint, side);
 
     private TransferReported Reported(TransferSide side, ContainerPlace partner, ContainerId container, string requester = Requester) =>
-        new(EventMetadata.Start("t", _time), T1, requester, partner.Partner, side, new ContainerTransferred(container));
+        new(EventMetadata.CreateRoot("t", _time), T1, requester, partner.Partner, side, new ContainerTransferred(container));
 
     [Fact]
     public async Task 知らないIDの入れ物をその場所にあるものとして記録して残し同じIDはもう作らない()
@@ -166,10 +166,10 @@ public sealed class ContainerLedgerTests
         await ledger.RegisterFoundAsync(P2, Blade, St1, Token);
         await ledger.OnTransferPermissionRequestedAsync(Permission(TransferSide.Load, St1), Token);
 
-        await ledger.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("t", _time), T1, "consumables", new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
+        await ledger.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("t", _time), T1, "consumables", new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
         Assert.Equal(new ContainerAt(St1), ledger.Containers()[0].Location); // ほかの要求元の搬送
 
-        await ledger.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("t", _time), T1, Requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
+        await ledger.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("t", _time), T1, Requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), Token);
 
         Assert.Equal(new ContainerLost(ContainerLostReason.TransferInterrupted), ledger.Containers()[0].Location);
         Assert.Equal(new ContainerAt(St1), ledger.Containers()[1].Location);

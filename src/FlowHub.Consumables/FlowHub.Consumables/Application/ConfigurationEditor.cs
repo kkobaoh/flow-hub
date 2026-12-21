@@ -617,7 +617,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
                 return result;
             case RegistrationDiverged diverged:
-                await PublishDivergedAsync(diverged, EventMetadata.Start(correlationId, state.Time)).ConfigureAwait(false);
+                await PublishDivergedAsync(diverged, EventMetadata.CreateRoot(correlationId, state.Time)).ConfigureAwait(false);
                 if (diverged.ConsumablesChanged)
                 {
                     await outbound.PublishStockChangedAsync(CorrelationIds.Of("configuration", correlationId), CancellationToken.None).ConfigureAwait(false);

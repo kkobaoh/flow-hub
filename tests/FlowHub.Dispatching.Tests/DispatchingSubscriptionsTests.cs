@@ -27,8 +27,8 @@ public class DispatchingSubscriptionsTests
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)]);
         var traffic = new FakeTraffic();
         traffic.SetAgv(A);
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         using var service = new DispatchingService(traffic, map, bus, new FakeTimeProvider(Now));
         DispatchingSubscriptions.Register(subscriptions, service);
         service.RegisterAgv(Agv, new CarrierTypeId("X"), 20, 80);
@@ -46,8 +46,9 @@ public class DispatchingSubscriptionsTests
     [Fact]
     public void 交通整理のすべてのイベントを購読する()
     {
-        var subscriptions = new EventSubscriptions();
-        using var service = new DispatchingService(new FakeTraffic(), InMemoryMap.Create(), new InProcessEventBus(subscriptions), new FakeTimeProvider(Now));
+        var events = new InProcessEvents();
+        var subscriptions = events.Subscriptions;
+        using var service = new DispatchingService(new FakeTraffic(), InMemoryMap.Create(), events, new FakeTimeProvider(Now));
 
         DispatchingSubscriptions.Register(subscriptions, service);
 
@@ -57,6 +58,6 @@ public class DispatchingSubscriptionsTests
                 typeof(AgvResumed), typeof(AgvFaulted), typeof(AgvPositionResetCompleted), typeof(AgvBatteryChanged),
                 typeof(AgvContactRestored), typeof(ChargingPortReleased),
             ],
-            subscriptions.SubscribedEventTypes);
+            events.SubscribedEventTypes);
     }
 }

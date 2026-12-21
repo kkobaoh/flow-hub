@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
@@ -31,7 +32,7 @@ internal abstract class ToolPlanningPart : IDisposable
     public abstract IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports();
 
     /// <summary>搬送計画が購読するイベントを登録する。</summary>
-    public abstract void Subscribe(EventSubscriptions subscriptions);
+    public abstract void Subscribe(IEventSubscriptions subscriptions);
 
     /// <summary>消耗品の画面の操作の窓口を開く。</summary>
     public abstract void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger, SettingsRevisions revisions);
@@ -43,7 +44,7 @@ internal abstract class ToolPlanningPart : IDisposable
     {
         public override IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports() => service.DescribeTransports();
 
-        public override void Subscribe(EventSubscriptions subscriptions) => ToolPlanningSubscriptions.Register(subscriptions, service);
+        public override void Subscribe(IEventSubscriptions subscriptions) => ToolPlanningSubscriptions.Register(subscriptions, service);
 
         public override void MapEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ILogger logger, SettingsRevisions revisions) =>
             endpoints.MapConsumableEndpoints(consumables, service, logger, revisions);
@@ -62,7 +63,7 @@ internal abstract class ToolPlanningPart : IDisposable
     {
         public override IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports() => new Dictionary<TransportId, TransportDescription>();
 
-        public override void Subscribe(EventSubscriptions subscriptions)
+        public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 搬送計画がないので、購読するものがない
         }
@@ -95,7 +96,7 @@ internal abstract class WorkPlanningPart : IDisposable
     public abstract IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips();
 
     /// <summary>搬送計画が購読するイベントを登録する。</summary>
-    public abstract void Subscribe(EventSubscriptions subscriptions);
+    public abstract void Subscribe(IEventSubscriptions subscriptions);
 
     public abstract void Dispose();
 
@@ -104,7 +105,7 @@ internal abstract class WorkPlanningPart : IDisposable
     {
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => service.ActiveTrips();
 
-        public override void Subscribe(EventSubscriptions subscriptions) => WorkPlanningSubscriptions.Register(subscriptions, service);
+        public override void Subscribe(IEventSubscriptions subscriptions) => WorkPlanningSubscriptions.Register(subscriptions, service);
 
         public override void Dispose() => service.Dispose();
     }
@@ -116,7 +117,7 @@ internal abstract class WorkPlanningPart : IDisposable
     {
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => new Dictionary<TransportId, WorkNumber>();
 
-        public override void Subscribe(EventSubscriptions subscriptions)
+        public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 搬送計画がないので、購読するものがない
         }

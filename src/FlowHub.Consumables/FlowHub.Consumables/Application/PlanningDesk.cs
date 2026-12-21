@@ -236,7 +236,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
         if (fresh.Length > 0)
         {
             await outbound.PublishAsync(
-                new ConsumableTransportWaiting(EventMetadata.Start(CorrelationIds.Of("waiting", fresh[0]), state.Time), fresh, reason), cancellationToken).ConfigureAwait(false);
+                new ConsumableTransportWaiting(EventMetadata.CreateRoot(CorrelationIds.Of("waiting", fresh[0]), state.Time), fresh, reason), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -253,7 +253,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
         foreach (var jam in fresh)
         {
             await outbound.PublishAsync(
-                new StockerJammed(EventMetadata.Start(CorrelationIds.Of("stocker", jam.Device), state.Time), jam.Device, jam.Lacking), cancellationToken).ConfigureAwait(false);
+                new StockerJammed(EventMetadata.CreateRoot(CorrelationIds.Of("stocker", jam.Device), state.Time), jam.Device, jam.Lacking), cancellationToken).ConfigureAwait(false);
         }
     }
 }

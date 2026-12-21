@@ -11,7 +11,7 @@ namespace FlowHub.Consumables.Application;
 /// </summary>
 public static class ConsumablesSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, ConsumablesService service)
+    public static void Register(IEventSubscriptions subscriptions, ConsumablesService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);

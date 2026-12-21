@@ -65,7 +65,7 @@ public class ConsumablesDeviceNotificationsTests
     }
 
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     private static SlotRef Slot(int slot) => new(1, slot);
 
@@ -137,7 +137,7 @@ public class ConsumablesDeviceNotificationsTests
         var requested = Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, n);
 
         await f.Service.OnTransferPermissionRequestedAsync(requested, None);
-        await f.Service.OnTransferPermissionRequestedAsync(requested with { Metadata = EventMetadata.Start("test", new FakeTimeProvider(FixedNow)) }, None);
+        await f.Service.OnTransferPermissionRequestedAsync(requested with { Metadata = EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)) }, None);
 
         Assert.Equal([new CargoSlot(n, Slot(1))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }

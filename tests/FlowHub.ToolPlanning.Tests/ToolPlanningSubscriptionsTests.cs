@@ -22,8 +22,8 @@ public class ToolPlanningSubscriptionsTests
     public async Task 在庫が変わったら判断をやり直し搬送の完了を受けたら要求を忘れる()
     {
         // 消耗品の管理が公開する StockChanged を、同じバスで搬送計画が受ける
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         using var f = ToolPlanningFixture.Create(T0, consumablesPublisher: bus);
         var (planning, consumables, dispatching, _, _, time) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
@@ -46,20 +46,20 @@ public class ToolPlanningSubscriptionsTests
         // 2回のやり直しで出し直しているので、残っている要求の ID で完了を知らせる
         dispatching.AssignAll();
         var active = dispatching.Orders.Single(o => !dispatching.Cancelled.Contains(o.Id)).Id;
-        await bus.PublishAsync(new TransportCompleted(EventMetadata.Start("test", time), active, ConsumablesService.Requester), None);
+        await bus.PublishAsync(new TransportCompleted(EventMetadata.CreateRoot("test", time), active, ConsumablesService.Requester), None);
         await bus.FlushAsync(None);
         var callsBefore = dispatching.CancelCalls;
         await planning.ReplanAsync(None);
 
-        Assert.Equal([typeof(StockChanged), typeof(TransportCompleted), typeof(OperationStarted), typeof(TransportCanceled), typeof(TransportCanceledBeforeAssignment)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(StockChanged), typeof(TransportCompleted), typeof(OperationStarted), typeof(TransportCanceled), typeof(TransportCanceledBeforeAssignment)], bus.SubscribedEventTypes);
         Assert.Equal(callsBefore, dispatching.CancelCalls); // 完了した搬送は、もう取りやめようとしない
     }
 
     [Fact]
     public async Task 運転を始めたら判断をやり直す()
     {
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
         using var f = ToolPlanningFixture.Create(T0);
         var (planning, consumables, _, replenishment, _, time) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
@@ -71,7 +71,7 @@ public class ToolPlanningSubscriptionsTests
         consumables.RegisterVariety(variety, ConsumableKind.GrinderWheel);
         await consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [variety] = 1 }, None);
 
-        await bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", time)), None);
+        await bus.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", time)), None);
         await bus.FlushAsync(None);
 
         Assert.Equal([(variety, 1)], replenishment.Requests); // ステーションにないので補充を頼んだ

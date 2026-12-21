@@ -11,7 +11,7 @@ namespace FlowHub.Works.Application;
 /// </summary>
 public static class WorksSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, WorkTransferService transfers)
+    public static void Register(IEventSubscriptions subscriptions, WorkTransferService transfers)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(transfers);

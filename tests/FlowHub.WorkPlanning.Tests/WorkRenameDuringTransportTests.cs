@@ -81,7 +81,7 @@ public class WorkRenameDuringTransportTests
         var (f, transport, _) = await SetupAsync();
         Assert.Equal(WorkChangeResult.Saved, await f.Ledger.ReplaceTemporaryIdAsync(Temporary, Actual, Token));
 
-        await f.PublishAsync(new TransportCanceled(EventMetadata.Start($"transport:{transport}", f.Time), transport, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
+        await f.PublishAsync(new TransportCanceled(EventMetadata.CreateRoot($"transport:{transport}", f.Time), transport, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
 
         Assert.Empty(f.Ledger.Reservations());
         Assert.Empty(f.Service.ActiveTrips());
@@ -95,7 +95,7 @@ public class WorkRenameDuringTransportTests
         Assert.Equal(WorkChangeResult.Saved, await f.Ledger.ReplaceTemporaryIdAsync(Temporary, Actual, Token));
 
         await f.PublishAsync(
-            new TransportCanceled(EventMetadata.Start($"transport:{transport}", f.Time), transport, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true),
+            new TransportCanceled(EventMetadata.CreateRoot($"transport:{transport}", f.Time), transport, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true),
             Token);
 
         Assert.Equal(new WorkLocationUnknown(WorkLostReason.TransferInterrupted), Work(f, Actual).Location);

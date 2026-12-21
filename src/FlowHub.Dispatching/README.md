@@ -373,7 +373,7 @@ classDiagram
 - `DispatchingService` は、1つの `SemaphoreSlim`（`_gate`）で、処理を1つずつ順に行います。非同期の入り口は `RunAsync` を、同期の入り口（`RegisterAgv`、`ListTransports`、`TransferReadinessOf` など）は `Run` を通り、同じロックを取ります（例外は、ロックの外で公開の処理を行う `PublishMapWhileStoppedAsync` だけです）。
 - 協力者（`ChargingCoordinator`、`TransferOverdueTimers` など）と台帳（`AgvLedger`）はロックを持たず、窓口のロックの中からだけ呼びます。タイマーの時間が過ぎたときも、`RunAsync` でロックを取ってから確かめます。
 - ロックの中から、交通整理（下のコンテキスト）を呼びます。順番は「配車 → 交通整理」です。交通整理は配車を呼びません（イベントで知らせます）。
-- イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEventBus` は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
+- イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEvents`（BuildingBlocks の入り口）は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
 - 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvLedger.FinishTransport`。積んだままなら、積んだまま止まった AGV として、そのものを積んだ搬送で覚え、積んでいなければ、その AGV を指す覚えをすべて消す。交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
 - 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
 - マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。マップをまだ公開していないときのスタートは、`MapNotPublished` で断ります（どれも状態を変えません）。公開の処理そのものは、ロックの外で行います。
