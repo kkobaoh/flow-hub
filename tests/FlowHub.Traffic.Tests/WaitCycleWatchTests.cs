@@ -91,6 +91,47 @@ public class WaitCycleWatchTests
         Assert.NotNull(await MotionOf(service, Agv2, 1)); // 通る順番を待たずに、逃がす区間を渡す
     }
 
+    /// <summary>
+    /// 渡した区間を走っているあいだに計画を立て直して「塞がれている」になると、走ったまま輪に入る。逃がす経路は、走り終えるパネルから始める
+    /// （今いるパネルから始めると、例外で見張りが止まり、逃がす先までの予約を握ったまま残った。100台の負荷試験で見つかった。2026-12-22）。
+    /// </summary>
+    [Fact]
+    public async Task 走っている途中のAGVは渡した区間を走り終えるパネルから逃がす()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var events = new RecordingPublisher();
+        var map = TrafficFactory.MapOf(
+            [
+                new Panel(P("P1"), PanelType.Normal, false),
+                new Panel(P("P2"), PanelType.Normal, false),
+                new Panel(P("P3"), PanelType.Normal, false),
+                new Panel(P("P4"), PanelType.Normal, false),
+                new Panel(P("S"), PanelType.Standby, false),
+            ],
+            [
+                new Connection(P("P1"), P("P2"), 800, new Heading(0), OneWay: false),
+                new Connection(P("P2"), P("P3"), 800, new Heading(0), OneWay: false),
+                new Connection(P("P4"), P("P3"), 800, new Heading(90), OneWay: false),
+                new Connection(P("P2"), P("S"), 800, new Heading(90), OneWay: false),
+            ]);
+        var service = TrafficFactory.Create(map, events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new BlockedWhileRunningPlanner());
+        await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("P4", 90));
+        await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None); // P4 → P3 を渡す
+        await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        var running = await MotionOf(service, Agv2, 1);
+        Assert.Equal([P("P3")], running!.Steps.OfType<ForwardCommand>().Select(step => step.To));
+
+        clock.Advance(Delay);
+        clock.Advance(Delay);
+        await service.WhenTimersIdleAsync();
+
+        Assert.Equal((Agv2, P("S")), (Assert.Single(events.Published.OfType<AgvEscaped>()) is var escaped ? (escaped.Agv, escaped.Standby) : default));
+        Assert.Equal([P("P4"), P("P3"), P("P2"), P("S")], service.GetAgv(Agv2).RoutePanels);
+        await service.HandleMoveCompletedAsync(Agv2, running.Number, MoveDirection.Forward, P("P3"), None);
+        Assert.Equal(180, Assert.IsType<RotateCommand>((await MotionOf(service, Agv2, running.Number))!.Steps[0]).Heading); // 走り終えたら、P3 で P2 のほうへ向きを変える区間が続く
+    }
+
     [Fact]
     public async Task 逃がしたAGVは待機パネルに着いたらもとの行き先へ向かう計画に戻す()
     {
