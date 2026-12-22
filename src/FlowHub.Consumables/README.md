@@ -146,6 +146,8 @@ classDiagram
         指名・廃棄リクエスト・出庫の依頼
         入庫した順と日時、出したステーション
         変わった消耗品の覚え（保存のため）
+        +InDevice(device)
+        +InStation(station)
     }
     class ConsumableItem {
         ConsumableId Id

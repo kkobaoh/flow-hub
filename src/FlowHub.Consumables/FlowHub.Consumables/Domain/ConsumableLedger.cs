@@ -41,6 +41,13 @@ internal sealed class ConsumableLedger
 {
     private readonly Dictionary<ConsumableId, ConsumableItem> _items = [];
 
+    /// <summary>
+    /// 装置とステーションごとの、そこにある消耗品（<see cref="_items"/> から引ける索引）。使い終えたものもステーションにたまるので、
+    /// 装置ごとにすべての記録を見ると、たまるほど遅くなるため。記録を変えるときは、必ず <see cref="SetItem"/> と <see cref="RemoveItem"/> を通す。
+    /// </summary>
+    private readonly Dictionary<DeviceSerialNumber, HashSet<ConsumableId>> _atDevices = [];
+    private readonly Dictionary<StationSerialNumber, HashSet<ConsumableId>> _atStations = [];
+
     /// <summary>ステーションに入庫した順の番号（先入れ先出しの基準）と日時。</summary>
     private readonly Dictionary<ConsumableId, (long Order, DateTimeOffset At)> _arrivals = [];
     private long _nextArrival = 1;
@@ -103,7 +110,7 @@ internal sealed class ConsumableLedger
         ArgumentNullException.ThrowIfNull(record);
         var variety = record.Variety is KnownVariety known ? known.Variety : null;
         var kind = record.Kind is KnownStoredKind knownKind ? knownKind.Kind : null;
-        _items[record.Id] = new ConsumableItem(record.Id, variety, kind, record.Condition, record.Location, record.Check);
+        SetItem(new ConsumableItem(record.Id, variety, kind, record.Condition, record.Location, record.Check));
         if (record.Arrival is ArrivedAt arrival)
         {
             _arrivals[record.Id] = (arrival.Order, arrival.At);
@@ -171,7 +178,7 @@ internal sealed class ConsumableLedger
             ClearWaiting(after.Id);
         }
 
-        _items[after.Id] = after;
+        SetItem(after);
         _changed.Add(after.Id);
         return before;
     }
@@ -180,7 +187,7 @@ internal sealed class ConsumableLedger
     /// <returns>消した記録。なかったら null。</returns>
     public ConsumableItem? Drop(ConsumableId id)
     {
-        if (!_items.Remove(id, out var removed))
+        if (RemoveItem(id) is not { } removed)
         {
             return null;
         }
@@ -194,10 +201,78 @@ internal sealed class ConsumableLedger
     /// <summary>手入力で、記録を消す。出したステーションの覚えは残る（同じ ID をまた登録したときに使われる）。</summary>
     public void Erase(ConsumableId id)
     {
-        _items.Remove(id);
+        RemoveItem(id);
         ClearWaiting(id);
         _changed.Add(id);
     }
+
+    /// <summary>その装置にある消耗品（受け渡し部、ストッカー、加工中、プレートの上、スロットで所在不明になったもの。ID の順）。</summary>
+    public IReadOnlyList<ConsumableItem> InDevice(DeviceSerialNumber device) =>
+        _atDevices.TryGetValue(device, out var ids) ? [.. ids.Select(id => _items[id]).OrderBy(c => c.Id.Value, StringComparer.Ordinal)] : [];
+
+    /// <summary>そのステーションにある消耗品（順は決まっていない）。</summary>
+    public IReadOnlyList<ConsumableItem> InStation(StationSerialNumber station) =>
+        _atStations.TryGetValue(station, out var ids) ? [.. ids.Select(id => _items[id])] : [];
+
+    private void SetItem(ConsumableItem item)
+    {
+        RemoveItem(item.Id);
+        _items[item.Id] = item;
+        Index(item);
+    }
+
+    private ConsumableItem? RemoveItem(ConsumableId id)
+    {
+        if (!_items.Remove(id, out var removed))
+        {
+            return null;
+        }
+
+        if (DeviceOf(removed.Location) is { } device)
+        {
+            _atDevices[device].Remove(id);
+        }
+        else if (removed.Location is AtStation at)
+        {
+            _atStations[at.Station].Remove(id);
+        }
+
+        return removed;
+    }
+
+    private void Index(ConsumableItem item)
+    {
+        if (DeviceOf(item.Location) is { } device)
+        {
+            IdsOf(_atDevices, device).Add(item.Id);
+        }
+        else if (item.Location is AtStation at)
+        {
+            IdsOf(_atStations, at.Station).Add(item.Id);
+        }
+    }
+
+    private static HashSet<ConsumableId> IdsOf<TPlace>(Dictionary<TPlace, HashSet<ConsumableId>> index, TPlace place)
+        where TPlace : notnull
+    {
+        if (!index.TryGetValue(place, out var ids))
+        {
+            index[place] = ids = [];
+        }
+
+        return ids;
+    }
+
+    /// <summary>その所在の装置。装置の中でなければ null。</summary>
+    private static DeviceSerialNumber? DeviceOf(ConsumableLocation location) => location switch
+    {
+        AtTransferUnit at => at.Device,
+        InStocker at => at.Device,
+        InProcessing at => at.Device,
+        OnPlate at => at.Device,
+        LostInSlot at => at.Device,
+        _ => null,
+    };
 
     /// <summary>その搬送で AGV に積んでいる消耗品（ID の順）。</summary>
     public IReadOnlyList<ConsumableItem> Carried(TransportId transport) =>
@@ -412,6 +487,13 @@ internal sealed class ConsumableLedger
         return () =>
         {
             StateCopies.Refill(_items, items);
+            _atDevices.Clear();
+            _atStations.Clear();
+            foreach (var item in _items.Values)
+            {
+                Index(item);
+            }
+
             StateCopies.Refill(_arrivals, arrivals);
             StateCopies.Refill(_origins, origins);
             StateCopies.Refill(_deliveries, deliveries);

@@ -21,9 +21,10 @@ internal static class DeviceEvaluator
         ArgumentNullException.ThrowIfNull(ledger);
         var device = layout.Id;
         var capacity = layout.SlotsPerStocker.Sum();
-        var inStocker = ledger.Items.Where(c => c.Location is InStocker s && s.Device == device).ToArray();
-        var atTransferUnit = ledger.Items.Where(c => c.Location is AtTransferUnit u && u.Device == device).ToArray();
-        var lostAtSlot = ledger.Items.Where(c => c.Location is LostInSlot u && u.Device == device).ToArray();
+        var atDevice = ledger.InDevice(device);
+        var inStocker = atDevice.Where(c => c.Location is InStocker).ToArray();
+        var atTransferUnit = atDevice.Where(c => c.Location is AtTransferUnit).ToArray();
+        var lostAtSlot = atDevice.Where(c => c.Location is LostInSlot).ToArray();
         var reserved = ledger.ReservedFor(device);
 
         var free = Math.Max(0, capacity - inStocker.Length - atTransferUnit.Length - lostAtSlot.Length - reserved.Count);
