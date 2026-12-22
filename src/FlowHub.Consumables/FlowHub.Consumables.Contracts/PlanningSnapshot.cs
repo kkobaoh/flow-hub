@@ -12,6 +12,9 @@ namespace FlowHub.Consumables.Contracts;
 public sealed class PlanningSnapshot
 {
     private readonly Dictionary<StationSerialNumber, StationLayout> _stations;
+
+    /// <summary>消耗品の種類ごとの、扱うステーション（ID の順。装置と品種ごとに何度も聞かれるので、初めに求めておく）。</summary>
+    private readonly Dictionary<ConsumableKind, IReadOnlyList<StationSerialNumber>> _handling;
     private readonly IReadOnlyDictionary<ConsumableKind, ConsumableKindSettings> _kinds;
     private readonly IReadOnlyDictionary<VarietyId, ConsumableKind> _varietyKinds;
     private readonly IReadOnlyDictionary<ConsumableId, StationSerialNumber> _origins;
@@ -36,6 +39,9 @@ public sealed class PlanningSnapshot
         Devices = devices;
         Stations = [.. stations.Select(s => s.Id)];
         _stations = stations.ToDictionary(s => s.Id);
+        _handling = ConsumableKind.All.ToDictionary(
+            kind => kind,
+            kind => (IReadOnlyList<StationSerialNumber>)[.. stations.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal)]);
         _kinds = kinds;
         _varietyKinds = varietyKinds;
         _origins = origins;
@@ -54,8 +60,7 @@ public sealed class PlanningSnapshot
             : throw new InvalidOperationException($"ステーション {station} は登録されていません。");
 
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
-    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) =>
-        [.. _stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal)];
+    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => _handling[kind];
 
     /// <summary>品種が属する消耗品の種類。</summary>
     /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>

@@ -83,15 +83,18 @@ internal sealed class PassingOrderGate(Func<AgvSerialNumber, IReadOnlyList<Panel
             return null; // 計画にないパネル（順番の決まりがない）
         }
 
-        // 通り終えた回数だけ、先頭から読み飛ばす
-        var finished = queue
-            .GroupBy(owner => owner)
-            .ToDictionary(group => group.Key, group => Math.Max(0, group.Count() - RemainingVisits(group.Key, panel)));
+        // 通り終えた回数だけ、先頭から読み飛ばす（たいてい先頭で決まるので、残りの経路は、順番が来た AGV のぶんだけ読む）
+        var finished = new Dictionary<AgvSerialNumber, int>();
         foreach (var owner in queue)
         {
-            if (finished[owner] > 0)
+            if (!finished.TryGetValue(owner, out var visits))
             {
-                finished[owner]--;
+                visits = Math.Max(0, queue.Count(o => o == owner) - RemainingVisits(owner, panel));
+            }
+
+            if (visits > 0)
+            {
+                finished[owner] = visits - 1;
                 continue;
             }
 

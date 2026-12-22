@@ -19,6 +19,13 @@ internal sealed class MotionGraph
     private readonly Dictionary<string, List<Traversal>> _traversals;
     private readonly Dictionary<string, HashSet<int>> _headings;
 
+    /// <summary>ノードの番号（0 から。経路の探索は、ID の文字ではなく番号で引く）。</summary>
+    private readonly Dictionary<string, int> _indexes = [];
+    private readonly IndexedNode[] _indexed;
+
+    /// <summary>行き先と速さごとの、行き先までの移動時間の下限（ノードの番号の順）。</summary>
+    private readonly Dictionary<(int Goal, AgentMotion Motion), long[]> _lowerBounds = [];
+
     public MotionGraph(PlanningMap map)
     {
         _nodes = map.Nodes.ToDictionary(n => n.Id);
@@ -37,71 +44,138 @@ internal sealed class MotionGraph
             _headings[edge.From].UnionWith([edge.Heading, reverse]);
             _headings[edge.To].UnionWith([edge.Heading, reverse]);
         }
+
+        foreach (var id in _nodes.Keys)
+        {
+            _indexes[id] = _indexes.Count;
+        }
+
+        _indexed = [.. _nodes.Keys.Select(ToIndexed)];
+    }
+
+    /// <summary>行き先に着けないことを表す、移動時間の下限。</summary>
+    public const long Unreachable = long.MaxValue;
+
+    public int NodeCount => _indexed.Length;
+
+    /// <summary>ノードの番号。</summary>
+    public int IndexOf(string nodeId) => _indexes[nodeId];
+
+    /// <summary>その番号のノード。</summary>
+    public IndexedNode At(int index) => _indexed[index];
+
+    /// <summary>
+    /// ノードごとの、行き先までの移動時間の下限（回転、待ち、向き、ほかの AGV を考えない。着けなければ <see cref="Unreachable"/>）。
+    /// 経路の探索が、行き先に近いほうから調べるために使う。同じ行き先を何度も探すので、覚えておく。
+    /// </summary>
+    public long[] LowerBounds(int goal, AgentMotion motion)
+    {
+        if (_lowerBounds.TryGetValue((goal, motion), out var known))
+        {
+            return known;
+        }
+
+        var incoming = new List<(int From, long Duration)>[_indexed.Length];
+        for (var from = 0; from < _indexed.Length; from++)
+        {
+            foreach (var (heading, to, move) in _indexed[from].Moves)
+            {
+                (incoming[to] ??= []).Add((from, DurationTicks(move, heading, motion)));
+            }
+        }
+
+        var bounds = new long[_indexed.Length];
+        Array.Fill(bounds, Unreachable);
+        bounds[goal] = 0;
+        var queue = new PriorityQueue<int, long>();
+        queue.Enqueue(goal, 0);
+        while (queue.TryDequeue(out var node, out var distance))
+        {
+            if (distance > bounds[node] || incoming[node] is not { } arrivals)
+            {
+                continue;
+            }
+
+            foreach (var (from, duration) in arrivals)
+            {
+                if (distance + duration < bounds[from])
+                {
+                    bounds[from] = distance + duration;
+                    queue.Enqueue(from, bounds[from]);
+                }
+            }
+        }
+
+        _lowerBounds[(goal, motion)] = bounds;
+        return bounds;
+    }
+
+    private IndexedNode ToIndexed(string id)
+    {
+        var node = _nodes[id];
+        var moves = new List<IndexedMove>();
+        foreach (var traversal in _traversals[id])
+        {
+            if (!node.BackwardExitOnly)
+            {
+                moves.Add(new IndexedMove(traversal.Heading, _indexes[traversal.To], new MoveAction(AgentDirection.Forward, id, traversal.To, traversal.DistanceMm)));
+            }
+
+            if (!_nodes[traversal.To].ForwardEntryOnly)
+            {
+                moves.Add(new IndexedMove(Angles.Reverse(traversal.Heading), _indexes[traversal.To], new MoveAction(AgentDirection.Backward, id, traversal.To, traversal.DistanceMm)));
+            }
+        }
+
+        return new IndexedNode(id, node.CanRotate, node.CanRotate ? [.. _headings[id].Select(heading => new RotateAction(id, heading))] : [], [.. moves]);
     }
 
     public PlanningNode Node(string id) => _nodes[id];
 
-    /// <summary>その場で回転するときに向く候補（ゴールのノードなら、ゴールの向きも入れる）。今の向きは入れない。</summary>
-    public IEnumerable<int> RotationTargets(string nodeId, int current, PlanningGoal goal)
-    {
-        if (!_nodes[nodeId].CanRotate)
-        {
-            return [];
-        }
-
-        var targets = _headings[nodeId].AsEnumerable();
-        if (goal is AgentGoal { Heading: ExactArrivalHeading { Degrees: var goalHeading } } agentGoal && agentGoal.NodeId == nodeId)
-        {
-            targets = targets.Append(goalHeading);
-        }
-
-        return targets.Distinct().Where(h => h != current);
-    }
-
     /// <summary>グラフにそのノードがあるか。</summary>
     public bool Contains(string nodeId) => _nodes.ContainsKey(nodeId);
-
-    /// <summary>今の姿勢から、隣のノードへ進める動作。</summary>
-    public IEnumerable<MoveAction> MovesFrom(string nodeId, int heading)
-    {
-        var node = _nodes[nodeId];
-        foreach (var traversal in _traversals[nodeId])
-        {
-            if (traversal.Heading == heading && !node.BackwardExitOnly)
-            {
-                yield return new MoveAction(AgentDirection.Forward, nodeId, traversal.To, traversal.DistanceMm);
-            }
-
-            if (traversal.Heading == Angles.Reverse(heading) && !_nodes[traversal.To].ForwardEntryOnly)
-            {
-                yield return new MoveAction(AgentDirection.Backward, nodeId, traversal.To, traversal.DistanceMm);
-            }
-        }
-    }
 
     /// <summary>
     /// ほかの AGV を気にしなければ、今の姿勢からゴールに着けるか（マップの上に経路があるか）。
     /// </summary>
     public bool CanReach(AgentPose start, AgentGoal goal)
     {
-        var visited = new HashSet<(string, int)> { (start.NodeId, start.Heading) };
-        var queue = new Queue<(string Node, int Heading)>();
-        queue.Enqueue((start.NodeId, start.Heading));
+        var (goalNode, first) = (_indexes[goal.NodeId], (Node: _indexes[start.NodeId], start.Heading));
+        var visited = new HashSet<(int, int)> { first };
+        var queue = new Queue<(int Node, int Heading)>([first]);
         while (queue.TryDequeue(out var current))
         {
-            if (current.Node == goal.NodeId && goal.Heading.Accepts(current.Heading))
+            var atGoal = current.Node == goalNode;
+            if (atGoal && goal.Heading.Accepts(current.Heading))
             {
                 return true;
             }
 
-            var next = RotationTargets(current.Node, current.Heading, goal).Select(h => (current.Node, h))
-                .Concat(MovesFrom(current.Node, current.Heading).Select(m => (m.To, current.Heading)));
-            foreach (var state in next)
+            var node = _indexed[current.Node];
+            if (atGoal && node.CanRotate)
             {
-                if (visited.Add(state))
+                return true; // 着いた場所で、ゴールの向きへ回れる
+            }
+
+            foreach (var rotate in node.Rotations)
+            {
+                Visit((current.Node, rotate.ToHeading));
+            }
+
+            foreach (var move in node.Moves)
+            {
+                if (move.Heading == current.Heading)
                 {
-                    queue.Enqueue(state);
+                    Visit((move.To, current.Heading));
                 }
+            }
+        }
+
+        void Visit((int Node, int Heading) state)
+        {
+            if (visited.Add(state))
+            {
+                queue.Enqueue(state);
             }
         }
 
@@ -118,6 +192,16 @@ internal sealed class MotionGraph
     };
 
     private static long Ticks(double seconds) => (long)Math.Round(seconds * TimeSpan.TicksPerSecond);
+
+    /// <summary>番号で引くノード。</summary>
+    /// <param name="Rotations">その場で回転するときに向く候補（ゴールの向きは入れない）。回転できないノードなら空。</param>
+    /// <param name="Moves">隣のノードへ進める動作（どの向きのときに進めるかつき）。</param>
+    internal sealed record IndexedNode(string Id, bool CanRotate, RotateAction[] Rotations, IndexedMove[] Moves);
+
+    /// <summary>隣のノードへ進める動作。</summary>
+    /// <param name="Heading">この向きのときに進める。</param>
+    /// <param name="To">着くノードの番号。</param>
+    internal readonly record struct IndexedMove(int Heading, int To, MoveAction Action);
 
     private readonly record struct Traversal(string To, int Heading, int DistanceMm);
 }

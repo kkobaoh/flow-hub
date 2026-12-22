@@ -25,10 +25,21 @@ internal static class PathDistance
     private sealed record PanelGraph(HashSet<PanelId> Usable, ILookup<PanelId, (PanelId From, PanelId To, int DistanceMm)> Next)
     {
         public ConcurrentDictionary<PanelId, IReadOnlySet<PanelId>> Reachable { get; } = new();
+
+        /// <summary>通れるパネルの番号（<see cref="Distances"/> の並び）。</summary>
+        public Dictionary<PanelId, int> Indexes { get; } = Usable.Index().ToDictionary(x => x.Item, x => x.Index);
+
+        /// <summary>
+        /// 求めた、出発のパネルごとの、すべてのパネルへの一番短い距離（パネルの番号の順。行けなければ <see cref="Unreachable"/>）。
+        /// 装置とステーションのパネルから、搬送計画のたびに同じ距離を聞かれるので、覚えておく（数だけを持つので、大きなマップでも小さい）。
+        /// </summary>
+        public ConcurrentDictionary<PanelId, int[]> Distances { get; } = new();
     }
 
+    private const int Unreachable = int.MaxValue;
+
     /// <summary>
-    /// 1つのパネルから、いくつものパネルへの一番短い距離を、1回の探索で求める。
+    /// 1つのパネルから、いくつものパネルへの一番短い距離を求める（出発のパネルごとに、すべてのパネルへの距離を1回だけ探索する）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。走れなければ、そのパネル（始まりと終わりも）を通らない。</param>
     /// <returns>行き先ごとの距離（mm）。行けなければ null。</returns>
@@ -36,41 +47,41 @@ internal static class PathDistance
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(targets);
-        var (usable, next) = Graph(map, canTravelSpecialTransfer);
-        var result = targets.Distinct().ToDictionary(to => to, _ => (int?)null);
-        var remaining = usable.Contains(from) ? result.Keys.Where(usable.Contains).ToHashSet() : [];
-        if (remaining.Count == 0)
-        {
-            return result;
-        }
+        var graph = Graph(map, canTravelSpecialTransfer);
+        var distances = graph.Usable.Contains(from) ? graph.Distances.GetOrAdd(from, start => Measure(graph, start)) : null;
+        return targets.Distinct().ToDictionary(
+            to => to,
+            to => distances is not null && graph.Indexes.TryGetValue(to, out var index) && distances[index] is not Unreachable and var distance ? distance : (int?)null);
+    }
 
-        var distances = new Dictionary<PanelId, int> { [from] = 0 };
+    /// <summary>通れるパネルから、すべてのパネルへの一番短い距離を求める。</summary>
+    private static int[] Measure(PanelGraph graph, PanelId from)
+    {
+        var distances = new int[graph.Indexes.Count];
+        Array.Fill(distances, Unreachable);
+        distances[graph.Indexes[from]] = 0;
         var queue = new PriorityQueue<PanelId, int>();
         queue.Enqueue(from, 0);
-        while (remaining.Count > 0 && queue.TryDequeue(out var panel, out var distance))
+        while (queue.TryDequeue(out var panel, out var distance))
         {
-            if (distance > distances[panel])
+            if (distance > distances[graph.Indexes[panel]])
             {
                 continue;
             }
 
-            if (remaining.Remove(panel))
-            {
-                result[panel] = distance;
-            }
-
-            foreach (var (_, neighbor, length) in next[panel])
+            foreach (var (_, neighbor, length) in graph.Next[panel])
             {
                 var candidate = distance + length;
-                if (!distances.TryGetValue(neighbor, out var current) || candidate < current)
+                var index = graph.Indexes[neighbor];
+                if (candidate < distances[index])
                 {
-                    distances[neighbor] = candidate;
+                    distances[index] = candidate;
                     queue.Enqueue(neighbor, candidate);
                 }
             }
         }
 
-        return result;
+        return distances;
     }
 
     /// <summary>

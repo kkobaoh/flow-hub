@@ -38,7 +38,8 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
     public PlanningResult Plan(PlanningRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (best, detours) = LetBlockersYield(request, ResolveMutualBlocks(request));
+        var graphs = new MotionGraphs(request.Map);
+        var (best, detours) = LetBlockersYield(request, graphs, ResolveMutualBlocks(request, graphs));
         if (request.ImprovementBudget <= TimeSpan.Zero || request.Agents.Count < 2)
         {
             return best;
@@ -67,7 +68,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
 
                 var candidateOrder = order.ToList();
                 (candidateOrder[index], candidateOrder[index + 1]) = (candidateOrder[index + 1], candidateOrder[index]);
-                if (!new Run(new PlanningRequest(request.Map, candidateOrder, request.Obstacles, TimeSpan.Zero, request.Horizon), detours).TryExecute(out var candidate))
+                if (!new Run(new PlanningRequest(request.Map, candidateOrder, request.Obstacles, TimeSpan.Zero, request.Horizon), graphs, detours).TryExecute(out var candidate))
                 {
                     continue; // この順番では、寄り道が成り立たない
                 }
@@ -89,9 +90,9 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
     /// 決めた順番で止まらない計画を立て、互いを塞いで行けない AGV がいたら、1台ずつ待機パネルに寄り道させて解く。
     /// </summary>
     /// <returns>計画と、寄り道させた AGV（選んだ理由つき）。</returns>
-    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) ResolveMutualBlocks(PlanningRequest request)
+    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) ResolveMutualBlocks(PlanningRequest request, MotionGraphs graphs)
     {
-        if (!new Run(request, []).TryExecute(out var best))
+        if (!new Run(request, graphs, []).TryExecute(out var best))
         {
             throw new InvalidOperationException("寄り道のない計画が立てられませんでした。");
         }
@@ -105,7 +106,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             foreach (var candidate in MutualBlocks.DetourCandidates(best, request.Agents))
             {
                 Detour[] tried = [.. detours, candidate];
-                if (new Run(request, tried).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned)
+                if (new Run(request, graphs, tried).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned)
                 {
                     (best, improved) = (result, true);
                     detours.Add(candidate);
@@ -121,14 +122,14 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
     /// 行き先へ行けないまま、ほかの行けない AGV を塞いでいる AGV を、待機パネルへ退かせる。まず塞いでいるものをすべて退かせてみて、
     /// 計画できた AGV が増えたら、行けるようになった AGV を塞いでいたものだけに絞る（絞っても増えたままなら、そちらを使う）。
     /// </summary>
-    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) LetBlockersYield(PlanningRequest request, (PlanningResult Result, IReadOnlyList<Detour> Detours) before)
+    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) LetBlockersYield(PlanningRequest request, MotionGraphs graphs, (PlanningResult Result, IReadOnlyList<Detour> Detours) before)
     {
         var notPlanned = PlanScore.Of(before.Result, request.Agents).NotPlanned;
         (PlanningResult Result, IReadOnlyList<Detour> Detours)? Try(Func<string, bool> freed)
         {
             var yields = MutualBlocks.YieldCandidates(before.Result, request.Agents, freed);
             IReadOnlyList<Detour> detours = [.. before.Detours, .. yields];
-            return yields.Count > 0 && new Run(request, detours).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned
+            return yields.Count > 0 && new Run(request, graphs, detours).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned
                 ? (result, detours)
                 : null;
         }
@@ -151,10 +152,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private static readonly PlanningResult Empty = new([], new Dictionary<string, IReadOnlyList<string>>());
 
         private readonly PlanningRequest _request;
-        private readonly MotionGraph _graph;
-
-        /// <summary>入れないノードを取り除いたグラフ（取り除くノードの組ごと）。</summary>
-        private readonly Dictionary<string, MotionGraph> _restrictedGraphs = [];
+        private readonly MotionGraphs _graphs;
         private readonly Occupancy _occupancy = new();
         private readonly long _horizon;
         private readonly Dictionary<string, AgentState> _agents = [];
@@ -163,11 +161,12 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private readonly IReadOnlyList<Detour> _detours;
 
         /// <param name="detours">待機パネルに寄り道させる AGV。</param>
-        public Run(PlanningRequest request, IReadOnlyList<Detour> detours)
+        /// <param name="graphs">マップから作ったグラフ（同じ頼みの、ほかの回の計画と共有する）。</param>
+        public Run(PlanningRequest request, MotionGraphs graphs, IReadOnlyList<Detour> detours)
         {
             _request = request;
             _detours = detours;
-            _graph = new MotionGraph(request.Map);
+            _graphs = graphs;
             _horizon = request.Horizon.Ticks;
             _goals = request.Agents.Select(a => a.Goal).OfType<AgentGoal>().Select(goal => goal.NodeId).ToHashSet();
         }
@@ -448,15 +447,33 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private (string Node, IReadOnlyList<TimedStep> Steps)? NearestFreeStandby(AgentState state, AgentGoal? onwardGoal = null)
         {
             var mustLeadOn = onwardGoal is not null && SearchIgnoringOthers(state, onwardGoal) is not null;
-            var best = _request.Map.Nodes
+            var free = _request.Map.Nodes
                 .Where(node => node.IsStandby && node.Id != state.Pose.NodeId && !_goals.Contains(node.Id) && _occupancy.IsUnused(node.Id))
-                .Select(node => (Node: node.Id, Steps: Search(state, new AgentGoal(node.Id, ArrivalHeading.Any), ignoreProvisional: false)))
-                .Where(candidate => candidate.Steps is { Count: > 0 })
-                .OrderBy(candidate => candidate.Steps![^1].End)
-                .ThenBy(candidate => candidate.Node, StringComparer.Ordinal)
-                .FirstOrDefault(candidate => !mustLeadOn
-                    || SearchIgnoringOthers(state with { Pose = candidate.Steps!.Aggregate(state.Pose, Timeline.After), EndTime = candidate.Steps![^1].End }, onwardGoal!) is not null);
-            return best.Steps is { } steps ? (best.Node, steps) : null;
+                .Select(node => node.Id)
+                .ToHashSet();
+
+            // 近い順に1つずつ見つける。一番近いもの（同じ時刻に着くものがあれば、ID の一番早いもの）が決まったら、その先は探さない
+            (string Node, long Arrival, IReadOnlyList<TimedStep> Steps)? best = null;
+            foreach (var candidate in SafeIntervalSearch.Nearest(GraphFor(state), _occupancy, state.Agent.Motion, state.Pose, state.EndTime, free, _horizon))
+            {
+                if (best is { } found && (candidate.Arrival > found.Arrival || string.CompareOrdinal(candidate.Node, found.Node) > 0))
+                {
+                    if (candidate.Arrival > found.Arrival)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (!mustLeadOn
+                    || SearchIgnoringOthers(state with { Pose = candidate.Steps.Aggregate(state.Pose, Timeline.After), EndTime = candidate.Arrival }, onwardGoal!) is not null)
+                {
+                    best = candidate;
+                }
+            }
+
+            return best is { } nearest ? (nearest.Node, nearest.Steps) : null;
         }
 
         /// <summary>ほかの AGV がいないとしたときの、行き先までの動作。マップの作りと向きのせいで行けなければ null。</summary>
@@ -472,23 +489,8 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         }
 
         /// <summary>その AGV が使えるグラフ。入れないノードを取り除く（今いるノードは残すので、そこからは出られる）。</summary>
-        private MotionGraph GraphFor(AgentState state)
-        {
-            var removed = state.Agent.ForbiddenNodes.Where(node => node != state.Pose.NodeId).Order(StringComparer.Ordinal).ToArray();
-            if (removed.Length == 0)
-            {
-                return _graph;
-            }
-
-            var key = string.Join('\n', removed);
-            if (!_restrictedGraphs.TryGetValue(key, out var graph))
-            {
-                graph = new MotionGraph(_request.Map.Without(removed));
-                _restrictedGraphs[key] = graph;
-            }
-
-            return graph;
-        }
+        private MotionGraph GraphFor(AgentState state) =>
+            _graphs.Without(state.Agent.ForbiddenNodes.Where(node => node != state.Pose.NodeId));
 
         /// <summary>計画を決めて、使うノードの時間帯を予約する。最後のノードには止まり続ける。</summary>
         private void Settle(AgentState state, PlanStatus status, IReadOnlyList<TimedStep> steps)
@@ -496,6 +498,34 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             var (node, since) = _occupancy.ReserveTimeline(state.Agent.Id, state.Pose.NodeId, state.OccupiedSince, steps);
             _occupancy.Reserve(node, new Reservation(state.Agent.Id, since, Occupancy.Forever, Provisional: false));
             state.Settle(status, steps);
+        }
+    }
+
+    /// <summary>1つの頼みで使う、マップから作ったグラフ（作るのも、行き先までの下限を求めるのも、何度も繰り返さないように共有する）。</summary>
+    private sealed class MotionGraphs(PlanningMap map)
+    {
+        private readonly MotionGraph _full = new(map);
+
+        /// <summary>入れないノードを取り除いたグラフ（取り除くノードの組ごと）。</summary>
+        private readonly Dictionary<string, MotionGraph> _restricted = [];
+
+        /// <summary>そのノードを取り除いたグラフ（何も取り除かなければ、マップの全体）。</summary>
+        public MotionGraph Without(IEnumerable<string> nodes)
+        {
+            var removed = nodes.Order(StringComparer.Ordinal).ToArray();
+            if (removed.Length == 0)
+            {
+                return _full;
+            }
+
+            var key = string.Join('\n', removed);
+            if (!_restricted.TryGetValue(key, out var graph))
+            {
+                graph = new MotionGraph(map.Without(removed));
+                _restricted[key] = graph;
+            }
+
+            return graph;
         }
     }
 
