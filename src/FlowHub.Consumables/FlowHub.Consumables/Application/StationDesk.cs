@@ -14,7 +14,7 @@ namespace FlowHub.Consumables.Application;
 /// <remarks>
 /// <para>
 /// ステーションの仕様は、まだ決まっていない（docs/open-issues.md の #1・#2）。決まったときに、ここだけを差し替えられるように、
-/// ステーションの知らせ（ID の読み取りによる入庫、出庫、空のプレートの枚数、プレートの応答とできた知らせ）、
+/// ステーションの知らせ（ID の読み取りによる入庫、出庫、廃棄品の排出、空のプレートの枚数、プレートの応答とできた知らせ）、
 /// ステーションへの頼み（出庫、出す消耗品の ID、プレート）、ステーションとの受け渡しの許可の中身、
 /// ステーションに頼んだプレートの記録（応答待ちのタイマーを含む）を、このクラスに集めている。外へ出す通信のポートは <see cref="IStationGateway"/>。
 /// </para>
@@ -44,6 +44,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     /// <list type="bullet">
     /// <item>前もって品種の対応が登録されていれば、その品種の新品として入庫する。その品種の、補充を頼んでまだ入庫されていない数を減らす。</item>
     /// <item>未登録で対応もなければ、品種のわからない要確認の消耗品として登録する。</item>
+    /// <item>廃棄したはずの ID なら、廃棄したときの品種と新品・中古品のまま、要確認にする。</item>
     /// <item>記録上所在不明なら、所在を確定させて要確認にする。</item>
     /// <item>記録上ほかの場所にあれば、通知を正としてステーションに置き、予約を解いて食い違いとして返す。</item>
     /// </list>
@@ -194,17 +195,57 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     }
 
     /// <summary>
+    /// ステーションが、消耗品を廃棄品として排出した。在庫の記録から外して「廃棄した」記録を残し、付いていた予約を解く。
+    /// 記録上そのステーションになかったり、未登録だったりしたら、食い違いとして返す。もう廃棄した ID なら、同じ知らせが重なったものとして何もしない。
+    /// </summary>
+    public async Task<NotificationReport> ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken)
+    {
+        var report = await state.LockedAsync(() =>
+        {
+            state.Station(station);
+            if (state.Drop(id, new DiscardedFrom(station)) is not { } consumable)
+            {
+                return new NotificationReport(state.Discarded.TryFindDiscarded(id, out _) ? [] : [id]);
+            }
+
+            state.Ledger.ReleaseAll(id);
+            state.Ledger.ForgetArrival(id);
+            state.Replenishment.ForgetArrivedUnregistered(id);
+            var discarded = new DiscardedConsumable(
+                id, consumable.VarietyOrUnknown, consumable.Kind is { } kind ? StoredKind.Of(kind) : StoredKind.Unknown, consumable.Condition, station, state.Time.GetUtcNow());
+            state.Save(_ => state.Discarded.SaveDiscarded(discarded));
+            return new NotificationReport(consumable.Location == new AtStation(station) ? [] : [id]);
+        }, cancellationToken).ConfigureAwait(false);
+
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("station", station), cancellationToken).ConfigureAwait(false);
+        await outbound.PublishMismatchAsync(station, StationReportKind.Discarded, report, cancellationToken).ConfigureAwait(false);
+        return report;
+    }
+
+    /// <summary>
     /// 未登録の ID を入庫する。品種の対応があればその品種の新品、なければ品種のわからない要確認の消耗品にする。
+    /// 廃棄したはずの ID なら、どちらでも要確認にし、対応がなければ、廃棄したときの品種と新品・中古品のままにする（補充の入庫には数えない）。
     /// </summary>
     private void RegisterArrival(ConsumableId id, AtStation location)
     {
         state.NoteStockArrived(location.Station); // 在庫が増えたので、また頼める
+        var returned = state.Discarded.TryFindDiscarded(id, out var discarded);
         if (state.Replenishment.TakeExpected(id, out var variety))
         {
             state.Save(p => p.RemoveExpectedArrival(id));
             var kind = state.VarietyKind(variety);
-            var check = state.Unhandled(location.Station, kind) ? NeedsCheckReason.UnhandledKind : NeedsCheckReason.NotNeeded;
+            var check = returned ? NeedsCheckReason.ReturnedAfterDiscard
+                : state.Unhandled(location.Station, kind) ? NeedsCheckReason.UnhandledKind
+                : NeedsCheckReason.NotNeeded;
             state.Put(new ConsumableItem(id, variety, kind, ConsumableCondition.New, location, check));
+        }
+        else if (discarded is not null)
+        {
+            // 廃棄したあとで品種を消していれば、品種はわからないものとする（消した品種を、記録で指さない）
+            var known = discarded.Variety is KnownVariety { Variety: var before } && state.Catalog.Varieties.ContainsKey(before) ? before : null;
+            state.Put(new ConsumableItem(id, known, known is null ? null : state.VarietyKind(known), discarded.Condition, location, NeedsCheckReason.ReturnedAfterDiscard));
+            state.NoteArrival(id, location);
+            return; // 頼んだ補充ではないので、入庫には数えない
         }
         else
         {

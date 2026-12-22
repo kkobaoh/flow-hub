@@ -36,6 +36,12 @@ internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables
     public Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
         consumables.ReportShippedFromStationAsync(station, id, cancellationToken);
 
+    public bool IsDiscardable(StationSerialNumber station, ConsumableId id) =>
+        consumables.TryGetConsumable(id, out var view) && view.Location == new AtStation(station) && view.Condition == ConsumableCondition.Used && !view.NeedsCheck;
+
+    public Task ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
+        consumables.ReportDiscardedFromStationAsync(station, id, cancellationToken);
+
     public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) => consumables.RegisterExpectedArrival(id, variety);
 
     public Task ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>

@@ -172,6 +172,7 @@ internal static class CheckReasonText
         NeedsCheckReason.FoundAfterLost => "foundAfterLost",
         NeedsCheckReason.IdMismatch => "idMismatch",
         NeedsCheckReason.UnhandledKind => "unhandledKind",
+        NeedsCheckReason.ReturnedAfterDiscard => "returnedAfterDiscard",
         _ => throw new InvalidOperationException($"要確認のわけではありません（{reason}）。"),
     };
 }

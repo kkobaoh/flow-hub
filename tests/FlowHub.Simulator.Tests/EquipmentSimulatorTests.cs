@@ -49,6 +49,14 @@ public class EquipmentSimulatorTests
         public Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"出庫 {station} {id}");
 
+        /// <summary>廃棄品にしてよい消耗品（どのステーションでも）。</summary>
+        public HashSet<ConsumableId> Discardable { get; } = [];
+
+        public bool IsDiscardable(StationSerialNumber station, ConsumableId id) => Discardable.Contains(id);
+
+        public Task ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
+            Record($"排出 {station} {id}");
+
         public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
             Record($"入れた {device} {id} {slot.Stocker}-{slot.Slot}");
 
@@ -202,11 +210,30 @@ public class EquipmentSimulatorTests
         Assert.Equal(TimeSpan.FromSeconds(10), options.DeviceTransferDelay);
         Assert.Equal(TimeSpan.FromSeconds(10), options.StationTransferDelay);
         Assert.Equal(TimeSpan.FromSeconds(10), options.ShipmentDelay);
+        Assert.Equal(TimeSpan.FromMinutes(10), options.DiscardDelay);
         Assert.Equal(TimeSpan.FromSeconds(60), options.ReplenishmentDelay);
         Assert.Null(options.ReplenishmentStation);
         Assert.Equal(TimeSpan.FromSeconds(5), options.PlateAnswerDelay);
         Assert.Equal(TimeSpan.FromSeconds(30), options.PlateMakeDelay);
         Assert.Equal(TimeSpan.FromMinutes(5), options.PlateUseDuration);
+    }
+
+    [Fact]
+    public async Task ステーションに戻った廃棄品は待ち時間のあとに排出を通知しそのときにまだ廃棄してよいものだけにする()
+    {
+        var (simulator, target, clock, _) = Setup();
+        var c3 = new ConsumableId("C-3");
+        target.Discardable.UnionWith([C1, C2]);
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Unload, new StationTransferContents([C1, C2, c3]), Token);
+        clock.Advance(Options.StationTransferDelay);
+        await simulator.WhenIdleAsync();
+        Assert.Equal(["完了 7 C-1,C-2,C-3"], target.Calls);
+
+        target.Discardable.Remove(C2); // 待つあいだに、出庫した
+        clock.Advance(Options.DiscardDelay);
+        await simulator.WhenIdleAsync();
+
+        Assert.Equal(["完了 7 C-1,C-2,C-3", $"排出 {Station1} C-1"], target.Calls);
     }
 
     [Fact]

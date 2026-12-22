@@ -12,6 +12,7 @@ import { sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/f
 import { sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
 import { sendConsumableCommand } from '../../features/tool/api/consumableCommands';
 import { loadConsumableHistory } from '../../features/tool/api/consumableHistory';
+import { loadDiscardedConsumable } from '../../features/tool/api/discardedConsumable';
 import { loadSeenMessages, markMessagesSeen } from '../../features/alarm/api/seenMessages';
 
 /**
@@ -42,6 +43,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     publishMapDraft: (revision, draft) => publishMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     saveCarrierHeight: (panel, heightMm) => saveCarrierHeight(baseUrl, panel, heightMm, COMMAND_TIMEOUT_MS),
     loadConsumableHistory: (id, skip) => loadConsumableHistory(baseUrl, id, skip, COMMAND_TIMEOUT_MS),
+    loadDiscardedConsumable: (id) => loadDiscardedConsumable(baseUrl, id, COMMAND_TIMEOUT_MS),
     loadSeenMessages: () => loadSeenMessages(baseUrl, COMMAND_TIMEOUT_MS),
     markMessagesSeen: (upTo) => markMessagesSeen(baseUrl, upTo, COMMAND_TIMEOUT_MS),
   };

@@ -182,6 +182,9 @@ public enum NeedsCheckReason
 
     /// <summary>ステーションが扱えない種類の消耗品が、ステーションに入った。</summary>
     UnhandledKind,
+
+    /// <summary>廃棄したはずの ID が、ステーションに入ってきた。</summary>
+    ReturnedAfterDiscard,
 }
 
 /// <summary>ストッカーの設定を保存した結果。</summary>

@@ -132,7 +132,7 @@ public interface IConsumablesPersistence
 /// 消耗品の管理が残すものの窓口。実行中に変わる構成のデータの保存先（<see cref="IConsumablesPersistence"/>）に、
 /// 起動したときに読むことと、初期データを入れることを加える。組み立てが使い、消耗品の管理の窓口（ConsumablesService）に保存先として渡す。
 /// </summary>
-public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistoryStore
+public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistoryStore, IDiscardedConsumableStore
 {
     /// <summary>構成のデータが、まだ何もないか。</summary>
     Task<bool> IsEmptyAsync(CancellationToken cancellationToken);

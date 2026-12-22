@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import {
   cancelNominationBlockedReason,
@@ -29,6 +29,7 @@ import {
   type HistoryEntry,
   type HistoryPage,
 } from '../features/tool/api/consumableHistory';
+import type { DiscardedConsumable } from '../features/tool/api/discardedConsumable';
 
 /** 登録・直すときに送る記録。 */
 export interface RecordInput {
@@ -59,6 +60,8 @@ export interface ConsumablesPageProps {
   readonly onDelete: (id: string) => Promise<string | null>;
   /** これまでの動きを、新しいほうから skip 件読み飛ばして読む。読めなければ failed。 */
   readonly onLoadHistory: (id: string, skip: number) => Promise<HistoryPage | 'failed'>;
+  /** その ID の「廃棄した」記録を読む。読めなければ failed。 */
+  readonly onLoadDiscarded: (id: string) => Promise<DiscardedConsumable | 'notFound' | 'failed'>;
   /** 出すこれまでの動きの種類を覚えておく、ブラウザーの置き場（使えなければ null）。 */
   readonly historyStorage: Storage | null;
 }
@@ -70,6 +73,7 @@ const plainButton = `${button} border border-control-border bg-white text-graphi
 const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`;
 const field =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
+const emptyBox = 'm-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted';
 const note = 'm-0 text-[13px] text-ink-muted';
 
 const MANUAL_OFFLINE = 'サーバーとつながっていないので、在庫の手入力はできません。';
@@ -153,9 +157,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       )}
 
       {results !== null &&
-        (results.hits.length === 0 ? (
-          <p className="m-0 text-[15px] text-ink-muted">「{results.query}」に合う消耗品はありません。ID を確かめてください。</p>
-        ) : (
+        (results.hits.length > 0 && (
           <ul aria-label="見つかった消耗品" className="m-0 flex list-none flex-col gap-1.5 p-0">
             {results.hits.map((r) => (
               <li key={r.id}>
@@ -177,13 +179,33 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             ))}
           </ul>
         ))}
+      {results !== null && results.query !== '' && (
+        <Discarded
+          key={results.query}
+          id={results.query}
+          onLoad={props.onLoadDiscarded}
+          onLoadHistory={props.onLoadHistory}
+          storage={props.historyStorage}
+          otherwise={
+            results.hits.length === 0 && <p className="m-0 text-[15px] text-ink-muted">「{results.query}」に合う消耗品はありません。ID を確かめてください。</p>
+          }
+        />
+      )}
 
       {opened === null ? (
-        results === null && (
-          <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">
-            {selected === null ? '消耗品の ID を入れて探すと、所在とこれまでの動きを出します。' : `${selected} は、記録にありません。`}
-          </p>
-        )
+        results === null &&
+        (selected === null ? (
+          <p className={emptyBox}>消耗品の ID を入れて探すと、所在とこれまでの動きを出します。</p>
+        ) : (
+          <Discarded
+            key={selected}
+            id={selected}
+            onLoad={props.onLoadDiscarded}
+            onLoadHistory={props.onLoadHistory}
+            storage={props.historyStorage}
+            otherwise={<p className={emptyBox}>{selected} は、記録にありません。</p>}
+          />
+        ))
       ) : (
         <>
           <Detail
@@ -360,6 +382,70 @@ type HistoryState =
  * これまでの動き（新しい順）。新しいほうから決まった件数ずつ読み、「もっと見る」で古いほうを足す。
  * 種類ごとに出す・出さないを選べ、選んだ種類はこのブラウザーで覚える。記録が変わったら、読み直す。
  */
+/**
+ * 今の記録にない ID の、「廃棄した」記録（ID が全部合ったときだけ）と、これまでの動き。
+ * 廃棄した記録がなければ（読んでいるあいだも）、otherwise を出す。
+ */
+function Discarded({
+  id,
+  onLoad,
+  onLoadHistory,
+  storage,
+  otherwise,
+}: {
+  readonly id: string;
+  readonly onLoad: ConsumablesPageProps['onLoadDiscarded'];
+  readonly onLoadHistory: ConsumablesPageProps['onLoadHistory'];
+  readonly storage: Storage | null;
+  readonly otherwise: ReactNode;
+}) {
+  const [result, setResult] = useState<DiscardedConsumable | 'notFound' | 'failed'>('notFound');
+  useEffect(() => {
+    let current = true;
+    void onLoad(id).then((loaded) => {
+      if (current) {
+        setResult(loaded);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [id, onLoad]);
+
+  if (result === 'notFound') {
+    return otherwise;
+  }
+  if (result === 'failed') {
+    return (
+      <>
+        {otherwise}
+        <p role="alert" className="m-0 text-[15px]">
+          廃棄した記録があるかを、読めませんでした。サーバーとのつながりを確かめて、探し直してください。
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <section aria-labelledby="discarded-title" className={section}>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 id="discarded-title" className="m-0 font-number text-[28px] leading-tight font-bold">
+            {result.id}
+          </h2>
+          <span className="text-[15px] font-bold">
+            {result.variety ?? '品種不明'}・{result.condition === 'new' ? '新品' : '中古品'}
+          </span>
+          <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">廃棄した</span>
+        </div>
+        <p className="m-0 text-[15px]">
+          {historyTime(result.at)} に、ステーション {result.station} が廃棄品として排出しました。今の在庫にはありません。
+        </p>
+      </section>
+      <History id={result.id} revision="discarded" onLoad={onLoadHistory} storage={storage} />
+    </>
+  );
+}
+
 function History({
   id,
   revision,

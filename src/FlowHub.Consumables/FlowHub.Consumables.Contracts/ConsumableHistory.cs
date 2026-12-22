@@ -144,6 +144,9 @@ public sealed record InSystem(ConsumableLocation Location) : HistoryPlace;
 /// <summary>システムの外（入庫する前、出庫したあと）。</summary>
 public sealed record OutsideSystem : HistoryPlace;
 
+/// <summary>廃棄した（ステーションが、廃棄品として排出した）。</summary>
+public sealed record DiscardedFrom(StationSerialNumber Station) : HistoryPlace;
+
 /// <summary>
 /// これまでの動きの1ページ（新しい順）。
 /// </summary>

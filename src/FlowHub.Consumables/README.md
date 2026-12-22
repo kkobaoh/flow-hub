@@ -80,7 +80,7 @@ flowchart LR
         U4(["在庫を手入力で登録・修正・削除する"])
         U5(["構成を編集する（装置、ステーション、<br/>種類、品種、プレートの種類、入庫の予定）。<br/>装置とステーションは、先に受け渡す相手の登録へ書く"])
         U6(["取り込み・ストッカーに入れた・戻した・<br/>照合のエラー・廃棄リクエスト・<br/>プレートの回収の指示・段取り替えのリクエストを知らせる"])
-        U7(["入庫・出庫・空のプレートの枚数・<br/>プレートの応答とできた知らせを知らせる"])
+        U7(["入庫・出庫・廃棄品の排出・空のプレートの枚数・<br/>プレートの応答とできた知らせを知らせる"])
         U8(["入庫の予定（ID と品種）を登録する"])
         U9(["装置の不足と回収を判断する<br/>（詰まっていれば知らせる）"])
         U10(["届ける・回収する予約を付ける・解く"])
@@ -435,7 +435,7 @@ classDiagram
 | `ConsumablesService` | 入り口。組み立て（`FlowHub.Api`）と搬送計画が呼ぶ公開のメンバー、購読者が呼ぶ `On…Async` |
 | `ConsumablesState` | 状態（構成、台帳、受け渡し待ち、完了した受け渡し、補充、プレートの記録、断った許可、知らせたことの覚え、段取り替えのエラー）とロック。ロックを外す前の後始末。状態の読み方（使われているか、届けられるか、など）と、これまでの動きに残す変え方（`Put`・`Drop`・`MarkLost`）。ステーションに在庫が増えたときの `NoteStockArrived`（プレートを作れないと応答したステーションに、また頼めるようにする。入庫・読み取り・降ろした完了・要確認を直した・手入力・プレートを返した、のどれでも呼ぶ） |
 | `ConsumablesOutbound` | 外への通信（ためてからロックの外で送る。時間切れと失敗の知らせ）と、イベントの公開 |
-| `StationDesk` | **ステーションの役割**。ステーションの知らせ（ID の読み取りによる入庫、出庫、空のプレートの枚数、プレートの応答とできた知らせ）、要確認を直す、ステーションへの頼み（出庫、出す ID、プレート）、ステーションとの受け渡しの許可の中身（`GrantTransfer`）、頼んだプレートの記録の変わり方（`Apply`）と応答待ちのタイマー、作れるステーション。未決事項 #1・#2（ステーションの仕様、外部機器とのやり取りの方式）が決まったら、ここを差し替える |
+| `StationDesk` | **ステーションの役割**。ステーションの知らせ（ID の読み取りによる入庫、出庫、廃棄品の排出、空のプレートの枚数、プレートの応答とできた知らせ）、要確認を直す、ステーションへの頼み（出庫、出す ID、プレート）、ステーションとの受け渡しの許可の中身（`GrantTransfer`）、頼んだプレートの記録の変わり方（`Apply`）と応答待ちのタイマー、作れるステーション。未決事項 #1・#2（ステーションの仕様、外部機器とのやり取りの方式）が決まったら、ここを差し替える |
 | `PlateLogistics` | プレートの要る置き場所、作れないときの知らせ、届け先、置き場所の設定が変わったとき、プレートの受け渡し（装置の側）と完了・中断、回収（回収するプレートを扱うステーションは、載っているものの種類で決める。わからなければ、そのプレートの種類を使う消耗品の種類をすべて扱うステーションだけ。2026-12-10） |
 | `TransferPermissions` | 受け渡しの許可（ストッカーのスロットを決める）と頼み直し、取りやめ、完了で所在を変えて配車に伝える。受け渡しの途中で中断した搬送の打ち切り（`AbandonTransferAsync`）は、取りやめの知らせを受けた消耗品の管理と搬送計画のどちらが先に呼んでも同じ結果になる（購読の登録の順に頼らない） |
 | `DeviceReports` | 装置の知らせ（取り込み、ストッカーに入れた・戻した、プレートに戻した、照合のエラー、交換、廃棄リクエスト、段取り替えのリクエスト） |
@@ -472,6 +472,7 @@ classDiagram
 
 - `ConsumablesDatabase.OpenAsync`：DB を開く入り口（公開）。`IEquipmentDirectory` を受け取り、受け渡しパネルは登録から読みます。
 - `DbConsumablesStore`（`IConsumablesStore`）：保存と読み込み。`HistoryCodec`：これまでの動きを、種類と JSON にして残します。
+- `NoDiscardedConsumables`：DB を使わないときの、何も残さない、「廃棄した」記録の保存先です。
 - `NoConsumableHistory`：DB を使わないときの、何も残さない、これまでの動きの保存先です（構成と記録は、保存先を渡さなければ `PendingWrites` が捨てます）。
 
 ## 公開しているもの（Contracts）
@@ -502,7 +503,7 @@ classDiagram
 スキーマは `consumables` です（SQLite ではファイル名）。届ける・回収する予約は、メモリーにだけ持ちます。
 
 - 構成：`devices`・`stations`（シリアルナンバーだけ。受け渡しパネルと装置の種類は、スキーマ `equipment` から読む）、`device_stockers`、`device_slot_ranks`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
-- 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）
+- 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）、`discarded_consumables`（「廃棄した」記録。たまり続けるので起動では読まず、メモリーに持たない。要るときに `IDiscardedConsumableStore` で読む）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
 - 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。2026-12-17）
 - 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）

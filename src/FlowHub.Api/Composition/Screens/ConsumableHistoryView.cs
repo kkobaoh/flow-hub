@@ -97,7 +97,7 @@ internal sealed record HistoryEntryView(
 /// <summary>
 /// これまでの動きの所在。AGV の中は、積んだ搬送の番号で表す（あとから AGV はわからないため）。
 /// </summary>
-/// <param name="Kind"><c>outside</c>（システムの外）、<c>station</c>、<c>slot</c>、<c>processing</c>、<c>handover</c>、<c>agv</c>、<c>unknown</c>。</param>
+/// <param name="Kind"><c>outside</c>（システムの外）、<c>discarded</c>（廃棄した）、<c>station</c>、<c>slot</c>、<c>processing</c>、<c>handover</c>、<c>agv</c>、<c>unknown</c>。</param>
 /// <param name="Stocker">ストッカーの番号（スロット、受け渡し部の入れ先、加工部の元のスロット、所在不明の現物のスロット）。</param>
 internal sealed record HistoryPlaceView(string Kind, string? StationSerialNumber = null, string? DeviceSerialNumber = null, int? Stocker = null, int? Slot = null, long? Transport = null)
 {
@@ -107,6 +107,7 @@ internal sealed record HistoryPlaceView(string Kind, string? StationSerialNumber
     public static HistoryPlaceView Of(HistoryPlace place) => place switch
     {
         OutsideSystem => new("outside"),
+        DiscardedFrom discarded => new("discarded", StationSerialNumber: discarded.Station.Value),
         InSystem inSystem => Of(inSystem.Location),
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない所在です。"),
     };

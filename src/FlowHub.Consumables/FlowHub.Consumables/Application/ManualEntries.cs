@@ -50,6 +50,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
             }
 
             state.Ledger.Put(new ConsumableItem(id, variety, kind, condition, location));
+            state.ForgetDiscarded(id);
             state.Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
             state.NoteArrival(id, location);
             state.NoteStockArrivedAt(location); // ステーションに登録したら、在庫が増えたので、また頼める

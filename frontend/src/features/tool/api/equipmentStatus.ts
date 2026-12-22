@@ -107,7 +107,7 @@ export interface DeviceStatus {
 }
 
 /** 要確認になったわけ。 */
-export type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind';
+export type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind' | 'returnedAfterDiscard';
 
 /** ステーションにある消耗品の状態。 */
 export type StationItemStatus =
@@ -361,7 +361,7 @@ function itemState(value: unknown, what: string): StationItemStatus {
     case 'designated':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
-      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const, `${what}のわけ`) };
+      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`) };
     case 'deliverable':
     case 'shipping':
     case 'notDeliverable':

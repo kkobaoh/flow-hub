@@ -287,6 +287,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
       historyRequests.push({ id, skip });
       return Promise.resolve(historyResult);
     },
+    loadDiscardedConsumable: () => Promise.resolve('notFound'),
     seenMarks,
     respondToSeen(next) {
       seen = next;

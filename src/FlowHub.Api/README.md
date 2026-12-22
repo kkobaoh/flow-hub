@@ -626,6 +626,7 @@ sequenceDiagram
 | `Simulator:DeviceTransferDelay` | 仮の相手：装置に受け渡しの許可を出してから、完了を通知するまで | 10秒 |
 | `Simulator:StationTransferDelay` | 仮の相手：ステーションに受け渡しの許可を出してから、完了を通知するまで | 10秒 |
 | `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
+| `Simulator:DiscardDelay` | 仮の相手：使い終えた消耗品がステーションに戻ってから、廃棄品として排出したと知らせるまで | 10分 |
 | `Simulator:ReplenishmentDelay` | 仮の相手：補充を頼んでから、入庫するまで | 60秒 |
 | `Simulator:ReplenishmentStation` | 仮の相手：補充を入庫するステーション | なし（ID の順で一番目） |
 | `Simulator:SpreadReplenishment` | 仮の相手：補充を入れるステーションを、頼みごとに順に替えるか（`Simulator:ReplenishmentStation` を書けば、そちらを使う） | `false` |

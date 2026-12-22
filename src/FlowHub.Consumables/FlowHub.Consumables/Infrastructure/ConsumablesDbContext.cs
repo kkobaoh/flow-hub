@@ -403,6 +403,35 @@ internal sealed class ExpectedArrivalRow
     public string VarietyId { get; set; } = string.Empty;
 }
 
+/// <summary>「廃棄した」消耗品の記録。</summary>
+/// <remarks>消した品種やステーションを指すこともあるので、ほかの表とはつながない（外部キーを持たない）。</remarks>
+[Table("discarded_consumables")]
+[Index(nameof(AtUtcTicks))]
+internal sealed class DiscardedConsumableRow
+{
+    [Key]
+    [MaxLength(ConsumablesDbContext.IdLength)]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>品種。わからなければ null。</summary>
+    [MaxLength(ConsumablesDbContext.IdLength)]
+    public string? VarietyId { get; set; }
+
+    /// <summary>消耗品の種類。わからなければ null。</summary>
+    [MaxLength(ConsumablesDbContext.IdLength)]
+    public string? Kind { get; set; }
+
+    [MaxLength(ConsumablesDbContext.IdLength)]
+    public string Condition { get; set; } = string.Empty;
+
+    /// <summary>排出したステーション。</summary>
+    [MaxLength(ConsumablesDbContext.IdLength)]
+    public string StationSerialNumber { get; set; } = string.Empty;
+
+    /// <summary>排出の知らせを受けた日時（UTC の tick。DB の種類によらず、そのまま比べられるように数で持つ）。</summary>
+    public long AtUtcTicks { get; set; }
+}
+
 /// <summary>消耗品のこれまでの動きの1件。番号は足した順（新しい順に読むときに使う）。</summary>
 [Table("consumable_history")]
 [Index(nameof(ConsumableId), nameof(Id))]
@@ -515,6 +544,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
     public DbSet<ExpectedArrivalRow> ExpectedArrivals => Set<ExpectedArrivalRow>();
 
     public DbSet<ConsumableHistoryRow> History => Set<ConsumableHistoryRow>();
+
+    public DbSet<DiscardedConsumableRow> DiscardedConsumables => Set<DiscardedConsumableRow>();
 
     public DbSet<ContainerRow> Containers => Set<ContainerRow>();
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
@@ -264,11 +265,16 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
         return state.History.Read(id, skip, take);
     }
 
-    /// <summary>残す期間より古い記録を消す。</summary>
+    /// <summary>その ID の「廃棄した」記録を読む（なければ false）。</summary>
+    public bool TryFindDiscarded(ConsumableId id, [NotNullWhen(true)] out DiscardedConsumable? discarded) => state.Discarded.TryFindDiscarded(id, out discarded);
+
+    /// <summary>残す期間より古い、これまでの動きと「廃棄した」記録を消す。</summary>
     /// <param name="retention">残す期間（0より長い）。</param>
     public void PurgeHistory(TimeSpan retention)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
-        state.History.DeleteOlderThan(state.Time.GetUtcNow() - retention);
+        var cutoff = state.Time.GetUtcNow() - retention;
+        state.History.DeleteOlderThan(cutoff);
+        state.Discarded.DeleteDiscardedOlderThan(cutoff);
     }
 }

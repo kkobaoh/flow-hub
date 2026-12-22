@@ -18,6 +18,7 @@ import {
   loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, toWireDraft, validateMapDraft, type CarrierHeight, type MapPublishOutcome,
 } from '../../../features/routing/api/mapDraft';
 import { loadConsumableHistory } from '../../../features/tool/api/consumableHistory';
+import { loadDiscardedConsumable } from '../../../features/tool/api/discardedConsumable';
 import { loadSeenMessages, markMessagesSeen } from '../../../features/alarm/api/seenMessages';
 import type { MapDraft } from '../../../features/routing/mapEdit';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
@@ -198,6 +199,8 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     operateContainers: (command) => sendContainerCommand(serve(() => operateContainers(world, command), (r) => r === 'saved' || r === 'corrected'), command, TIMEOUT_MS),
     // 見本では、これまでの動きを記録しない
     loadConsumableHistory: (id, skip) => loadConsumableHistory(() => jsonResponse({ entries: [], hasMore: false }), id, skip, TIMEOUT_MS),
+    // 見本では、廃棄品を排出しない
+    loadDiscardedConsumable: (id) => loadDiscardedConsumable(() => jsonResponse({ result: 'notFound' }), id, TIMEOUT_MS),
     // 見本では、どこまで見たかを、画面を開いているあいだだけ覚える（サーバーと同じく、戻さない）
     loadSeenMessages: () => loadSeenMessages(() => jsonResponse({ seenUpTo }), TIMEOUT_MS),
     markMessagesSeen: (upTo) =>

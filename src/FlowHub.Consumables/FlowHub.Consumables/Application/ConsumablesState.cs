@@ -18,7 +18,7 @@ namespace FlowHub.Consumables.Application;
 /// どれもロックの中で呼ぶ。</item>
 /// </list>
 /// </remarks>
-internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence? persistence, IConsumableHistoryStore history, ConsumablesOutbound outbound) : IDisposable
+internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence? persistence, IConsumableHistoryStore history, IDiscardedConsumableStore discarded, ConsumablesOutbound outbound) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -52,6 +52,9 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     /// <summary>消耗品のこれまでの動きの保存先。</summary>
     public IConsumableHistoryStore History { get; } = history;
+
+    /// <summary>「廃棄した」記録の保存先。たまり続けるので、メモリーには持たない。</summary>
+    public IDiscardedConsumableStore Discarded { get; } = discarded;
 
     /// <summary>タイマー（プレートの応答待ち、補充の待ち、出す ID の判断し直し）の、時間が過ぎたときの処理を走らせる包み。</summary>
     public ConsumablesTimers Timers { get; } = new(time);
@@ -541,21 +544,30 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public void Put(ConsumableItem after)
     {
         var before = Ledger.Put(after);
+        if (before is null)
+        {
+            ForgetDiscarded(after.Id);
+        }
+
         Record(after.Id, HistoryChanges.Between(before is null ? null : StateOf(before), StateOf(after)));
     }
 
     /// <summary>消耗品を記録から消し（システムの外に出た）、これまでの動きに残す。</summary>
+    /// <param name="exit">行き先（省けば、システムの外）。</param>
     /// <returns>消した消耗品。記録になければ null。</returns>
-    public ConsumableItem? Drop(ConsumableId id)
+    public ConsumableItem? Drop(ConsumableId id, HistoryPlace? exit = null)
     {
         if (Ledger.Drop(id) is not { } removed)
         {
             return null;
         }
 
-        Record(id, HistoryChanges.Between(StateOf(removed), null));
+        Record(id, HistoryChanges.Between(StateOf(removed), null, exit));
         return removed;
     }
+
+    /// <summary>その ID が、またシステムに入ったので、「廃棄した」記録を消す（廃棄したことは、これまでの動きに残っている。ロックの中で呼ぶ）。</summary>
+    public void ForgetDiscarded(ConsumableId id) => Save(_ => Discarded.DeleteDiscarded(id));
 
     /// <summary>所在不明にし、付いていた予約を解く。</summary>
     public void MarkLost(ConsumableId id)

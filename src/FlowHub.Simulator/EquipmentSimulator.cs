@@ -28,6 +28,12 @@ public interface ISimulationTarget
 
     Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
 
+    /// <summary>そのステーションにある、廃棄品にしてよい消耗品か（中古品で、人の確認を待っていない）。</summary>
+    bool IsDiscardable(StationSerialNumber station, ConsumableId id);
+
+    /// <summary>ステーションが、消耗品を廃棄品として排出した。</summary>
+    Task ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
+
     void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
 
     Task ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
@@ -201,7 +207,21 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
                 // 回収したプレートから消耗品をおろした。空のプレートは、ステーションが持つ
                 await ChangeEmptyPlatesAsync(target, station, plateType, +1, token).ConfigureAwait(false);
             }
+
+            if (side == TransferSide.Unload && ids.Any(id => target.IsDiscardable(station, id)))
+            {
+                await Later(options.DiscardDelay, (target, token) => DiscardAsync(target, station, ids, token)).ConfigureAwait(false);
+            }
         });
+    }
+
+    /// <summary>戻ってきた消耗品のうち、廃棄品にしてよいものを排出したと知らせる（待つあいだに出庫したものや、人の確認を待つものは、知らせない）。</summary>
+    private static async Task DiscardAsync(ISimulationTarget target, StationSerialNumber station, IReadOnlyList<ConsumableId> ids, CancellationToken cancellationToken)
+    {
+        foreach (var id in ids.Where(id => target.IsDiscardable(station, id)))
+        {
+            await target.ReportDiscardedFromStationAsync(station, id, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     Task IStationGateway.RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) =>
