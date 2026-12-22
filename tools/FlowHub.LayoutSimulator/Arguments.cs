@@ -31,6 +31,12 @@ internal sealed record Arguments(bool Verbose, string OutputDirectory, IReadOnly
     /// <summary>数える時間（分。--measure）。書けば、シナリオのものの代わりに使う。</summary>
     public double? MeasureMinutes { get; init; }
 
+    /// <summary>メモリーと DB の行の数を測る間隔（分。仮の時刻で。--growth）。長時間の負荷試験（--load）で使う。</summary>
+    public double GrowthMinutes { get; init; } = 60;
+
+    /// <summary>長時間の負荷試験（--load）で流す、大きな現場の AGV・装置・ステーションの台数。書かなければ、シナリオのファイルを流す。</summary>
+    public int? LoadSize { get; init; }
+
     /// <summary>引数で書いた種・ならしの時間・数える時間を、シナリオに当てる。</summary>
     public Scenario Apply(Scenario scenario)
     {
@@ -44,7 +50,7 @@ internal sealed record Arguments(bool Verbose, string OutputDirectory, IReadOnly
     }
 
     /// <summary>
-    /// 引数を読む。シナリオのファイルがない、値のいる引数に値がない・読めない、知らない -- の引数があるときは、読めない。
+    /// 引数を読む。シナリオのファイルがない（負荷試験では、ある）、値のいる引数に値がない・読めない、知らない -- の引数があるときは、読めない。
     /// </summary>
     public static bool TryParse(IReadOnlyList<string> args, [NotNullWhen(true)] out Arguments? arguments)
     {
@@ -81,6 +87,12 @@ internal sealed record Arguments(bool Verbose, string OutputDirectory, IReadOnly
                 case "--measure" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var measure) && measure > 0:
                     parsed = parsed with { MeasureMinutes = measure };
                     break;
+                case "--growth" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var growth) && growth > 0:
+                    parsed = parsed with { GrowthMinutes = growth };
+                    break;
+                case "--load" when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var load) && load > 0:
+                    parsed = parsed with { LoadSize = load };
+                    break;
                 case var unknown when unknown.StartsWith("--", StringComparison.Ordinal):
                     return false;
                 default:
@@ -91,7 +103,8 @@ internal sealed record Arguments(bool Verbose, string OutputDirectory, IReadOnly
             index++; // 値のぶん
         }
 
-        if (paths.Count == 0)
+        // 負荷試験は、この道具が作る現場を流すので、シナリオのファイルとは一緒に書けない。モードの比べもしない
+        if (parsed.LoadSize is null ? paths.Count == 0 : paths.Count > 0 || parsed.WorkModes.Count > 0)
         {
             return false;
         }

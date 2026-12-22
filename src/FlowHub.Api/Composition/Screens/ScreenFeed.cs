@@ -59,7 +59,8 @@ internal sealed record ScreenMessage(string Method, object Payload);
 /// 読み始める前に番号札を取り、自分より後に読み始めたものがもう反映されていれば、自分の読んだ様子は捨てる
 /// （後に読み始めたものは、それより前に終わった変化をすべて含んでいる。変化のあとには必ず読み直すので、最新は失われない）。
 /// 送るのは lock の外で行う（送る順が入れ替わっても、画面は古い番号を捨てる）。
-/// 送れなかったときは、警告をログに残して続ける。画面は、次に変わったときか、つなぎ直したときに最新の様子を受け取る。
+/// 送るのは画面ごとの送り口（<see cref="ScreenSender"/>）で、送り終えるのは待たない。送り口に渡せなかったときは、警告をログに残して続ける。
+/// 画面は、次に変わったときか、つなぎ直したときに最新の様子を受け取る。
 /// </remarks>
 internal sealed partial class ScreenFeed(IScreenBroadcast broadcast, TimeProvider timeProvider, ILogger<ScreenFeed> logger)
 {

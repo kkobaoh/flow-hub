@@ -6,17 +6,21 @@
     次を順に流し、1つでも失敗したら、そこで止めて 0 以外の終了コードを返す。
       1. サーバーのビルド（警告はエラー）
       2. サーバーのテスト（アーキテクチャテストを含む。PostgreSQL は使わない）
-      3. 画面の型チェック
-      4. 画面のテスト（Vitest）
-      5. 画面のビルド
-      6. サーバーなしの画面の E2E（モック）
-      7. 文書の Mermaid の図が描けるか
-    -Integration を付けると、最後にローカルの PostgreSQL で統合テストも流す（接続文字列は、ユーザーシークレットか環境変数。
-    tests/FlowHub.IntegrationTests/README.md）。
+      3. バックアップの部品のテスト（PostgreSQL は使わない）
+      4. 画面の型チェック
+      5. 画面のテスト（Vitest）
+      6. 画面のビルド
+      7. サーバーなしの画面の E2E（モック）
+      8. 文書の Mermaid の図が描けるか
+    -Integration を付けると、最後に、使い捨ての PostgreSQL を作って統合テストも流す（scripts/integration-tests.ps1）。
+    社内の CI では、必ず -Install -Integration を付ける。
     Windows PowerShell 5.1 と PowerShell 7（Linux の CI）のどちらでも動く。
 
 .PARAMETER Integration
-    ローカルの PostgreSQL で統合テストも流す。DB の部分（マイグレーションやテーブル）を変えたときに付ける。
+    使い捨ての PostgreSQL で統合テストも流す。DB の部分（マイグレーションやテーブル）を変えたときに付ける。
+
+.PARAMETER PgBin
+    PostgreSQL の bin フォルダー（-Integration のとき）。省けば、環境変数 FLOWHUB_PG_BIN、PATH の順に探す。
 
 .PARAMETER Install
     先に、道具と部品を入れる（dotnet tool restore、npm ci、Playwright の Chromium）。CI のまっさらな環境で付ける。
@@ -28,7 +32,8 @@
 [CmdletBinding()]
 param(
     [switch] $Integration,
-    [switch] $Install
+    [switch] $Install,
+    [string] $PgBin = $env:FLOWHUB_PG_BIN
 )
 
 $ErrorActionPreference = 'Stop'
@@ -97,6 +102,7 @@ if ($Install) {
 
 Invoke-Step -Name 'サーバーのビルド' -Directory $root -Command { dotnet build }
 Invoke-Step -Name 'サーバーのテスト' -Directory $root -Command { dotnet test --no-build }
+Invoke-Step -Name 'バックアップの部品のテスト' -Directory $root -Command { & (Join-Path $root 'scripts/backup/Test-FlowHubBackupModule.ps1') }
 Invoke-Step -Name '画面の型チェック' -Directory $frontend -Command { npm run typecheck }
 Invoke-Step -Name '画面のテスト' -Directory $frontend -Command { npm test }
 Invoke-Step -Name '画面のビルド' -Directory $frontend -Command { npm run build }
@@ -104,7 +110,7 @@ Invoke-Step -Name '画面の E2E（モック）' -Directory $frontend -Command {
 Invoke-Step -Name '文書の図（Mermaid）' -Directory $frontend -Command { npm run docs:diagrams }
 
 if ($Integration) {
-    Invoke-Step -Name '統合テスト（ローカルの PostgreSQL）' -Directory $root -Command { dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true }
+    Invoke-Step -Name '統合テスト（使い捨ての PostgreSQL）' -Directory $root -Command { & (Join-Path $root 'scripts/integration-tests.ps1') -PgBin $PgBin }
 }
 
 Write-Summary

@@ -21,12 +21,14 @@ internal static class DispatchingListings
     /// 搬送の一覧（割り当て待ちのものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す。
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
-    public static IReadOnlyList<TransportListing> Transports(AgvLedger agvs, IEnumerable<Transport> waiting)
+    /// <param name="isCrowded">搬送元か搬送先の受け渡しパネルが混んでいて、割り当てずに待たせているか（<see cref="TransportQueue.IsCrowded"/>）。</param>
+    public static IReadOnlyList<TransportListing> Transports(AgvLedger agvs, IEnumerable<Transport> waiting, Func<Transport, bool> isCrowded)
     {
         ArgumentNullException.ThrowIfNull(agvs);
         ArgumentNullException.ThrowIfNull(waiting);
-        var assigned = agvs.Assigned.Select(agv => ListingOf(agv.Active!, AssignmentOf(agv.Id, agv.Active!)));
-        var queued = waiting.Select(transport => ListingOf(transport, null));
+        ArgumentNullException.ThrowIfNull(isCrowded);
+        var assigned = agvs.Assigned.Select(agv => ListingOf(agv.Active!, ProgressOf(AssignmentOf(agv.Id, agv.Active!))));
+        var queued = waiting.Select(transport => ListingOf(transport, new WaitingForAgv { PanelCrowded = isCrowded(transport) }));
         return [.. assigned.Concat(queued).OrderBy(listing => listing.Transport.Value)];
     }
 
@@ -69,10 +71,11 @@ internal static class DispatchingListings
         return new AgvAssignment(agv, transport.Id, SourceOf(request), request.Destination.Panel, request.Destination.Endpoint, stage, transport.IsPaused);
     }
 
-    private static TransportListing ListingOf(Transport transport, AgvAssignment? assignment)
+    private static AssignedTo ProgressOf(AgvAssignment assignment) => new(assignment.Agv, assignment.Stage, assignment.Paused);
+
+    private static TransportListing ListingOf(Transport transport, TransportProgress progress)
     {
         var request = transport.Request;
-        TransportProgress progress = assignment is null ? new WaitingForAgv() : new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused);
         return new TransportListing(transport.Id, request.Requester, [.. request.CargoRefs], SourceOf(request), request.Destination.Panel, request.Destination.Endpoint, request.NeededBy, progress);
     }
 

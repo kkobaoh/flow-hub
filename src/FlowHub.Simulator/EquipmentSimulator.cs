@@ -70,6 +70,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// <summary>動いている頼みと、通知する時刻。</summary>
     private readonly Dictionary<Task, DateTimeOffset> _running = [];
     private readonly Dictionary<VarietyId, int> _serials = [];
+    private int _replenishments;
 
     /// <summary>ステーションの在庫と空のプレートを読んで変える処理を、1つずつにする（同じ消耗品を2枚のプレートに載せないため）。</summary>
     private Task _stationWork = Task.CompletedTask;
@@ -208,11 +209,17 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
     Task IUpstreamGateway.RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
     {
-        // 連番は、頼まれたときに決める（頼まれた順に振る）
+        // 連番と、入れるステーションの順は、頼まれたときに決める（頼まれた順に振る）
+        int order;
+        lock (_lock)
+        {
+            order = _replenishments++;
+        }
+
         var ids = Enumerable.Range(0, quantity).Select(_ => NextId(variety)).ToArray();
         return Later(options.ReplenishmentDelay, async (target, token) =>
         {
-            if (ReplenishmentStation(target, variety) is not { } station)
+            if (ReplenishmentStation(target, variety, order) is not { } station)
             {
                 // 入れる先がない。補充できないことを、わけと一緒に残す（2026-12-10 に決定）
                 LogNoReplenishmentStation(logger, variety.ToString(), ids.Length);
@@ -447,12 +454,20 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
     /// <summary>
     /// 補充を入れるステーション。設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目（なければ、すべてのうち一番目）。
-    /// ステーションが1つもなければ null。
+    /// 補充を散らす設定なら、頼まれた順に替える。ステーションが1つもなければ null。
     /// </summary>
-    private StationSerialNumber? ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
-        options.ReplenishmentStation is { } configured
-            ? new StationSerialNumber(configured)
-            : target.StationsHandling(variety).Concat(target.Stations).OrderBy(s => target.StationsHandling(variety).Contains(s) ? 0 : 1).ThenBy(s => s.Value, StringComparer.Ordinal).FirstOrDefault();
+    /// <param name="order">何番目の補充の頼みか（0 から）。</param>
+    private StationSerialNumber? ReplenishmentStation(ISimulationTarget target, VarietyId variety, int order)
+    {
+        if (options.ReplenishmentStation is { } configured)
+        {
+            return new StationSerialNumber(configured);
+        }
+
+        var handling = target.StationsHandling(variety);
+        var candidates = (handling.Count > 0 ? handling : target.Stations).OrderBy(s => s.Value, StringComparer.Ordinal).ToArray();
+        return candidates.Length == 0 ? null : candidates[options.SpreadReplenishment ? order % candidates.Length : 0];
+    }
 
     /// <summary>待ち時間のあとに通知する。頼んだ側は待たせない。</summary>
     private Task Later(TimeSpan delay, Func<ISimulationTarget, CancellationToken, Task> notify)

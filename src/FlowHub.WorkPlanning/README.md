@@ -19,7 +19,7 @@ flowchart LR
         Domain["Domain<br/>WorkReplanner（選び直しの判断）、<br/>WorkTripPlanner（運ぶ先と運ぶワーク）、<br/>DestinationKind（運ぶ先の種類ごとの扱い）"]
     end
 
-    Works["FlowHub.Works.Contracts<br/>IWorkLedger、IWorkSettings<br/>（ワーク、知らせ、予約、キャリアの種類）"]
+    Works["FlowHub.Works.Contracts<br/>IWorkRecords、IWorkReservations、IWorkSettings<br/>（ワーク、知らせ、予約、キャリアの種類）"]
     Equipment["FlowHub.Equipment.Contracts<br/>IEquipmentDirectory、TransferPartnerReference<br/>（受け渡しパネル、相手の参照）"]
     Dispatching["FlowHub.Dispatching.Contracts<br/>IDispatchingService<br/>（搬送を頼む・取りやめる、距離、運転状態）"]
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
@@ -229,7 +229,7 @@ classDiagram
 | `WorkTripPlanner` | `Domain/WorkTripPlanner.cs` | 運ぶ先と運ぶワークを選ぶ純粋な関数（`Plan`）。入力は `WaitingWork` と `DestinationPull`、出力は `WorkTripPlan` |
 | `DestinationKind` | `Domain/DestinationKind.cs` | 運ぶ先の種類ごとの扱い（`Of`、`At`、`SerialNumber`、`PlaceIn`）。受け入れる相手の種類を足すときは、ここだけを直す |
 
-- 組み立て（`FlowHub.Api` の `FlowHubSystem`）が `new WorkPlanningService(ワークの記録, ワークの設定, 受け渡す相手の登録, 配車, イベントの公開, TimeProvider)` で作り、`WorkPlanningSubscriptions.Register` で購読をつなぎます。入り口のクラス（`InMemory…`、`…Database`）はありません。
+- 組み立て（`FlowHub.Api` の `FlowHubSystem`）が `new WorkPlanningService(ワークの記録を読む口, 知らせを予約する口, ワークの設定, 受け渡す相手の登録, 配車, イベントの公開, TimeProvider)` で作り、`WorkPlanningSubscriptions.Register` で購読をつなぎます。入り口のクラス（`InMemory…`、`…Database`）はありません。
 - `ReplanAsync` の流れ：
   1. 停止中なら、何もしません。
   2. ワークの管理から、ワーク、予約、知らせを読み、`WorkReplanner.Prepare` で、運ぶのを待っていて予約のないワークを、運べるもの（形からキャリアの種類、いる場所から受け渡しパネルがわかる）と、待っているわけに分けます。知らせは、予約のないものだけを使います。

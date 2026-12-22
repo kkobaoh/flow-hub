@@ -42,7 +42,7 @@ internal static class FleetPlanOrder
 
         if (agv.IsObstacle)
         {
-            return agv.Travel.Status == AgvState.ResettingPosition ? PlanningRole.ResettingPosition : PlanningRole.Stopped;
+            return agv.Travel.IsAwaitingPositionReset ? PlanningRole.ResettingPosition : PlanningRole.Stopped;
         }
 
         return PlanningRole.Participant;

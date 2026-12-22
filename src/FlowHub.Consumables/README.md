@@ -17,7 +17,7 @@ flowchart LR
 
     subgraph consumables["FlowHub.Consumables"]
         Containers["Application（消耗品のスタンダード）<br/>ContainerLedger（入れ物の記録と受け渡し）、<br/>ContainerSubscriptions。Domain：ContainerBook、ContainerSites"]
-        Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning、IStationGateway、IUpstreamGateway、<br/>IConsumablesStore、所在、ID、受け渡しの中身、イベント"]
+        Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesLayout、IConsumablesStock、<br/>IConsumableRecordDesk、IPlateTransports、<br/>IStationGateway、IUpstreamGateway、<br/>IConsumablesStore、所在、ID、受け渡しの中身、イベント"]
         Service["Application<br/>ConsumablesService（入り口）、ConsumablesState（状態とロック）、<br/>役割ごとのクラス（StationDesk ほか）、ConsumablesSubscriptions"]
         Domain["Domain<br/>ConsumableLedger、ConsumablesCatalog、DeviceEvaluator、<br/>StockerEvaluator、SlotPlanner、ReplenishmentBook、<br/>PlateRequestBook、PlatePlaceBook、StationPlateStock、<br/>PlateMaking、PlateNeedFinder"]
         Repo["Infrastructure<br/>ConsumablesDatabase、DbConsumablesStore、HistoryCodec"]
@@ -29,7 +29,7 @@ flowchart LR
     BB["FlowHub.BuildingBlocks"]
     DB[("スキーマ consumables")]
 
-    ToolPlanning -->|"IConsumablesPlanning"| Contracts
+    ToolPlanning -->|"構成、在庫と予約、人の操作、プレートの4つの口"| Contracts
     Api --> Service
     Simulator -.実装：ステーションと上位システムのポート.-> Contracts
     Service -.実装.-> Contracts
@@ -146,6 +146,8 @@ classDiagram
         指名・廃棄リクエスト・出庫の依頼
         入庫した順と日時、出したステーション
         変わった消耗品の覚え（保存のため）
+        +InDevice(device)
+        +InStation(station)
     }
     class ConsumableItem {
         ConsumableId Id
@@ -381,7 +383,7 @@ classDiagram
 classDiagram
     direction LR
     class ConsumablesService {
-        <<入り口。IConsumablesPlanning>>
+        <<入り口。搬送計画に見せる4つの口>>
     }
     class ConsumablesState {
         <<状態とロック>>
@@ -474,7 +476,7 @@ classDiagram
 
 ## 公開しているもの（Contracts）
 
-- **窓口**：`IConsumablesPlanning`（搬送計画に見せる口。構成、不足と回収の判断、在庫、予約、補充、指名、手入力、出庫、出す ID、プレート、待っている・詰まりの知らせ）。実装は `ConsumablesService` です。
+- **窓口**：搬送計画に見せる口は、役割ごとに4つです。`IConsumablesLayout`（構成）、`IConsumablesStock`（不足と回収の判断、在庫、予約、補充、出す ID、待っている・詰まりの知らせ）、`IConsumableRecordDesk`（人の操作：指名、手入力、出庫）、`IPlateTransports`（プレート）。実装は、どれも `ConsumablesService` です。
 - **ポート**：`IStationGateway`（出庫を頼む、プレートを頼む、出す ID を頼む）、`IUpstreamGateway`（補充、段取り替えのエラー）、`IConsumablesPersistence`・`IConsumableHistoryStore`・`IConsumablesStore`（保存先）。
 - **受け渡しの中身**（Equipment の窓口に渡す）：`StockerTransferContents`、`StationTransferContents`、`DevicePlateTransferContents`、`StationPlateTransferContents`。完了で届く中身は `ConsumablesTransferred` です。
 - **通信をためる入れ物**：`OutboundCalls`。呼ぶ側（搬送計画）が自分のロックを外してから `SendAsync` で送ります。
@@ -541,7 +543,7 @@ classDiagram
 ## 置き場所の「確かめてください」（RX-21）
 
 - プレートが所在不明になった置き場所（再起動で積んでいたプレートの頼みを終えた、受け渡しの途中で中断した `AbandonPlateTransfer`）を、`PlatePlaceBook` で「確かめてください」にします。
-- `PlateNeedFinder.Find`（プレートの要る置き場所）と `DestinationsFor`（積んだプレートの届け先）から外し、`AwaitingCheck`（`IConsumablesPlanning.PlatePlacesAwaitingCheck`）で搬送計画に見せます。搬送計画は、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせます。
+- `PlateNeedFinder.Find`（プレートの要る置き場所）と `DestinationsFor`（積んだプレートの届け先）から外し、`AwaitingCheck`（`IPlateTransports.PlatePlacesAwaitingCheck`）で搬送計画に見せます。搬送計画は、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせます。
 - 解くのは `ResolvePlaceCheckAsync`（`PlaceCheckResult.Resolved` か `NotNeedingCheck`）。解いたら `StockChanged` を公開します。プレートを置いても、回収しても、自動では解きません。
 - あるあいだは、その置き場所を減らせず（`IsPlaceOccupied`）、装置は使われている（`IsDeviceInUse`）ものとします。装置の様子の `PlatePlaceLine.NeedsCheck` で画面に出します。
 - プレートの応答待ちのタイマーは、頼んだ時刻から数え続けます。

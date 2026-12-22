@@ -13,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning:…」（ContactLossAfter は読まない）「Traffic:AgvEndpoints:CommandWait」「Consumables:PlateAnswerTimeout」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning:…」（ContactLossAfter は読まない）「Traffic:AgvEndpoints:CommandWait」「Consumables:PlateAnswerTimeout」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「Identity:OperationRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」「HostLink:PreviousApiKey」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -187,7 +187,8 @@ internal sealed record FlowHubSettings(
             HostPrepositionGiveUp = TimeoutSetting.HostPrepositionGiveUp(configuration[TimeoutSetting.HostPrepositionGiveUpKey]),
             HostHoldLimit = TimeoutSetting.HostHoldLimit(configuration[TimeoutSetting.HostHoldLimitKey]),
             HostPickupWaitRetentionDays = configuration.GetValue(HostPickupWaitRetentionDaysKey, HostPrepositionSettings.DefaultPickupWaitRetentionDays),
-            HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey]),
+            OperationRetentionDays = configuration.GetValue(OperationRetentionDaysKey, DefaultHistoryRetentionDays),
+            HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey], configuration[HostConnectionSetting.PreviousApiKeyKey]),
         };
     }
 
@@ -196,6 +197,19 @@ internal sealed record FlowHubSettings(
 
     /// <summary>消耗品のこれまでの動きを残す期間。</summary>
     /// <exception cref="ArgumentOutOfRangeException">残す日数が1より小さいとき（設定の誤り）。</exception>
+    /// <summary>画面の操作の記録を残す日数の設定のキー。</summary>
+    public const string OperationRetentionDaysKey = "Identity:OperationRetentionDays";
+
+    /// <summary>画面の操作の記録を残す日数（1以上）。これより古い記録は消す。</summary>
+    public int OperationRetentionDays { get; init; } = DefaultHistoryRetentionDays;
+
+    /// <summary>画面の操作の記録を残す期間。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">日数が1より小さいとき（設定の誤り）。</exception>
+    public TimeSpan OperationRetention =>
+        OperationRetentionDays >= 1
+            ? TimeSpan.FromDays(OperationRetentionDays)
+            : throw new ArgumentOutOfRangeException(nameof(OperationRetentionDays), OperationRetentionDays, OperationRetentionDaysKey + " は1以上にしてください。");
+
     public TimeSpan HistoryRetention =>
         HistoryRetentionDays >= 1
             ? TimeSpan.FromDays(HistoryRetentionDays)

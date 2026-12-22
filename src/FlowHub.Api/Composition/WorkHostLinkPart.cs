@@ -121,19 +121,19 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// ワークの記録の「上位システムの側からの指定」の口を使う。
     /// </summary>
     public virtual async Task<DesignationResult> DesignateOnScreenAsync(
-        IWorkLedger ledger, DesignationSource source, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
+        IWorkDesignationDesk designationDesk, DesignationSource source, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(designationDesk);
         switch (ScreenDesignation(source))
         {
             case HostScreenDesignation.OnScreen:
-                return await ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
+                return await designationDesk.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
             case HostScreenDesignation.StandingIn:
-                var result = await ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
+                var result = await designationDesk.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
 
                 // 判断のあとに、入庫の指定をするもとが「画面」に変わっていたら、画面からの指定として頼み直す
                 return result == DesignationResult.DesignatedOnScreen
-                    ? await ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false)
+                    ? await designationDesk.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false)
                     : result;
             case HostScreenDesignation.ByHost:
                 return DesignationResult.DesignatedByUpstream;
@@ -162,7 +162,7 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// 装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を渡す先。上位と連携するなら、ワークの記録へは渡さない
     /// （スタンダードは受けずに捨て、コネクテッドは上位との連携が受けるだけ受けて覚える）。
     /// </summary>
-    public abstract IWorkLedger EquipmentSignalsTo(IWorkLedger ledger);
+    public abstract IWorkSignals EquipmentSignalsTo(IWorkSignals works);
 
     /// <summary>
     /// コネクテッドの見える化の読み元：装置とローダーの知らせから覚えた様子と、待たせている頼み（コネクテッドでなければ、何もない）。
@@ -212,7 +212,7 @@ internal abstract class WorkHostLinkPart : IDisposable
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
             FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
 
-        public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => ledger;
+        public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => works;
 
         public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
 
@@ -301,7 +301,7 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => _service.ScreenDesignation();
 
         public override Task<DesignationResult> DesignateOnScreenAsync(
-            IWorkLedger ledger, DesignationSource source, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
+            IWorkDesignationDesk designationDesk, DesignationSource source, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
             _service.DesignateOnScreenAsync(work, recipe, size, priority, cancellationToken);
 
         public override HostOperationHold OperationHold(bool running) => _service.Hold;
@@ -313,7 +313,7 @@ internal abstract class WorkHostLinkPart : IDisposable
             FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
 
         /// <summary>装置とローダーの知らせは、今までどおりワークの記録へ渡す。入庫だけ、渡したあとで、セルとしての窓口に伝える（覚えた指定を当て、上位へ報告する）。</summary>
-        public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkEntriesToldToCell(ledger, _service);
+        public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => new WorkEntriesToldToCell(works, _service);
 
         public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
 
@@ -391,7 +391,7 @@ internal abstract class WorkHostLinkPart : IDisposable
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
             FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, new HostDirectedTransports(HostLinkTransports.WorkRequester), externalCallTimeout);
 
-        public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkSignalsLeftToHost(ledger, _service);
+        public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => new WorkSignalsLeftToHost(_service);
 
         public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack()) { Timing = _service.TimingWatch() };
 
@@ -419,67 +419,27 @@ internal abstract class WorkHostLinkPart : IDisposable
 
 /// <summary>
 /// ローダーの「入庫した」を、ワークの記録へ渡したあとで、セルとしての窓口に伝える包み（上位とつなぐインテグレーテッド）。
-/// ほかの知らせと頼みは、そのままワークの記録へ渡す（セルの中は、今までどおり、このシステムが回す）。
+/// ほかの知らせは、そのままワークの記録へ渡す（セルの中は、今までどおり、このシステムが回す）。
 /// </summary>
-/// <param name="ledger">ワークの記録。</param>
+/// <param name="works">ワークの記録の、知らせを受ける口。</param>
 /// <param name="cell">セルとしての窓口。</param>
-internal sealed class WorkEntriesToldToCell(IWorkLedger ledger, HostCellLinkService cell) : IWorkLedger
+internal sealed class WorkEntriesToldToCell(IWorkSignals works, HostCellLinkService cell) : IWorkSignals
 {
-    public IReadOnlyList<WorkRecord> Works() => ledger.Works();
-
     public async Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken)
     {
-        var entered = await ledger.ReportEnteredAsync(loader, read, cancellationToken).ConfigureAwait(false);
+        var entered = await works.ReportEnteredAsync(loader, read, cancellationToken).ConfigureAwait(false);
         await cell.OnWorkEnteredAsync(loader, entered, cancellationToken).ConfigureAwait(false);
         return entered;
     }
 
-    public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
-        ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken);
+    public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => works.ReportDeviceAcceptingAsync(device, cancellationToken);
 
-    public Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) =>
-        ledger.ReportFoundOnLoaderAsync(loader, work, cancellationToken);
-
-    public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => ledger.ReportDeviceAcceptingAsync(device, cancellationToken);
-
-    public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => ledger.ReportLoaderAcceptingAsync(loader, cancellationToken);
+    public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => works.ReportLoaderAcceptingAsync(loader, cancellationToken);
 
     public Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
-        ledger.ReportProcessingFinishedAsync(device, work, cancellationToken);
+        works.ReportProcessingFinishedAsync(device, work, cancellationToken);
 
-    public Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) => ledger.ReportTakenOutAsync(loader, work, cancellationToken);
-
-    public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
-        ledger.DesignateAsync(work, recipe, size, priority, cancellationToken);
-
-    public Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
-        ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken);
-
-    public Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken) => ledger.WithdrawDesignationAsync(work, cancellationToken);
-
-    public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken) => ledger.ChangePriorityAsync(work, priority, cancellationToken);
-
-    public Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken) => ledger.ReplaceTemporaryIdAsync(temporary, actual, cancellationToken);
-
-    public Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken) => ledger.RemoveAsync(work, cancellationToken);
-
-    public Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken) =>
-        ledger.CorrectLocationAsync(work, location, completedSteps, cancellationToken);
-
-    public Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken) =>
-        ledger.CorrectPlaceAsync(work, place, cancellationToken);
-
-    public IReadOnlyList<AcceptanceSignal> Acceptances() => ledger.Acceptances();
-
-    public Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken) => ledger.ForgetAcceptancesAsync(cancellationToken);
-
-    public IReadOnlyList<WorkReservation> Reservations() => ledger.Reservations();
-
-    public Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken) => ledger.ReserveAsync(work, acceptor, cancellationToken);
-
-    public Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken) => ledger.ReleaseAsync(work, cancellationToken);
-
-    public IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks() => ledger.RemovedWorks();
+    public Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) => works.ReportTakenOutAsync(loader, work, cancellationToken);
 }
 
 /// <summary>入庫の指定をするもとに「上位」を、画面から選べるか。</summary>
@@ -524,30 +484,19 @@ internal static class HostConnectionStates
 /// <summary>
 /// 装置とローダーの知らせを、ワークの記録へ渡さない包み（スタンダード・コネクテッド：加工のやり取りと、ローダーの入庫・取り出しは、上位が受ける。
 /// docs/domain/host-link.md「ワークのモード」）。知らせは、上位との連携の窓口へ渡す：スタンダードでは受けずに捨て、コネクテッドでは受けるだけ受けて覚える
-/// （どちらにするかは、窓口が、開くときのモードで決める）。知らせでない頼みと、読むだけのものは、そのままワークの記録へ渡す。
+/// （どちらにするかは、窓口が、開くときのモードで決める）。
 /// </summary>
 /// <remarks>
 /// 知らせの答えは、「扱わなかった」に当たるもの（ワークを扱わない相手、そのワークがない）を返す。ワークの記録は変えない。
 /// </remarks>
-/// <param name="ledger">ワークの記録。</param>
 /// <param name="host">上位との連携の窓口の、装置とローダーの知らせを受ける口。</param>
-internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger, IHostEquipmentSignals host) : IWorkLedger
+internal sealed class WorkSignalsLeftToHost(IHostEquipmentSignals host) : IWorkSignals
 {
-    public IReadOnlyList<WorkRecord> Works() => ledger.Works();
-
     public async Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken)
     {
         await host.ReportEnteredAsync(loader, read, cancellationToken).ConfigureAwait(false);
         return new EntryLoaderUnknown(loader);
     }
-
-    /// <summary>上位が知らせたワークの記録は、装置の知らせではないので、そのまま渡す。</summary>
-    public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
-        ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken);
-
-    /// <summary>上位が知らせたワークの記録は、ローダーの知らせではないので、そのまま渡す。</summary>
-    public Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) =>
-        ledger.ReportFoundOnLoaderAsync(loader, work, cancellationToken);
 
     public async Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
@@ -572,36 +521,4 @@ internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger, IHostEquipmentSi
         await host.ReportTakenOutAsync(loader, work, cancellationToken).ConfigureAwait(false);
         return TakenOutResult.WorkNotFound;
     }
-
-    public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
-        ledger.DesignateAsync(work, recipe, size, priority, cancellationToken);
-
-    public Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
-        ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken);
-
-    public Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken) => ledger.WithdrawDesignationAsync(work, cancellationToken);
-
-    public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken) => ledger.ChangePriorityAsync(work, priority, cancellationToken);
-
-    public Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken) => ledger.ReplaceTemporaryIdAsync(temporary, actual, cancellationToken);
-
-    public Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken) => ledger.RemoveAsync(work, cancellationToken);
-
-    public Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken) =>
-        ledger.CorrectLocationAsync(work, location, completedSteps, cancellationToken);
-
-    public Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken) =>
-        ledger.CorrectPlaceAsync(work, place, cancellationToken);
-
-    public IReadOnlyList<AcceptanceSignal> Acceptances() => ledger.Acceptances();
-
-    public Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken) => ledger.ForgetAcceptancesAsync(cancellationToken);
-
-    public IReadOnlyList<WorkReservation> Reservations() => ledger.Reservations();
-
-    public Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken) => ledger.ReserveAsync(work, acceptor, cancellationToken);
-
-    public Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken) => ledger.ReleaseAsync(work, cancellationToken);
-
-    public IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks() => ledger.RemovedWorks();
 }

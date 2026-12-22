@@ -18,6 +18,8 @@ namespace FlowHub.PathPlanning;
 /// <item>塞がれていて行けない AGV どうしが、互いを塞いでいたら（輪になっていたら）、輪の中の1台を、移動コストが一番近い、空いている待機パネルに
 /// 寄り道させてから行き先へ向かわせる。寄り道させる AGV は、搬送のない移動を先に、必要時刻の遅い順、同じなら ID の順に試し、
 /// 計画できた AGV が増えたものを選ぶ。どれも増えなければ、寄り道させない。</item>
+/// <item>それでも行けない AGV が、ほかの行けない AGV を塞いでいたら、待機パネルへ退かせる。計画できた AGV が増えるときだけで、
+/// 行けるようになった AGV を塞いでいたものだけを退かせる。退いたあとに行き先へ行ければ向かわせ、行けなければ待機パネルで待たせる。</item>
 /// </list>
 /// </remarks>
 /// <param name="clock">改善にかける時間を測る時計。省略したら、システムの時計。</param>
@@ -36,7 +38,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
     public PlanningResult Plan(PlanningRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (best, detours) = ResolveMutualBlocks(request);
+        var (best, detours) = LetBlockersYield(request, ResolveMutualBlocks(request));
         if (request.ImprovementBudget <= TimeSpan.Zero || request.Agents.Count < 2)
         {
             return best;
@@ -113,6 +115,31 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         }
 
         return (best, detours);
+    }
+
+    /// <summary>
+    /// 行き先へ行けないまま、ほかの行けない AGV を塞いでいる AGV を、待機パネルへ退かせる。まず塞いでいるものをすべて退かせてみて、
+    /// 計画できた AGV が増えたら、行けるようになった AGV を塞いでいたものだけに絞る（絞っても増えたままなら、そちらを使う）。
+    /// </summary>
+    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) LetBlockersYield(PlanningRequest request, (PlanningResult Result, IReadOnlyList<Detour> Detours) before)
+    {
+        var notPlanned = PlanScore.Of(before.Result, request.Agents).NotPlanned;
+        (PlanningResult Result, IReadOnlyList<Detour> Detours)? Try(Func<string, bool> freed)
+        {
+            var yields = MutualBlocks.YieldCandidates(before.Result, request.Agents, freed);
+            IReadOnlyList<Detour> detours = [.. before.Detours, .. yields];
+            return yields.Count > 0 && new Run(request, detours).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned
+                ? (result, detours)
+                : null;
+        }
+
+        if (Try(_ => true) is not { } all)
+        {
+            return before;
+        }
+
+        var planned = all.Result.Plans.Where(plan => plan.Status == PlanStatus.Planned).Select(plan => plan.AgentId).ToHashSet();
+        return Try(planned.Contains) ?? all;
     }
 
     /// <summary>
@@ -198,28 +225,59 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         /// <summary>
         /// 寄り道させる AGV を、先に待機パネルへ動かす。ほかの AGV を計画している間は、待機パネルに止まり続けるものとし、順番の繰り上げの相手にしない。
         /// </summary>
-        /// <returns>行き先がないか、空いている待機パネルへ行けない AGV があれば false。</returns>
+        /// <returns>行き先がないか、空いている待機パネルへ行けない AGV（退くだけでよいものを除く）があれば false。</returns>
         private bool TrySendAside(out List<SentAside> aside)
         {
             aside = [];
-            foreach (var detour in _detours)
+            foreach (var detour in _detours.Where(detour => !detour.Yields))
             {
-                var state = _agents[detour.AgentId];
-                _occupancy.RemoveProvisional(detour.AgentId);
-                if (state.Agent.Goal is not AgentGoal || NearestFreeStandby(state) is not { } standby)
+                if (SendAside(detour) is not { } sent)
                 {
                     return false;
                 }
 
-                var (node, since) = _occupancy.ReserveTimeline(detour.AgentId, state.Pose.NodeId, state.OccupiedSince, standby.Steps);
-                _occupancy.Reserve(node, new Reservation(detour.AgentId, since, Occupancy.Forever, Provisional: true));
-                _inProgress.Add(detour.AgentId);
-                var waiting = state with { Pose = standby.Steps.Aggregate(state.Pose, Timeline.After), EndTime = standby.Steps[^1].End, OccupiedSince = since };
-                _agents[detour.AgentId] = waiting;
-                aside.Add(new SentAside(detour, waiting, standby.Steps, standby.Node));
+                aside.Add(sent);
+            }
+
+            // 退かせる AGV は、ほかの退かせる AGV が先に退かないと出られないことがあるので、だれも退けなくなるまで繰り返す。
+            // 退けなかった AGV は、ほかの AGV と同じく、今いるところから順番に計画する
+            var waiting = _detours.Where(detour => detour.Yields).ToList();
+            var progressed = true;
+            while (progressed)
+            {
+                progressed = false;
+                foreach (var detour in waiting.ToArray())
+                {
+                    if (SendAside(detour) is { } sent)
+                    {
+                        aside.Add(sent);
+                        waiting.Remove(detour);
+                        progressed = true;
+                    }
+                }
             }
 
             return true;
+        }
+
+        /// <summary>1台を、空いている一番近い待機パネルへ動かす。</summary>
+        /// <returns>動かした様子。行き先がないか、空いている待機パネルへ行けなければ null（今いるところを仮に塞いだまま、変えない）。</returns>
+        private SentAside? SendAside(Detour detour)
+        {
+            var state = _agents[detour.AgentId];
+            _occupancy.RemoveProvisional(detour.AgentId);
+            if (state.Agent.Goal is not AgentGoal goal || NearestFreeStandby(state, detour.Yields ? goal : null) is not { } standby)
+            {
+                _occupancy.Reserve(state.Pose.NodeId, new Reservation(detour.AgentId, state.OccupiedSince, Occupancy.Forever, Provisional: true));
+                return null;
+            }
+
+            var (node, since) = _occupancy.ReserveTimeline(detour.AgentId, state.Pose.NodeId, state.OccupiedSince, standby.Steps);
+            _occupancy.Reserve(node, new Reservation(detour.AgentId, since, Occupancy.Forever, Provisional: true));
+            _inProgress.Add(detour.AgentId);
+            var parked = state with { Pose = standby.Steps.Aggregate(state.Pose, Timeline.After), EndTime = standby.Steps[^1].End, OccupiedSince = since };
+            _agents[detour.AgentId] = parked;
+            return new SentAside(detour, parked, standby.Steps, standby.Node);
         }
 
         /// <summary>寄り道させる AGV のほかを、頼みの並び順に計画する（繰り上げで計画済みの AGV は飛ばす）。</summary>
@@ -235,21 +293,22 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         }
 
         /// <summary>寄り道させた AGV を、待機パネルから行き先へ向かわせる。</summary>
-        /// <returns>待機パネルから行き先へ行けない AGV があれば false。</returns>
+        /// <returns>待機パネルから行き先へ行けない AGV（退くだけでよいものを除く。そこで待たせる）があれば false。</returns>
         private bool TryBringBack(IReadOnlyList<SentAside> aside)
         {
             foreach (var (detour, state, toStandby, standby) in aside)
             {
                 _inProgress.Remove(detour.AgentId);
                 _occupancy.RemoveProvisional(detour.AgentId);
-                if (state.Agent.Goal is not AgentGoal goal || Search(state, goal, ignoreProvisional: false) is not { } onward)
+                var onward = state.Agent.Goal is AgentGoal goal ? Search(state, goal, ignoreProvisional: false) : null;
+                if (onward is null && !detour.Yields)
                 {
                     return false;
                 }
 
-                Settle(state, PlanStatus.Planned, onward);
-                state.Planned = [.. toStandby, .. onward];
-                state.Detour = new DetourVia(standby, $"{detour.Why}。寄り道する先は、移動コストが一番近い、空いている待機パネル {standby} です。");
+                Settle(state, onward is null ? PlanStatus.Blocked : PlanStatus.Planned, onward ?? []);
+                state.Planned = [.. toStandby, .. onward ?? []];
+                state.Detour = new DetourVia(standby, $"{detour.Why}。{(onward is null ? "退く先" : "寄り道する先")}は、移動コストが一番近い、空いている待機パネル {standby} です。");
             }
 
             return true;
@@ -279,7 +338,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private string[] BlockersOf(AgentState state)
         {
             if (state.Agent.Goal is not AgentGoal goal
-                || SafeIntervalSearch.Search(GraphFor(state), new Occupancy(), ignoreProvisional: false, state.Agent.Motion, state.Pose, state.EndTime, goal, _horizon) is not { } steps)
+                || SearchIgnoringOthers(state, goal) is not { } steps)
             {
                 return [];
             }
@@ -382,17 +441,27 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         /// <summary>
         /// 移動コストが一番近い、空いている待機パネルと、そこまでの動作（同じ近さなら ID の順）。今いるノードは選ばない。行けるものがなければ null。
         /// </summary>
-        private (string Node, IReadOnlyList<TimedStep> Steps)? NearestFreeStandby(AgentState state)
+        /// <param name="onwardGoal">
+        /// 渡せば、ほかの AGV がいなくても、そこからこの行き先へ出られない待機パネルは選ばない（退いたら二度と着けなくなるため）。
+        /// 今いるところからも行けないなら、どこへ退いても変わらないので、確かめない。
+        /// </param>
+        private (string Node, IReadOnlyList<TimedStep> Steps)? NearestFreeStandby(AgentState state, AgentGoal? onwardGoal = null)
         {
+            var mustLeadOn = onwardGoal is not null && SearchIgnoringOthers(state, onwardGoal) is not null;
             var best = _request.Map.Nodes
                 .Where(node => node.IsStandby && node.Id != state.Pose.NodeId && !_goals.Contains(node.Id) && _occupancy.IsUnused(node.Id))
                 .Select(node => (Node: node.Id, Steps: Search(state, new AgentGoal(node.Id, ArrivalHeading.Any), ignoreProvisional: false)))
                 .Where(candidate => candidate.Steps is { Count: > 0 })
                 .OrderBy(candidate => candidate.Steps![^1].End)
                 .ThenBy(candidate => candidate.Node, StringComparer.Ordinal)
-                .FirstOrDefault();
+                .FirstOrDefault(candidate => !mustLeadOn
+                    || SearchIgnoringOthers(state with { Pose = candidate.Steps!.Aggregate(state.Pose, Timeline.After), EndTime = candidate.Steps![^1].End }, onwardGoal!) is not null);
             return best.Steps is { } steps ? (best.Node, steps) : null;
         }
+
+        /// <summary>ほかの AGV がいないとしたときの、行き先までの動作。マップの作りと向きのせいで行けなければ null。</summary>
+        private IReadOnlyList<TimedStep>? SearchIgnoringOthers(AgentState state, AgentGoal goal) =>
+            SafeIntervalSearch.Search(GraphFor(state), new Occupancy(), ignoreProvisional: false, state.Agent.Motion, state.Pose, state.EndTime, goal, _horizon);
 
         private IReadOnlyList<TimedStep>? Search(AgentState state, AgentGoal goal, bool ignoreProvisional)
         {

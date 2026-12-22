@@ -140,8 +140,12 @@ public sealed record AgvDetoured(EventMetadata Metadata, AgvSerialNumber Agv, Pa
 public sealed record AgvEscaped(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Standby, string Reason) : IIntegrationEvent;
 
 /// <summary>
-/// 待ちの輪の中のどの AGV も、待機パネルへ逃がせない（逃がす先までの予約が取れない）。人の操作が要る。
+/// 待ちの輪の中のどの AGV も、待機パネルへ逃がせない（逃がす先までの予約が取れないか、決まった回数逃がしても解けなかった）。人の操作が要る。
 /// 輪が続くあいだは、決まった時間ごとに試し直す（知らせるのは最初の1回だけ）。
 /// </summary>
 /// <param name="Agvs">輪の AGV（ID の順）。</param>
-public sealed record EscapeImpossible(EventMetadata Metadata, IReadOnlyList<AgvSerialNumber> Agvs) : IIntegrationEvent;
+public sealed record EscapeImpossible(EventMetadata Metadata, IReadOnlyList<AgvSerialNumber> Agvs) : IIntegrationEvent
+{
+    /// <summary>輪の AGV のうち、今の行き先のあいだに決まった回数逃がしても解けなかったので、もう逃がさないもの（ID の順）。</summary>
+    public IReadOnlyList<AgvSerialNumber> GaveUp { get; init; } = [];
+}

@@ -85,7 +85,7 @@ public sealed class SimulationRunTests(TwoAgvsRuns shared) : IClassFixture<TwoAg
         var watch = new ErrorWatch();
         watch.Record("FlowHub.Api.Composition.FlowHubSystem", "操作のあとの処理に失敗しました。");
 
-        var outcome = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, watch, Token);
+        var outcome = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, watch, growth: null, Token);
 
         var failed = Assert.IsType<RunFailed>(outcome);
         Assert.Equal("初期データ・2台", failed.Name);

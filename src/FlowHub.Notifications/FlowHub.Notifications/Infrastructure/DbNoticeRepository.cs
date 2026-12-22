@@ -13,6 +13,18 @@ public static class NotificationsDatabase
     public const string Schema = "notifications";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<NotificationsDbContext>();
+        configure(builder);
+        return new NotificationsDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// DB に残す置き場を開く。DB を使える状態にしてから、新しいほうから決まった件数を読む。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

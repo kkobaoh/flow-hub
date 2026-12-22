@@ -4,7 +4,7 @@
 
 ワークのモードがインテグレーテッドで、上位とつなぐ設定（`HostLink:WorkHost=Linked`）のときに、組み立てが、搬送の頼みの窓口（`HostWorkLinkService`）の代わりに組み込む窓口（`HostCellLinkService`。`IHostCellLink`）です（2026-12-15。M7）。このシステムを製造セル（1台の大きな装置）に見立てます。仕様は docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」、通信の形は [docs/host-protocol.md](../../docs/host-protocol.md) の「セルとしての窓口」です。
 
-- セルの中（何をどこへ運ぶか、加工のリクエスト）は、ワークの管理とワークの搬送計画が、今までどおり回します。**この窓口は、搬送を頼まず、装置に指示を出しません。** 指定・優先度の変更・取り消しは、ワークの記録の窓口（`IWorkLedger`）を呼びます。ワークの管理と配車は、モードも上位も知りません。
+- セルの中（何をどこへ運ぶか、加工のリクエスト）は、ワークの管理とワークの搬送計画が、今までどおり回します。**この窓口は、搬送を頼まず、装置に指示を出しません。** 指定・優先度の変更・取り消しは、ワークの指定の口（`IWorkDesignationDesk`）を呼びます。ワークの管理と配車は、モードも上位も知りません。
 - 報告の仕組み（報告の帳面 `HostReportBook`、ポート `IHostReportSink`、連番、送り直し、確かめ、切れたかの判断）は、搬送の頼みの窓口と同じものを使います。
 - 搬送の頼みの窓口とは、どちらか片方だけを組み込みます（購読の登録も、`HostLinkSubscriptions` か `HostCellSubscriptions` のどちらか）。コネクテッドの部品（知らせの覚え、待たせる、先回り、時間の実績）は、使いません。
 
@@ -33,7 +33,7 @@ flowchart LR
         Repo["Infrastructure<br/>DbHostDesignationRepository、DbHostReportRepository、<br/>HostLinkDatabase.OpenCellAsync（入り口）"]
     end
 
-    Works["FlowHub.Works.Contracts<br/>（IWorkLedger：記録を読む、指定する、<br/>指定を取り消す、優先度を変える。<br/>IWorkSettings：入庫の指定をするもと、<br/>レシピ、サイズ、装置のワークの設定）"]
+    Works["FlowHub.Works.Contracts<br/>（IWorkRecords：記録を読む。<br/>IWorkDesignationDesk：指定する、<br/>指定を取り消す、優先度を変える。<br/>IWorkSettings：入庫の指定をするもと、<br/>レシピ、サイズ、装置のワークの設定）"]
     Dispatching["FlowHub.Dispatching<br/>（運転状態の窓口。本物は、組み立てが渡す）"]
     Traffic["FlowHub.Traffic.Contracts<br/>（IAgvDirectory：AGV の一覧を読む）"]
     DB[("スキーマ hostlink<br/>（designations、reports、report_counters）")]
@@ -127,10 +127,10 @@ flowchart LR
     C11 -.include.-> C14
 ```
 
-- **入庫の指定**（判断は `HostDesignationRules.Decide`）：確かめる順は、同じコマンド ID の覚え（同じ中身なら前の答え、違えば `CommandIdReused`）、入庫の指定をするもと（「画面」なら `DesignatedOnScreen`）、レシピがあるか（`RecipeNotFound`）、サイズがあるか（`SizeNotFound`）、もう指定してあるか（指定の済んだワーク。`AlreadyDesignated`）、仮の ID のワークか（`TemporaryWorkId`。2026-12-16）、入庫を待って覚えた指定のあるワークか（まだ入庫していない ID のとき。`AlreadyDesignated`）です。入庫しているワークには、ワークの記録の「上位システムの側からの指定」の口（`IWorkLedger.DesignateAsUpstreamAsync`）で当てます（形と入庫のもとの確かめは、ワークの記録がします。断ったわけは `HostDesignationRules.RefusalOf` で通信の言葉にする）。まだ入庫していない ID なら、覚えます（答えは `HostDesignationState.AwaitingEntry`）。断った指定は、覚えません。
+- **入庫の指定**（判断は `HostDesignationRules.Decide`）：確かめる順は、同じコマンド ID の覚え（同じ中身なら前の答え、違えば `CommandIdReused`）、入庫の指定をするもと（「画面」なら `DesignatedOnScreen`）、レシピがあるか（`RecipeNotFound`）、サイズがあるか（`SizeNotFound`）、もう指定してあるか（指定の済んだワーク。`AlreadyDesignated`）、仮の ID のワークか（`TemporaryWorkId`。2026-12-16）、入庫を待って覚えた指定のあるワークか（まだ入庫していない ID のとき。`AlreadyDesignated`）です。入庫しているワークには、ワークの記録の「上位システムの側からの指定」の口（`IWorkDesignationDesk.DesignateAsUpstreamAsync`）で当てます（形と入庫のもとの確かめは、ワークの記録がします。断ったわけは `HostDesignationRules.RefusalOf` で通信の言葉にする）。まだ入庫していない ID なら、覚えます（答えは `HostDesignationState.AwaitingEntry`）。断った指定は、覚えません。
 - **仮の ID を直したとき**（`OnWorkTemporaryIdReplacedAsync`。ワークの管理の `WorkTemporaryIdReplaced` を購読。2026-12-16）：「ID を直した」（`HostWorkRenamedReport`）を報告し、入庫の前に覚えた直したあとの ID の指定があれば、入庫したときと同じ口（`ApplyRememberedAsync`）で当てます（当てたら `HostWorkDesignatedReport`、当てられなければ `HostDesignationRefusedReport`。覚えた指定は使い終わり）。
 - **入庫したとき**（`OnWorkEnteredAsync`）：覚えた指定があれば当て、「入庫した（指定済み）」と「指定を受けた」を報告します。当てられなければ、「入庫した（指定を待っている）」と「指定を断った」（`HostDesignationRefusedReport`）を報告して、覚えた指定を使い終わりにします（`HostDesignationStatus.RefusedAtEntry`）。覚えた指定がなければ、「入庫した（指定を待っている）」だけです。仮の ID を付けたワークは、仮の ID で報告し、覚えた指定は当てません。
-- **指定の取り消し**（判断は `HostDesignationRules.DecideCancel`）：入庫の指定をするもとが「画面」の現場では断ります。入庫を待って覚えた指定があれば捨て（`HostDesignationStatus.Canceled`）、なければ、ワークの記録に取り消しを頼みます（`IWorkLedger.WithdrawDesignationAsync`。もう運び始めていたら `AlreadyMoving`）。
+- **指定の取り消し**（判断は `HostDesignationRules.DecideCancel`）：入庫の指定をするもとが「画面」の現場では断ります。入庫を待って覚えた指定があれば捨て（`HostDesignationStatus.Canceled`）、なければ、ワークの記録に取り消しを頼みます（`IWorkDesignationDesk.WithdrawDesignationAsync`。もう運び始めていたら `AlreadyMoving`）。
 - **運転のスタートと停止**（判断は `HostOperationRules`）：だれが止めたか（`HostOperationHold`：`Running`・`StoppedByPerson`・`StoppedByHost`）を、メモリーにだけ持ちます（起動のときは、人が止めたもの）。上位からのスタートは、人が止めたものなら断ります（`HostStartResult.StoppedByPerson`）。上位が止めたあとに人が画面で停止を押したら、人が止めたものにします。スタートから停止に変わったときだけ、全体の状態として報告します。スタートの知らせ（配車のイベント）が届く前に停止になったら、先に「スタート → 停止」と報告し、遅れて届いた知らせでは重ねません（覚えは、スタンダードの窓口と同じ Domain の `HostOperationReportOrder`。README.md）。
 - **画面からの指定**（判断は Contracts の `HostScreenDesignationRules.Decide`。組み立ても、上位とつながないときの判断に使うので、公開しています）：結果は `HostScreenDesignation`（画面で指定する `OnScreen`、上位が指定する `ByHost`、上位の代わりに画面で指定できる `StandingIn`）。上位の代わりに指定するときは、ワークの記録の「上位システムの側からの指定」の口を使います。指定できたら、「指定を受けた（画面で）」と報告します（切れているあいだは、帳面にたまります）。
 - **報告にする決まり**（`HostCellReports.OfMove`）：ワークの所在（装置の上の加工の段階も）が変わったら、搬送の様子（積んだ、降ろした）、所在の変化、工程の進み具合（始まった、終わった）か出庫できる、警報（要確認、所在不明）の順に報告にします。搬送の終わり（終わった、中断した、取りやめた）は、積んだと報告した搬送だけを、同じ搬送の番号とワークの ID で報告します（積む前に終わった搬送は、報告しません）。同じイベント（同じ `EventId`）がもう一度届いても、報告を重ねません。

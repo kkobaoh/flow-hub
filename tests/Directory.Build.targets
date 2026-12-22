@@ -6,6 +6,18 @@
     <Using Include="FlowHub.Tests.Shared" />
   </ItemGroup>
 
+  <!-- csproj で UseSharedRandomMaps を true にしたプロジェクトだけに、ランダムなマップの生成器と、経路の答え合わせのための総当たりを取り込む。 -->
+  <ItemGroup Condition="'$(UseSharedRandomMaps)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/RandomMaps.cs" Link="Shared/RandomMaps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/ExhaustiveRouter.cs" Link="Shared/ExhaustiveRouter.cs" />
+    <Using Include="FlowHub.Tests.Shared" />
+  </ItemGroup>
+
+  <!-- csproj で UseSharedRandomMapSnapshots を true にしたプロジェクトだけに、ランダムなマップを本物のマップの型にする小道具を取り込む（マップを参照するテスト用。UseSharedRandomMaps と一緒に使う）。 -->
+  <ItemGroup Condition="'$(UseSharedRandomMapSnapshots)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/RandomMapSnapshots.cs" Link="Shared/RandomMapSnapshots.cs" />
+  </ItemGroup>
+
   <!--
     テストがまだない（0件の）テストプロジェクトを、失敗扱いにしないための設定。
     csproj で AllowNoTests を true にしたプロジェクトだけに効く。

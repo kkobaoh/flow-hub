@@ -18,7 +18,8 @@ namespace FlowHub.WorkPlanning.Application;
 /// 予約を解くとワークの管理がイベントを出し、その購読がこの窓口を呼ぶので、予約を解くのは、このロックの外で行う。
 /// </remarks>
 public sealed class WorkPlanningService(
-    IWorkLedger ledger,
+    IWorkRecords records,
+    IWorkReservations reservations,
     IWorkSettings settings,
     IEquipmentDirectory equipment,
     IDispatchingService dispatching,
@@ -63,9 +64,9 @@ public sealed class WorkPlanningService(
         try
         {
             // 判断（運べるかの仕分け、選び方、知らせる待つわけ）は Domain。ここでは、距離を見積もり、予約してから頼む
-            var reserved = ledger.Reservations();
-            var works = ledger.Works();
-            var input = WorkReplanner.Prepare(works, reserved, ledger.Acceptances(), settings.CarrierFor, PlaceOf);
+            var reserved = records.Reservations();
+            var works = records.Works();
+            var input = WorkReplanner.Prepare(works, reserved, records.Acceptances(), settings.CarrierFor, PlaceOf);
 
             // 距離は、受け入れできる運ぶ先にだけ見積もる（運ぶ先の受け渡しパネルがわからなければ、行けないものとする）。
             // 配車には、まとめて1回で頼む（1件ずつ配車のロックを取らないため。R17。もと #94）
@@ -92,7 +93,7 @@ public sealed class WorkPlanningService(
                 // 予約・配車への頼み（運ぶものの参照）・頼んだ搬送の覚えは、変わらない内部の番号で（あとで ID を直されても、同じワークを指す）
                 var number = m.Record.Number;
                 var to = PlaceOf(trip.Destination) ?? throw new InvalidOperationException($"運ぶ先 {trip.Destination} の受け渡しパネルがわかりません。");
-                if (await ledger.ReserveAsync(number, trip.Destination, cancellationToken).ConfigureAwait(false) != ReservationResult.Reserved)
+                if (await reservations.ReserveAsync(number, trip.Destination, cancellationToken).ConfigureAwait(false) != ReservationResult.Reserved)
                 {
                     // 選んだあとに、ワークか知らせが変わった。変わったことのイベントで、選び直す
                     continue;
@@ -152,7 +153,7 @@ public sealed class WorkPlanningService(
 
         if (failedWork is not null)
         {
-            await ledger.ReleaseAsync(failedWork, CancellationToken.None).ConfigureAwait(false);
+            await reservations.ReleaseAsync(failedWork, CancellationToken.None).ConfigureAwait(false);
             failure!.Throw();
         }
     }
@@ -173,7 +174,7 @@ public sealed class WorkPlanningService(
         var work = await LockedAsync(() => ForgetTrip(canceled.Transport), cancellationToken).ConfigureAwait(false);
         if (work is not null && !canceled.Loaded)
         {
-            await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
+            await reservations.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -192,7 +193,7 @@ public sealed class WorkPlanningService(
         var work = await LockedAsync(() => ForgetTrip(canceled.Transport), cancellationToken).ConfigureAwait(false);
         if (work is not null)
         {
-            await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
+            await reservations.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
         }
     }
 

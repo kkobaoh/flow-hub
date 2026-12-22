@@ -320,27 +320,27 @@ internal static partial class ModeRun
 
         public async Task DeviceAcceptingAsync(string device, CancellationToken cancellationToken)
         {
-            await targets.WorkLedger.ReportDeviceAcceptingAsync(new DeviceSerialNumber(device), cancellationToken).ConfigureAwait(false);
+            await targets.WorkSignals.ReportDeviceAcceptingAsync(new DeviceSerialNumber(device), cancellationToken).ConfigureAwait(false);
             await targets.AfterWork(stopping).ConfigureAwait(false);
         }
 
         public async Task ProcessingFinishedAsync(string device, string work, CancellationToken cancellationToken)
         {
-            await targets.WorkLedger.ReportProcessingFinishedAsync(new DeviceSerialNumber(device), new WorkId(work), cancellationToken).ConfigureAwait(false);
+            await targets.WorkSignals.ReportProcessingFinishedAsync(new DeviceSerialNumber(device), new WorkId(work), cancellationToken).ConfigureAwait(false);
             await targets.AfterWork(stopping).ConfigureAwait(false);
         }
 
         public async Task EnteredAsync(string loader, string work, CancellationToken cancellationToken)
         {
-            await targets.WorkLedger.ReportEnteredAsync(new LoaderSerialNumber(loader), ReadWorkId.Of(new WorkId(work)), cancellationToken).ConfigureAwait(false);
+            await targets.WorkSignals.ReportEnteredAsync(new LoaderSerialNumber(loader), ReadWorkId.Of(new WorkId(work)), cancellationToken).ConfigureAwait(false);
             await targets.AfterWork(stopping).ConfigureAwait(false);
         }
 
         public async Task TakenOutAsync(string loader, string work, CancellationToken cancellationToken)
         {
             // ローダーの知らせ（取り出された、出庫を受け入れできる）と、上位の「外へ出た」の知らせ（記録から外すのは、上位の知らせ）
-            await targets.WorkLedger.ReportTakenOutAsync(new LoaderSerialNumber(loader), new WorkId(work), cancellationToken).ConfigureAwait(false);
-            await targets.WorkLedger.ReportLoaderAcceptingAsync(new LoaderSerialNumber(loader), cancellationToken).ConfigureAwait(false);
+            await targets.WorkSignals.ReportTakenOutAsync(new LoaderSerialNumber(loader), new WorkId(work), cancellationToken).ConfigureAwait(false);
+            await targets.WorkSignals.ReportLoaderAcceptingAsync(new LoaderSerialNumber(loader), cancellationToken).ConfigureAwait(false);
             await targets.AfterWork(stopping).ConfigureAwait(false);
             await host.ReportTakenOutAsync(new WorkId(work), cancellationToken).ConfigureAwait(false);
         }

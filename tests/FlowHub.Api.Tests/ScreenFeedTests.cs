@@ -429,6 +429,9 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 上位の頼みの搬送かどうかを送る()
     {
+        Assert.True(TransportSnapshot.From(Listing(6, new WaitingForAgv { PanelCrowded = true }), null, n => n).PanelCrowded);
+        Assert.False(TransportSnapshot.From(Listing(6, new WaitingForAgv()), null, n => n).PanelCrowded);
+
         var hostRequested = Listing(7, new WaitingForAgv()) with { Requester = FlowHub.HostLink.Contracts.HostLinkTransports.WorkRequester };
 
         // 上位の頼みの搬送は、中断しても、画面から「やり直す」を出さない（取りやめだけ。困ったら上位に返す）

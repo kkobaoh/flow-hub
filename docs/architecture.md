@@ -130,7 +130,7 @@ flowchart TD
 - **1つのコンテキストを、1つのディレクトリ（`src/FlowHub.<コンテキスト>/`）と、その下の2つのプロジェクト** にします。
   - **本体（`FlowHub.<コンテキスト>`）**：`Domain`、`Application`、`Infrastructure` と、直下の入り口。中の型を置きます。
   - **Contracts（`FlowHub.<コンテキスト>.Contracts`）**：ほかのコンテキストに見せる型だけを置きます。本体を参照しません。
-  - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesPlanning`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
+  - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesStock`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
   - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。名前から決まる相手（自分のテストと、Contracts なら本体）は `src/Directory.Build.props` がまとめて付けます。csproj に書くのは、ほかに見せる相手（統合テストなど）だけです。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
 - コンテキストの中は、**`Contracts`（Contracts のプロジェクト）と、`Domain`、`Application`、`Infrastructure`（本体のプロジェクトのフォルダ）の名前空間** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
@@ -147,7 +147,8 @@ flowchart TD
   - マイグレーションは **PostgreSQL 用だけ** 作ります。SQLite は、今のモデルからテーブルを作ります（`EnsureCreated`）。
     - **本番の DB に入れるまでは、ふだんの作業ではマイグレーションを作りません**（モデルだけを直す。ユーザーが決定、2026-12-19）。コンテキストごとに、今のモデルから作る **最初の1本（`Initial<コンテキスト>`）だけ** を持ちます（当てた DB がなければ、履歴に意味がないため。2026-12-08）。
     - 最初の1本を作り直すのは、**PostgreSQL の統合テストを流す前** と、**本番に入れる前** です。統合テストの `MigrationsUpToDateTests` が、モデルとマイグレーションのずれ（`HasPendingModelChanges()`）をコンテキストごとに確かめるので、落ちたコンテキストだけ作り直します。作り直したら、統合テストで確かめます。
-    - **本番に入れたあとは、足すだけ** にし、まとめ直しません（運用は製品化の P5）。
+    - **本番に入れたあとは、足すだけ** にし、まとめ直しません。本番に入れた版を出したときに `scripts/freeze-migrations.ps1` で固め、`ReleasedMigrationsTests` で守ります（足し方は docs/update.md。2026-12-22）。
+    - PostgreSQL のマイグレーションは、**起動では当てません**。`FlowHub.Api --migrate`（`Database/DatabaseMigrations.cs`）で、全部のコンテキストに当てます。DB を持つコンテキストを足したら、`DatabaseMigrations` の一覧にも足します（足し忘れはテストが見つける）。
     - SQLite の開発用の DB は、モデルを変えたら作り直します（前の版の DB を移す処理は書きません）。
     - マイグレーションを作る道具（`dotnet-ef`）は、リポジトリのローカルツールです（初めて使うときは `dotnet tool restore`）。
     - 作り直し方（コンテキストごと。リポジトリのルートで）：
@@ -158,12 +159,13 @@ flowchart TD
       - 行のクラスの属性：テーブル名 `[Table]`、主キー `[Key]`・`[PrimaryKey]`、列の長さ `[MaxLength]`、番号を自動で振らない `[DatabaseGenerated(DatabaseGeneratedOption.None)]`、索引 `[Index]`、同時に書き換えた検出 `[ConcurrencyCheck]`。
       - `OnModelCreating`：スキーマ `HasDefaultSchema`、表のつながり（外部キーと削除のときの扱い。行のクラスは相手への参照を持たないので、属性では書けない）、既定値、初期データ、値の変換。
       - 同じ設定を両方に書きません（両方にあると Fluent API が優先され、どちらが効いているか読み取りにくいため）。
-    - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）だけを公開します。
+    - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）と、作りだけを見る・当てるために開く入り口（`OpenSchema`）だけを公開します。
   - DB に頼む検索は単純に保ちます（DB の種類による違いを避けるため）。
   - DB を使うテストは、基本的に **SQLite** で流します。テストは、できるだけ **軽く、たくさん回せる** ように保ちます。
   - **ローカルの PostgreSQL** を使うのは、**最後の統合テストだけ** です。
     - 統合テストは `tests/FlowHub.IntegrationTests` に置きます。ふだんの `dotnet test` には **含めません**（PostgreSQL なしで軽く回せるようにするため）。
-    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします（`scripts/check.ps1 -Integration` でも流せます）。DB の部分（テーブルの作り）を変えたとき、push する前に、最初の1本を作り直してから流します。CI では流しません（社内で Docker を使えないため）。
+    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします（`scripts/check.ps1 -Integration` でも流せます）。DB の部分（テーブルの作り）を変えたとき、push する前に、最初の1本を作り直してから流します。
+    - **社内の CI では必ず流します**（2026-12-22 にユーザーが決定）。`scripts/integration-tests.ps1` が、使い捨ての PostgreSQL を一時フォルダーに作って流し、終わったら消します（CI の機械には PostgreSQL のプログラムだけを入れておく。Docker もパスワードも要らない）。手元でも同じものを使えます。
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
   - **応答時間を測るテスト**（`tests/FlowHub.PerformanceTests`）も、ふだんの `dotnet test` には含めません。全台の計画や AGV・画面の処理を変えたとき、push する前に `dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true` で流します（目標は docs/domain/system.md の「応答時間」）。
@@ -203,7 +205,8 @@ FlowHub.Dispatching/              コンテキストのディレクトリ
 
 - 相手の入り口や窓口を、Contracts のインターフェースで受け取る例（本物は組み立てが作って渡す）：
   - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
-  - 消耗品の搬送計画は、消耗品の管理を `IConsumablesPlanning` で受け取る（本物は `ConsumablesService`）。
+  - 消耗品の搬送計画は、消耗品の管理を、役割ごとに分けた4つの口で受け取る：構成（`IConsumablesLayout`）、不足と回収の判断・在庫・予約（`IConsumablesStock`）、人の操作（`IConsumableRecordDesk`）、プレート（`IPlateTransports`）。本物は、どれも `ConsumablesService`。
+  - ワークの記録も、役割ごとに分けた5つの口で受け取る：読むだけ（`IWorkRecords`）、装置とローダーの知らせ（`IWorkSignals`）、指定（`IWorkDesignationDesk`）、記録を直す（`IWorkRecordDesk`）、知らせの予約（`IWorkReservations`）。まとめた `IWorkLedger` は、作る側と組み立てだけが使う。
   - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
   - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
 
@@ -277,7 +280,7 @@ flowchart LR
 - サーバーサイドは **ASP.NET（.NET 10）** です。
 - テストフレームワークは **xUnit v3** を使います。テストの実行基盤は **Microsoft Testing Platform** です（`global.json` で指定）。`dotnet test` で全テストを実行します。
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**
-- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。イベントの公開先（`IEventPublisher`）の偽物は `tests/Shared/EventPublishers.cs` にあり、csproj で `UseSharedEventPublishers` を `true` にしたテストが取り込みます。
+- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。イベントの公開先（`IEventPublisher`）の偽物は `tests/Shared/EventPublishers.cs` にあり、csproj で `UseSharedEventPublishers` を `true` にしたテストが取り込みます。ランダムなマップの生成器は `tests/Shared/RandomMaps.cs` にあり（本物のマップの型にするのは `RandomMapSnapshots.cs`。`UseSharedRandomMapSnapshots`）、同じように `UseSharedRandomMaps` で取り込みます（種から決まる、必ず正しいマップ。どのコンテキストの型も使わない）。ふだんは種 60 個で、多く試すときは環境変数 `FLOWHUB_RANDOM_MAPS` で数を決めます（例：`FLOWHUB_RANDOM_MAPS=2000 dotnet test --project tests/FlowHub.Routing.Tests`）。失敗したら、文に出る種とマップを、固定のテストに書き写します。
 - NuGet パッケージのバージョンは、`Directory.Packages.props` で **一元管理** します。各プロジェクトには、バージョンを書きません。
 - プロジェクトを足したり、依存の向きを変えたりしたときは、`ContextRules.cs` を直します（`src/` のプロジェクトがすべて載っていないと、アーキテクチャテストが落ちます）。
 - フロントエンドは React + TypeScript で作り、ほかのサードパーティーのライブラリは基本的に使いません（サーバー側と同じ方針）。画面のリアルタイム更新には SignalR を使います。画面の仕様は docs/screens.md にまとめます。

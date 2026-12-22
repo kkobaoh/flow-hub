@@ -627,6 +627,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         var travel = entry.Travel;
         if (travel.Position?.NodeId == destination.Value && travel.RemainingSections.Count == 0 && travel.CommittedCommands.Count == 0)
         {
+            entry.DropDestination(); // 塞がれて待っていた前の行き先は、新しい頼みで置き換わった（残すと、道が空いたときに走り出す）
             if (transportNoticed)
             {
                 _fleet.ReplanAll(); // どかしてよいかが変わった（搬送があることを知らせたときと同じ）
@@ -642,6 +643,11 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         if (!_fleet.TryAddToPlan(entry))
         {
             _fleet.ReplanAll();
+        }
+
+        if (entry.Destination is null)
+        {
+            return MoveResult.AlreadyThere; // 計画したら、もう行き先にいて、走ることがなかった
         }
 
         switch (entry.PlanStatus)
@@ -921,7 +927,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 entry.ReportSequences = AgvReportSequences.None;
             }
 
+            var hadRoute = entry.Travel.HasRoute;
             var request = entry.Travel.HandleCommandRequest(lastReceived);
+            if (hadRoute && entry.NeedsRoute)
+            {
+                // 受け取っていなかった区間を取り下げ、その続きの経路も捨てた。今いるところから求め直して、渡せる区間をこの応答で渡す
+                _fleet.ReplanAll();
+                request = request with { Commands = entry.Travel.HandleCommandRequest(lastReceived).Commands };
+            }
+
             switch (request.Recount)
             {
                 case NoNumberRecount:
@@ -1149,7 +1163,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             // マニュアルの1つずつの動作で予約するパネルが変わったら、ほかの AGV はそれを避けて計画し直す。
             // 逃がした AGV が待機パネルに着いたら、もとの行き先へ向かう計画に戻す
-            if ((_replanRequested && _agvs.Values.Any(e => e.PlanStatus == PlanStatus.Blocked || e.WasObstacle)) || _manualStepsChanged || _escapeFinished)
+            if ((_replanRequested && _agvs.Values.Any(e => e.PlanStatus == PlanStatus.Blocked || e.WasObstacle || e.NeedsRoute))
+                || _manualStepsChanged || _escapeFinished || WaitsForStandingAgv())
             {
                 _fleet.ReplanAll();
             }
@@ -1187,6 +1202,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             await _publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// 走る予定のない（そこに止まり続ける）AGV を待っている AGV がいるか。待っていても空かないので、計画を立て直す
+    /// （相手が着く前に通り抜ける計画でも、相手の区間の予約が先なら、着くまで待つことになる）。塞がれていて行けないとわかっている AGV は数えない。
+    /// </summary>
+    private bool WaitsForStandingAgv() =>
+        WaitGraphs.Of(_agvs.Values.Where(e => e.PlanStatus != PlanStatus.Blocked), _reservations, _fleet.PassingGate).Values
+            .SelectMany(others => others)
+            .Any(other => _agvs.TryGetValue(other, out var entry) && !entry.Travel.HasRoute);
 
     /// <summary>処理の中で起きたこと（AGV ごとの知らせと、待ちの輪の知らせ）を公開して忘れる（ロックの中で呼ぶ）。</summary>
     private async Task PublishPendingEventsAsync(CancellationToken cancellationToken)
@@ -1269,12 +1293,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             && !travel.HasRoute
             && travel.Position?.NodeId == destination.Value)
         {
-            entry.Destination = null;
-            entry.SetPlanResult(null, []);
-            if (entry.Control != ControlStatus.Manual)
-            {
-                entry.PendingEvents.Add(metadata => new AgvArrived(metadata, travel.Id, destination)); // マニュアルの行き先は知らせない
-            }
+            entry.Arrive();
         }
 
         if (outcome == NotificationOutcome.Accepted && entry.IsManualStepping)
@@ -1282,9 +1301,9 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             _manualStepsChanged = true; // 1つずつの動作を終えた（パネルが空いたかもしれない）
         }
 
-        if (outcome == NotificationOutcome.Accepted && entry.Destination is null)
+        if (outcome == NotificationOutcome.Accepted && (entry.Destination is null || (entry.PlanStatus == PlanStatus.Blocked && !travel.HasRoute)))
         {
-            _replanRequested = true; // 着いた（道が空いたかもしれない）
+            _replanRequested = true; // 着いた（道が空いたかもしれない）か、ほかの AGV を通すために待機パネルへ退き終えた（もう行き先へ行けるかもしれない）
         }
 
         return outcome;

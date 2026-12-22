@@ -196,6 +196,7 @@ flowchart TD
 - `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます（`FleetPlanOrder.RoleOf`）。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番（`FleetPlanOrder.Order`）は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、必要時刻のない移動はそのあと、同じなら頼まれた順、それも同じなら ID の順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
 - `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
 - 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
+- 行き先へ行けないまま（`Blocked`）ほかの AGV を塞いでいる AGV には、計画が待機パネルまでの動作を返すので、それを渡して退かせます（`MayYield`。オートか割り当て停止の AGV だけ）。退き終えたら計画を立て直し、行けるようになっていれば行き先へ向かわせます（2026-12-22）。
 - 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabledAsync` と `SetHasTransportAsync` で止められます。
 
 ### 待ちの輪の見張りの段階（`WaitCycleWatch` の `WaitCycleStage`）
@@ -203,7 +204,7 @@ flowchart TD
 1. `None`：輪はありません。後始末のたびに探します。
 2. `Watching`：輪を見つけました。決まった時間続いたら、`WaitCycleDetected` で知らせて、計画を立て直します。
 3. `Replanned`：立て直しました。まだ残っていたら、輪の中の1台を待機パネルへ逃がします（`AgvEscaped`。逃がす先までのパネルを先にすべて予約します）。
-4. `Stuck`：どの AGV も逃がせませんでした（`EscapeImpossible`。知らせるのは最初の1回だけ）。決まった時間ごとに、立て直しと逃がすことを試し直します。
+4. `Stuck`：どの AGV も逃がせませんでした（逃がす先までの予約が取れないか、同じ行き先のあいだに 3回逃がしたため）。`EscapeImpossible` で知らせます（最初の1回だけ。上限は `Escapes.MaxEscapes`）。決まった時間ごとに、立て直しと逃がすことを試し直します。
 
 運転状態が停止（どかす動きを止めている）のあいだは、逃がしません。
 
@@ -550,6 +551,9 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `ControlStatusTests`、`ManualCommandTests` | コントロールステータスの切り替え、マニュアルのコマンド。 |
 | `SpecialTransferAccessTests`、`SpecialTransferMotionTests` | 特殊消耗品受け渡しパネルの出入りと回転。 |
 | `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
+| `RandomSiteTests` | ランダムなマップの現場（`RandomSite`。現物の AGV の代わりは `FieldAgv`）で、通知の遅れ・重なり・入れ替わり、応答の紛失、緊急停止、エラー、AGV とサーバーの再起動、コントロールステータスの切り替え（切り離しと戻すのも）、マニュアル、キャリアの上げ下げが混ざっても、現物が予約したパネルにだけいて、だまって止まる AGV がいないこと |
+| `EscapeLimitTests` | 待ちの輪から逃がすのを、同じ行き先のあいだに 3回までにすること。 |
+| `LostDestinationTests`、`StopWithPendingCommandTests`、`EscapeWhileMovingTests` | ランダムな現場で見つけた誤りの、固定のテスト（行き先の取り違え、止まったときの取り下げと予約、走っている途中に逃がす） |
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
 | `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |
 | `ContactLossTests` | 通信が切れているおそれの見張り（決めた時間、知らせは1回、また来たら解く、予約と行き先はそのまま）。 |

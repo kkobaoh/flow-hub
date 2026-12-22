@@ -262,7 +262,7 @@ classDiagram
         ワークと消耗品の窓口に渡す
     }
     class WorkEntriesToldToCell {
-        <<IWorkLedger の包み>>
+        <<IWorkSignals の包み>>
         入庫を、ワークの記録へ渡したあとで、セルとしての窓口に伝える
     }
     class DispatchingOperationSwitch {
@@ -362,12 +362,14 @@ classDiagram
 
 | 置き場 | 型 | 受け持ち |
 |---|---|---|
-| `Program.cs` | （トップレベル） | 設定を読み、`AddScreenServices` → `StartAsync` → `MapEndpoints` の順に呼んで起動する |
+| `Program.cs` | （トップレベル） | 設定を読み（現場ごとの設定のフォルダーも）、`AddScreenServices` → `StartAsync` → 画面のファイル → `MapEndpoints` の順に呼んで起動する。`--migrate` なら、DB の作り替えだけをして終える |
 | `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、前の起動とワークの搬送のモードを比べて、変えていたら前のモードの知らせの覚えを捨てて画面で1回知らせる（`HostLinkDatabase.SettleWorkModeAsync`。2026-12-19）、コンテキストを作る、購読をつなぐ、外の相手の組をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
 | `Composition/SettingsRevisions.cs` | `SettingsRevisions`・`TabRevisions`・`SettingsRevisionEndpoints` | 画面で直す設定の、タブごとの版（docs/domain/system.md「設定を2人が同時に保存したとき」。2026-12-19）。設定の保存の口のグループに `RequireRevision` で付け、ヘッダー `X-FlowHub-Revision` の版が今の版と違えば、何も変えずに `stale` で断る（版を添えなければ 400）。断ったことは、タブと添えた版・今の版をログに残す（2026-12-20）。保存して変えたとき（`saved`・`deleted`）だけ版を進める。版は、構成・AGV の登録・装置の様子のスナップショットに `revisions` として載せる。DB には残さず、起動ごとに違う印から数え直す。画面へ送る様子は `ReadConsistent` で、保存の途中には読まず、データと版をそろえて読む（2026-12-20） |
+| `Composition/OperationRecorder.cs`・`RecordedOperations.cs`・`OperationLogEndpoints.cs` | `OperationRecorder`・`RecordedOperations`・`OperationLogEndpoints` | 画面の操作を、HTTP の要求が通る所で1か所でまとめて記録する（秘密は除く）、操作の名前の表（窓口を足したら足す。足し忘れはテストが見つける）、管理者が読む窓口（docs/domain/system.md「操作の記録」） |
 | `Composition/LateTransportEndpoints.cs` | `LateTransportEndpoints` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportEndpoints`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
-| `Database/` | `Databases`・`DatabaseOptions` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）と、起動するときの準備 |
+| `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
+| `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`ServerCertificates`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る。画面の HTTPS の証明書を1時間ごとに読み直し、期限を知らせる（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
 | `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていないモードは、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
@@ -448,7 +450,7 @@ classDiagram
 - 上位システムとの連携の様子は、`GET /system/host-link` で読めます（`{ "workMode": "standard" | "connected" | "integrated", "consumableMode": 同じ, "hostConnection": "notLinked" | "connected" | "disconnected", "workHost": "none" | "linked", "stoppedBy": "none" | "screen" | "host", "workLinked": 真偽, "consumableLinked": 真偽, "workCellLinked": 真偽, "sendsReports": 真偽 }`。判定の4つは、下の「画面へ送る様子」の `hostLink`）。運転状態（`GET /system/status`）と同じく、ログインしていれば読めます。変わったときは、SignalR の `hostLink` で届きます（下の「画面へ送る様子」）。
 - **画面の運転の停止**（`POST /system/stop`）は、停止にしたあと、停止にする前にスタートしていたか（`wasRunning`）を添えて、上位との連携へ伝えます（`WorkHostLinkPart.NoticeOperationStoppedAsync`。配車が、停止をイベントで出さないため）。もう停止だったときも伝えます（2026-12-15）：搬送の頼みの窓口（`Linked`。消耗品の窓口も）は、`wasRunning` をそのまま窓口（`NoticeStoppedOnScreenAsync`）へ渡し、窓口が、スタートから停止に変わったときだけ上位へ報告します（スタートの知らせがまだ届いていなければ、スタート → 停止の順に。2026-12-18）。セルとしての窓口（`CellLinked`）は、スタートから停止に変わったときに報告し、もう停止だったときも、人が止めたものとして覚えます（上位が止めたあとに人が停止を押したら、上位からはスタートできなくなる）。
 - **起動のときの停止**（起動したら、いつも配車を停止にしてから始める）も、上位との連携へ伝えます（`WorkHostLinkPart.NoticeStoppedOnLaunchAsync`・`ConsumableHostLinkPart.NoticeStoppedOnLaunchAsync`。2026-12-17）。画面の操作を通らない停止も、全体の状態として報告するためです。報告するのは、AGV の警報と同じく1つの窓口だけで、起動したら最初の報告（連番 1）が「停止」になります。セルとしての窓口は、人が止めたものとして覚えます。
-- **ワークの入庫の指定**（`POST /works/{id}/designate`）は、ワークの記録を直に呼ばず、組み立てが渡す口（`WorkHostLinkPart.DesignateOnScreenAsync`）を通します（2026-12-15）。画面からの指定の扱い（`HostScreenDesignation`）が、画面で指定する（`OnScreen`）なら `IWorkLedger.DesignateAsync`、上位の代わりに指定する（`StandingIn`：上位とつながない設定で、もとが「上位」。上位とつないでいて、通信が切れているあいだ）なら `IWorkLedger.DesignateAsUpstreamAsync`、上位が指定する（`ByHost`）なら、何も変えずに断ります（結果は、今までの「上位システムが指定する」と同じ `DesignatedByUpstream`。画面へは、上位の役割の操作の断りと同じ `hostRole` で返します）。セルとしての窓口があれば、指定したことを上位へ報告します。
+- **ワークの入庫の指定**（`POST /works/{id}/designate`）は、ワークの記録を直に呼ばず、組み立てが渡す口（`WorkHostLinkPart.DesignateOnScreenAsync`）を通します（2026-12-15）。画面からの指定の扱い（`HostScreenDesignation`）が、画面で指定する（`OnScreen`）なら `IWorkDesignationDesk.DesignateAsync`、上位の代わりに指定する（`StandingIn`：上位とつながない設定で、もとが「上位」。上位とつないでいて、通信が切れているあいだ）なら `IWorkDesignationDesk.DesignateAsUpstreamAsync`、上位が指定する（`ByHost`）なら、何も変えずに断ります（結果は、今までの「上位システムが指定する」と同じ `DesignatedByUpstream`。画面へは、上位の役割の操作の断りと同じ `hostRole` で返します）。セルとしての窓口があれば、指定したことを上位へ報告します。
 - パーミッションの確かめは、`UserLoginEndpoints` の2つの拡張メソッドで付けます。`RequirePage("view…")` は、画面を見るパーミッションを確かめます。`RequireScreenCommand("…")` は、操作ごとのパーミッションと CSRF トークンを確かめます。
 - 断ったときは、何も変えずに、結果の言葉を返します。頼みの形が正しくないとき（名前が空、個数が1未満など）は 400 です。
 - 窓口の道を足したら、Vite の設定（`frontend/vite.config.ts`）と [docs/development.md](../../docs/development.md) の図も直します。
@@ -547,7 +549,8 @@ sequenceDiagram
 - 利用者の情報（パーミッション）は、`ScreenHub` が画面がつないだときに1回だけ読んで `ScreenConnection.Account` に覚え、`HubScreenBroadcast` は送るたびに読み直しません（R17。2026-12-21 にユーザーが決定）。そのかわり、仮パスワードを出し直したとき（その人）と、自分のパスワードを変えたとき（その人）も、`UserLoginEndpoints` が画面とのつながりを切ります。読み終えるまでの画面には送りません。読む前に一覧に入れるので、読んでいるあいだに切られても取りこぼしません。
   - ロールの保存のあと、だれがそのロールを持つかを読む（利用者の一覧を読む）のに失敗したら、保存は済んでいるので「保存した」を返し、`RoleScreenDisconnection` が、つながりを切れなかったことをログと画面（利用者の管理者。`NoticeAudience.Administrators`）で知らせます（2026-12-12 に決定。文は、古い記録を消せなかったときの `HistoryPurger` の知らせに合わせています）。
 - 送る形は `Composition/Screens/` の `…Snapshot`（番号つきの丸ごと）と `…View`・`…Wire`（中の1件）です。コンテキストの公開の形を、画面の言葉（`"idle"`、`"auto"` など）に写します。
-- 送れなかったときは、警告をログに残して続けます。画面は、次に変わったときか、つなぎ直したときに最新の様子を受け取ります。
+- 送るのは、画面ごとの送り口です（2026-12-22）。`HubScreenBroadcast` は、画面ごとの送り口（`ScreenConnection.Outbox`）に様子を足すだけで待たず、`ScreenSender` が画面ごとに順に送ります。受け取りに来ない画面（電波の切れたスマートフォンなど）が1つあっても、ほかの画面への配信と、操作の後始末を待たせません（前は、全部の画面が受け取るまで待っていたので、ほかの画面への配信が10秒近く止まることがありました）。
+- 5秒待っても送れない画面は、警告をログに残して切ります。画面は、つなぎ直して最新の様子を受け取ります。
 
 ## 購読者（イベントを文にするもの）
 
@@ -581,12 +584,36 @@ sequenceDiagram
 - 組を選ぶ設定は、まだありません（選べる組が1つしかなく、設定の名前や既定値は振る舞いの仕様なので、本物ができたときに決めます）。
 - **搬送の頼みと報告の相手の上位システム** は、この組の外です（通信の形が決まって、本物があるため）。上位と連携するモードと、インテグレーテッドで上位とつなぐ設定では、上位へ報告を送るポートを、設定した上位の URL へ送る本物（Gateway の `HttpHostReportSink`）にします。設定の `Simulator:UseHost` が `true` のときだけ、仮の上位（Simulator の `HostSimulator`）にします（`HostReporting.CreateSink`）。仮の上位は、上位の代わりに頼みを出す入り口も持ち、組み立てが、上位との連携の窓口（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方）と後始末につなぎます。
 
+## メトリクス
+
+- `Observability/FlowHubMetrics.cs` が、メーター `FlowHub` で数を出します（製品化の P2。一覧は [docs/domain/system.md「メトリクス」](../../docs/domain/system.md#メトリクス2026-12-21-に決定)）。
+- 様子の数（割り当て待ち、AGV の状態と予約待ち、上位へためた報告）は、読まれたときに、配車・交通整理の読み口と、上位への報告の帳面から数えます。起きたことの数（割り当てまでの時間、外との通信の失敗）は、`Subscribers/MetricsSubscribers.cs` がイベントを受けて記録します（購読は `Subscriptions.cs` の `RegisterMetrics`）。
+- 割り当てまでの時間は、配車の割り当ての知らせ（`TransportAssigned`）の、頼まれた時刻（`RequestedAt`）から測ります。
+- 応答時間は、ASP.NET Core が標準で出す `http.server.request.duration` を使います。
+- 読み方の例：`dotnet-counters monitor -n FlowHub.Api --counters FlowHub,Microsoft.AspNetCore.Hosting`
+
+## ログの保存
+
+製品化の P3（仕様は [docs/domain/system.md「ログの保存」](../../docs/domain/system.md#ログの保存2026-12-21-に決定)）。`Program.cs` が `FlowHubLogging.Configure` で組み立てます。
+
+| ファイル | 中身 |
+|---|---|
+| `Observability/FlowHubLogging.cs` | 組み立て。ファイルの口を足し、ログにトレースの情報（トレース ID、タグの相関 ID）を添えさせ、Windows ではイベントログの口をエラー以上に絞る。`ListenToTraces` で、イベントを届ける流れと HTTP の要求のトレースを作らせる |
+| `Observability/JsonFileLoggerProvider.cs` | ファイルの口（設定の名前は `File`）。ログを出した側は待たせず、ためた行を1つの係が書く。あふれた数と、書けないことを知らせる |
+| `Observability/JsonLogLine.cs` | 1件を JSON の1行にする（副作用のない計算） |
+| `Observability/RollingLogFile.cs` | 日ごとのファイル、大きさで次のファイルへ、古いファイルを消す |
+| `Observability/FileLogSettings.cs` | 設定（`Logging:File`）を読む |
+
+- 起動に失敗しても、`await using` でアプリを片付けるので、そこまでのログはファイルに書き終えます。
+
 ## 設定（appsettings の項目）
 
 `FlowHubSettings.Read` が読みます。書いていないものは既定値です。**設定のキーと既定値の表は、ここが1つだけのもとです**（ほかの文書は、ここを指し、キーと既定値の表を写しません）。仮の相手の待ち時間（`Simulator:…`）の既定値は、仮の値です。
 
 | 項目 | 中身 | 既定 |
 |---|---|---|
+| `Kestrel:Endpoints:Http:Url`・`Kestrel:Endpoints:Https:Url`・`…:Https:Certificate:…` | 待ち受ける場所と証明書（ASP.NET Core の決まり）。**本番の画面のログインには HTTPS が要る**（docs/service.md） | `http://localhost:5000` |
+| `Logging:File:Directory`・`RetentionDays`・`MaxFileSizeMegabytes` | ログのファイルを置くフォルダー（相対ならアプリのフォルダーから）、残す日数、1つのファイルの大きさの上限（MB） | `logs`、90、100 |
 | `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
 | `Traffic:Planning:Horizon` | 全台の経路を計画する時間の長さの上限（計算の上限） | 10分 |
 | `Traffic:Planning:ImprovementBudget` | 止まらない計画ができたあと、改善にかけてよい時間の上限（計算の上限） | 0.2秒 |
@@ -601,6 +628,7 @@ sequenceDiagram
 | `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
 | `Simulator:ReplenishmentDelay` | 仮の相手：補充を頼んでから、入庫するまで | 60秒 |
 | `Simulator:ReplenishmentStation` | 仮の相手：補充を入庫するステーション | なし（ID の順で一番目） |
+| `Simulator:SpreadReplenishment` | 仮の相手：補充を入れるステーションを、頼みごとに順に替えるか（`Simulator:ReplenishmentStation` を書けば、そちらを使う） | `false` |
 | `Simulator:PlateAnswerDelay` | 仮の相手：プレートを頼んでから、作れるかを応えるまで | 5秒 |
 | `Simulator:PlateMakeDelay` | 仮の相手：作れると応えてから、できたと知らせるまで | 30秒 |
 | `Simulator:PlateUseDuration` | 仮の相手：装置にプレートを降ろしてから、回収を指示するまで | 5分 |
@@ -613,6 +641,7 @@ sequenceDiagram
 | `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか。1 より小さければ、起動を止める（数の設定。docs/domain/system.md「設定の誤りの基準」） | 200 |
 | `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
 | `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |
+| `Identity:OperationRetentionDays` | 画面の操作の記録を残す日数（1以上） | 365 |
 | `External:CallTimeout` | 外部との通信を待つ時間 | 10秒 |
 | `Station:PickTimeout` | ステーションが出す消耗品の ID を返すのを待つ時間 | 30秒 |
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
@@ -628,6 +657,7 @@ sequenceDiagram
 | `HostLink:PickupWaitRetentionDays` | ワークのコネクテッドで、装置から取りに来るまで待った時間の記録を残す日数。1 より小さければ、ワークが上位と連携するモードのときに、起動を止める | 365日 |
 | `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定（`HostLink:WorkHost=Linked`）で、ないか読めなければ、起動を止める（仮の上位を使うときを除く） | なし |
 | `HostLink:ApiKey` | 上位からの窓口（`/host/…`）を守るキー。上位は、ヘッダー `X-FlowHub-Key` に付ける。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定で、なければ、起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401。ログには出さない | なし |
+| `HostLink:PreviousApiKey` | キーを入れ替えるあいだだけ、一緒に受け付ける、前のキー（docs/service.md）。`HostLink:ApiKey` がなければ効かない | なし |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
@@ -638,7 +668,7 @@ sequenceDiagram
 - 上位システムとの連携のモード（`HostLink:WorkMode`、`HostLink:ConsumableMode`）は、待つ時間と違って、誤っていても既定では動かしません。起動のはじめ（DB を開く前）に確かめ、どの設定のどの値が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostLinkModeCheck`。docs/domain/host-link.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。空の文字も、読めない値です。搬送計画（ToolPlanning、WorkPlanning）は、その種類のモードが「インテグレーテッド」のときだけ組み込みます（`ToolPlanningPart`、`WorkPlanningPart`）。上位との連携（HostLink）は、ワークの搬送のモードがスタンダードかコネクテッドのとき（搬送の頼みの窓口）と、インテグレーテッドで上位とつなぐとき（セルとしての窓口）に組み込みます（`WorkHostLinkPart`。上の「上位との連携の3つの形」）。
 - インテグレーテッドで上位とつなぐかの設定（`HostLink:WorkHost`）も、モードの設定と同じ流儀です。モードを確かめたすぐあとに確かめ（`WorkHostCheck`）、ワークのモードがインテグレーテッドで読めない値なら、ログ（Error）と例外のわけに残して、起動を止めます。続けて、上位との通信の設定を確かめます（`HostConnectionCheck.Require` に、上位とつなぐかを渡す）。
 - **上位とつながないインテグレーテッドなのに、入庫の指定をするもとが「上位」** になっているときは、起動を止めずに、ログ（Warning）と画面のメッセージ（題「設定の誤り」。利用者の管理者へ）で知らせ、画面で指定できるようにして動かします（`FlowHubSystem.WarnDesignationSourceWithoutHostAsync`。文は `DesignationSourceWithoutHost`。2026-12-15）。入庫の指定をするもとが「画面」なら、何も知らせません。
-- ワークのスタンダード・コネクテッドでは、画面の、上位の役割の操作（`POST /works/{id}/designate`・`priority`・`retry-processing`、`POST /configuration/recipes`・`recipes/{id}/edit`・`recipes/{id}/delete`・`work-designation-source`）を断り、結果 `hostRole`（上位の役割だから断る）を返します（何も変えません）。現場の操作（仮の ID を直す、取り除いた、所在の手直し、搬送の取りやめ、運転のスタートと停止）は受けます。運転を停止にしたときは、上位との連携へ伝えます（配車が、停止をイベントで出さないため）。インテグレーテッドで上位とつないでいるとき（セルとしての窓口）は、これらの操作を、インテグレーテッドの今までどおり画面から受けます（入庫の指定だけ、入庫の指定をするもとと、上位との通信の様子で決まります。上の「HTTP の窓口」）。上位とつながないインテグレーテッド（スタンドアロン）では、入庫の指定をするもとを「上位」にする頼み（`work-designation-source` の `upstream`）を断り、結果 `noHostLink` を返します（何も変えません。「画面」にはできます。`WorkHostLinkPart.UpstreamDesignation`。構成の様子 `configuration` には `upstreamDesignation`：`selectable`｜`noHostLink` を添えます。2026-12-16）。所在の手直し（`POST /works/{id}/location`）は、スタンダードでは、所在だけを直します（`{ "kind": "loader" | "device", "serialNumber" }`。レシピを持たないので、加工の段階と終わった工程の数は受け付けません。`IWorkLedger.CorrectPlaceAsync`）。所在の変化は、上位へ報告します。画面（frontend）の出し分けは、まだありません（docs/plan.md の M2b の残り）。画面のためのサーバー側の口（今のモードと、上位との通信の様子）は、`GET /system/host-link` と SignalR の `hostLink` です。
+- ワークのスタンダード・コネクテッドでは、画面の、上位の役割の操作（`POST /works/{id}/designate`・`priority`・`retry-processing`、`POST /configuration/recipes`・`recipes/{id}/edit`・`recipes/{id}/delete`・`work-designation-source`）を断り、結果 `hostRole`（上位の役割だから断る）を返します（何も変えません）。現場の操作（仮の ID を直す、取り除いた、所在の手直し、搬送の取りやめ、運転のスタートと停止）は受けます。運転を停止にしたときは、上位との連携へ伝えます（配車が、停止をイベントで出さないため）。インテグレーテッドで上位とつないでいるとき（セルとしての窓口）は、これらの操作を、インテグレーテッドの今までどおり画面から受けます（入庫の指定だけ、入庫の指定をするもとと、上位との通信の様子で決まります。上の「HTTP の窓口」）。上位とつながないインテグレーテッド（スタンドアロン）では、入庫の指定をするもとを「上位」にする頼み（`work-designation-source` の `upstream`）を断り、結果 `noHostLink` を返します（何も変えません。「画面」にはできます。`WorkHostLinkPart.UpstreamDesignation`。構成の様子 `configuration` には `upstreamDesignation`：`selectable`｜`noHostLink` を添えます。2026-12-16）。所在の手直し（`POST /works/{id}/location`）は、スタンダードでは、所在だけを直します（`{ "kind": "loader" | "device", "serialNumber" }`。レシピを持たないので、加工の段階と終わった工程の数は受け付けません。`IWorkRecordDesk.CorrectPlaceAsync`）。所在の変化は、上位へ報告します。画面（frontend）の出し分けは、まだありません（docs/plan.md の M2b の残り）。画面のためのサーバー側の口（今のモードと、上位との通信の様子）は、`GET /system/host-link` と SignalR の `hostLink` です。
 - **中断した上位の頼みの搬送**（要求元が上位との連携。`HostRequestedTransports`）は、やり直し（`POST /transports/{id}/retry`）を断り、結果 `hostRequested`（上位の頼みの搬送だから断る）を返します（配車へは頼みません。取りやめ `cancel-interrupted` は受けます。2026-12-15 に決定。docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。画面へ送る搬送の一覧（`transports`）の1件ごとに、上位の頼みの搬送か（`hostRequested`）を入れるので、画面は「やり直す」を出しません。
 - **待たせている上位の頼みの取りやめ**（コネクテッド）：`POST /transports/held/cancel`（中身は `{ "commandId": "C-1" }`。パーミッションは、搬送の取りやめと同じ `transportCancel`）。上位との連携（`WorkHostLinkPart.CancelHeldAsync` → `HostWorkLinkService.CancelHeldAsync`）が、取りやめて、上位へ「取りやめた」と報告します。結果は `canceled`・`notHeld`（もう配車へ頼んだ、または終わった）・`unknownCommand`（上位と連携していないときも）。コマンド ID がないか読めなければ、400（`invalid`）です（2026-12-15）。
 - `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。

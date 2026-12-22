@@ -95,6 +95,8 @@ export interface TransportData {
    * （docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
    */
   readonly hostRequested: boolean;
+  /** 搬送元か搬送先の受け渡しパネルが混んでいるので、AGV を割り当てずに待たせている（待たせていなければ、項目を置かない）。 */
+  readonly panelCrowded?: boolean;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */
   readonly refusal?: TransferRefusal | null;
   /** ワークの搬送なら、運んでいるワーク（ワークの搬送でなければ、項目を置かない）。 */
@@ -181,6 +183,7 @@ function parseTransport(value: unknown): TransportData {
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
     hostRequested: parseHostRequested(value.hostRequested, what),
+    ...(value.panelCrowded === true ? { panelCrowded: true } : {}),
     ...workOf(parseWork(value.work, what)),
     ...containerOf(parseContainer(value.container, what)),
     // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
@@ -343,7 +346,7 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     neededBy: t.neededBy,
     agv: t.agv === null ? null : agvId(t.agv),
     step: t.stage === 'waiting' ? '割り当て待ち' : STAGE_LABELS[t.stage],
-    stepNote: t.paused ? '一時停止中' : '',
+    stepNote: t.paused ? '一時停止中' : t.panelCrowded === true ? '受け渡しパネルが混んでいます' : '',
     refusal: t.refusal == null ? null : `受け渡しの許可を断りました（${refusalText(t.refusal.reason, t.refusal.consumables)}）`,
     refusalBlocked: t.refusal == null ? null : retryBlockedText(t.refusal.retry),
   }));

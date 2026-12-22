@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { byIdNumber } from '../shared/utils/listing';
@@ -42,6 +42,8 @@ export interface UsersPageProps {
   readonly onMakeDefault?: ((id: string) => void) | undefined;
   /** 変えたパーミッションだけを保存する。 */
   readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<void> | void) | undefined;
+  /** 操作の記録（管理者だけ）。渡さなければ、タブを出さない。 */
+  readonly operationLog?: ReactNode;
 }
 
 type Dialog =
@@ -56,8 +58,8 @@ type Dialog =
 
 /** ユーザーとロールの管理（docs/screens.md の「9 ユーザーとロールの管理」）。 */
 export function UsersPage(props: UsersPageProps) {
-  const { users, roles, onAddUser, onResetPassword, onDeleteRole, onSaveRole } = props;
-  const [tab, setTab] = useState<'users' | 'roles'>('users');
+  const { users, roles, onAddUser, onResetPassword, onDeleteRole, onSaveRole, operationLog } = props;
+  const [tab, setTab] = useState<'users' | 'roles' | 'operations'>('users');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [issuing, setIssuing] = useState(false);
   const close = () => {
@@ -109,6 +111,7 @@ export function UsersPage(props: UsersPageProps) {
           [
             ['users', 'ユーザー'],
             ['roles', 'ロール'],
+            ...(operationLog ? [['operations', '操作の記録'] as const] : []),
           ] as const
         ).map(([key, label]) => (
           <button
@@ -124,7 +127,9 @@ export function UsersPage(props: UsersPageProps) {
         ))}
       </div>
 
-      {tab === 'users' ? (
+      {tab === 'operations' && operationLog ? (
+        operationLog
+      ) : tab !== 'roles' ? (
         <section aria-label="ユーザー" className={section}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="m-0 max-w-[70ch] text-sm text-ink-muted">

@@ -183,7 +183,7 @@ internal sealed class WaitCycleWatch(
                 }
             }
 
-            return new EscapeCandidate(id, entry.NeededBy, escapeOptions);
+            return new EscapeCandidate(id, entry.NeededBy, escapeOptions) { Escapes = entry.Escapes };
         }).ToArray();
 
         switch (Escapes.Choose(candidates))
@@ -196,7 +196,7 @@ internal sealed class WaitCycleWatch(
                     throw new InvalidOperationException($"{escape.Agv} の逃がす先までの予約が、確かめたのに取れませんでした。");
                 }
 
-                entry.EscapingTo = escape.Standby;
+                entry.StartEscape(escape.Standby);
                 entry.Travel.SetRoute(sections);
                 entry.PendingEvents.Add(metadata => new AgvEscaped(metadata, escape.Agv, escape.Standby, escape.Reason));
                 _stage = WaitCycleStage.None;
@@ -205,7 +205,10 @@ internal sealed class WaitCycleWatch(
             case NoEscape:
                 if (_stage != WaitCycleStage.Stuck)
                 {
-                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle));
+                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle)
+                    {
+                        GaveUp = [.. candidates.Where(c => c.Escapes >= Escapes.MaxEscapes).Select(c => c.Agv)],
+                    });
                 }
 
                 _stage = WaitCycleStage.Stuck;
@@ -226,19 +229,27 @@ internal sealed class WaitCycleWatch(
     }
 
     /// <summary>
-    /// 今いるところから待機パネルまでの区間と移動コスト。経路がないか、途中のパネルにほかの AGV の予約があれば null。
+    /// 渡した区間（取り消せない）を終えた姿勢から、待機パネルまでの区間と移動コスト。走っている途中の姿勢から求めると、向きやパネルの合わない指示になる。
+    /// 経路がないか、待機パネルから行き先へ戻れないか、途中のパネルにほかの AGV の予約があれば null。
     /// </summary>
     private (IReadOnlyList<TravelSection> Sections, TimeSpan Cost)? EscapeRoute(AgvEntry entry, PanelId standby)
     {
         var travel = entry.Travel;
         var graph = map.RouteGraphFor(entry.CanTravelSpecialTransfer);
-        var route = routePlanner.Plan(new RouteRequest(graph, travel.Position!, standby.Value, GoalHeading.Any, entry.Motion));
+        var route = routePlanner.Plan(new RouteRequest(graph, travel.PlanningStart, standby.Value, GoalHeading.Any, entry.Motion));
         if (!route.Found)
         {
             return null;
         }
 
-        var sections = TravelSectionBuilder.Build(travel.Position!, route.Steps, map.SpecialPanelHeadings());
+        // 逃がしたあと、もとの行き先へ戻れないなら逃がさない（待機パネルから先へ動けなくなる。全台の計画の寄り道と同じ決まり）
+        if (entry.Destination is { } destination
+            && !routePlanner.Plan(new RouteRequest(graph, route.Steps is [.., var last] ? last.After : travel.PlanningStart, destination.Value, GoalHeading.Any, entry.Motion)).Found)
+        {
+            return null;
+        }
+
+        var sections = TravelSectionBuilder.Build(travel.PlanningStart, route.Steps, map.SpecialPanelHeadings());
         var id = travel.Id;
         return sections.SelectMany(s => s.Panels).All(panel => reservations.OwnerOf(panel) is not { } owner || owner == id)
             ? (sections, route.Cost)

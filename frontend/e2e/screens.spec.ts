@@ -36,6 +36,19 @@ test('搬送の一覧：サーバーの搬送の一覧を、段階ごとのタ�
   expect(errors).toEqual([]);
 });
 
+test('ユーザーとロールの管理：管理者は、だれが何をしたかの記録を見て絞り込める', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/users');
+  await page.getByRole('tab', { name: '操作の記録' }).click();
+
+  const log = page.getByRole('region', { name: '操作の記録' });
+  await expect(log.getByRole('cell', { name: 'ログインする', exact: true }).first()).toBeVisible();
+  await log.getByLabel('操作か相手に含む文字').fill('そんな操作はない');
+  await log.getByRole('button', { name: '絞り込む' }).click();
+  await expect(log.getByText('当てはまる記録はありません。')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('URL で指定した装置を、読み込み直しても出す', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/devices/BB0001');

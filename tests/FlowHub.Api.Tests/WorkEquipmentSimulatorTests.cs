@@ -40,7 +40,7 @@ public class WorkEquipmentSimulatorTests
         await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2")), panels, Token);
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), time);
         var simulator = new WorkEquipmentSimulator(new SimulatorOptions(), time, NullLogger<WorkEquipmentSimulator>.Instance);
-        simulator.Attach(new NoDesk(), ledger, settings, afterNotified ?? (_ => Task.CompletedTask));
+        simulator.Attach(new NoDesk(), ledger, ledger, settings, afterNotified ?? (_ => Task.CompletedTask));
         return (simulator, ledger);
     }
 
@@ -104,7 +104,7 @@ public class WorkEquipmentSimulatorTests
         await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), clock);
         var simulator = new WorkEquipmentSimulator(new SimulatorOptions { WorkEntryInterval = TimeSpan.FromSeconds(10) }, clock, NullLogger<WorkEquipmentSimulator>.Instance) { WorkMode = workMode };
-        simulator.Attach(new NoDesk(), ledger, settings, _ => Task.CompletedTask);
+        simulator.Attach(new NoDesk(), ledger, ledger, settings, _ => Task.CompletedTask);
         return (simulator, ledger, clock);
     }
 
@@ -189,7 +189,7 @@ public class WorkEquipmentSimulatorTests
         var desk = new RecordingDesk();
         var acceptances = new List<int>();
         var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance);
-        simulator.Attach(desk, ledger, settings, _ =>
+        simulator.Attach(desk, ledger, ledger, settings, _ =>
         {
             lock (acceptances)
             {
@@ -324,7 +324,7 @@ public class WorkEquipmentSimulatorTests
         var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
         var signals = new RecordingSignals();
         using var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance) { WorkMode = workMode };
-        simulator.Attach(desk, new WorkSignalsLeftToHost(ledger, signals), settings, _ => Task.CompletedTask);
+        simulator.Attach(desk, ledger, new WorkSignalsLeftToHost(signals), settings, _ => Task.CompletedTask);
 
         await simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Unload, new WorkTransferContents(W1), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10)); // 降ろし終えた

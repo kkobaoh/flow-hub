@@ -64,10 +64,11 @@ public class DispatchingListingsTests
         ledger.Register(AgvWith(Ag1, assigned));
         assigned.Pause(PauseReason.AgvStopped);
 
-        var listings = DispatchingListings.Transports(ledger, [NewTransport(3), NewTransport(1, fromAgv: Ag2)]);
+        var listings = DispatchingListings.Transports(ledger, [NewTransport(3), NewTransport(1, fromAgv: Ag2)], transport => transport.Id.Value == 3);
 
         Assert.Equal([1L, 2L, 3L], listings.Select(l => l.Transport.Value));
-        Assert.IsType<WaitingForAgv>(listings[0].Progress);
+        Assert.Equal(new WaitingForAgv(), listings[0].Progress);
+        Assert.Contains(listings, listing => listing.Transport.Value == 3 && listing.Progress is WaitingForAgv { PanelCrowded: true });
         Assert.Equal(new SourceAgv(Ag2), listings[0].Source);
         Assert.Equal(new AssignedTo(Ag1, AssignedTransportStage.MovingToSource, Paused: true), listings[1].Progress);
         Assert.Equal("C-2", Assert.Single(listings[1].CargoRefs));

@@ -1,3 +1,4 @@
+using FlowHub.Api.Observability;
 using FlowHub.PathPlanning;
 using FlowHub.Routing;
 using FlowHub.Api.Composition.Screens;
@@ -33,6 +34,7 @@ using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.Equipment;
@@ -69,6 +71,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private TransferDesk? _transferDesk;
 
     /// <summary>上位からの HTTP の窓口を守るキー（設定していなければ、窓口はすべて断る）。</summary>
+    private IOperationLog? _operationLog;
     private HostAccessKey _hostKey = HostAccessKey.NotConfigured;
 
     /// <summary>上位システムとの連携の判定（種類ごとのモードと、ワークのインテグレーテッドで上位とつなぐか。起動のときの設定で決まる）。</summary>
@@ -220,7 +223,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var database = settings.Database;
         void Configure(DbContextOptionsBuilder builder, string schema) => Databases.Configure(builder, database, schema);
-        Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
+        // PostgreSQL の作り替え（マイグレーション）は、起動では当てない（--migrate で当てる。下の EnsureUpToDateAsync で確かめ終えている）
+        Task Initialize(DbContext context, CancellationToken token) =>
+            database.Provider == DatabaseProvider.Sqlite ? Databases.InitializeAsync(context, database, token) : Task.CompletedTask;
 
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
         // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「インテグレーテッド」では動かさない）
@@ -231,6 +236,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var profile = new HostLinkProfile(hostLink, workHost == WorkHostChoice.Linked);
         // 上位と連携するのに（インテグレーテッドで上位とつなぐときも）、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
         var hostConnection = HostConnectionCheck.Require(hostLink, workHost, settings.HostConnection, settings.Simulator.UseHost, logger);
+        // DB の作りがプログラムと合わなければ、DB に触らずに止める（docs/domain/system.md「版の更新と、DB の作り替え」）
+        await DatabaseMigrations.EnsureUpToDateAsync(database, logger, cancellationToken).ConfigureAwait(false);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
@@ -303,8 +310,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
-        var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
-        var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
+        var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, consumables, consumables, consumables, dispatching, events, timeProvider));
+        var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
         // 上位への報告の送り先と帳面は、上位とつなぐ窓口（ワークの搬送の頼みかセルとして、消耗品の搬送の頼み）があるときだけ、1つだけ開いて分け合う
         // （上位の URL は1つなので、どの窓口の報告も、1つにつながった連番で送る）
         HostReporting? hostReporting = null;
@@ -322,8 +329,8 @@ internal sealed partial class FlowHubSystem : IDisposable
             hostLink.Work,
             workHost,
             Reporting,
-            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
-            channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
+            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
 
         // 消耗品のスタンダードは、入れ物の記録と、上位との連携（消耗品）を組み込む（上位の頼みで、入れ物を1つずつの ID で運ぶ）。AGV の警報と運転の状態は、ワークの窓口があれば、ワークの窓口が報告する
@@ -372,6 +379,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
         ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
         ApiSubscriptions.RegisterPartners(subscriptions, partners);
+        // メトリクス（P2）：様子の数は読まれたときに各コンテキストの読み口から数え、起きたことの数はイベントで記録する
+        var metrics = new FlowHubMetrics(dispatching.ListTransports, traffic.ListAgvs, hostReporting is null ? null : () => hostReporting.Channel.Pending.Count);
+        ApiSubscriptions.RegisterMetrics(subscriptions, metrics);
         subscribe(subscriptions);
         events.Freeze(); // 登録は起動のときだけ（届けている途中に一覧が変わらないように。R13。2026-12-21）
 
@@ -380,6 +390,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, consumableHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._hostReporting = hostReporting;
+        system._metrics = metrics;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
         system._partners = partners;
@@ -387,12 +398,14 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._hostLinkProfile = profile;
         // 受け付けられるか（/health/ready）で、つながるかを確かめる DB。上位との連携の DB は、開いたときだけ（上位への報告の帳面を開くのと同じとき）
 
-        // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
-        system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
+        // 消耗品のこれまでの動きと、画面の操作の記録の古いものを、起動したときと、1日に1回消す
+        system._operationLog = IdentityDatabase.OpenOperationLog(b => Configure(b, IdentityDatabase.Schema));
+        system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, system._operationLog, settings.OperationRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
+        await system._historyPurger.PurgeOperationsAsync(cancellationToken).ConfigureAwait(false);
 
         // 外の相手の知らせも、処理を終えたあとに後始末をする
         // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
-        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
+        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
         // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
@@ -450,6 +463,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         UserLoginEndpoints.AddServices(services, database);
         services.AddSingleton<ScreenConnections>();
         services.AddSingleton<IScreenBroadcast, HubScreenBroadcast>();
+        services.AddSingleton(provider => new ScreenSender(
+            provider.GetRequiredService<IHubContext<ScreenHub>>(), TimeProvider.System, provider.GetRequiredService<ILogger<ScreenSender>>()));
         services.AddSingleton(provider => new ScreenFeed(
             provider.GetRequiredService<IScreenBroadcast>(),
             TimeProvider.System,
@@ -574,7 +589,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// AGV に付けるキャリアの種類の候補：消耗品の管理のキャリアの種類（専用 AGV 搬送とプレート）と、ワークの形ごとのキャリアの種類（重ねず、名前の順）。
     /// </summary>
-    internal static IReadOnlyList<CarrierTypeId> CarrierTypes(IConsumablesPlanning consumables, IWorkSettings works) =>
+    internal static IReadOnlyList<CarrierTypeId> CarrierTypes(IConsumablesLayout consumables, IWorkSettings works) =>
         [.. consumables.CarrierTypes
             .Concat(new[] { WorkForm.Framed, WorkForm.Bare }.Select(works.CarrierFor).OfType<WorkCarrierSet>().Select(c => c.Carrier))
             .Distinct()
@@ -681,9 +696,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         });
         _screen = screen;
 
+        var operationLog = _operationLog ?? throw new InvalidOperationException("操作の記録が組み立てられていません。");
+        var recorder = new OperationRecorder(operationLog, Notices, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<OperationRecorder>());
         app.Use(async (context, next) =>
         {
-            await next(context).ConfigureAwait(false);
+            // 画面の操作は、だれが何をしたかを残してから、答えを返し終える（docs/domain/system.md「操作の記録」）
+            await recorder.RunAsync(context, next).ConfigureAwait(false);
 
             // 死活監視の口は、何も変えないので後始末をしない（後始末が詰まっていても、生きているかに答えられるように）
             if (HealthEndpoints.IsHealthCheck(context.Request))
@@ -707,6 +725,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
         }).RequireAuthorization(UserLoginEndpoints.Ready);
         HealthEndpoints.Map(app, OpenedSchemas);
+        OperationLogEndpoints.Map(app, operationLog);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
@@ -728,10 +747,15 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(
             Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, consumableHostRoleOnScreen: !_hostLinkProfile.ConsumableLinked);
-        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
+        app.MapWorkEndpoints(WorkLedger, WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
     }
+
+    private FlowHubMetrics? _metrics;
+
+    /// <summary>メトリクス（P2。メーター FlowHub）。起動の口が作ってから渡す。</summary>
+    internal FlowHubMetrics Metrics => _metrics ?? throw new InvalidOperationException("メトリクスを作る前です。");
 
     public void Dispose()
     {
@@ -750,6 +774,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Consumables.Dispose();
         Dispatching.Dispose();
         Traffic.Dispose();
+        _metrics?.Dispose();
     }
 
     /// <summary>

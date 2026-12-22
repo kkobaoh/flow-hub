@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Composition.Screens;
 
@@ -15,7 +17,7 @@ namespace FlowHub.Api.Composition.Screens;
 /// 利用者の情報が変わったら（ロールやパーミッションの保存、ロールの変更、仮パスワードの出し直し、パスワードの変更）、その利用者の画面を切り、
 /// 画面がつなぎ直して読み直す（R17。2026-12-21 にユーザーが決定）。
 /// </remarks>
-internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, IUserLogins users) : Hub
+internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, IUserLogins users, ScreenSender sender) : Hub
 {
     public override async Task OnConnectedAsync()
     {
@@ -34,6 +36,8 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
                 await Clients.Caller.SendAsync(message.Method, payload, Context.ConnectionAborted).ConfigureAwait(false);
         }
 
+        // このあとの変化は、この画面だけの送り口が、順に送る（つながりが切れるまで動く。待たない）
+        _ = sender.RunAsync(Context.ConnectionId, connection);
         await base.OnConnectedAsync().ConfigureAwait(false);
     }
 
@@ -47,7 +51,14 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
 /// <summary>つないでいる1つの画面（だれのログインか、つないだときに読んだ利用者の情報、切るための SignalR のつながり）。</summary>
 internal sealed class ScreenConnection(UserSession session, HubCallerContext context)
 {
+    private readonly Channel<ScreenMessage> _outbox = Channel.CreateUnbounded<ScreenMessage>(new UnboundedChannelOptions { SingleReader = true });
     private CurrentAccount? _account;
+
+    /// <summary>この画面へ、まだ送っていない様子（送る順）。送れない画面は <see cref="ScreenSender"/> が切るので、たまり続けない。</summary>
+    public ChannelReader<ScreenMessage> Outbox => _outbox.Reader;
+
+    /// <summary>この画面へ送る様子を足す（送り終えるのを待たない）。</summary>
+    public void Post(ScreenMessage message) => _outbox.Writer.TryWrite(message);
 
     public UserSession Session { get; } = session;
 
@@ -89,16 +100,64 @@ internal sealed class ScreenConnections
 
 /// <summary>
 /// SignalR のハブを通して、つないでいるすべての画面へ送る（利用者の情報は、つないだときに読んだものを使う）。
+/// 画面ごとの送り口（<see cref="ScreenConnection.Outbox"/>）に足すだけで、送り終えるのを待たない。
+/// 受け取りに来ない画面（電波の切れたスマートフォンなど）が、ほかの画面への配信と、操作の後始末を待たせないため（2026-12-22）。
 /// </summary>
-internal sealed class HubScreenBroadcast(IHubContext<ScreenHub> hub, ScreenConnections connections) : IScreenBroadcast
+internal sealed class HubScreenBroadcast(ScreenConnections connections) : IScreenBroadcast
 {
-    public Task SendAsync(string method, object payload, CancellationToken cancellationToken) =>
-        Task.WhenAll(connections.Active
-            .Where(c => c.Value.Account is not null)
-            .GroupBy(c => c.Value.Session)
-            .Select(async group =>
+    public Task SendAsync(string method, object payload, CancellationToken cancellationToken)
+    {
+        foreach (var session in connections.Active.Values.Where(c => c.Account is not null).GroupBy(c => c.Session))
+        {
+            if (ScreenAccess.Project(new(method, payload), session.First().Account!.Permissions) is { } visible)
             {
-                if (ScreenAccess.Project(new(method, payload), group.First().Value.Account!.Permissions) is { } visible)
-                    await hub.Clients.Clients(group.Select(c => c.Key).ToArray()).SendAsync(method, visible, cancellationToken).ConfigureAwait(false);
-            }));
+                foreach (var connection in session)
+                {
+                    connection.Post(new ScreenMessage(method, visible));
+                }
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// 1つの画面へ、送り口にたまった様子を順に送る。決めた長さを待っても送れない画面は切る（画面は、つなぎ直して最新の様子を受け取る）。
+/// </summary>
+internal sealed partial class ScreenSender(IHubContext<ScreenHub> hub, TimeProvider timeProvider, ILogger<ScreenSender> logger)
+{
+    /// <summary>1つの様子を送るのを待つ長さ。</summary>
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>つながりが切れるまで、送り続ける。例外は外へ出さない。</summary>
+    public async Task RunAsync(string connectionId, ScreenConnection connection)
+    {
+        var aborted = connection.Context.ConnectionAborted;
+        var client = hub.Clients.Client(connectionId);
+        var method = "";
+        try
+        {
+            await foreach (var message in connection.Outbox.ReadAllAsync(aborted).ConfigureAwait(false))
+            {
+                method = message.Method;
+                using var timeout = new CancellationTokenSource(SendTimeout, timeProvider);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(aborted, timeout.Token);
+                await client.SendAsync(message.Method, message.Payload, linked.Token).ConfigureAwait(false);
+                timeout.Token.ThrowIfCancellationRequested(); // SignalR は、取り消した送信を例外にせず、終わったことにして返すことがある
+            }
+        }
+        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+        {
+            // つながりが切れた。残りは送らない（つなぎ直したら、最新の様子を受け取る）
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogSendFailed(logger, exception, method);
+            connection.Context.Abort();
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "画面へ様子（{Method}）を送れなかったので、その画面とのつながりを切ります。画面は、つなぎ直したときに最新を受け取ります。")]
+    private static partial void LogSendFailed(ILogger logger, Exception exception, string method);
 }

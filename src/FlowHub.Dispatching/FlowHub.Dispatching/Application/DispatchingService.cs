@@ -61,6 +61,8 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     private readonly ApproachCoordinator _approaches;
 
     /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
+    private readonly TimeProvider _timeProvider;
+
     public DispatchingService(ITrafficService traffic, IMapStore mapStore, IEventPublisher publisher, TimeProvider timeProvider, ITransportNumberStore? transportNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(traffic);
@@ -69,6 +71,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         ArgumentNullException.ThrowIfNull(timeProvider);
         _traffic = traffic;
         _mapStore = mapStore;
+        _timeProvider = timeProvider;
         _transportNumbers = transportNumbers ?? new InMemoryTransportNumberStore();
         _queue = new TransportQueue(_transportNumbers.NextTransportNumber());
         _transferTimers = new TransferOverdueTimers(timeProvider);
@@ -167,13 +170,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// 搬送の一覧（待ち行列にあるものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す（画面に出すため）。
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
-    public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting));
+    public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting, transport => _queue.IsCrowded(transport)));
 
     /// <inheritdoc />
     public bool HasTransportWith(string endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        return Run(() => DispatchingListings.AnyWith(DispatchingListings.Transports(_agvs, _queue.Waiting), endpoint));
+        return Run(() => DispatchingListings.AnyWith(DispatchingListings.Transports(_agvs, _queue.Waiting, transport => _queue.IsCrowded(transport)), endpoint));
     }
 
     /// <summary>
@@ -237,7 +240,8 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     private IReadOnlyList<Transport> Enqueue(IReadOnlyList<TransportRequest> requests)
     {
         _transportNumbers.SaveNextTransportNumber(_queue.NextId + requests.Count);
-        return [.. requests.Select(_queue.Add)];
+        var requestedAt = _timeProvider.GetUtcNow();
+        return [.. requests.Select(request => _queue.Add(request, requestedAt))];
     }
 
     /// <summary>
@@ -1005,6 +1009,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             var agv = assignment.Transport.AssignedAgv!;
             var to = assignment.Transport.Id;
             var requester = assignment.Transport.Request.Requester;
+            var requestedAt = assignment.Transport.RequestedAt;
             Agv(agv).Assign(assignment.Transport, assignment.Released);
             // 寄せていた AGV なら、寄せは終わり（行き先は、このあと搬送が決め直すので、止めない）
             await _approaches.EndForAgvAsync(agv, ApproachEndReason.TakenByTransport, stop: false, cancellationToken).ConfigureAwait(false);
@@ -1022,7 +1027,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             // 割り当てたことを、頼んだ側へ知らせる（このあとの、受け渡しの許可などの知らせより先に）
-            await PublishAsync(CorrelationIds.Of("transport", to), m => new TransportAssigned(m, to, requester, agv), cancellationToken).ConfigureAwait(false);
+            await PublishAsync(CorrelationIds.Of("transport", to), m => new TransportAssigned(m, to, requester, agv, requestedAt), cancellationToken).ConfigureAwait(false);
 
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken, firstMoveForTransport: movesFirst).ConfigureAwait(false);
         }

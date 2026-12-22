@@ -69,6 +69,20 @@ public class EvacuationTests
     }
 
     [Fact]
+    public void ほかのAGVがこれから出ていく待機パネルは使わない()
+    {
+        // M の東の Y から、待機パネル P1 へ入れる。P1 にいる AG0003 は、Y を通って Z へ出ていく。
+        // 出ていくのを待って P1 へ入るほうが、西の遠い P2 へ行くより早く着くが、P1 は空いているとはみなさない
+        var map = new PlanningMap(
+            [Normal("N"), Normal("M"), Normal("S"), Normal("Y"), Normal("Z"), Standby("P1"), Standby("P2")],
+            [Edge("N", "M", 180), Edge("M", "S", 180), Edge("M", "Y", 90), Edge("Y", "Z", 0), Edge("Y", "P1", 180), Edge("M", "P2", 270, distance: 20000)]);
+
+        var result = Plan(map, Mover("AG0003", "P1", 180, goal: "Z"), Mover("AG0001", "N", 180, goal: "S"), Idle("AG0002", "M", 90));
+
+        Assert.Equal("P2", ((MoveAction)PlanOf(result, "AG0002").Actions[^1].Action).To);
+    }
+
+    [Fact]
     public void ほかのAGVの行き先の待機パネルは使わない()
     {
         // AG0003 が P1 へ向かう。AG0002 は P2 へどく

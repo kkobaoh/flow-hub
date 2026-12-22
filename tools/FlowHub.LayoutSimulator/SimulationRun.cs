@@ -47,10 +47,11 @@ internal static class SimulationRun
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public static Task<RunOutcome> RunAsync(Scenario scenario, ILoggerFactory loggers, CancellationToken cancellationToken) =>
-        RunAsync(scenario, loggers, new ErrorWatch(), cancellationToken);
+        RunAsync(scenario, loggers, new ErrorWatch(), growth: null, cancellationToken);
 
     /// <param name="watch">システムが出したエラーのログの見張り。エラーのログが出たら、流すのをやめる。</param>
-    public static async Task<RunOutcome> RunAsync(Scenario scenario, ILoggerFactory loggers, ErrorWatch watch, CancellationToken cancellationToken)
+    /// <param name="growth">長時間の負荷試験で、増え方を測る（しないなら null）。</param>
+    public static async Task<RunOutcome> RunAsync(Scenario scenario, ILoggerFactory loggers, ErrorWatch watch, GrowthWatch? growth, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(loggers);
@@ -72,12 +73,13 @@ internal static class SimulationRun
 
             var settings = new FlowHubSettings(
                 new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory },
-                new TrafficPlanningOptions(),
+                scenario.ImprovePlans ? new TrafficPlanningOptions() : new TrafficPlanningOptions { ImprovementBudget = TimeSpan.Zero },
                 new AgvEndpointOptions(),
-                new SimulatorOptions(),
+                new SimulatorOptions { SpreadReplenishment = scenario.SpreadReplenishment },
                 InitialDataPath: initialData,
                 StartOnLaunch: true,
-                HasSetupPassword: true); // 画面は使わないが、起動の確かめを通すため
+                HasSetupPassword: true, // 画面は使わないが、起動の確かめを通すため
+                HistoryRetentionDays: scenario.HistoryRetentionDays);
             // 数え上げの購読は、起動の口で登録しておき、処理は数え上げの入れ物を作ってからつなぐ（登録は起動のときだけ。2026-12-21）
             var completed = new EventTap<TransportCompleted>();
             var canceled = new EventTap<TransportCanceled>();
@@ -99,7 +101,11 @@ internal static class SimulationRun
             var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
             var metrics = new RunMetrics(Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes));
-            completed.On(e => metrics.Completed(e.Transport, clock.GetUtcNow()));
+            completed.On(e =>
+            {
+                metrics.Completed(e.Transport, clock.GetUtcNow());
+                growth?.Stall.Delivered(clock.GetUtcNow() - Start);
+            });
             canceled.On(e => metrics.Canceled(e.Transport, clock.GetUtcNow()));
             waitCycles.On(_ => metrics.WaitCycleDetected(clock.GetUtcNow()));
             escaped.On(_ => metrics.Escaped(clock.GetUtcNow()));
@@ -128,6 +134,7 @@ internal static class SimulationRun
             }
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
             var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
+            var nextObservation = Start;
             while (true)
             {
                 await SettleAsync(system, agvs, demand, works, clock, cancellationToken).ConfigureAwait(false);
@@ -136,7 +143,18 @@ internal static class SimulationRun
                     return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, failure.Reason);
                 }
 
-                metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels, countsWorks: works is not null));
+                growth?.Observe(clock.GetUtcNow() - Start, directory);
+                // 数字を集めるのは、全部の装置と AGV の様子を読むので重い。負荷試験では、仮の1分に1回だけにする（時間の割合は、1分の粗さになる）
+                if (growth is null || clock.GetUtcNow() >= nextObservation || clock.GetUtcNow() >= end)
+                {
+                    metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels, countsWorks: works is not null));
+                    nextObservation = clock.GetUtcNow() + TimeSpan.FromMinutes(1);
+                    growth?.Stall.Observe(clock.GetUtcNow() - Start, system.Dispatching.ListTransports().Count, [.. system.Traffic.ListAgvs().Where(view => placed.Contains(view.Id))]);
+                    if (growth?.Stall.Result is Stalled stalled)
+                    {
+                        return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, stalled.Reason);
+                    }
+                }
 
                 if (clock.GetUtcNow() >= end)
                 {

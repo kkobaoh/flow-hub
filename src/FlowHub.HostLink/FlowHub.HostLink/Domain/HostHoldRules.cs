@@ -72,13 +72,13 @@ internal static class HostHoldRules
     }
 
     /// <summary>
-    /// 待たせている頼みのうち、これから（今より後に）期限が来る、一番早い時刻（なければ null）。この時刻に、待たせている頼みを見直す。
-    /// もう期限を過ぎたのに待たせたままの頼み（配車へ頼めなかった）の期限は、数えない（その頼みは、次の見直しでやり直す。
+    /// 待たせている頼みのうち、最後に見直した時刻より後に期限が来る、一番早い時刻（なければ null）。この時刻に、待たせている頼みを見直す。
+    /// 期限を過ぎてから見直したのに待たせたままの頼み（配車へ頼めなかった）の期限は、数えない（その頼みは、次の見直しでやり直す。
     /// 過ぎた時刻にタイマーを掛け直し続けないため）。
     /// </summary>
-    /// <param name="now">今の時刻。</param>
+    /// <param name="reviewedAt">待たせている頼みを、最後に見直した時刻。</param>
     /// <exception cref="ArgumentOutOfRangeException">期限が 0 以下のとき。</exception>
-    public static DateTimeOffset? NextDeadline(IEnumerable<HostCommand> held, TimeSpan holdLimit, DateTimeOffset now)
+    public static DateTimeOffset? NextDeadline(IEnumerable<HostCommand> held, TimeSpan holdLimit, DateTimeOffset reviewedAt)
     {
         ArgumentNullException.ThrowIfNull(held);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(holdLimit, TimeSpan.Zero);
@@ -86,7 +86,7 @@ internal static class HostHoldRules
         foreach (var command in held)
         {
             var deadline = command.AcceptedAt + holdLimit;
-            if (deadline > now && (next is not { } earliest || deadline < earliest))
+            if (deadline > reviewedAt && (next is not { } earliest || deadline < earliest))
             {
                 next = deadline;
             }

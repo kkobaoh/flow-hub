@@ -181,6 +181,24 @@ public class AgvOperationTests
     }
 
     [Fact]
+    public void 塞がれていて待機パネルへ退く途中で順番を待っていれば区間のパネルの相手を待っている()
+    {
+        var reservations = new PanelReservations();
+        var agv1 = Resetting(Agv1, reservations);
+        agv1.Travel.OnCommandRequest(NoneReceived);
+        agv1.Travel.OnPositionResetCompleted(1);
+        agv1.Destination = new PanelId("S");
+        agv1.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+        var agv3 = new AgvSerialNumber("AG0003");
+        Assert.True(reservations.TryReserve(agv3, [new PanelId("P")]).Succeeded);
+        agv1.Travel.SetRouteAndDispatch([new TravelSection([new ForwardCommand(800, new PanelId("P"))], [new PanelId("T"), new PanelId("P")], new Pose("P", 0))]);
+
+        var graph = WaitGraphs.Of([agv1], reservations, gate: null);
+
+        Assert.Equal([agv3], graph[Agv1]);
+    }
+
+    [Fact]
     public void 塞いでいる相手は塞がれていて行けないときだけ持つ()
     {
         var agv = Idle(Agv1);

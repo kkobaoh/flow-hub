@@ -255,13 +255,17 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         var agvs = string.Join("、", integrationEvent.Agvs);
-        Log(logger, agvs, m.EventId, m.CorrelationId, m.CausationId);
+        var gaveUp = string.Join("、", integrationEvent.GaveUp);
+        Log(logger, agvs, gaveUp, m.EventId, m.CorrelationId, m.CausationId);
+        var why = integrationEvent.GaveUp.Count == 0
+            ? "空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません"
+            : $"{gaveUp} は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません（ほかに逃がせる AGV もありません）";
         return notices.PostAsync(
             "待ちの輪を解けません",
-            $"{agvs} が互いを待って動けませんが、空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません。人の操作が要ります。決まった時間ごとに、立て直しと逃がすことを試し直します。",
+            $"{agvs} が互いを待って動けませんが、{why}。人の操作が要ります（どれかの行き先を変える、搬送を取りやめるなど）。決まった時間ごとに、計画の立て直しは試し直します。",
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
-    private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
+    [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。上限まで逃がした AGV：{GaveUp}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agvs, string gaveUp, Guid eventId, string correlationId, Guid? causationId);
 }

@@ -628,111 +628,11 @@ public enum LoaderEntryResult
     LoaderNotHandlingWorks,
 }
 
-/// <summary>ワークの記録の窓口（入庫と指定。運ぶのは、ワークの搬送計画）。</summary>
-public interface IWorkLedger
-{
-    /// <summary>ワークの記録（ID の順）。</summary>
-    IReadOnlyList<WorkRecord> Works();
-
-    /// <summary>ローダーの「入庫した」を受ける。</summary>
-    Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「上位からの搬送の頼み」）。
-    /// 形は装置の出す形、所在は装置の上（加工の段階は知らないので、加工中のまま持つ）、入庫のもとはその装置。
-    /// </summary>
-    Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 上位が「このローダーの上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
-    /// ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作るが、仮の ID は付けず、置ける数は見ず、超えても知らせない。
-    /// </summary>
-    Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>入庫したワークに、レシピ・サイズ・優先度を指定する（レシピは写して持つ）。</summary>
-    Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 入庫したワークに、上位システムの側から、レシピ・サイズ・優先度を指定する（確かめは <see cref="DesignateAsync"/> と同じ。
-    /// 入庫の指定をするもとが「画面」の現場では、断る：<see cref="DesignationResult.DesignatedOnScreen"/>）。
-    /// 上位システムの代わりに指定するとき（上位システムとつながっていないあいだの画面）も、この口を使う。だれの代わりかを決めるのは、呼ぶ側。
-    /// </summary>
-    Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// まだ運び始めていないワーク（入庫したローダーの上で、最初の工程へ運ぶのを待っていて、運ぶ先の知らせをまだ予約していない）の指定を取り消し、
-    /// 指定を待っているに戻す。
-    /// </summary>
-    Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>
-    Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken);
-
-    /// <summary>仮の ID を、本当の ID に直す。</summary>
-    Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken);
-
-    /// <summary>人が取り除いたワークを、記録から外す。</summary>
-    Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>ローダーの「取り出された」を受ける（取り出したワークの ID が添えられて届く）。ワークを記録から外す（システムの外へ出た）。</summary>
-    Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 異常のワーク（所在不明、AGV の中、装置の上で要確認）の所在と、終わった工程の数を、人が直す（形は所在に合わせる。予約は解き、レシピの続きから運ぶ）。
-    /// </summary>
-    /// <param name="location">ローダーの上（<see cref="OnLoader"/>）か、装置の上で加工中・加工が終わった（<see cref="OnDevice"/>）。</param>
-    /// <exception cref="ArgumentException">ほかの所在（要確認、AGV の中、所在不明）を渡したとき。</exception>
-    Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 異常のワーク（所在不明、AGV の中、装置の上で要確認）の所在だけを、人が直す（上位の頼みで運ぶワーク。レシピを持たないので、進み具合は見ず、変えない）。
-    /// 所在は、ローダーの上か、装置の上で加工中にする（加工の段階は知らないので、上位の頼みで降ろしたときと同じ）。形は、次に運ぶときの搬送元の形
-    /// （装置は出す形、ローダーは入庫する形）に合わせ、予約は解く。所在が変わったことは <see cref="WorkLocationChanged"/> で知らせる（上位への報告のもと）。
-    /// </summary>
-    /// <param name="place">今あるところ（ローダーか装置）。</param>
-    /// <returns>
-    /// <see cref="LocationCorrectionResult.Corrected"/>、<see cref="LocationCorrectionResult.WorkNotFound"/>、<see cref="LocationCorrectionResult.NotAbnormal"/>、
-    /// <see cref="LocationCorrectionResult.PlaceNotConfigured"/> のどれか。
-    /// </returns>
-    Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken);
-
-    /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
-    IReadOnlyList<AcceptanceSignal> Acceptances();
-
-    /// <summary>
-    /// まだ使っていない「受け入れできる」の知らせを、すべて捨てる（ワークの搬送のモードを変えて再起動したとき。docs/domain/host-link.md「モードを変えたとき」）。
-    /// ワークの記録（所在、レシピ、終わった工程の数など）は変えない。
-    /// </summary>
-    /// <returns>捨てた知らせの数（なければ 0）。</returns>
-    Task<int> ForgetAcceptancesAsync(CancellationToken cancellationToken);
-
-    /// <summary>装置の「受け入れできる」を受ける（知らせ1回で1個）。</summary>
-    Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
-
-    /// <summary>ローダーの「出庫を受け入れできる」を受ける（知らせ1回で1個）。</summary>
-    Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
-
-    /// <summary>装置の「加工が終わった」を受ける（加工のリクエストで渡したワークの ID が添えられて届く）。ワークの形は、装置の出す形になる。</summary>
-    Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>予約した知らせ（DB に残さない。再起動したら、知らせはまだ使っていないに戻る）。</summary>
-    IReadOnlyList<WorkReservation> Reservations();
-
-    /// <summary>
-    /// 搬送を頼む前に、運ぶ先の知らせをワークのために予約する（ワークは運ぶ予定になり、ほかのワークはその知らせを使えない）。
-    /// ワークは、変わらない内部の番号で指す（選んだあとに ID を直されても、同じワークを指す）。
-    /// </summary>
-    Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken);
-
-    /// <summary>予約を解く（搬送を頼めなかった、割り当て前に取りやめた）。予約がなければ何もしない。ワークは、変わらない内部の番号で指す。</summary>
-    Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// 記録から外したワーク（取り出された、人が取り除いた）の、外したときの ID（変わらない内部の番号ごと）。新しいほうから決めた件数まで、メモリーにだけ持つ
-    /// （搬送の途中で外したワークを、搬送の一覧に外したときの ID で出すため。再起動の前の搬送は残らないので、再起動したら忘れる）。
-    /// </summary>
-    IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks();
-}
+/// <summary>
+/// ワークの記録の窓口。役割ごとの口をまとめたもので、作る側と組み立てだけが使う。使う側は、要る口だけを受け取る
+/// （運ぶのは、ワークの搬送計画）。
+/// </summary>
+public interface IWorkLedger : IWorkRecords, IWorkSignals, IWorkDesignationDesk, IWorkRecordDesk, IWorkReservations;
 
 /// <summary>ワークを画面や知らせに出すときの名前。</summary>
 public static class WorkDisplayNames

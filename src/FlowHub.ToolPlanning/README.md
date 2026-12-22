@@ -15,11 +15,11 @@ flowchart LR
 
     subgraph planning["FlowHub.ToolPlanning"]
         Contracts["FlowHub.ToolPlanning.Contracts<br/>TransportDescription、TransportPurpose、<br/>TransportMethod、TransportPlate、PlanningDecided"]
-        Service["Application<br/>ToolPlanningService、ToolPlanningSubscriptions"]
-        Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
+        Service["Application<br/>ToolPlanningService、ToolPlanningSubscriptions、<br/>PlateTransportPlanning、CarriedTransportPlanning、<br/>RequestCleanup、TransportRequests"]
+        Domain["Domain<br/>ConsumableNeeds、TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
     end
 
-    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
+    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesLayout、IConsumablesStock、<br/>IConsumableRecordDesk、IPlateTransports<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
     Dispatching["FlowHub.Dispatching.Contracts<br/>IDispatchingService<br/>（搬送を頼む・取りやめる、距離、運転状態）"]
     Equipment["FlowHub.Equipment.Contracts<br/>（シリアルナンバー）"]
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
@@ -87,12 +87,12 @@ flowchart LR
 - 順番は、搬送の優先度（装置ごとの優先度。異常の復旧と取りやめの後始末は一番先）、次に必要時刻で決めます（基本の原則6）。
 - ステーションが ID を返した届ける要求は、判断のやり直しで出し直しません（同じ不足でステーションへ何度も頼まないため。基本の原則3）。要らなくなったときだけ取りやめます。
 - システムの運転状態が停止のあいだは、判断をやり直しません（スタートしたらやり直します）。運転状態は、`ReplanCoreAsync` の最初に、ロックの中で確かめます（出庫の指示・手入力・指名・指名の取り消し・取りやめの後始末から呼ばれても、同じく止まります）。
-- 1回の判断（`ReplanCoreAsync`）は、次の順です。
-  1. 割り当て前の要求を取りやめて予約を解く（届ける要求は残す）。まるごと要らなくなった要求を取りやめる。
-  2. 積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーションだけ。そのうち、積んでいるものをいちばん多く出したステーションへ返す（同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近い候補。`StationChooser.ReturnCarriedTo`）。そうしたステーションがなければ（1種類でも）、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう。扱うステーションはあるが行けないときは `ReturnStationUnreachable`（2026-12-10）。
-  3. 装置ごとに不足と回収を聞く。詰まりと、返す先へ行けないもの（`ReturnStationUnreachable`）、回収するものの種類を扱うステーションがないもの（`NoStationForKind`。2026-12-10）を知らせてもらう。
-  4. 回収の往復を組み立てて、すぐ頼む。届ける往復を組み立てて、ステーションに出す ID を頼む列に入れる。足りないぶんは補充を頼む。
-  5. プレート：設定が変わった搬送を取りやめる、できたプレートの届け先を決め直す、プレートを頼む、届ける搬送を頼む、回収する搬送を頼む。プレートを頼む前に、「確かめてください」の置き場所（消耗品の管理の `PlatePlacesAwaitingCheck`。プレートが所在不明になった）には頼まず、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせてもらう（人が装置の画面で解くまで。2026-12-11。RX-21）。
+- 1回の判断（`ReplanCoreAsync`）は、次の順です。どの段も、様子を写す（聞く）→ Domain で決める → 実行する（予約して頼む、知らせる）の順に進めます。
+  1. （`RequestCleanup`）割り当て前の要求を取りやめて予約を解く（届ける要求は残す）。まるごと要らなくなった要求を取りやめる。
+  2. （`CarriedTransportPlanning`）積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーションだけ。そのうち、積んでいるものをいちばん多く出したステーションへ返す（同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近い候補。`StationChooser.ReturnCarriedTo`）。そうしたステーションがなければ（1種類でも）、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう。扱うステーションはあるが行けないときは `ReturnStationUnreachable`（2026-12-10）。
+  3. （`PlanConsumablesAsync`、`ConsumableNeeds`）装置ごとの様子を1回で写し、不足と回収と返す先を決める。詰まりと、返す先へ行けないもの（`ReturnStationUnreachable`）、回収するものの種類を扱うステーションがないもの（`NoStationForKind`。2026-12-10）を知らせてもらう。
+  4. （`PlanConsumablesAsync`、`TripPlanner`）回収の往復を組み立てる（頼むのは、判断の終わりにプレートの搬送とまとめて1回で）。届ける往復を組み立てて、ステーションに出す ID を頼む列に入れる。足りないぶんは補充を頼む。
+  5. （`PlateTransportPlanning`）プレート：設定が変わった搬送を取りやめる、できたプレートの届け先を決め直す、プレートを頼む、届ける搬送を頼む、回収する搬送を頼む。プレートを頼む前に、「確かめてください」の置き場所（消耗品の管理の `PlatePlacesAwaitingCheck`。プレートが所在不明になった）には頼まず、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせてもらう（人が装置の画面で解くまで。2026-12-11。RX-21）。
   6. ロックを外してから、ためた通信を送り、ステーションに出す ID を頼む。返ったらロックを取り直し、返った ID に予約を付けて搬送を頼む。
 
 ## ドメインモデル
@@ -135,6 +135,9 @@ classDiagram
         DeviceRecovery 回収するもの
         StationChoice 返す先と選んだわけ
         優先度と判断した時刻
+    }
+    class ConsumableNeeds {
+        <<判断：不足、回収と返す先、詰まり、聞く距離>>
     }
     class TripPlanner {
         <<判断：往復のまとめ方と在庫の割り振り>>
@@ -181,6 +184,10 @@ classDiagram
     TripBook "1" *-- "*" Trip : 搬送の番号ごと
     TripBook "1" *-- "*" CarriedTrip
     TripBook "1" *-- "*" PlateRecoveryTrip
+    ConsumableNeeds ..> Shortage : 返す
+    ConsumableNeeds ..> Recovery : 返す
+    ConsumableNeeds ..> StationChooser
+    ConsumableNeeds ..> NeedClock
     TripPlanner ..> Shortage
     TripPlanner ..> Recovery
     TripPlanner ..> StationChooser
@@ -195,8 +202,8 @@ classDiagram
     TransportDescription --> TransportMethod
 ```
 
-- 判断（往復のまとめ方、ステーションの選び方、積んだままのものの行き先、プレートの届け先と回収の返す先と待つわけ、割り当て済みの要求を取りやめるか、優先度、並べる順）は Domain の副作用のない関数です。距離や在庫は、引数か関数で受け取ります（距離は `ToolPlanningService` が配車に聞いてから渡します）。
-- 選んだわけ（`Trip.Reason`、`StationChoice.Reason`）は Domain の関数が文で返し、`ToolPlanningService` が `PlanningDecided` で公開します（ログに出すだけ。基本の原則5）。
+- 判断（往復のまとめ方、ステーションの選び方、積んだままのものの行き先、プレートの届け先と回収の返す先と待つわけ、割り当て済みの要求を取りやめるか、優先度、並べる順）は Domain の副作用のない関数です。距離や在庫は、引数か関数で受け取ります（距離は、Application が配車に聞いてから渡します。消耗品の不足と回収で聞く組は、`ConsumableNeeds` が先に挙げます）。
+- 選んだわけ（`Trip.Reason`、`StationChoice.Reason`）は Domain の関数が文で返し、`TransportRequests` が `PlanningDecided` で公開します（ログに出すだけ。基本の原則5）。
 - プレートを届ける搬送は、`TripBook` には搬送の番号と頼んだプレートの番号（`PlateRequestId`）だけを持ちます。中身は消耗品の管理の `PlateRequestRecord` です。
 
 ## オブジェクト
@@ -245,7 +252,17 @@ classDiagram
 
 ### Application（`FlowHub.ToolPlanning/Application`）
 
-入り口は `ToolPlanningService`（1,075 行）の1つだけです。
+入り口は `ToolPlanningService` の1つだけです。ロック、購読、段取り（どの順に判断するか）を持ち、中身は次のクラスに任せます（2026-12-22 に分けた。どれも、入り口のロックの中で呼ばれ、自分ではロックを取りません）。
+
+| クラス | 受け持ち |
+|---|---|
+| `PlateTransportPlanning` | プレートの搬送の計画：設定が変わった搬送の取りやめ、届け先の決め直し、ステーションへの頼み、届ける・回収する搬送の頼みを作る、積んだまま止まったプレートの行き先 |
+| `CarriedTransportPlanning` | 積んだまま止まった AGV の消耗品の行き先（届けるか、ステーションへ返すか） |
+| `RequestCleanup` | 出した要求の取りやめ：割り当て前のもの、要らなくなったもの、人が変える消耗品の入ったもの |
+| `TransportRequests` | 配車に頼む・取りやめる（予約してから頼み、頼めなければ予約を戻す）、台帳に覚える、選んだわけを残す |
+| `DistanceCache` | 1回の判断のあいだの、経路の距離の覚え（まとめて聞く） |
+
+`ToolPlanningService` の入り口は、次のとおりです。
 
 | 入り口 | 呼ぶ人 | すること |
 |---|---|---|
@@ -264,6 +281,7 @@ classDiagram
 
 | 型 | 受け持ち |
 |---|---|
+| `ConsumableNeeds`、`RecoveryPlan` | 1回で写した様子から、不足、回収と返す先（行けない・扱うステーションがないものは分けて挙げる）、詰まり、装置の空きを決める。要る距離の組も挙げる（2026-12-22 に Application から出した） |
 | `TripPlanner`（`PlanDeliveries`、`PlanRecoveries`、`TripReason`）、`StockPool` | 不足と回収から、1往復ぶんずつの要求を組み立てる。同じ装置・ステーション・消耗品の種類ごとに、キャリアに入る個数で分ける |
 | `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnCarriedTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものは、候補のうちいちばん多く出したステーションへ（`ReturnCarriedTo`） |
 | `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
@@ -296,7 +314,7 @@ classDiagram
 - ステーションに出す ID を頼むのは、ロックを外してからです。頼んでいる途中の往復（`_pendingPicks`）のぶんは、次の判断で在庫と空きから引いて数え、同じ不足に二重に頼みません。返ったらロックを取り直し、消耗品の管理が確かめ直してから予約を付けます。失敗したら、頼んでいる途中の往復を忘れて、次の判断でまた頼みます。
 - `DescribeTransports` は、記録を写してからロックを外し、そのあとで消耗品の管理に品種を聞きます。
 - 回収とプレートの搬送は、頼み（`PlannedRequest`）を集めて、判断の終わりにまとめて1回で頼みます（配車は、頼まれるたびに全台の割り当てをやり直すため）。届ける往復は、ステーションが答えたものから1件ずつ頼みます（2026-12-21 にユーザーが決定。R17）。
-- 往復の要求（`RequestAsync`）は、消耗品を予約してから配車に頼みます。配車に頼めなかったら（例外）、束の全部の予約を戻して（`ReleaseReservations`）から、例外をそのまま返します（2026-12-17。ワークの搬送計画と同じ。次の判断で、また頼む）。配車は、受け付けたあとの割り当ての失敗では例外を返さないので、戻すのは受け付けられなかったときだけです。
+- 往復の要求（`TransportRequests.RequestAsync`）は、消耗品を予約してから配車に頼みます。配車に頼めなかったら（例外）、束の全部の予約を戻して（`ReleaseReservations`）から、例外をそのまま返します（2026-12-17。ワークの搬送計画と同じ。次の判断で、また頼む）。配車は、受け付けたあとの割り当ての失敗では例外を返さないので、戻すのは受け付けられなかったときだけです。
   - 予約そのものを残せなかったときも、同じく、その往復の予約を戻してから例外を返します（ステーションに出す ID を頼んだときに付けた予約も戻る。2026-12-21。推奨で決定。覆せます）。
 
 ## 再起動
@@ -309,13 +327,13 @@ classDiagram
 
 `tests/FlowHub.ToolPlanning.Tests` にあります。
 
-- 搬送計画には、本物の消耗品の管理を `Interceptor`（テストの道具。.NET 標準の `DispatchProxy`）で包んで渡します。差し替えなければ本物と同じに動き、決めた口だけを失敗させたり、違う答えを返させたりできます（口の多い `IConsumablesPlanning` を、手で全部写さずに済む。R3。2026-12-21）。
+- 搬送計画には、本物の消耗品の管理を `Interceptor`（テストの道具。.NET 標準の `DispatchProxy`）で包んで渡します。差し替えなければ本物と同じに動き、決めた口だけを失敗させたり、違う答えを返させたりできます（口を手で全部写さずに済む。R3。2026-12-21）。包むのは、在庫と予約の口（`Intercept`）とプレートの口（`InterceptPlates`）です。
 
 ```
 dotnet test --project tests/FlowHub.ToolPlanning.Tests
 ```
 
-- Domain の関数（I/O なし）：`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）、`PlatePlannerTests`（`PlatePlanner`）、`UnneededRequestsTests`（`UnneededRequests`）
+- Domain の関数（I/O なし）：`ConsumableNeedsTests`（`ConsumableNeeds`）、`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）、`PlatePlannerTests`（`PlatePlanner`）、`UnneededRequestsTests`（`UnneededRequests`）
 - 窓口：`ToolPlanningServiceTests`（判断のやり直し、届ける・回収する、出す ID、ロック）、`ToolPlanningCancelTests`（取りやめと積んだままのもの）、`ToolPlanningPlateRequestTests`（プレート）、`ToolPlanningStationChoiceTests`（ステーションの選び方）、`ToolPlanningSubscriptionsTests`（購読）
 - 窓口のテストは、本物の `ConsumablesService`（DB なし）と、偽物の配車（`FakeDispatching`）・ステーション（`NoStations`）・上位システム（`RecordingReplenishment`）を組み合わせて流します。偽物は `TestDoubles.cs` にあります。
 - 時刻は 公式の `FakeTimeProvider` で進めます。

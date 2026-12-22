@@ -4,7 +4,7 @@
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
-- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。搬送計画と同じ「頼み手」の層）にあります。消耗品の管理は、消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベントのために使います。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkLedger`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
+- 参照してよい相手は、[docs/architecture.md](../../docs/architecture.md) の依存の図（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。搬送計画と同じ「頼み手」の層）にあります。消耗品の管理は、消耗品のスタンダードの入れ物の記録 `IContainerLedger` とイベントのために使います。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。セルとしての窓口が使うのは、ワークの管理（`IWorkRecords`・`IWorkDesignationDesk`・`IWorkSettings` とイベント）、受け渡す相手（シリアルナンバーの型、受け渡しの相手の名前）、配車（イベントだけ）、交通整理（イベントと `IAgvDirectory`）、BuildingBlocks です（配車の窓口とマップは使いません）。
 - 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」と「インテグレーテッドで上位と通信する（1台の装置として）」（確認の前に仮に決めていたもの＝もと確認待ち C12・C13 は、2026-12-17 に推奨で決定として、同じ文書の「確認待ちから推奨で決定したもの」へ移した）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
@@ -33,7 +33,7 @@ flowchart LR
         Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
     end
 
-    Works["FlowHub.Works.Contracts<br/>（IWorkLedger：所在を読む、記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
+    Works["FlowHub.Works.Contracts<br/>（IWorkRecords：所在を読む。<br/>IWorkRecordDesk：記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
     Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentDirectory：受け渡しパネル）"]
     Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：搬送を頼む、取りやめる。<br/>IAgvApproaches：空の AGV を寄せておく頼み）"]
     Traffic["FlowHub.Traffic.Contracts<br/>（IAgvDirectory：AGV の一覧を読む）"]
@@ -156,7 +156,7 @@ flowchart LR
   - **起動したら（`LoadAsync`）、間隔を待たずに、すぐ1回送ります**（2026-12-16）。残っている報告があればそれを送り（届けば、確かめは送らない）、なければ確かめを1回送ります。届かなければ、すぐ「切れている」にします。
   - 届いているかは `HostReach`（Contracts。まだわからない `Unconfirmed`、届いている `Reachable`、切れている `Unreachable`）で持ちます。起動してから最初の結果が出るまでは `Unconfirmed` です。次の様子と知らせること（`HostReachNotice`：`None`・`Lost`・`Restored`）は、Domain の `HostReachRules.After` が決めます（起動してから初めて届いたときは知らせない、初めて届かなかったときは「切れた」と知らせる）。窓口（`HostWorkLinkService.Reach`、`HostCellLinkService.Reach`）は、帳面の様子をそのまま見せます。
 - 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した2つ（搬送元が登録にない、キャリアの種類を決めていない）です。
-- 知らない ID のワークは、添えた搬送元がローダーなら、ワークの管理の「入庫した」と同じ記録を、**置ける数を見ない入り口**（`IWorkLedger.ReportFoundOnLoaderAsync`。置ける数を超えても知らせない。運ぶものと置く場所は上位が決めるため。2026-12-15 に決定）で、装置なら、上位が知らせた装置の上のワークの記録（`IWorkLedger.ReportFoundOnDeviceAsync`。形は装置の出す形、入庫のもとはその装置）を作ってから運びます（2026-12-14）。
+- 知らない ID のワークは、添えた搬送元がローダーなら、ワークの管理の「入庫した」と同じ記録を、**置ける数を見ない入り口**（`IWorkRecordDesk.ReportFoundOnLoaderAsync`。置ける数を超えても知らせない。運ぶものと置く場所は上位が決めるため。2026-12-15 に決定）で、装置なら、上位が知らせた装置の上のワークの記録（`IWorkRecordDesk.ReportFoundOnDeviceAsync`。形は装置の出す形、入庫のもとはその装置）を作ってから運びます（2026-12-14）。
 - 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、答えを返す前に、その場で「取りやめた」と報告します。配車も取りやめをイベントで知らせてきますが（割り当て前は `TransportCanceledBeforeAssignment`、あとは `TransportCanceled`）、もう終わりにしてあるので、報告は重なりません。画面からの取りやめは、このイベントで報告します。
 - 「AGV を割り当てた」は、配車の `TransportAssigned` で報告します。まだ積んでいない頼み（受けた、待っている）だけを進めます（`HostCommand.AssignAgv`）。急ぎの搬送への付け替えで AGV を外された搬送は、何も報告しません（進み具合は「AGV を割り当てた」のまま。割り当て直されても、報告を重ねません）。
 - AGV の警報（異常になった `AgvFaulted`、緊急停止中になった `AgvStopped`、通信が切れているおそれ `AgvContactLost`）は、起きたときに1回、警報として報告します（上位の頼みの搬送に関わっていない AGV も）。消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は報告せず、購読もしません。今の様子は、AGV の一覧の問い合わせ（`IHostWorkLink.Agvs`）で答えます。

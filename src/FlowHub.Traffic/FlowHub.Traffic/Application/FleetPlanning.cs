@@ -98,12 +98,14 @@ internal sealed class FleetPlanning(
             }
 
             var travel = entry.Travel;
-            IReadOnlyList<TravelSection> sections = plan.Status == PlanStatus.Planned
+            // 塞がれていて行けないままでも、ほかの AGV を塞いでいて退かせるときは、待機パネルまでの動作がある
+            IReadOnlyList<TravelSection> sections = plan.Status is PlanStatus.Planned or PlanStatus.Blocked
                 ? TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions.Skip(travel.CommittedCommands.Count)), specialPanels)
                 : [];
-            if (sections.Count > 0 || travel.RemainingSections.Count > 0)
+            travel.SetRoute(sections);
+            if (plan.Status == PlanStatus.Planned && entry.NeedsRoute && travel.Position!.NodeId == entry.Destination!.Value)
             {
-                travel.SetRoute(sections);
+                entry.Arrive(); // もう行き先にいて、走ることがない（行き先のパネルへ位置リセットした、順番待ちの間に今いるパネルへ頼み直した）
             }
         }
 
@@ -216,6 +218,7 @@ internal sealed class FleetPlanning(
         {
             Due = goal is AgentGoal && entry.NeededBy is { } neededBy ? DueTime.In(neededBy - timeProvider.GetUtcNow()) : DueTime.None,
             KeepOrder = entry.IsManualMoving, // マニュアルの行き先は、改善でも一番先のまま
+            MayYield = EvacuationEnabled && entry.IsSystemControlled, // マニュアルの行き先は、人が動かしているので退かせない
             ForbiddenNodes = entry.CanTravelSpecialTransfer ? new HashSet<string>() : map.SpecialTransferPanels(),
         };
     }

@@ -123,6 +123,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
     public TransportRequest Request { get; } = request;
 
+    /// <summary>頼まれた時刻（待ち行列に入れたとき。割り当てまでの時間を測るもと）。</summary>
+    public DateTimeOffset RequestedAt { get; init; }
+
     public TransportStage Stage { get; private set; } = TransportStage.Waiting;
 
     public AgvSerialNumber? AssignedAgv { get; private set; }

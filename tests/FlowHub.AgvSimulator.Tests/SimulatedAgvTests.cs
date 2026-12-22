@@ -58,32 +58,68 @@ public sealed class SimulatedAgvTests
     }
 
     [Fact]
-    public void 緊急停止を受けたら残りの動作を捨ててエラーを知らせアラームクリアで戻る()
+    public void 緊急停止を受けたらその場で止まりアラームクリアで止まった地点から続きを再開する()
     {
         var agv = AtPanel("A", 0);
         agv.Receive([Motion(1, Forward(500, "B"), Forward(500, "C"))], Start);
         agv.Advance(Start.AddSeconds(1)); // B に着いた
 
-        var stopped = agv.Receive([new EmergencyStopCommand(2)], Start.AddSeconds(1.5));
+        // B から C への途中（1秒のうち 0.25秒）で止まる
+        var stopped = agv.Receive([new EmergencyStopCommand(2)], Start.AddSeconds(1.25));
         Assert.Equal([AgvNotification.Error(AgvErrorKind.ServerRequestedStop)], stopped);
-        Assert.Empty(agv.Advance(Start.AddSeconds(10))); // C へは行かない
+        Assert.Empty(agv.Advance(Start.AddSeconds(10)));
         Assert.Equal("B", agv.Panel);
         Assert.True(agv.Alarm);
+        Assert.Null(agv.NextDue); // 止まっている間は、次に知らせることがない
 
         Assert.Equal([AgvNotification.AlarmCleared(3)], agv.Receive([new AlarmClearCommand(3)], Start.AddSeconds(11)));
         Assert.False(agv.Alarm);
+
+        // 残りの 0.75秒で C に着く
+        Assert.Equal(Start.AddSeconds(11.75), agv.NextDue);
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "C")], agv.Advance(Start.AddSeconds(11.75)));
     }
 
     [Fact]
-    public void アラームの間は動作コマンドとキャリアのコマンドを動かさず警告を残す()
+    public void 止まっている間にまた緊急停止を受けても続きの残りは変わらない()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([Motion(1, Forward(500, "B"))], Start);
+        agv.Receive([new EmergencyStopCommand(2)], Start.AddSeconds(0.25));
+        agv.Receive([new EmergencyStopCommand(3)], Start.AddSeconds(5));
+
+        agv.Receive([new AlarmClearCommand(4)], Start.AddSeconds(10));
+
+        Assert.Equal(Start.AddSeconds(10.75), agv.NextDue);
+    }
+
+    [Fact]
+    public void アラームの間に受けた動作とキャリアのコマンドは持っておきアラームクリアのあとに動かす()
     {
         var agv = AtPanel("A", 0);
         agv.Receive([new EmergencyStopCommand(1)], Start);
 
-        Assert.Empty(agv.Receive([Motion(2, Forward(500, "B")), new RaiseCarrierCommand(3)], Start.AddSeconds(1)));
+        Assert.Equal([AgvNotification.MotionReceived(2)], agv.Receive([Motion(2, Forward(500, "B")), new RaiseCarrierCommand(3)], Start.AddSeconds(1)));
         Assert.Empty(agv.Advance(Start.AddSeconds(10)));
         Assert.Equal("A", agv.Panel);
         Assert.Equal(2, agv.TakeWarnings().Count);
+
+        agv.Receive([new AlarmClearCommand(4)], Start.AddSeconds(20));
+        Assert.Equal([AgvNotification.Moved(2, MoveDirection.Forward, "B"), AgvNotification.CarrierRaised(3)], agv.Advance(Start.AddSeconds(24)));
+    }
+
+    [Fact]
+    public void 止まっている間に位置リセットを受けたら残りの動作を捨ててアラームも解く()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([Motion(1, Forward(500, "B"))], Start);
+        agv.Receive([new EmergencyStopCommand(2)], Start.AddSeconds(0.5));
+
+        Assert.Contains(AgvNotification.PositionResetCompleted(3), agv.Receive([new PositionResetCommand(3, "A", 90)], Start.AddSeconds(5)));
+
+        Assert.False(agv.Alarm);
+        Assert.Empty(agv.Advance(Start.AddSeconds(100)));
+        Assert.Equal(("A", 90), (agv.Panel, agv.Heading));
     }
 
     [Fact]
@@ -139,6 +175,10 @@ public sealed class SimulatedAgvTests
             agv.Advance(Start.AddSeconds(100)));
         Assert.Equal("B", agv.Panel);
         Assert.True(agv.Alarm);
+
+        // 人が直してアラームクリアしたら、続きを走る
+        agv.Receive([new AlarmClearCommand(2)], Start.AddSeconds(200));
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "C")], agv.Advance(Start.AddSeconds(201)));
     }
 
     [Fact]

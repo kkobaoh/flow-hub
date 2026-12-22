@@ -56,7 +56,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private readonly IHostCommandRepository _repository;
     private readonly IHostEquipmentRepository _equipmentRepository;
     private readonly HostReportBook _reports;
-    private readonly IWorkLedger _ledger;
+    private readonly IWorkRecords _works;
+    private readonly IWorkRecordDesk _recordDesk;
     private readonly IWorkSettings _settings;
     private readonly IEquipmentDirectory _equipment;
     private readonly IDispatchingService _dispatching;
@@ -94,6 +95,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>待たせる期限（頼みを受けた時刻から数える。過ぎた頼みは、知らせを待たずに配車へ頼む。コネクテッド）。</summary>
     private readonly TimeSpan _holdLimit;
 
+    /// <summary>待たせている頼みを、最後に見直した時刻（ロックの中で読み書きする）。これより後に来る期限は、まだ見直していない。</summary>
+    private DateTimeOffset _heldReviewedAt = DateTimeOffset.MinValue;
+
     /// <summary>
     /// 先回りと、待たせている頼みの期限を見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる。
     /// 見直しは、今の時刻と今の様子から判断し直すので、遅れて鳴っても、2度鳴っても、結果は変わらない）。
@@ -113,7 +117,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         IHostEquipmentRepository equipmentRepository,
         IHostProcessRepository processRepository,
         HostReportBook reports,
-        IWorkLedger ledger,
+        IWorkRecords works,
+        IWorkRecordDesk recordDesk,
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
@@ -132,7 +137,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _repository = repository;
         _equipmentRepository = equipmentRepository;
         _reports = reports;
-        _ledger = ledger;
+        _works = works;
+        _recordDesk = recordDesk;
         _settings = settings;
         _equipment = equipment;
         _dispatching = dispatching;
@@ -275,7 +281,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             {
                 var now = _timeProvider.GetUtcNow();
                 await ForgetEndedAsync(now, cancellationToken).ConfigureAwait(false);
-                var record = _ledger.Works().FirstOrDefault(w => w.Id == request.Work);
+                var record = _works.Works().FirstOrDefault(w => w.Id == request.Work);
                 var facts = new HostTransportFacts(
                     _commands.GetValueOrDefault(request.Command),
                     record,
@@ -378,7 +384,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             return;
         }
 
-        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces(), _timeProvider.GetUtcNow(), _holdLimit))
+        _heldReviewedAt = _timeProvider.GetUtcNow();
+        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces(), _heldReviewedAt, _holdLimit))
         {
             switch (decision)
             {
@@ -465,12 +472,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         var recorded = source switch
         {
             LoaderAcceptor { SerialNumber: var loader } =>
-                await _ledger.ReportFoundOnLoaderAsync(loader, work, cancellationToken).ConfigureAwait(false) == LoaderEntryResult.Recorded,
+                await _recordDesk.ReportFoundOnLoaderAsync(loader, work, cancellationToken).ConfigureAwait(false) == LoaderEntryResult.Recorded,
             DeviceAcceptor { SerialNumber: var device } =>
-                await _ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == DeviceEntryResult.Recorded,
+                await _recordDesk.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == DeviceEntryResult.Recorded,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、受け入れる相手です。"),
         };
-        return recorded && _ledger.Works().FirstOrDefault(w => w.Id == work) is { } record
+        return recorded && _works.Works().FirstOrDefault(w => w.Id == work) is { } record
             ? record
             : throw new InvalidOperationException($"ワーク {work} を、{HostWorkPlace.Of(source)} の上のものとして記録できませんでした。");
     }
@@ -560,7 +567,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         ArgumentNullException.ThrowIfNull(work);
 
         // 記録から外す決まりは、画面の「取り除いた」と同じ（ワークの管理）。外したことの報告と、積む前の搬送の取りやめは、外したことのイベントで行う
-        return await _ledger.RemoveAsync(work, cancellationToken).ConfigureAwait(false) switch
+        return await _recordDesk.RemoveAsync(work, cancellationToken).ConfigureAwait(false) switch
         {
             WorkChangeResult.Saved => HostTakenOutResult.Removed,
             WorkChangeResult.NotFound => HostTakenOutResult.UnknownWork,
@@ -573,7 +580,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private static HostTransportStatus StatusOf(HostCommand c) =>
         new(c.Request.Command, c.Request.Work, HostWorkPlace.Of(c.Source), HostWorkPlace.Of(c.Request.Destination), c.Progress, c.Waiting);
 
-    public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _ledger.Works().Select(w => new HostWorkLocation(w.Id, HostWorkPlace.Of(w.Location)))];
+    public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _works.Works().Select(w => new HostWorkLocation(w.Id, HostWorkPlace.Of(w.Location)))];
 
     public IReadOnlyList<HostAgvStatus> Agvs() => [.. _agvs.ListAgvs().Select(HostEventReports.AgvStatusOf)];
 
@@ -608,7 +615,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             _book,
             [.. _settings.DeviceSettings().Select(d => d.Device)],
             [.. _settings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
-            _ledger.Works())
+            _works.Works())
         : HostEquipmentWatch.Nothing;
 
     // ---- 装置とローダーの知らせ（コネクテッド。受けるだけ受けて覚える。ワークの記録と所在は変えない） ----
@@ -699,7 +706,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// </summary>
     private async Task<HostSignalResult> RecordSignaledWorkAsync(WorkAcceptor place, WorkId work, CancellationToken cancellationToken)
     {
-        if (_ledger.Works().FirstOrDefault(w => w.Id == work) is { } record && AcceptorOf(record.Location) != place)
+        if (_works.Works().FirstOrDefault(w => w.Id == work) is { } record && AcceptorOf(record.Location) != place)
         {
             await ApplyAsync(_book.HearWork(place), cancellationToken).ConfigureAwait(false);
             return HostSignalResult.WorkNotThere;
@@ -1153,11 +1160,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>
     /// 先回りの予定を、変わったことに合わせて見直す（コネクテッド。ロックを取る入り口は、すべてここを通る。ロックの中で）。
     /// タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける。
+    /// 次の期限は、今の時刻ではなく、最後に見直した時刻より後のものから選ぶ（見直してからここまでに過ぎた期限を、取り残さないため。すぐに見直す）。
     /// </summary>
     private async Task ReviewPrepositionAsync()
     {
         var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
-        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _timeProvider.GetUtcNow())));
+        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _heldReviewedAt)));
     }
 
     /// <summary>2つの時刻の早いほう（片方がなければ、もう片方。どちらもなければ null）。</summary>

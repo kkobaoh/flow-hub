@@ -1,3 +1,4 @@
+using System.Data.Common;
 using FlowHub.Api.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -35,15 +36,36 @@ internal static class LocalPostgres
     /// </summary>
     public static async Task DropSchemaAsync(DatabaseOptions options, string schema, CancellationToken cancellationToken)
     {
-        // スキーマ名は SQL のパラメーターにできないので、英小文字と下線だけであることを確かめてから埋め込む
-        if (schema.Length == 0 || !schema.All(c => c is (>= 'a' and <= 'z') or '_'))
-        {
-            throw new ArgumentException($"スキーマ名として使えない文字があります：{schema}", nameof(schema));
-        }
-
+        EnsureName(schema);
         var builder = new DbContextOptionsBuilder();
         Databases.Configure(builder, options, schema);
         await using var context = new DbContext(builder.Options);
         await context.Database.ExecuteSqlRawAsync(string.Concat("DROP SCHEMA IF EXISTS ", schema, " CASCADE"), cancellationToken);
+    }
+
+    /// <summary>
+    /// 専用の DB を、まっさらに作る（前に流したときのものがあれば、消してから）。ほかのテストのスキーマとぶつからないようにするとき使う。
+    /// </summary>
+    public static async Task<DatabaseOptions> CreateDatabaseAsync(string database, CancellationToken cancellationToken)
+    {
+        EnsureName(database);
+        var shared = Options();
+        var builder = new DbContextOptionsBuilder();
+        Databases.Configure(builder, shared, "public");
+        await using var context = new DbContext(builder.Options);
+        await context.Database.ExecuteSqlRawAsync(string.Concat("DROP DATABASE IF EXISTS ", database, " WITH (FORCE)"), cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(string.Concat("CREATE DATABASE ", database), cancellationToken);
+        var connection = new DbConnectionStringBuilder { ConnectionString = shared.ConnectionString };
+        connection["Database"] = database;
+        return new DatabaseOptions { Provider = DatabaseProvider.PostgreSql, ConnectionString = connection.ConnectionString };
+    }
+
+    /// <summary>スキーマと DB の名前は SQL のパラメーターにできないので、英小文字と下線だけであることを確かめてから埋め込む。</summary>
+    private static void EnsureName(string name)
+    {
+        if (name.Length == 0 || !name.All(c => c is (>= 'a' and <= 'z') or '_'))
+        {
+            throw new ArgumentException($"名前として使えない文字があります：{name}", nameof(name));
+        }
     }
 }

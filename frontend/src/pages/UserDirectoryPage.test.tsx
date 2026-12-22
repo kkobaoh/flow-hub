@@ -16,6 +16,17 @@ it('保存済みのユーザーとロールを表示し、未接続の変更操�
   expect(container.querySelector('select')?.disabled).toBe(true);
   click(container.querySelectorAll('[role=tab]')[1]!);
   expect(container.textContent).toContain('現場管理者');
+  expect(container.querySelectorAll('[role=tab]')).toHaveLength(2); // 操作の記録は、管理者にだけ出す
+});
+
+it('管理者には操作の記録のタブを出す', async () => {
+  const load = async () => ({ canAddUser: true, currentUserId: 'first-admin', users: [], roles: [] });
+  const { container } = render(<UserDirectoryPage load={load} />);
+  await act(async () => {});
+  const tab = container.querySelectorAll('[role=tab]')[2]!;
+  expect(tab.textContent).toBe('操作の記録');
+  click(tab);
+  expect(container.querySelector('section[aria-label="操作の記録"]')).not.toBeNull();
 });
 
 it('開いたままロック期限に達したらサーバーから状態を読み直す', async () => {

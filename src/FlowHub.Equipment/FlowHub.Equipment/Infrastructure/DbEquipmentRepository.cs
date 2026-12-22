@@ -15,6 +15,18 @@ public static class EquipmentDatabase
     public const string Schema = "equipment";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<EquipmentDbContext>();
+        configure(builder);
+        return new EquipmentDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// DB に残す、受け渡す相手（装置、ステーション）の登録の窓口を開く。DB を使える状態にしてから、残してある登録を読む。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

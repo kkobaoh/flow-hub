@@ -54,7 +54,7 @@ public sealed record TransferReport(
 /// ステーションとのやり取りは <see cref="StationDesk"/> に集めてある（ステーションの仕様が決まったら、そこを差し替える）。
 /// </para>
 /// </remarks>
-public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
+public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, IConsumableRecordDesk, IPlateTransports, IDisposable
 {
     /// <summary>消耗品の搬送を頼むときの要求元。この要求元の搬送のイベントだけを扱う。</summary>
     public const string Requester = ConsumablesTransports.Requester;
@@ -323,11 +323,11 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlanningDesk.TryGetConsumable"/>
     public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view) => _planning.TryGetConsumable(id, out view);
 
-    ConsumableLocation IConsumablesPlanning.LocationOf(ConsumableId id) => _planning.LocationOf(id);
+    ConsumableLocation IConsumablesStock.LocationOf(ConsumableId id) => _planning.LocationOf(id);
 
-    ConsumableVariety IConsumablesPlanning.VarietyOrUnknown(ConsumableId id) => _planning.VarietyOrUnknown(id);
+    ConsumableVariety IConsumablesStock.VarietyOrUnknown(ConsumableId id) => _planning.VarietyOrUnknown(id);
 
-    IReadOnlyList<ConsumableKind> IConsumablesPlanning.KindsOf(IReadOnlyList<ConsumableId> ids) => _planning.KindsOf(ids);
+    IReadOnlyList<ConsumableKind> IConsumablesStock.KindsOf(IReadOnlyList<ConsumableId> ids) => _planning.KindsOf(ids);
 
     /// <inheritdoc cref="PlanningDesk.EvaluateDevice"/>
     public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => _planning.EvaluateDevice(device);
@@ -518,7 +518,7 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlateLogistics.PlateRequest"/>
     public PlateRequestRecord? PlateRequest(PlateRequestId request) => _plates.PlateRequest(request);
 
-    bool IConsumablesPlanning.TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
+    bool IPlateTransports.TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
         _plates.TryGetPlateRequest(request, out record);
 
     /// <inheritdoc cref="PlateLogistics.PlatesToDeliver"/>
@@ -527,7 +527,7 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlateLogistics.StalePlateDeliveries"/>
     public IReadOnlyList<PlateRequestRecord> StalePlateDeliveries() => _plates.StalePlateDeliveries();
 
-    bool IConsumablesPlanning.TryGetPlateLoadedBy(TransportId loadedBy, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
+    bool IPlateTransports.TryGetPlateLoadedBy(TransportId loadedBy, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
         _plates.TryGetPlateLoadedBy(loadedBy, out record);
 
     /// <inheritdoc cref="PlateLogistics.PlateDestinationsFor"/>

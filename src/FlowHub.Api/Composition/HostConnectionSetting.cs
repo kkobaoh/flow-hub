@@ -19,6 +19,9 @@ internal sealed record HostConnectionSetting(string? HostUrl, HostAccessKey Key)
     /// <summary>上位からの HTTP の窓口を守るキーの設定のキー。</summary>
     public const string ApiKeyKey = "HostLink:ApiKey";
 
+    /// <summary>キーを入れ替えるあいだだけ、一緒に受け付ける、前のキーの設定のキー。</summary>
+    public const string PreviousApiKeyKey = "HostLink:PreviousApiKey";
+
     /// <summary>上位の代わりに、仮の上位（シミュレーター）を使うかの設定のキー。</summary>
     public const string SimulatedHostKey = "Simulator:UseHost";
 
@@ -28,8 +31,12 @@ internal sealed record HostConnectionSetting(string? HostUrl, HostAccessKey Key)
     /// <summary>設定に書いた値から作る。</summary>
     /// <param name="hostUrl">設定に書いた上位の URL。書いていなければ null。</param>
     /// <param name="apiKey">設定に書いたキー。書いていなければ null。</param>
-    public static HostConnectionSetting Read(string? hostUrl, string? apiKey) =>
-        new(hostUrl, string.IsNullOrWhiteSpace(apiKey) ? HostAccessKey.NotConfigured : HostAccessKey.Of(apiKey));
+    /// <param name="previousApiKey">設定に書いた、入れ替える前のキー。書いていなければ null。今のキーがなければ、効かない。</param>
+    public static HostConnectionSetting Read(string? hostUrl, string? apiKey, string? previousApiKey = null)
+    {
+        var key = string.IsNullOrWhiteSpace(apiKey) ? HostAccessKey.NotConfigured : HostAccessKey.Of(apiKey);
+        return new(hostUrl, string.IsNullOrWhiteSpace(previousApiKey) ? key : key.AlsoAccepting(previousApiKey));
+    }
 }
 
 /// <summary>上位へ報告を送る先。</summary>

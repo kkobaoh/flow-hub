@@ -111,7 +111,7 @@ public class ToolPlanningServiceTests
         var f = Setup();
         AtStation(f, "A-1", VarietyA);
         await SetAsync(f, (VarietyA, 1));
-        f.Intercept.Override(nameof(IConsumablesPlanning.ReserveForDelivery), _ => throw new InvalidOperationException("予約を残せない"));
+        f.Intercept.Override(nameof(IConsumablesStock.ReserveForDelivery), _ => throw new InvalidOperationException("予約を残せない"));
 
         Assert.Equal("予約を残せない", (await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None))).Message);
 

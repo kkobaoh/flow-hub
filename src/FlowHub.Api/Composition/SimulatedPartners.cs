@@ -56,7 +56,7 @@ internal sealed class SimulatedPartners : IExternalPartners
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         _consumables.Attach(new ConsumablesSimulationTarget(targets.Consumables, targets.Transfers, targets.AfterWork), targets.AfterWork);
-        _works.Attach(targets.Transfers, targets.WorkLedger, targets.WorkSettings, targets.AfterWork);
+        _works.Attach(targets.Transfers, targets.Works, targets.WorkSignals, targets.WorkSettings, targets.AfterWork);
     }
 
     /// <summary>ワークを扱う装置とローダーの仮の相手が、起動したときの知らせ（受け入れできる）を出し、間隔ごとの入庫を始める。</summary>

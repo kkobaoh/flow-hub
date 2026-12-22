@@ -502,7 +502,7 @@ public class ToolPlanningCancelTests
         Carried(f, "B-1", VarietyB);
         await SetAsync(f, (VarietyA, 1));
         var snapshots = 0;
-        f.Intercept.Override(nameof(IConsumablesPlanning.ReadPlanningSnapshot), _ =>
+        f.Intercept.Override(nameof(IConsumablesStock.ReadPlanningSnapshot), _ =>
         {
             snapshots++;
             return f.Consumables.ReadPlanningSnapshot();
@@ -526,7 +526,7 @@ public class ToolPlanningCancelTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
         var released = new List<ConsumableId>();
-        f.Intercept.Override(nameof(IConsumablesPlanning.ReleaseReservations), args =>
+        f.Intercept.Override(nameof(IConsumablesStock.ReleaseReservations), args =>
         {
             var ids = (IReadOnlyList<ConsumableId>)args[0]!;
             released.AddRange(ids);
