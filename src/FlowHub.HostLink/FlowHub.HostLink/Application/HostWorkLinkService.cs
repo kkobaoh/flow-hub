@@ -95,6 +95,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>待たせる期限（頼みを受けた時刻から数える。過ぎた頼みは、知らせを待たずに配車へ頼む。コネクテッド）。</summary>
     private readonly TimeSpan _holdLimit;
 
+    /// <summary>待たせている頼みを、最後に見直した時刻（ロックの中で読み書きする）。これより後に来る期限は、まだ見直していない。</summary>
+    private DateTimeOffset _heldReviewedAt = DateTimeOffset.MinValue;
+
     /// <summary>
     /// 先回りと、待たせている頼みの期限を見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる。
     /// 見直しは、今の時刻と今の様子から判断し直すので、遅れて鳴っても、2度鳴っても、結果は変わらない）。
@@ -381,7 +384,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             return;
         }
 
-        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces(), _timeProvider.GetUtcNow(), _holdLimit))
+        _heldReviewedAt = _timeProvider.GetUtcNow();
+        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces(), _heldReviewedAt, _holdLimit))
         {
             switch (decision)
             {
@@ -1156,11 +1160,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>
     /// 先回りの予定を、変わったことに合わせて見直す（コネクテッド。ロックを取る入り口は、すべてここを通る。ロックの中で）。
     /// タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける。
+    /// 次の期限は、今の時刻ではなく、最後に見直した時刻より後のものから選ぶ（見直してからここまでに過ぎた期限を、取り残さないため。すぐに見直す）。
     /// </summary>
     private async Task ReviewPrepositionAsync()
     {
         var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
-        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _timeProvider.GetUtcNow())));
+        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _heldReviewedAt)));
     }
 
     /// <summary>2つの時刻の早いほう（片方がなければ、もう片方。どちらもなければ null）。</summary>

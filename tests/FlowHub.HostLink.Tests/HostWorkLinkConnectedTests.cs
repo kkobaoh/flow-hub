@@ -572,6 +572,27 @@ public class HostWorkLinkConnectedTests
     }
 
     [Fact]
+    public async Task 期限のタイマーがわずかに早く鳴り見直しているあいだに期限を過ぎても頼みを取り残さない()
+    {
+        var early = TimeSpan.FromMicroseconds(100);
+        using var site = await ConnectedAsync();
+        site.Time.EarlyBy = early;
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
+        await site.SettleAsync(Token);
+
+        // 期限のわずかに前に鳴る。「まだ期限の前」と判断してから、次のタイマーを掛けるまでに、期限を過ぎる（時刻は、見るたびに進む）
+        site.Time.AutoAdvanceAmount = early;
+        site.Time.Advance(HoldLimit - early);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal(HostReleaseBasis.HoldLimitPassed, Assert.Single(ReleasedOf(site)).Basis);
+    }
+
+    [Fact]
     public async Task 知らせが来て運ぶことにした頼みは知らせで運んだと知らせ警報は報告しない()
     {
         using var site = await OneCarriedOneHeldAsync();

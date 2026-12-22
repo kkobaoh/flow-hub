@@ -32,7 +32,7 @@ internal sealed class HostLinkSite : IDisposable
     private IEventSubscriptions _subscriptions => _events.Subscriptions;
     private readonly List<IDisposable> _owned = [];
 
-    private HostLinkSite(FakeTimeProvider time, HostLinkSite? previous, HostLinkMode mode)
+    private HostLinkSite(EarlyTimerTime time, HostLinkSite? previous, HostLinkMode mode)
     {
         Time = time;
         Mode = mode;
@@ -50,7 +50,7 @@ internal sealed class HostLinkSite : IDisposable
         _owned.Add(Transfers);
     }
 
-    public FakeTimeProvider Time { get; }
+    public EarlyTimerTime Time { get; }
 
     public RecordingBus Bus { get; }
 
@@ -118,7 +118,7 @@ internal sealed class HostLinkSite : IDisposable
     private static async Task<HostLinkSite> CreateAsync(
         HostLinkSite? previous, bool carriers, HostLinkMode mode, IReadOnlyList<DeviceSerialNumber> sendsBoth, CancellationToken cancellationToken)
     {
-        var site = new HostLinkSite(new FakeTimeProvider(previous?.Time.GetUtcNow() ?? Start), previous, mode) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
+        var site = new HostLinkSite(new EarlyTimerTime(previous?.Time.GetUtcNow() ?? Start), previous, mode) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
         await site.AddDeviceAsync(Fr1, "P1", WorkForm.Bare, WorkForm.Framed, cancellationToken);
         await site.AddDeviceAsync(Dc1, "P2", WorkForm.Framed, WorkForm.Framed, cancellationToken);
         Assert.Equal(
