@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace FlowHub.Notifications.Contracts;
 
 /// <summary>
@@ -69,6 +71,18 @@ public abstract record NoticeAudience
 
     /// <summary>そのパーミッションを持つ人。</summary>
     public static NoticeAudience WithPermission(string permission) => new PermissionAudience(permission);
+
+    /// <summary>見るのに要るパーミッション。管理者だけに見せるなら false。</summary>
+    public bool TryGetPermission([NotNullWhen(true)] out string? permission)
+    {
+        permission = this switch
+        {
+            PermissionAudience { Permission: var name } => name,
+            AdministratorsAudience => null,
+            _ => throw new InvalidOperationException($"知らない見せる相手です（{this}）。"),
+        };
+        return permission is not null;
+    }
 }
 
 /// <summary>利用者を管理できる人（管理者）だけに見せる。</summary>
