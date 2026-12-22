@@ -20,7 +20,7 @@ public sealed record PlanningEdge
     public PlanningEdge(string From, string To, int DistanceMm, int Heading, bool OneWay)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(DistanceMm);
-        Degrees.ThrowIfOutOfRange(Heading);
+        Angles.ThrowIfOutOfRange(Heading);
 
         this.From = From;
         this.To = To;
@@ -95,7 +95,7 @@ public sealed record AgentPose
 {
     public AgentPose(string NodeId, int Heading)
     {
-        Degrees.ThrowIfOutOfRange(Heading);
+        Angles.ThrowIfOutOfRange(Heading);
         this.NodeId = NodeId;
         this.Heading = Heading;
     }
@@ -173,7 +173,7 @@ public sealed record ExactArrivalHeading : ArrivalHeading
     /// <param name="Degrees">絶対角度（0〜359）。</param>
     public ExactArrivalHeading(int Degrees)
     {
-        Contracts.Degrees.ThrowIfOutOfRange(Degrees);
+        Angles.ThrowIfOutOfRange(Degrees);
         this.Degrees = Degrees;
     }
 

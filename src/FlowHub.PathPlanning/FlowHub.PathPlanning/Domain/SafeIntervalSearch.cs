@@ -152,8 +152,6 @@ internal static class SafeIntervalSearch
     private readonly record struct Label(long Time, int Rotations, int Backwards) : IComparable<Label>
     {
         public int CompareTo(Label other) =>
-            Time != other.Time ? Time.CompareTo(other.Time)
-            : Rotations != other.Rotations ? Rotations.CompareTo(other.Rotations)
-            : Backwards.CompareTo(other.Backwards);
+            (Time, Rotations, Backwards).CompareTo((other.Time, other.Rotations, other.Backwards));
     }
 }

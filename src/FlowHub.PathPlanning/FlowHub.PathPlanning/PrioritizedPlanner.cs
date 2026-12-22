@@ -187,7 +187,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             }
 
             PlanInOrder();
-            if (!TryBringBack(aside))
+            if (!TrySendOnward(aside))
             {
                 return false;
             }
@@ -294,7 +294,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
 
         /// <summary>寄り道させた AGV を、待機パネルから行き先へ向かわせる。</summary>
         /// <returns>待機パネルから行き先へ行けない AGV（退くだけでよいものを除く。そこで待たせる）があれば false。</returns>
-        private bool TryBringBack(IReadOnlyList<SentAside> aside)
+        private bool TrySendOnward(IReadOnlyList<SentAside> aside)
         {
             foreach (var (detour, state, toStandby, standby) in aside)
             {
