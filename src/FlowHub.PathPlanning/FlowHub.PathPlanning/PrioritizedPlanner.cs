@@ -266,7 +266,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         {
             var state = _agents[detour.AgentId];
             _occupancy.RemoveProvisional(detour.AgentId);
-            if (state.Agent.Goal is not AgentGoal || NearestFreeStandby(state) is not { } standby)
+            if (state.Agent.Goal is not AgentGoal goal || NearestFreeStandby(state, detour.Yields ? goal : null) is not { } standby)
             {
                 _occupancy.Reserve(state.Pose.NodeId, new Reservation(detour.AgentId, state.OccupiedSince, Occupancy.Forever, Provisional: true));
                 return null;
@@ -338,7 +338,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private string[] BlockersOf(AgentState state)
         {
             if (state.Agent.Goal is not AgentGoal goal
-                || SafeIntervalSearch.Search(GraphFor(state), new Occupancy(), ignoreProvisional: false, state.Agent.Motion, state.Pose, state.EndTime, goal, _horizon) is not { } steps)
+                || SearchIgnoringOthers(state, goal) is not { } steps)
             {
                 return [];
             }
@@ -441,17 +441,27 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         /// <summary>
         /// 移動コストが一番近い、空いている待機パネルと、そこまでの動作（同じ近さなら ID の順）。今いるノードは選ばない。行けるものがなければ null。
         /// </summary>
-        private (string Node, IReadOnlyList<TimedStep> Steps)? NearestFreeStandby(AgentState state)
+        /// <param name="onwardGoal">
+        /// 渡せば、ほかの AGV がいなくても、そこからこの行き先へ出られない待機パネルは選ばない（退いたら二度と着けなくなるため）。
+        /// 今いるところからも行けないなら、どこへ退いても変わらないので、確かめない。
+        /// </param>
+        private (string Node, IReadOnlyList<TimedStep> Steps)? NearestFreeStandby(AgentState state, AgentGoal? onwardGoal = null)
         {
+            var mustLeadOn = onwardGoal is not null && SearchIgnoringOthers(state, onwardGoal) is not null;
             var best = _request.Map.Nodes
                 .Where(node => node.IsStandby && node.Id != state.Pose.NodeId && !_goals.Contains(node.Id) && _occupancy.IsUnused(node.Id))
                 .Select(node => (Node: node.Id, Steps: Search(state, new AgentGoal(node.Id, ArrivalHeading.Any), ignoreProvisional: false)))
                 .Where(candidate => candidate.Steps is { Count: > 0 })
                 .OrderBy(candidate => candidate.Steps![^1].End)
                 .ThenBy(candidate => candidate.Node, StringComparer.Ordinal)
-                .FirstOrDefault();
+                .FirstOrDefault(candidate => !mustLeadOn
+                    || SearchIgnoringOthers(state with { Pose = candidate.Steps!.Aggregate(state.Pose, Timeline.After), EndTime = candidate.Steps![^1].End }, onwardGoal!) is not null);
             return best.Steps is { } steps ? (best.Node, steps) : null;
         }
+
+        /// <summary>ほかの AGV がいないとしたときの、行き先までの動作。マップの作りと向きのせいで行けなければ null。</summary>
+        private IReadOnlyList<TimedStep>? SearchIgnoringOthers(AgentState state, AgentGoal goal) =>
+            SafeIntervalSearch.Search(GraphFor(state), new Occupancy(), ignoreProvisional: false, state.Agent.Motion, state.Pose, state.EndTime, goal, _horizon);
 
         private IReadOnlyList<TimedStep>? Search(AgentState state, AgentGoal goal, bool ignoreProvisional)
         {

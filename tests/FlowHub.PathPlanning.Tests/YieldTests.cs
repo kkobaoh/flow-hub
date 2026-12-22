@@ -96,4 +96,25 @@ public class YieldTests
         Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0002").Status);
         Assert.Equal("D2", MovesTo(PlanOf(result, "AG0002"))[^1]);
     }
+
+    [Theory]
+    [InlineData(true)] // 出られる待機パネルが、遠くにある
+    [InlineData(false)] // 出られる待機パネルがない
+    public void 入ったら行き先へ出られない待機パネルへは退かせない(bool hasFartherStandby)
+    {
+        // 一番近い S1 へは一方通行で、入ったら、ほかの AGV がいなくなっても D3 へ行けない
+        var nodes = new List<PlanningNode> { Normal("M1"), Normal("M2"), Normal("M3"), Transfer("D1"), Transfer("D2"), Transfer("D3"), Standby("S1") };
+        var edges = new List<PlanningEdge> { Edge("M1", "M2", 90), Edge("M2", "M3", 90), Edge("M1", "D1", 0), Edge("M2", "D2", 0), Edge("M3", "D3", 0), Edge("M1", "S1", 270, oneWay: true) };
+        if (hasFartherStandby)
+        {
+            nodes.Add(Standby("S2"));
+            edges.Add(Edge("M3", "S2", 90));
+        }
+
+        var result = Plan(new PlanningMap(nodes, edges), [Mover("AG0001", "D1", goal: "D3", 1), Mover("AG0002", "D2", goal: "D1", 9)], DeadAtD3);
+
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Equal(hasFartherStandby ? ["M1", "M2", "M3", "S2"] : [], MovesTo(PlanOf(result, "AG0001")));
+        Assert.Equal(hasFartherStandby ? PlanStatus.Planned : PlanStatus.Blocked, PlanOf(result, "AG0002").Status);
+    }
 }
