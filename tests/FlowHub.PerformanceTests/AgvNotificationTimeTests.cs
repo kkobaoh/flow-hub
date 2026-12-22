@@ -58,7 +58,7 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
             Enumerable.Range(0, Size * Size).Select(i => new Panel(new PanelId(Grid.Id(i / Size, i % Size)), PanelType.Normal, false)),
             Grid.Edges(Size).Select(e => new Connection(new PanelId(e.From), new PanelId(e.To), Grid.DistanceMm, new Heading(e.Heading), OneWay: false))).Snapshot!);
         var planner = new CountingPlanner(new PrioritizedPlanner(TimeProvider.System));
-        var traffic = new TrafficService(store, new IgnoringPublisher(), TimeProvider.System, new RoutePlanner(), planner);
+        var traffic = new TrafficService(store, store, new IgnoringPublisher(), TimeProvider.System, new RoutePlanner(), planner);
         var link = new AgvLink(traffic);
         var trips = Grid.Trips(Size, Agvs);
         var agvs = new Driven[Agvs];

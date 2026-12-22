@@ -24,7 +24,7 @@ flowchart LR
     end
 
     Traffic["FlowHub.Traffic.Contracts<br/>（ITrafficService：AGV を動かす、AGV の様子）"]
-    Map["FlowHub.Map.Contracts<br/>（IMapStore：公開中のマップ）"]
+    Map["FlowHub.Map.Contracts<br/>（IMapReader：公開中のマップ）"]
     BB["FlowHub.BuildingBlocks<br/>（IEventPublisher、IEventSubscriber）"]
     DB[("スキーマ dispatching<br/>agv_types、agvs、charging_defaults")]
 
@@ -49,7 +49,7 @@ flowchart LR
 
 - 要求には、要求元、運ぶものの参照（中身のわからない ID）、搬送元と搬送先、キャリアの種類、優先度、必要時刻を持たせます。公開するイベントには要求元を入れ、各コンテキストは自分の頼んだ搬送のイベントだけを扱います。
 - ほかのコンテキストは `IDispatchingService` だけを使います。運転状態、AGV の登録、搬送の一覧、中断した搬送の操作は `DispatchingService` の公開メソッドで、組み立て（`FlowHub.Api`）だけが呼びます。
-- 交通整理への頼みは `ITrafficService`、マップは `IMapStore`、時刻とタイマーは `TimeProvider` を、コンストラクターで受け取ります。
+- 交通整理への頼みは `ITrafficService`、マップは `IMapReader`、時刻とタイマーは `TimeProvider` を、コンストラクターで受け取ります。
 - `DispatchingService` は、入り口とロック、搬送の状態遷移が返したことの実行（`ExecuteAsync`）、後始末を受け持ちます。そのほかは、Application の協力者に分けています（ロックは持たず、窓口のロックの中から呼びます）。
 
 | 協力者 | 受け持つこと |
@@ -380,7 +380,7 @@ classDiagram
 - イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEvents`（BuildingBlocks の入り口）は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
 - 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvLedger.FinishTransport`。積んだままなら、積んだまま止まった AGV として、そのものを積んだ搬送で覚え、積んでいなければ、その AGV を指す覚えをすべて消す。交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
 - 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
-- マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。マップをまだ公開していないときのスタートは、`MapNotPublished` で断ります（どれも状態を変えません）。公開の処理そのものは、ロックの外で行います。
+- マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapReader.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。マップをまだ公開していないときのスタートは、`MapNotPublished` で断ります（どれも状態を変えません）。公開の処理そのものは、ロックの外で行います。
 
 ### メモリーに持つ状態
 

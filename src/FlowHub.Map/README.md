@@ -22,7 +22,7 @@ flowchart LR
     end
 
     subgraph map["FlowHub.Map"]
-        Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftCopies（internal。値の型 ⇔ 下書きの形）"]
+        Contracts["FlowHub.Map.Contracts<br/>IMapReader、ICarrierHeights、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftCopies（internal。値の型 ⇔ 下書きの形）"]
         Entry["入り口<br/>MapDatabase.OpenAsync / InMemoryMap.Create"]
         Service["Application<br/>MapService、IMapRepository（ポート）"]
         Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository、<br/>MapRows（下書きの形 ⇔ DB の行）"]
@@ -32,8 +32,8 @@ flowchart LR
 
     Api -->|"IMapEditor：下書き、公開、手入力の高さ"| Contracts
     Api -->|"窓口を開く"| Entry
-    Traffic -->|"IMapStore：今の版、AGV が測った高さ"| Contracts
-    Dispatching -->|"IMapStore：今の版"| Contracts
+    Traffic -->|"IMapReader：今の版<br/>ICarrierHeights：キャリアの高さ"| Contracts
+    Dispatching -->|"IMapReader：今の版"| Contracts
     Equipment -->|"PanelId"| Contracts
     Consumables -->|"PanelId"| Contracts
     Works -->|"PanelId"| Contracts
@@ -265,11 +265,12 @@ classDiagram
 
 ## 公開しているインターフェース
 
-- **`IMapStore`**（読む側。交通整理、配車など）
+- **`IMapReader`**（今のマップを読む窓口。配車、交通整理）
   - `Current`：今の版（`NoPublishedMap` か `PublishedMap`）。`CurrentVersion`：版の番号（まだなら 0）。
+- **`ICarrierHeights`**（受け渡しパネルごとのキャリアの高さの窓口。交通整理だけ）
   - `CarrierHeightOf(panel)`：キャリアの高さ（`NoCarrierHeight` か `CarrierHeightSetting`）。
   - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`。2026-12-21 に手入力とそろえた）。
-- **`IMapEditor`**（編集する側。組み立てだけ。`IMapStore` を含みます）
+- **`IMapEditor`**（編集する側。組み立てだけ。`IMapReader` と `ICarrierHeights` を含みます）
   - `Publish(snapshot)`：次の番号の版として残し、今の版にします。
   - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`。人が入れたものは、いつも使う）。
   - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
@@ -289,7 +290,7 @@ classDiagram
 
 - DB に残す版は、描く情報を必ず持ちます（ないスナップショットを公開すると例外です）。
 - マイグレーションは PostgreSQL 用だけで、今は `InitialMap` の1本です（`Infrastructure/Migrations`）。SQLite は今のモデルからテーブルを作ります。
-- 開いたときは、一番新しい版だけを読み、もう一度検証します。今の検証の決まりに合わなくても、版は読み込みます（`MapSnapshot.Restore`）。合わないところは `IMapStore.CurrentProblems` で読めて、空でないあいだ、配車は運転をスタートさせません。公開し直すと空になります。交点の間隔は、公開したときの設定で確かめてあるので、読み直しでは確かめません（設定を変えても読めるように）。
+- 開いたときは、一番新しい版だけを読み、もう一度検証します。今の検証の決まりに合わなくても、版は読み込みます（`MapSnapshot.Restore`）。合わないところは `IMapReader.CurrentProblems` で読めて、空でないあいだ、配車は運転をスタートさせません。公開し直すと空になります。交点の間隔は、公開したときの設定で確かめてあるので、読み直しでは確かめません（設定を変えても読めるように）。
 
 ## ロックと後始末
 

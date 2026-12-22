@@ -36,7 +36,7 @@ public static class MapDatabase
         CancellationToken cancellationToken) =>
         await OpenServiceAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
 
-    /// <summary><see cref="OpenAsync"/> と同じ。テストで、残してある版の番号も確かめられるように、窓口の型のまま返す。</summary>
+    /// <summary><see cref="OpenAsync"/> と同じ。窓口（インターフェース）でなく、<see cref="MapService"/> のまま返す。</summary>
     internal static async Task<MapService> OpenServiceAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,

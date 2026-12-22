@@ -282,7 +282,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var transferDesk = InMemoryEquipment.CreateTransferDesk(partners.Transfers, events, timeProvider);
 
         var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
-        var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
+        var traffic = new TrafficService(map, map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider, dispatchingStore) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         transportEndpoints.Attach(dispatching);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, warnings, cancellationToken).ConfigureAwait(false);

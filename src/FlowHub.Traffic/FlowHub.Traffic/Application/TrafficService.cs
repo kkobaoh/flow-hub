@@ -25,7 +25,7 @@ namespace FlowHub.Traffic.Application;
 /// <param name="travels">AGV ごとの走行（位置、予約、渡した区間）の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると消える）。</param>
 public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 {
-    private readonly IMapStore _mapStore;
+    private readonly ICarrierHeights _carrierHeights;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
     private readonly IAgvAutoRegistrationStore _autoRegistrations;
@@ -37,7 +37,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     private readonly TrafficTimers _timers;
 
     public TrafficService(
-        IMapStore mapStore,
+        IMapReader mapReader,
+        ICarrierHeights carrierHeights,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         IRoutePlanner routePlanner,
@@ -48,7 +49,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         IAgvAutoRegistrationStore? autoRegistrations = null,
         IAgvTravelStore? travels = null)
     {
-        _mapStore = mapStore;
+        _carrierHeights = carrierHeights;
         _publisher = publisher;
         _timeProvider = timeProvider;
         _planner = routePlanner;
@@ -57,7 +58,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
         _travels = travels ?? new InMemoryAgvTravelStore();
         _planning = planning ?? new TrafficPlanningOptions();
-        _map = new TrafficMap(mapStore);
+        _map = new TrafficMap(mapReader);
         _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync, AfterBackgroundWorkAsync);
         _fleet = new FleetPlanning(_agvs, _reservations, _map, fleetPlanner, _planning, timeProvider);
         _charging = new ChargingWatch(_agvs, _map, timeProvider, _planning, _timers);
@@ -705,7 +706,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     {
         var panelId = new PanelId(entry.Travel.Position?.NodeId ?? throw new InvalidOperationException($"{entry.Travel.Id} は位置がわかりません。"));
         var panel = CurrentMap().Panels.Single(p => p.Id == panelId);
-        entry.Travel.LowerCarrier(panel, _mapStore.CarrierHeightOf(panelId) is CarrierHeightSetting height ? height.HeightMm : null);
+        entry.Travel.LowerCarrier(panel, _carrierHeights.CarrierHeightOf(panelId) is CarrierHeightSetting height ? height.HeightMm : null);
     }
 
     /// <summary>
@@ -989,7 +990,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             if (outcome == NotificationOutcome.Accepted)
             {
                 var panel = new PanelId(entry.Travel.Position!.NodeId);
-                switch (_mapStore.SetCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
+                switch (_carrierHeights.SetCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
                 {
                     case CarrierHeightSaveResult.Saved:
                     case CarrierHeightSaveResult.Superseded:

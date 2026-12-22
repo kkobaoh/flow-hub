@@ -22,7 +22,7 @@ namespace FlowHub.Dispatching.Application;
 internal sealed class ApproachCoordinator(
     AgvLedger agvs,
     ITrafficService traffic,
-    IMapStore mapStore,
+    IMapReader mapReader,
     DispatchingNotices notices,
     Func<bool> isRunning)
 {
@@ -188,7 +188,7 @@ internal sealed class ApproachCoordinator(
             return new Decision.Refuse(ApproachRefusal.OperationStopped, "運転状態が停止のあいだは、寄せません。");
         }
 
-        if (mapStore.Current is not PublishedMap { Snapshot: var map } || AgvApproachRules.SpotOf(map, order.Near) is not { } spot)
+        if (mapReader.Current is not PublishedMap { Snapshot: var map } || AgvApproachRules.SpotOf(map, order.Near) is not { } spot)
         {
             return new Decision.Refuse(ApproachRefusal.NoSpot, $"{order.Near} の手前のパネルを選べません（受け渡しパネルでないか、隣り合う通常パネルがありません）。");
         }

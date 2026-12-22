@@ -20,7 +20,7 @@ internal interface IMapRepository
     /// <summary>今の下書き。</summary>
     MapDraftState ReadDraft();
 
-    /// <summary>下書きを、番号を付けて書く（<see cref="MapDraftState.Saved"/> が null なら、中身を消して番号だけ残す）。</summary>
+    /// <summary>下書きを、番号を付けて書く（<see cref="MapDraftState.Saved"/> が <see cref="DraftContent.None"/> なら、中身を消して番号だけ残す）。</summary>
     void WriteDraft(MapDraftState state);
 }
 
