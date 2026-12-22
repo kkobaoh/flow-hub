@@ -14,7 +14,7 @@ internal sealed record PositionResetResult(ReservationResult Reservation)
 /// <summary>AGV がコマンドを取りに来た（GET）ときの結果。</summary>
 /// <param name="Commands">渡すコマンド。なければ空。</param>
 /// <param name="Recount">番号を数え直したか。</param>
-internal sealed record CommandRequest(IReadOnlyList<AgvCommand> Commands, NumberRecount Recount);
+internal sealed record CommandRequestResult(IReadOnlyList<AgvCommand> Commands, NumberRecount Recount);
 
 /// <summary>GET の「前回受け取った番号」を見て、コマンドの番号を数え直したか。</summary>
 internal abstract record NumberRecount
@@ -38,7 +38,7 @@ internal sealed record NumbersRecounted(long LastIssued, long LastReceived) : Nu
 /// 1台の AGV の走行。コマンドの番号付けと受け渡し、位置の追跡、パネルの予約と解放、通知の照合を受け持つ。
 /// </summary>
 /// <remarks>
-/// コマンドは、AGV が GET で取りに来たときに <see cref="OnCommandRequest"/> で渡す。
+/// コマンドは、AGV が GET で取りに来たときに <see cref="HandleCommandRequest"/> で渡す。
 /// GET に載っている「前回受信したコマンドの番号」で、AGV がどこまで受け取ったかを判断する。
 /// </remarks>
 /// <param name="firstNumber">最初に付けるコマンドの番号（再起動したら、保存しておいた続きの番号）。</param>
@@ -74,7 +74,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     private long _staleBelow;
 
     /// <summary>直前に受け付けた完了の通知（重複の見分けに使う）。</summary>
-    private StepCompletion? _lastAccepted;
+    private CompletedStep? _lastAccepted;
 
     private bool _error;
     private bool _stopped;
@@ -129,7 +129,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
                 [.. reservations.ReservedBy(Id).OrderBy(panel => panel.Value, StringComparer.Ordinal)],
                 _active is { } active ? new ActiveSectionState(active.Number, active.Section, [.. active.Remaining]) : null,
                 _staleBelow,
-                _lastAccepted is { } last ? new CompletedStep(last.Number, last.Direction, last.Arrived) : null,
+                _lastAccepted,
                 new TravelStageState(
                     _error ? TravelHalt.Error : _stopped ? TravelHalt.EmergencyStopped : TravelHalt.None, _awaitingAlarmClear, _awaitingPositionReset),
                 new CarrierMemory(Carrier, _carrierInFlight, _carrierToReissue),
@@ -163,7 +163,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         _staleBelow = state.StaleBelow;
         if (state.LastAccepted is { } last)
         {
-            _lastAccepted = new StepCompletion(last.Number, last.Direction, last.Arrived);
+            _lastAccepted = last;
             RememberMotion(last.Number);
             _nextNumber = Math.Max(_nextNumber, last.Number + 1);
         }
@@ -396,13 +396,9 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
             foreach (var step in CommittedCommands)
             {
-                if (step is ForwardCommand forward)
+                if (step is MoveCommand move)
                 {
-                    Add(forward.To);
-                }
-                else if (step is BackwardCommand backward)
-                {
-                    Add(backward.To);
+                    Add(move.To);
                 }
             }
 
@@ -544,12 +540,12 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// AGV がコマンドを取りに来た（GET）。渡すコマンドと、番号を数え直したかを返す。
     /// </summary>
     /// <param name="lastReceived">AGV が前回受信したコマンドの番号。再起動や初めて動かすときは -1。</param>
-    public CommandRequest HandleCommandRequest(long lastReceived)
+    public CommandRequestResult HandleCommandRequest(long lastReceived)
     {
         // まだ渡していない番号（今の番号より大きい）が載ってきたら、その次から数え直す。数え直さないと、
         // まだ渡していないコマンドを「受け取った」とみなして捨て続け、だまって止まるため
         var recount = lastReceived >= _nextNumber ? RecountFrom(lastReceived) : NumberRecount.None;
-        return new CommandRequest(TakeCommands(lastReceived), recount);
+        return new CommandRequestResult(TakeCommands(lastReceived), recount);
     }
 
     /// <summary>
@@ -639,7 +635,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// 前進・後退の完了の通知（十字の検出、または行き止まりのパネルへの到着）。
     /// </summary>
     public NotificationOutcome OnMoveCompleted(long number, MoveDirection direction, PanelId arrived) =>
-        OnStepCompleted(new StepCompletion(number, direction, arrived));
+        OnStepCompleted(new CompletedStep(number, direction, arrived));
 
     /// <summary>
     /// 回転の完了の通知。角度の誤差は AGV の制御の責務なので、角度は照合せず、向きは指示した角度にする。
@@ -647,7 +643,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     public NotificationOutcome OnRotationCompleted(long number, int reportedHeading)
     {
         _ = reportedHeading; // 照合しない
-        return OnStepCompleted(new StepCompletion(number, Direction: null, Arrived: null));
+        return OnStepCompleted(new CompletedStep(number, Direction: null, Arrived: null));
     }
 
     /// <summary>
@@ -707,12 +703,12 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         return NotificationOutcome.Accepted;
     }
 
-    /// <summary>
-    /// 位置リセットの完了の通知。
-    /// </summary>
     /// <summary>その番号の位置リセットの完了を待っているか（受け付ける前に、ほかに残すものを残すため。状態は変えない）。</summary>
     public bool AwaitsPositionReset(long number) => _awaitingPositionReset == number;
 
+    /// <summary>
+    /// 位置リセットの完了の通知。
+    /// </summary>
     public NotificationOutcome OnPositionResetCompleted(long number)
     {
         if (_awaitingPositionReset != number)
@@ -756,7 +752,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
     // ---- 完了の通知の照合 ----
 
-    private NotificationOutcome OnStepCompleted(StepCompletion completion)
+    private NotificationOutcome OnStepCompleted(CompletedStep completion)
     {
         var number = completion.Number;
         if (number <= 0 || number >= _nextNumber)
@@ -805,7 +801,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         return NotificationOutcome.Fault;
     }
 
-    private void Accept(StepCompletion completion, int skip)
+    private void Accept(CompletedStep completion, int skip)
     {
         var remaining = _active!.Remaining;
         var completed = remaining.Take(skip + 1).ToArray(); // 手前の動作も完了したとみなす
@@ -817,10 +813,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         var left = new PanelId(Position!.NodeId);
         Position = step switch
         {
-            RotateCommand rotate => new Pose(Position.NodeId, rotate.Heading),
-            FreeRotateCommand free => new Pose(Position.NodeId, free.Heading),
-            RotateSpecialCommand special => new Pose(Position.NodeId, special.Heading),
-            ForwardCommand or BackwardCommand => new Pose(completion.Arrived!.Value, Position.Heading),
+            TurnCommand turn => new Pose(Position.NodeId, turn.Heading),
+            MoveCommand => new Pose(completion.Arrived!.Value, Position.Heading),
             _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
         };
 
@@ -1025,13 +1019,9 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         var panels = new HashSet<PanelId>();
         foreach (var step in steps)
         {
-            if (step is ForwardCommand forward)
+            if (step is MoveCommand move)
             {
-                panels.Add(forward.To);
-            }
-            else if (step is BackwardCommand backward)
-            {
-                panels.Add(backward.To);
+                panels.Add(move.To);
             }
         }
 
@@ -1043,9 +1033,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// </summary>
     private static long DistanceOf(TravelCommand step) => step switch
     {
-        ForwardCommand forward => forward.DistanceMm,
-        BackwardCommand backward => backward.DistanceMm,
-        RotateCommand or FreeRotateCommand or RotateSpecialCommand => 0,
+        MoveCommand move => move.DistanceMm,
+        TurnCommand => 0,
         _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
     };
 
@@ -1084,20 +1073,6 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// AGV が走っている動作コマンドと、まだ完了の通知を受けていない動作。
     /// </summary>
     private sealed record ActiveMotion(long Number, TravelSection Section, List<TravelCommand> Remaining);
-
-    /// <summary>
-    /// 1つの動作の完了の通知。前進・後退なら向きと着いたパネル、回転なら両方 null。
-    /// </summary>
-    private sealed record StepCompletion(long Number, MoveDirection? Direction, PanelId? Arrived)
-    {
-        public bool Matches(TravelCommand step) => step switch
-        {
-            ForwardCommand forward => Direction == MoveDirection.Forward && Arrived == forward.To,
-            BackwardCommand backward => Direction == MoveDirection.Backward && Arrived == backward.To,
-            RotateCommand or FreeRotateCommand or RotateSpecialCommand => Direction is null,
-            _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
-        };
-    }
 }
 
 /// <summary>

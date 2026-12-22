@@ -47,7 +47,7 @@ internal sealed class FleetPlanning(
         _passingGate ??= new PassingOrderGate(agv => agvs.TryGetValue(agv, out var entry) ? entry.Travel.RemainingRoutePanels : null);
         var passingGate = _passingGate;
         _turnGate ??= new DelegateTurnGate((agv, panels) =>
-            (agvs.TryGetValue(agv, out var entry) && (entry.IsManualStepping || entry.EscapingTo is not null)) || passingGate.IsMyTurn(agv, panels));
+            (agvs.TryGetValue(agv, out var entry) && entry.IgnoresPassingOrder) || passingGate.IsMyTurn(agv, panels));
         return _turnGate;
     }
 
@@ -71,7 +71,7 @@ internal sealed class FleetPlanning(
         {
             var role = FleetPlanOrder.RoleOf(entry);
             entry.WasObstacle = role == PlanningRole.Stopped;
-            if (FleetPlanOrder.IsObstacle(role))
+            if (FleetPlanOrder.IsFixed(role))
             {
                 obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
             }
@@ -227,12 +227,8 @@ internal sealed class FleetPlanning(
     /// 行き先がなく、通り道を塞いでいたら待機パネルへ動かしてよいか（動かせる状況か）。どかす動きを止めている間は動かさない。
     /// 待機中で、キャリアが上がっていて、充電ピンのあるパネル（充電中）にいないこと。
     /// </summary>
-    private bool IsMovable(AgvEntry entry)
-    {
-        var travel = entry.Travel;
-        return EvacuationEnabled
-            && entry.CanBeMovedAside(onChargingPin: map.Current.Panels.Any(panel => panel.Id.Value == travel.Position!.NodeId && panel.HasChargingPin));
-    }
+    private bool IsMovable(AgvEntry entry) =>
+        EvacuationEnabled && entry.CanBeMovedAside(onChargingPin: map.HasChargingPin(entry.Travel.Position!.NodeId));
 
     /// <summary>障害物が塞ぐパネル：予約しているパネル（なければ、今いるパネル）。</summary>
     private string[] OccupiedPanels(AgvEntry entry) =>
@@ -255,14 +251,8 @@ internal sealed class FleetPlanning(
                     actions.Add(new MoveAction(AgentDirection.Backward, node, backward.To.Value, backward.DistanceMm));
                     node = backward.To.Value;
                     break;
-                case FreeRotateCommand free:
-                    actions.Add(new RotateAction(node, free.Heading));
-                    break;
-                case RotateSpecialCommand special:
-                    actions.Add(new RotateAction(node, special.Heading));
-                    break;
-                case RotateCommand rotate:
-                    actions.Add(new RotateAction(node, rotate.Heading));
+                case TurnCommand turn:
+                    actions.Add(new RotateAction(node, turn.Heading));
                     break;
                 default:
                     throw new InvalidOperationException($"想定していない走行のコマンドです：{step}");

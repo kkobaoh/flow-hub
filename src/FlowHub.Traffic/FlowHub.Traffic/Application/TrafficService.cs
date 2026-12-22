@@ -214,7 +214,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         ArgumentNullException.ThrowIfNull(motion);
         Locked(() =>
         {
-            var entry = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
+            var entry = Entry(id);
             entry.Motion = motion.ToMotionProfile();
             entry.CanTravelSpecialTransfer = canTravelSpecialTransfer;
         });
@@ -251,7 +251,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
                 // 切り離し中（戻す先が決まっていない）の AGV は、マップの上にいないので、予約を戻さない（切り離したときと同じ。2026-12-11 に決定）。
                 // 戻す途中（戻す先が決まっている）なら、位置リセットの先を予約したままにする
-                if (entry.Control == ControlStatus.Detached && entry.PendingControl is null)
+                if (entry.IsDetachedForGood)
                 {
                     _reservations.ReleaseAll(id);
                 }
@@ -404,11 +404,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_agvs.TryGetValue(id, out var entry))
-            {
-                throw new InvalidOperationException($"{id} は登録されていません。");
-            }
-
+            var entry = Entry(id);
             if (entry.HasTransport == hasTransport)
             {
                 return;
@@ -867,7 +863,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 throw new InvalidOperationException($"{id} は行き先へ走っている途中か、待機中でないため、1つずつの動作を受け付けません（今の状態：{travel.Status}）。");
             }
 
-            if (ManualStepBuilder.Build(CurrentMap(), travel.RouteEnd, step, entry.CanTravelSpecialTransfer) is not { } section)
+            if (ManualSectionBuilder.Build(CurrentMap(), travel.RouteEnd, step, entry.CanTravelSpecialTransfer) is not { } section)
             {
                 return ManualStepResult.NotAllowed;
             }
@@ -972,16 +968,16 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
     internal Task<NotificationOutcome> HandleMoveCompletedAsync(
         AgvSerialNumber id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => AnnounceIfIgnored(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleRotationCompletedAsync(AgvSerialNumber id, long number, int reportedHeading, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => AnnounceIfIgnored(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierLoweredAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => AnnounceIfIgnored(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, RequestReplan(Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id)))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => AnnounceIfIgnored(entry, AgvReportKind.CarrierRaised, number, RequestReplan(Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id)))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvSerialNumber id, long number, int heightMm, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -1004,12 +1000,12 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 }
             }
 
-            return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
+            return AnnounceIfIgnored(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
         }, cancellationToken, fromAgv: true);
 
     /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
     internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Cleared(entry, sequence, Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id))))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => Cleared(entry, sequence, AnnounceIfIgnored(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id))))), cancellationToken, fromAgv: true);
 
     /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
@@ -1025,7 +1021,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
             var outcome = entry.Travel.OnPositionResetCompleted(number);
 
-            return Cleared(entry, sequence, Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)))));
+            return Cleared(entry, sequence, AnnounceIfIgnored(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)))));
         }, cancellationToken, fromAgv: true);
 
     /// <param name="sequence">通知の連番（同じエラーの送り直しと、エラーを解いた通知より前に送られたエラーは、捨てる）。</param>
@@ -1044,7 +1040,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
                 // 切り離し中（戻す先が決まっていない）の AGV は、マップの上にいないので、異常にせず、ログにだけ出す（2026-12-21）。
                 // 戻す位置リセットを待っている途中は、位置リセットを送っているので、今までどおり異常にする
                 var number = sequence is AgvReportSequence.Numbered { Value: var value } ? value : 0;
-                return Judge(entry, AgvReportKind.Error, number, NotificationOutcome.IgnoredDetached);
+                return AnnounceIfIgnored(entry, AgvReportKind.Error, number, NotificationOutcome.IgnoredDetached);
             }
 
             return entry.Travel.OnAgvError(kind);
@@ -1470,7 +1466,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// 通知を無視したときは、そのことを知らせる（ログと画面の警告は、購読する側が受け持つ）。受け付けた通知と、ログに残すだけの通知と、
     /// 異常にした通知（「異常になった」で知らせる）は、ここでは知らせない。
     /// </summary>
-    private static NotificationOutcome Judge(AgvEntry entry, AgvReportKind report, long number, NotificationOutcome outcome)
+    private static NotificationOutcome AnnounceIfIgnored(AgvEntry entry, AgvReportKind report, long number, NotificationOutcome outcome)
     {
         if (ReportJudgement.IgnoredReasonOf(outcome) is { } reason)
         {
@@ -1491,7 +1487,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "捨てる扱いではありません。"),
         };
         var number = sequence is AgvReportSequence.Numbered { Value: var value } ? value : throw new ArgumentException("連番のない通知は、捨てません。", nameof(sequence));
-        return Judge(entry, report, number, outcome);
+        return AnnounceIfIgnored(entry, report, number, outcome);
     }
 
     /// <summary>エラーを解いた通知（アラームクリア・位置リセットの完了）を受けたら、その連番を覚える（これより前に送られたエラーを捨てるため）。</summary>

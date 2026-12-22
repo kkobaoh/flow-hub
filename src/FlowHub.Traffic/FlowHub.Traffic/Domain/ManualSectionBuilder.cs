@@ -12,7 +12,7 @@ namespace FlowHub.Traffic.Domain;
 /// 受け渡しパネルと待機パネルは行き止まり：前進でのみ入れて、後退でのみ出られる。中では回転できない。
 /// 前進と後退は、ラインの向き（0・90・180・270度）を向いているときだけ。回転（ラインを読み取る）も、その4つの角度へだけ。
 /// </remarks>
-internal static class ManualStepBuilder
+internal static class ManualSectionBuilder
 {
     /// <summary>区間にする。マップの決まりを守れなければ null。</summary>
     /// <param name="start">動作を始める姿勢（並べた動作があれば、それを終えたあと）。</param>
@@ -41,7 +41,7 @@ internal static class ManualStepBuilder
                     : null;
 
             case ManualBackward when IsLineHeading(start.Heading):
-                return Traverse(map, here, (start.Heading + 180) % 360) is { } behind && !map.Panels.Single(p => p.Id == behind.To).IsDeadEnd
+                return Traverse(map, here, new Heading(start.Heading).Reverse().Degrees) is { } behind && !map.Panels.Single(p => p.Id == behind.To).IsDeadEnd
                     && CanEnter(map, behind.To, canTravelSpecialTransfer)
                     ? new TravelSection([new BackwardCommand(behind.DistanceMm, behind.To, IsSpecialMove(map, here, behind.To))], [here, behind.To], new Pose(behind.To.Value, start.Heading))
                     : null;
@@ -73,7 +73,7 @@ internal static class ManualStepBuilder
                 return (connection.To, connection.DistanceMm);
             }
 
-            if (!connection.OneWay && connection.To == from && (connection.Heading.Degrees + 180) % 360 == direction)
+            if (!connection.OneWay && connection.To == from && connection.Heading.Reverse().Degrees == direction)
             {
                 return (connection.From, connection.DistanceMm);
             }

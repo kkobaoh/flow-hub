@@ -127,10 +127,15 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     // ---- だれが動かすか ----
 
     /// <summary>システムの判断で動かす（オートか割り当て停止）。</summary>
-    public bool IsSystemControlled => Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+    public bool IsSystemControlled => Control.IsSystemControlled();
 
     /// <summary>マニュアルで、1つずつの動作で動かしている（行き先がない）。全台の計画では障害物にし、通る順番には従わせない。</summary>
     public bool IsManualStepping => Control == ControlStatus.Manual && Destination is null;
+
+    /// <summary>
+    /// 全台の計画の通る順番を待たない：マニュアルで1つずつ動かしている AGV と、待ちの輪を解くために逃がしている AGV（どちらも、予約だけで守る）。
+    /// </summary>
+    public bool IgnoresPassingOrder => IsManualStepping || EscapingTo is not null;
 
     /// <summary>マニュアルで、行き先を指定して走らせている。全台の計画で一番先に計画する。</summary>
     public bool IsManualMoving => Control == ControlStatus.Manual && Destination is not null;
@@ -163,7 +168,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     };
 
     /// <summary>計画で動かせない（障害物にする）：システムが動かさない、逃がしている、止まっている。</summary>
-    public bool IsFixedInPlan => (!IsSystemControlled && !IsManualMoving) || EscapingTo is not null || IsObstacle;
+    public bool IsFixedInPlan => FleetPlanOrder.IsFixed(FleetPlanOrder.RoleOf(this));
 
     /// <summary>
     /// 搬送があるか（配車が知らせる）。搬送のある AGV は、行き先に着いて待機中になっても、次の頼み（キャリアを下げる、次の行き先）が来るので、どかさない。

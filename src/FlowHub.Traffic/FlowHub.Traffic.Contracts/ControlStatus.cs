@@ -20,3 +20,10 @@ public enum ControlStatus
     /// <summary>切り離し。どのコマンドも送らず、全台の計画にも入れない（予約も持たない）。</summary>
     Detached,
 }
+
+/// <summary>コントロールステータスの見分け方。</summary>
+public static class ControlStatusExtensions
+{
+    /// <summary>システムの判断で動かすか（オートか割り当て停止）。</summary>
+    public static bool IsSystemControlled(this ControlStatus status) => status is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+}
