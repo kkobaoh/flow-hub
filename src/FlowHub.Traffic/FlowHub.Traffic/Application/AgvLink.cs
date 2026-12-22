@@ -16,13 +16,7 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
     /// <summary>
     /// AGV が GET してきた。未登録の AGV なら、種類を決めないまま登録する（画面で知らせる）。
     /// </summary>
-    public async Task<AgvLinkContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
-        await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) switch
-        {
-            AgvContact.Registered => AgvLinkContact.Registered,
-            AgvContact.Unconfigured => AgvLinkContact.Unconfigured,
-            var other => throw new InvalidOperationException($"知らない AGV の扱いです（{other}）。"),
-        };
+    public Task<AgvLinkContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken) => traffic.ContactAsync(id, cancellationToken);
 
     /// <summary>通知を送ってきた AGV の扱い（通知では、未登録の AGV を登録しない）。</summary>
     public AgvLinkSender Sender(AgvSerialNumber id) =>
@@ -53,7 +47,7 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
         ArgumentNullException.ThrowIfNull(report);
         return report switch
         {
-            AgvMotionReceivedReport r => traffic.HandleMotionReceivedAsync(id, r.Number, cancellationToken),
+            AgvMotionReceivedReport => traffic.HandleMotionReceivedAsync(id, cancellationToken),
             AgvMovedReport r => traffic.HandleMoveCompletedAsync(id, r.Number, ToDomain(r.Direction), r.Panel, cancellationToken),
             AgvRotatedReport r => traffic.HandleRotationCompletedAsync(id, r.Number, r.Heading.Degrees, cancellationToken),
             AgvCarrierLoweredReport r => traffic.HandleCarrierLoweredAsync(id, r.Number, cancellationToken),
@@ -61,7 +55,7 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
             AgvCarrierHeightMeasuredReport r => traffic.HandleCarrierHeightMeasuredAsync(id, r.Number, r.HeightMm, cancellationToken),
             AgvAlarmClearedReport r => traffic.HandleAlarmClearedAsync(id, r.Number, r.Sequence, cancellationToken),
             AgvPositionResetCompletedReport r => traffic.HandlePositionResetCompletedAsync(id, r.Number, r.Sequence, cancellationToken),
-            AgvErrorReport r => traffic.HandleAgvErrorAsync(id, ToDomain(r.Kind), r.Sequence, cancellationToken),
+            AgvErrorReport r => traffic.HandleAgvErrorAsync(id, r.Kind, r.Sequence, cancellationToken),
             AgvBatteryReport r => traffic.HandleBatteryChangedAsync(id, r.Percent, r.Charging, r.Sequence, cancellationToken),
             _ => throw new ArgumentException($"知らない通知です：{report.GetType().Name}", nameof(report)),
         };
@@ -93,18 +87,5 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
         AgvMoveDirection.Forward => MoveDirection.Forward,
         AgvMoveDirection.Backward => MoveDirection.Backward,
         _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "知らない向きです。"),
-    };
-
-    private static AgvErrorKind ToDomain(AgvReportedError kind) => kind switch
-    {
-        AgvReportedError.CrossMissed => AgvErrorKind.CrossMissed,
-        AgvReportedError.CrossFalselyDetected => AgvErrorKind.CrossFalselyDetected,
-        AgvReportedError.BumperPressed => AgvErrorKind.BumperPressed,
-        AgvReportedError.CommunicationLost => AgvErrorKind.CommunicationLost,
-        AgvReportedError.BatteryDepleted => AgvErrorKind.BatteryDepleted,
-        AgvReportedError.MotorDriverError => AgvErrorKind.MotorDriverError,
-        AgvReportedError.HardwareError => AgvErrorKind.HardwareError,
-        AgvReportedError.ServerRequestedStop => AgvErrorKind.ServerRequestedStop,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らないエラーの種類です。"),
     };
 }

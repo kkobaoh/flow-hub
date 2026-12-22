@@ -5,30 +5,6 @@ using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Domain;
 
-/// <summary>
-/// AGV の走行の状態。
-/// </summary>
-internal enum AgvTravelStatus
-{
-    /// <summary>位置がわからない（まだ位置リセットしていない）。</summary>
-    Unregistered,
-
-    /// <summary>位置リセットの完了の通知を待っている。</summary>
-    ResettingPosition,
-
-    /// <summary>待機中。走る経路を持っていない。</summary>
-    Idle,
-
-    /// <summary>走行中。</summary>
-    Moving,
-
-    /// <summary>緊急停止中（緊急停止、または位置はずれていない種類のエラー）。アラームクリアで続きを走れる。</summary>
-    EmergencyStopped,
-
-    /// <summary>異常（通知の食い違い、位置がずれた可能性のあるエラー、AGV の再起動）。位置リセットが必要。予約は保つ。</summary>
-    Error,
-}
-
 /// <summary>位置リセットの結果。</summary>
 internal sealed record PositionResetResult(ReservationResult Reservation)
 {
@@ -126,13 +102,13 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// <summary>今の姿勢（最後に完了した動作のあとのパネルと向き）。位置がわからなければ null。</summary>
     public Pose? Position { get; private set; }
 
-    public AgvTravelStatus Status =>
-        Position is null ? AgvTravelStatus.Unregistered
-        : _error ? AgvTravelStatus.Error
-        : _stopped ? AgvTravelStatus.EmergencyStopped
-        : _awaitingPositionReset is not null ? AgvTravelStatus.ResettingPosition
-        : _active is not null || _remainingSections.Count > 0 ? AgvTravelStatus.Moving
-        : AgvTravelStatus.Idle;
+    public AgvState Status =>
+        Position is null ? AgvState.Unregistered
+        : _error ? AgvState.Error
+        : _stopped ? AgvState.EmergencyStopped
+        : _awaitingPositionReset is not null ? AgvState.ResettingPosition
+        : _active is not null || _remainingSections.Count > 0 ? AgvState.Moving
+        : AgvState.Idle;
 
     // ---- 再起動しても戻す写し ----
 
@@ -279,8 +255,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// 経路は、渡した区間を終えた姿勢（<see cref="PlanningStart"/>）から始める。空なら、これ以上は走らない。
     /// 区間は、自分の番で、その区間のパネルを予約できたときに、1つずつ渡す。
     /// </summary>
-    /// <param name="dispatchNow">入れ替えたあと、すぐに次の区間を渡せるか試すか（全台の経路を入れ替えるときは、全台を入れ替えてから試すので false）。</param>
-    public void SetRoute(IReadOnlyList<TravelSection> sections, bool dispatchNow = true)
+    /// <remarks>入れ替えるだけで、次の区間は渡さない（全台の経路を入れ替えてから、<see cref="TryDispatchNext"/> で渡すため）。</remarks>
+    public void SetRoute(IReadOnlyList<TravelSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);
         if (Position is null || _awaitingPositionReset is not null)
@@ -300,10 +276,6 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
         _remainingSections.Clear();
         _remainingSections.AddRange(sections);
-        if (dispatchNow)
-        {
-            TryDispatchNext();
-        }
     }
 
     /// <summary>
@@ -464,7 +436,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     public void LowerCarrier(Panel currentPanel, int? heightMm)
     {
         ArgumentNullException.ThrowIfNull(currentPanel);
-        if (Status != AgvTravelStatus.Idle || Carrier != CarrierState.Raised)
+        if (Status != AgvState.Idle || Carrier != CarrierState.Raised)
         {
             throw new InvalidOperationException($"{Id} は待機中でキャリアが上がっているときでないと、キャリアを下げられません（今の状態：{Status}、キャリア：{Carrier}）。");
         }
@@ -493,7 +465,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// </summary>
     public void RaiseCarrier()
     {
-        if (Status != AgvTravelStatus.Idle || Carrier != CarrierState.Lowered)
+        if (Status != AgvState.Idle || Carrier != CarrierState.Lowered)
         {
             throw new InvalidOperationException($"{Id} は待機中でキャリアが下がっているときでないと、キャリアを上げられません（今の状態：{Status}、キャリア：{Carrier}）。");
         }
@@ -506,7 +478,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// </summary>
     public void EmergencyStop()
     {
-        if (Status == AgvTravelStatus.Unregistered)
+        if (Status == AgvState.Unregistered)
         {
             throw new InvalidOperationException($"{Id} は位置がわからないため、緊急停止を送れません。");
         }
@@ -526,7 +498,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// </summary>
     public void ClearAlarm()
     {
-        if (Status != AgvTravelStatus.EmergencyStopped)
+        if (Status != AgvState.EmergencyStopped)
         {
             throw new InvalidOperationException($"{Id} は緊急停止中でないため、アラームクリアできません（今の状態：{Status}）。");
         }
@@ -535,12 +507,6 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     }
 
     // ---- AGV からのリクエストと通知 ----
-
-    /// <summary>
-    /// AGV がコマンドを取りに来た（GET）。渡すコマンドを返す。なければ空。番号を数え直したかは、<see cref="HandleCommandRequest"/> で返す。
-    /// </summary>
-    /// <param name="lastReceived">AGV が前回受信したコマンドの番号。再起動や初めて動かすときは -1。</param>
-    public IReadOnlyList<AgvCommand> OnCommandRequest(long lastReceived) => HandleCommandRequest(lastReceived).Commands;
 
     /// <summary>
     /// AGV がコマンドを取りに来た（GET）。渡すコマンドと、番号を数え直したかを返す。
@@ -638,20 +604,6 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     public Pose? OnPositionRequest() => Position;
 
     /// <summary>
-    /// 動作コマンドの受信の完了の通知。ログに残すだけ（受信は GET の番号で判断する）。
-    /// </summary>
-    public NotificationOutcome OnMotionReceived(long number)
-    {
-        LastReceiptAcknowledged = number; // 状態は変えず、画面などで見られるように覚えておくだけ
-        return NotificationOutcome.Logged;
-    }
-
-    /// <summary>
-    /// 最後に受信の完了の通知が届いたコマンドの番号（ログや画面のため。受信の判断には使わない）。まだなければ null。
-    /// </summary>
-    public long? LastReceiptAcknowledged { get; private set; }
-
-    /// <summary>
     /// 前進・後退の完了の通知（十字の検出、または行き止まりのパネルへの到着）。
     /// </summary>
     public NotificationOutcome OnMoveCompleted(long number, MoveDirection direction, PanelId arrived) =>
@@ -741,7 +693,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// AGV からのエラーの通知。エラーを出した AGV は止まっている。
     /// 位置がずれた可能性があれば「異常」、なければ「緊急停止中」にし、まだ渡していないコマンドを取り下げる。
     /// </summary>
-    public NotificationOutcome OnAgvError(AgvErrorKind kind)
+    public NotificationOutcome OnAgvError(AgvReportedError kind)
     {
         if (Position is null)
         {

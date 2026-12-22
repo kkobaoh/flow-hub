@@ -28,7 +28,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     private readonly IMapStore _mapStore;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
-    private readonly IPathPlanner _fleetPlanner;
     private readonly IAgvAutoRegistrationStore _autoRegistrations;
     private readonly ICommandNumberStore _commandNumbers;
     private readonly IControlStatusStore _controlStatuses;
@@ -53,7 +52,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         _publisher = publisher;
         _timeProvider = timeProvider;
         _planner = routePlanner;
-        _fleetPlanner = fleetPlanner;
         _autoRegistrations = autoRegistrations ?? NoAgvAutoRegistrationStore.Instance;
         _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
         _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
@@ -158,19 +156,19 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// <summary>
     /// AGV が GET してきた。動かす AGV でも種類が決まっていない AGV でもなければ、種類を決めないまま登録し（保存してから）、知らせる。
     /// </summary>
-    internal async Task<AgvContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken)
+    internal async Task<AgvLinkContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_agvs.ContainsKey(id))
             {
-                return AgvContact.Registered;
+                return AgvLinkContact.Registered;
             }
 
             if (!_unconfigured.Add(id))
             {
-                return AgvContact.Unconfigured;
+                return AgvLinkContact.Unconfigured;
             }
         }
         finally
@@ -199,7 +197,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         }
 
         await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.CreateRoot(CorrelationIds.Of("agv", id), _timeProvider), id), cancellationToken).ConfigureAwait(false);
-        return AgvContact.Unconfigured;
+        return AgvLinkContact.Unconfigured;
     }
 
     /// <summary>種類が決まっていない AGV か（通知を受けて無視するため）。</summary>
@@ -261,7 +259,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             _agvs.Add(id, entry);
 
             // 緊急停止中のまま戻したら、長引いたかを、起動した（登録した）時刻から数え直す（止まった時刻は残さない。2026-12-11 に決定）
-            if (entry.Travel.Status == AgvTravelStatus.EmergencyStopped)
+            if (entry.Travel.Status == AgvState.EmergencyStopped)
             {
                 StartStopTimer(entry);
             }
@@ -498,7 +496,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             switch (target)
             {
                 case ControlStatus.Manual or ControlStatus.Locked:
-                    if (entry.Travel.Status is not (AgvTravelStatus.Idle or AgvTravelStatus.EmergencyStopped))
+                    if (entry.Travel.Status is not (AgvState.Idle or AgvState.EmergencyStopped))
                     {
                         throw new InvalidOperationException($"{id} は走っていないとき（待機中か緊急停止中）でないため、{target} に切り替えられません（今の状態：{entry.Travel.Status}）。");
                     }
@@ -782,7 +780,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             RequireManual(entry);
             var travel = entry.Travel;
-            if (travel.Status != AgvTravelStatus.Idle || entry.Destination is not null)
+            if (travel.Status != AgvState.Idle || entry.Destination is not null)
             {
                 throw new InvalidOperationException($"{id} は待機中でないため、行き先を受け付けません（今の状態：{travel.Status}）。");
             }
@@ -845,7 +843,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             ArgumentNullException.ThrowIfNull(step);
             RequireManual(entry);
             var travel = entry.Travel;
-            if (entry.Destination is not null || travel.Status is not (AgvTravelStatus.Idle or AgvTravelStatus.Moving))
+            if (entry.Destination is not null || travel.Status is not (AgvState.Idle or AgvState.Moving))
             {
                 throw new InvalidOperationException($"{id} は行き先へ走っている途中か、待機中でないため、1つずつの動作を受け付けません（今の状態：{travel.Status}）。");
             }
@@ -859,7 +857,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             travel.AppendSection(section);
             if (!queued && !travel.TryDispatchNext())
             {
-                travel.SetRoute([], dispatchNow: false); // すぐに渡せるのに予約が取れない
+                travel.SetRoute([]); // すぐに渡せるのに予約が取れない
                 return ManualStepResult.Blocked;
             }
 
@@ -941,8 +939,9 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     internal Task<Pose?> HandlePositionRequestAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false, fromAgv: true);
 
-    internal Task<NotificationOutcome> HandleMotionReceivedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.Travel.OnMotionReceived(number), cancellationToken, fromAgv: true);
+    /// <summary>動作コマンドの受信の完了の通知。ログに残すだけで、状態は変えない（受信は GET の番号で判断する）。</summary>
+    internal Task<NotificationOutcome> HandleMotionReceivedAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
+        RunAsync(id, null, _ => NotificationOutcome.Logged, cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleMoveCompletedAsync(
         AgvSerialNumber id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
@@ -981,15 +980,9 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
         }, cancellationToken, fromAgv: true);
 
-    internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        HandleAlarmClearedAsync(id, number, AgvReportSequence.NotNumbered, cancellationToken);
-
     /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
     internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Cleared(entry, sequence, Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id))))), cancellationToken, fromAgv: true);
-
-    internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        HandlePositionResetCompletedAsync(id, number, AgvReportSequence.NotNumbered, cancellationToken);
 
     /// <param name="sequence">通知の連番（受けたら、これより前に送られたエラーを古いものとして捨てる）。</param>
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, AgvReportSequence sequence, CancellationToken cancellationToken) =>
@@ -1008,11 +1001,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             return Cleared(entry, sequence, Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)))));
         }, cancellationToken, fromAgv: true);
 
-    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, CancellationToken cancellationToken) =>
-        HandleAgvErrorAsync(id, kind, AgvReportSequence.NotNumbered, cancellationToken);
-
     /// <param name="sequence">通知の連番（同じエラーの送り直しと、エラーを解いた通知より前に送られたエラーは、捨てる）。</param>
-    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, AgvReportSequence sequence, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvReportedError kind, AgvReportSequence sequence, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             var (verdict, next) = entry.ReportSequences.JudgeError(sequence);
@@ -1032,9 +1022,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
             return entry.Travel.OnAgvError(kind);
         }, cancellationToken, fromAgv: true);
-
-    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, CancellationToken cancellationToken) =>
-        HandleBatteryChangedAsync(id, percent, charging, AgvReportSequence.NotNumbered, cancellationToken);
 
     /// <param name="sequence">通知の連番（同じか、受けた充電残量より古い連番なら、捨てる）。</param>
     internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, AgvReportSequence sequence, CancellationToken cancellationToken) =>
@@ -1105,20 +1092,20 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             var result = action(entry);
             var after = entry.Travel.Status;
 
-            if (after == AgvTravelStatus.EmergencyStopped && before != AgvTravelStatus.EmergencyStopped)
+            if (after == AgvState.EmergencyStopped && before != AgvState.EmergencyStopped)
             {
                 entry.PendingEvents.Add(metadata => new AgvStopped(metadata, id));
                 StartStopTimer(entry);
             }
 
-            if (after != AgvTravelStatus.EmergencyStopped)
+            if (after != AgvState.EmergencyStopped)
             {
                 entry.StopTimer?.Dispose();
                 entry.StopTimer = null;
                 entry.StoppedLong = false;
             }
 
-            if (after == AgvTravelStatus.Error && before != AgvTravelStatus.Error)
+            if (after == AgvState.Error && before != AgvState.Error)
             {
                 entry.PendingEvents.Add(metadata => new AgvFaulted(metadata, id));
 
@@ -1328,12 +1315,12 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         foreach (var entry in _agvs.Values)
         {
             var travel = entry.Travel;
-            if (!entry.IsManualStepping || travel.Status != AgvTravelStatus.Moving || travel.HasActiveSection || travel.RemainingSections.Count == 0)
+            if (!entry.IsManualStepping || travel.Status != AgvState.Moving || travel.HasActiveSection || travel.RemainingSections.Count == 0)
             {
                 continue;
             }
 
-            travel.SetRoute([], dispatchNow: false);
+            travel.SetRoute([]);
             var agv = travel.Id;
             entry.PendingEvents.Add(metadata => new ManualStepsDropped(metadata, agv));
         }
@@ -1399,7 +1386,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// </summary>
     private TimerFollowUp OnStoppedLong(AgvEntry entry)
     {
-        if (entry.Travel.Status != AgvTravelStatus.EmergencyStopped || entry.StoppedLong)
+        if (entry.Travel.Status != AgvState.EmergencyStopped || entry.StoppedLong)
         {
             return TimerFollowUp.Nothing;
         }

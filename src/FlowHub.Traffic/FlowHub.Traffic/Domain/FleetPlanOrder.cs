@@ -1,3 +1,5 @@
+using FlowHub.Traffic.Contracts;
+
 namespace FlowHub.Traffic.Domain;
 
 /// <summary>全台の計画での役（計画で動かすか、どんなわけで動かせない障害物にするか）。</summary>
@@ -40,7 +42,7 @@ internal static class FleetPlanOrder
 
         if (agv.IsObstacle)
         {
-            return agv.Travel.Status == AgvTravelStatus.ResettingPosition ? PlanningRole.ResettingPosition : PlanningRole.Stopped;
+            return agv.Travel.Status == AgvState.ResettingPosition ? PlanningRole.ResettingPosition : PlanningRole.Stopped;
         }
 
         return PlanningRole.Participant;

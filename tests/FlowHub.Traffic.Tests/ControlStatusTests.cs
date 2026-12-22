@@ -101,7 +101,7 @@ public class ControlStatusTests
     public async Task 異常のときはマニュアルとロックに切り替えられない()
     {
         var service = await TwoAgvsAsync();
-        await service.HandleAgvErrorAsync(Agv2, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv2, AgvReportedError.CrossMissed, None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ChangeAsync(service, Agv2, ControlStatus.Locked));
     }

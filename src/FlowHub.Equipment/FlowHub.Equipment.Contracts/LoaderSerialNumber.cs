@@ -2,20 +2,20 @@ namespace FlowHub.Equipment.Contracts;
 
 /// <summary>
 /// ローダーのシリアルナンバー。ローダーを、これだけで見分ける。
-/// 装置やステーションのシリアルナンバーと取り違えないように、型を分ける。形の決まりは <see cref="SerialNumber"/>。
+/// 装置やステーションのシリアルナンバーと取り違えないように、型を分ける。
+/// 決まった形は、大文字のアルファベット2文字と数字4桁（例：DR0001）。形が違うものも受け付ける（空のものだけ断る）。大文字と小文字は区別する
+/// （docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
 /// </summary>
 public sealed record LoaderSerialNumber
 {
     /// <exception cref="ArgumentException">空か、空白だけのとき。</exception>
     public LoaderSerialNumber(string value)
     {
-        Serial = new SerialNumber(value);
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        Value = value;
     }
 
-    /// <summary>シリアルナンバー（形を読むときに使う）。</summary>
-    public SerialNumber Serial { get; }
-
-    public string Value => Serial.Value;
+    public string Value { get; }
 
     public override string ToString() => Value;
 }

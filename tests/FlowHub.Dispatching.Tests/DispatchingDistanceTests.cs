@@ -61,12 +61,12 @@ public class DispatchingDistanceTests
     {
         var map = Snapshot();
 
-        Assert.Equal(2000, PathDistance.Shortest(map, S, D, canTravelSpecialTransfer: false));
-        Assert.Equal(2000, PathDistance.Shortest(map, D, S, canTravelSpecialTransfer: false));
-        Assert.Equal(0, PathDistance.Shortest(map, S, S, canTravelSpecialTransfer: false));
-        Assert.Equal(1100, PathDistance.Shortest(map, S, B, canTravelSpecialTransfer: false));
-        Assert.Equal(1400, PathDistance.Shortest(map, B, S, canTravelSpecialTransfer: false));
-        Assert.Null(PathDistance.Shortest(map, S, new PanelId("Z"), canTravelSpecialTransfer: false));
+        Assert.Equal(2000, Shortest(map, S, D, canTravelSpecialTransfer: false));
+        Assert.Equal(2000, Shortest(map, D, S, canTravelSpecialTransfer: false));
+        Assert.Equal(0, Shortest(map, S, S, canTravelSpecialTransfer: false));
+        Assert.Equal(1100, Shortest(map, S, B, canTravelSpecialTransfer: false));
+        Assert.Equal(1400, Shortest(map, B, S, canTravelSpecialTransfer: false));
+        Assert.Null(Shortest(map, S, new PanelId("Z"), canTravelSpecialTransfer: false));
     }
 
     [Fact]
@@ -78,14 +78,14 @@ public class DispatchingDistanceTests
         {
             foreach (var from in map.Panels.Select(p => p.Id).Append(new PanelId("Z")))
             {
-                var expected = map.Panels.Select(p => p.Id).Where(to => PathDistance.Shortest(map, from, to, special) is not null).ToHashSet();
+                var expected = map.Panels.Select(p => p.Id).Where(to => Shortest(map, from, to, special) is not null).ToHashSet();
                 Assert.Equal(expected, PathDistance.ReachableFrom(map, from, special));
             }
         }
     }
 
     [Fact]
-    public void 一つの始まりからまとめて求めた距離は1件ずつ求めた距離と同じ()
+    public void まとめて求めた距離はつながりを何度もたどって求めた距離と同じ()
     {
         var map = Snapshot();
         var targets = map.Panels.Select(p => p.Id).Append(new PanelId("Z")).ToArray();
@@ -95,7 +95,7 @@ public class DispatchingDistanceTests
             foreach (var from in targets)
             {
                 var all = PathDistance.ShortestTo(map, from, targets, special);
-                Assert.Equal(targets.Select(to => PathDistance.Shortest(map, from, to, special)), targets.Select(to => all[to]));
+                Assert.Equal(targets.Select(to => ByRelaxation(map, from, to, special)), targets.Select(to => all[to]));
             }
         }
     }
@@ -105,9 +105,45 @@ public class DispatchingDistanceTests
     {
         var map = Snapshot();
 
-        Assert.Equal(2000, PathDistance.Shortest(map, S, E, canTravelSpecialTransfer: true));
-        Assert.Null(PathDistance.Shortest(map, S, E, canTravelSpecialTransfer: false));
-        Assert.Null(PathDistance.Shortest(map, S, X, canTravelSpecialTransfer: false));
+        Assert.Equal(2000, Shortest(map, S, E, canTravelSpecialTransfer: true));
+        Assert.Null(Shortest(map, S, E, canTravelSpecialTransfer: false));
+        Assert.Null(Shortest(map, S, X, canTravelSpecialTransfer: false));
+    }
+
+    private static int? Shortest(MapSnapshot map, PanelId from, PanelId to, bool canTravelSpecialTransfer) =>
+        PathDistance.ShortestTo(map, from, [to], canTravelSpecialTransfer)[to];
+
+    /// <summary>本番とは別の求め方（すべてのつながりを、パネルの数だけくり返したどる）で求めた、一番短い距離。</summary>
+    private static int? ByRelaxation(MapSnapshot map, PanelId from, PanelId to, bool canTravelSpecialTransfer)
+    {
+        var usable = map.Panels.Where(p => canTravelSpecialTransfer || p.Type != PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
+        if (!usable.Contains(from))
+        {
+            return null;
+        }
+
+        var best = new Dictionary<PanelId, int> { [from] = 0 };
+        for (var round = 0; round < usable.Count; round++)
+        {
+            foreach (var c in map.Connections.Where(c => usable.Contains(c.From) && usable.Contains(c.To)))
+            {
+                Relax(c.From, c.To, c.DistanceMm);
+                if (!c.OneWay)
+                {
+                    Relax(c.To, c.From, c.DistanceMm);
+                }
+            }
+        }
+
+        return best.TryGetValue(to, out var distance) ? distance : null;
+
+        void Relax(PanelId a, PanelId b, int length)
+        {
+            if (best.TryGetValue(a, out var reached) && reached + length < best.GetValueOrDefault(b, int.MaxValue))
+            {
+                best[b] = reached + length;
+            }
+        }
     }
 
     private static DispatchingService Setup(bool canTravelSpecialTransfer)

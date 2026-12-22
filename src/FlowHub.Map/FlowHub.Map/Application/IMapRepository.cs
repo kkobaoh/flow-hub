@@ -29,12 +29,8 @@ internal interface IMapRepository
 
 /// <summary>起動したときに読んだもの。</summary>
 /// <param name="Latest">一番新しい版（まだ公開していなければ <see cref="NoPublishedVersion"/>）。</param>
-/// <param name="CarrierHeights">受け渡しパネルごとのキャリアの高さ。</param>
-/// <param name="ClearedAt">人が手入力の高さを空にした、受け渡しパネルごとの時刻（高さの設定がないパネルだけ）。</param>
-internal sealed record StoredMap(
-    StoredVersion Latest,
-    IReadOnlyDictionary<PanelId, CarrierHeightSetting> CarrierHeights,
-    IReadOnlyDictionary<PanelId, DateTimeOffset> ClearedAt);
+/// <param name="CarrierHeights">受け渡しパネルごとの、キャリアの高さか、人が手入力の高さを空にした時刻（どちらか片方）。</param>
+internal sealed record StoredMap(StoredVersion Latest, IReadOnlyDictionary<PanelId, KeptCarrierHeight> CarrierHeights);
 
 /// <summary>残してある一番新しい版。</summary>
 internal abstract record StoredVersion;
@@ -52,11 +48,14 @@ internal sealed record PublishedVersion(int Version, MapSnapshot Snapshot) : Sto
 /// <summary>キャリアの高さの変え方。</summary>
 internal abstract record CarrierHeightChange;
 
+/// <summary>パネルごとに残すもの（設定か、空にした時刻の、どちらか片方）。</summary>
+internal abstract record KeptCarrierHeight : CarrierHeightChange;
+
 /// <summary>この設定にする。</summary>
-internal sealed record CarrierHeightSet(CarrierHeightSetting Setting) : CarrierHeightChange;
+internal sealed record CarrierHeightSet(CarrierHeightSetting Setting) : KeptCarrierHeight;
 
 /// <summary>設定なしにし、空にした時刻も忘れる（受け渡しパネルでなくなったとき）。</summary>
 internal sealed record CarrierHeightCleared : CarrierHeightChange;
 
 /// <summary>人が手入力の高さを空にした。設定なしにして、空にした時刻を残す（それより古い測定を捨てるため）。</summary>
-internal sealed record CarrierHeightClearedAt(DateTimeOffset At) : CarrierHeightChange;
+internal sealed record CarrierHeightClearedAt(DateTimeOffset At) : KeptCarrierHeight;

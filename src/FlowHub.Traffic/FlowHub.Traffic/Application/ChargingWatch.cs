@@ -65,7 +65,7 @@ internal sealed class ChargingWatch(
 
     /// <summary>走らずに止まっている（キャリアの上げ下げ中も含む）、充電ピンのあるパネル。止まっていないか、充電ピンがなければ null。</summary>
     private PanelId? ChargingPinUnder(AgvEntry entry) =>
-        entry.Travel.Status == AgvTravelStatus.Idle
+        entry.Travel.Status == AgvState.Idle
         && entry.Travel.Position is { } position
         && map.HasChargingPin(position.NodeId)
             ? new PanelId(position.NodeId)

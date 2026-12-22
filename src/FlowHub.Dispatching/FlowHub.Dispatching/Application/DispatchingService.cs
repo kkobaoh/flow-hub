@@ -1118,22 +1118,8 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <inheritdoc />
-    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(from);
-        ArgumentNullException.ThrowIfNull(destination);
-        return RunAsync(() =>
-        {
-            if (_mapStore.Current is not PublishedMap { Snapshot: var map })
-            {
-                return Task.FromResult(TravelDistance.Unreachable);
-            }
-
-            var (start, canTravelSpecialTransfer) = StartOf(from);
-            var distance = start is null ? null : PathDistance.Shortest(map, start, destination, canTravelSpecialTransfer);
-            return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
-        }, cancellationToken);
-    }
+    public async Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
+        (await EstimateDistancesAsync([new DistanceRequest(from, destination)], cancellationToken).ConfigureAwait(false))[0];
 
     /// <inheritdoc />
     public Task<IReadOnlyList<TravelDistance>> EstimateDistancesAsync(IReadOnlyList<DistanceRequest> queries, CancellationToken cancellationToken)

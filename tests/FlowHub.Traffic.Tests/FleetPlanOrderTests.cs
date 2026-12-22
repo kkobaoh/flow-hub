@@ -85,7 +85,7 @@ public class FleetPlanOrderTests
     public void 異常と長引いた緊急停止は止まっている障害物にし長引いていない緊急停止は計画で動かす()
     {
         var faulted = Idle("AG0001");
-        faulted.Travel.OnAgvError(AgvErrorKind.CrossMissed);
+        faulted.Travel.OnAgvError(AgvReportedError.CrossMissed);
         var stopped = Idle("AG0002");
         stopped.Travel.EmergencyStop();
 

@@ -103,7 +103,7 @@ internal sealed class FleetPlanning(
                 : [];
             if (sections.Count > 0 || travel.RemainingSections.Count > 0)
             {
-                travel.SetRoute(sections, dispatchNow: false);
+                travel.SetRoute(sections);
             }
         }
 
@@ -154,7 +154,7 @@ internal sealed class FleetPlanning(
         var sections = TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions), map.SpecialPanelHeadings());
         if (sections.Count > 0)
         {
-            travel.SetRoute(sections, dispatchNow: false);
+            travel.SetRoute(sections);
         }
 
         DispatchAll();

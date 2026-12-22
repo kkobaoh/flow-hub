@@ -135,16 +135,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         : ManualActivity.None;
 
     /// <summary>ほかのコンテキストに見せる状態。</summary>
-    public AgvState State => Travel.Status switch
-    {
-        AgvTravelStatus.Unregistered => AgvState.Unregistered,
-        AgvTravelStatus.ResettingPosition => AgvState.ResettingPosition,
-        AgvTravelStatus.Idle => AgvState.Idle,
-        AgvTravelStatus.Moving => AgvState.Moving,
-        AgvTravelStatus.EmergencyStopped => AgvState.EmergencyStopped,
-        AgvTravelStatus.Error => AgvState.Error,
-        _ => throw new InvalidOperationException($"想定していない走行の状態です：{Travel.Status}"),
-    };
+    public AgvState State => Travel.Status;
 
     // ---- 全台の計画での扱い ----
 
@@ -154,9 +145,9 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// </summary>
     public bool IsObstacle => Travel.Status switch
     {
-        AgvTravelStatus.ResettingPosition or AgvTravelStatus.Error => true,
-        AgvTravelStatus.EmergencyStopped => StoppedLong,
-        AgvTravelStatus.Unregistered or AgvTravelStatus.Idle or AgvTravelStatus.Moving => false,
+        AgvState.ResettingPosition or AgvState.Error => true,
+        AgvState.EmergencyStopped => StoppedLong,
+        AgvState.Unregistered or AgvState.Idle or AgvState.Moving => false,
         _ => throw new InvalidOperationException($"想定していない走行の状態です：{Travel.Status}"),
     };
 
@@ -175,7 +166,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// </summary>
     /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
     public bool CanBeMovedAside(bool onChargingPin) =>
-        !HasTransport && Destination is null && Travel.Status == AgvTravelStatus.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
+        !HasTransport && Destination is null && Travel.Status == AgvState.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
 
     // ---- 行き先 ----
 
@@ -194,7 +185,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         SetPlanResult(null, []);
         if (Travel.RemainingSections.Count > 0)
         {
-            Travel.SetRoute([], dispatchNow: false);
+            Travel.SetRoute([]);
         }
     }
 

@@ -121,7 +121,7 @@ public class AgvReportIgnoredTests
         var (service, events) = await DetachedAsync();
         var before = service.GetAgv(Agv);
 
-        await service.HandleAgvErrorAsync(Agv, AgvErrorKind.CrossMissed, AgvReportSequence.Of(7), None);
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, AgvReportSequence.Of(7), None);
 
         var ignored = Ignored(events);
         Assert.Equal((AgvReportKind.Error, 7L, IgnoredReportReason.Detached), (ignored.Report, ignored.Number, ignored.Reason));
@@ -134,7 +134,7 @@ public class AgvReportIgnoredTests
     {
         var (service, events) = await DetachedAsync();
 
-        await service.HandleAgvErrorAsync(Agv, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, None);
 
         var ignored = Ignored(events);
         Assert.Equal((AgvReportKind.Error, 0L, IgnoredReportReason.Detached), (ignored.Report, ignored.Number, ignored.Reason));
@@ -160,7 +160,7 @@ public class AgvReportIgnoredTests
         var (service, events) = await DetachedAsync();
         await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(P("B"), new Heading(0)), None);
 
-        await service.HandleAgvErrorAsync(Agv, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, None);
 
         Assert.Empty(events.Published.OfType<AgvReportIgnored>());
         Assert.Single(events.Published.OfType<AgvFaulted>());

@@ -8,6 +8,9 @@ namespace FlowHub.Equipment.Contracts;
 /// </summary>
 public sealed record DeviceKind
 {
+    private const int PrefixLength = 2;
+    private const int DigitCount = 4;
+
     /// <exception cref="ArgumentException">空か、空白だけのとき。</exception>
     public DeviceKind(string value)
     {
@@ -24,13 +27,14 @@ public sealed record DeviceKind
     public static DeviceKindDefault DefaultFor(DeviceSerialNumber device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return device.Serial.Form switch
-        {
-            StandardSerialForm standard => new DefaultDeviceKind(new DeviceKind(standard.Prefix)),
-            NonStandardSerialForm => new NoDefaultDeviceKind(),
-            _ => throw new InvalidOperationException($"想定していないシリアルナンバーの形です：{device.Serial.Form}"),
-        };
+        return HasStandardForm(device.Value) ? new DefaultDeviceKind(new DeviceKind(device.Value[..PrefixLength])) : new NoDefaultDeviceKind();
     }
+
+    /// <summary>決まった形（大文字のアルファベット2文字と数字4桁）のシリアルナンバーか。</summary>
+    private static bool HasStandardForm(string serialNumber) =>
+        serialNumber.Length == PrefixLength + DigitCount
+        && !serialNumber.AsSpan(0, PrefixLength).ContainsAnyExceptInRange('A', 'Z')
+        && !serialNumber.AsSpan(PrefixLength).ContainsAnyExceptInRange('0', '9');
 
     public override string ToString() => Value;
 }

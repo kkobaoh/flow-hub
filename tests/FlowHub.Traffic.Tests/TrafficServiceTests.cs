@@ -262,7 +262,7 @@ public class TrafficServiceTests
     {
         var (service, events, _) = await ReadyAt(new Pose("A", 0));
 
-        await service.HandleAgvErrorAsync(Agv, AgvErrorKind.CrossMissed, CancellationToken.None);
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, CancellationToken.None);
 
         Assert.IsType<AgvFaulted>(Assert.Single(events.Published));
     }
@@ -389,7 +389,7 @@ public class TrafficServiceTests
     {
         var (service, events, _) = await ReadyAt(new Pose("A", 0));
 
-        var outcome = await service.HandleMotionReceivedAsync(Agv, 1, CancellationToken.None);
+        var outcome = await service.HandleMotionReceivedAsync(Agv, CancellationToken.None);
 
         Assert.Equal(NotificationOutcome.Logged, outcome);
         Assert.Empty(events.Published);

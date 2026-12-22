@@ -170,17 +170,7 @@ public sealed class WorkPlanningService(
             return;
         }
 
-        WorkNumber? work;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            work = ForgetTrip(canceled.Transport);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
+        var work = await LockedAsync(() => ForgetTrip(canceled.Transport), cancellationToken).ConfigureAwait(false);
         if (work is not null && !canceled.Loaded)
         {
             await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
@@ -199,17 +189,7 @@ public sealed class WorkPlanningService(
             return;
         }
 
-        WorkNumber? work;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            work = ForgetTrip(canceled.Transport);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
+        var work = await LockedAsync(() => ForgetTrip(canceled.Transport), cancellationToken).ConfigureAwait(false);
         if (work is not null)
         {
             await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
@@ -225,15 +205,7 @@ public sealed class WorkPlanningService(
             return;
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            ForgetTrip(completed.Transport);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        await LockedAsync(() => ForgetTrip(completed.Transport), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -250,21 +222,9 @@ public sealed class WorkPlanningService(
             return;
         }
 
-        TransportId? transport;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            transport = _trips.FirstOrDefault(t => t.Value == removed.Number).Key;
-            if (transport is not null && !_cancelRequested.Add(transport))
-            {
-                transport = null; // もう取りやめを頼んだ
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
+        var transport = await LockedAsync(
+            () => _trips.FirstOrDefault(t => t.Value == removed.Number).Key is { } trip && _cancelRequested.Add(trip) ? trip : null, // もう取りやめを頼んでいれば、重ねて頼まない
+            cancellationToken).ConfigureAwait(false);
         if (transport is null)
         {
             return;
@@ -279,14 +239,14 @@ public sealed class WorkPlanningService(
         catch (Exception)
         {
             // 取りやめを頼めなかった：頼んだ搬送の記録は残したまま、印だけを外す（次の知らせで、また頼める）
-            await LockedAsync(() => _cancelRequested.Remove(transport)).ConfigureAwait(false);
+            await LockedAsync(() => _cancelRequested.Remove(transport), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
         // 取りやめた搬送と、配車がもう知らない搬送（忘れた、再起動の前）には、取りやめ・完了の知らせが来ないので、ここで消す
         if (result is TransportCancelResult.Canceled or TransportCancelResult.UnknownTransport)
         {
-            await LockedAsync(() => ForgetTrip(transport)).ConfigureAwait(false);
+            await LockedAsync(() => ForgetTrip(transport), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -307,12 +267,12 @@ public sealed class WorkPlanningService(
     private void PublishTrips() => Volatile.Write(ref _tripsView, new Dictionary<TransportId, WorkNumber>(_trips));
 
     /// <summary>ロックを取って、状態を変える（通信はしない）。</summary>
-    private async Task LockedAsync(Action change)
+    private async Task<T> LockedAsync<T>(Func<T> change, CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            change();
+            return change();
         }
         finally
         {

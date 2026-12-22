@@ -24,7 +24,7 @@ public class AgvContactTests
         var first = await service.ContactAsync(Newcomer, Token);
         var second = await service.ContactAsync(Newcomer, Token);
 
-        Assert.Equal((AgvContact.Unconfigured, AgvContact.Unconfigured), (first, second));
+        Assert.Equal((AgvLinkContact.Unconfigured, AgvLinkContact.Unconfigured), (first, second));
         Assert.True(service.IsUnconfigured(Newcomer));
         Assert.Equal([Newcomer], store.Added);
         Assert.Equal(Newcomer, Assert.IsType<AgvAutoRegistered>(Assert.Single(events.Published)).Agv);
@@ -41,7 +41,7 @@ public class AgvContactTests
 
         var contact = await service.ContactAsync(Known, Token);
 
-        Assert.Equal(AgvContact.Registered, contact);
+        Assert.Equal(AgvLinkContact.Registered, contact);
         Assert.False(service.IsUnconfigured(Known));
         Assert.Empty(store.Added);
         Assert.Empty(events.Published);
@@ -60,7 +60,7 @@ public class AgvContactTests
         Assert.Empty(events.Published);
 
         store.Fails = false;
-        Assert.Equal(AgvContact.Unconfigured, await service.ContactAsync(Newcomer, Token));
+        Assert.Equal(AgvLinkContact.Unconfigured, await service.ContactAsync(Newcomer, Token));
 
         Assert.True(service.IsUnconfigured(Newcomer));
         Assert.Equal([Newcomer], store.Added);

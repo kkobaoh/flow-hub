@@ -30,9 +30,19 @@ public class DeviceKindTests
         Assert.Equal(new DeviceKind("DR"), kind.Kind);
     }
 
-    [Fact]
-    public void 形が違うシリアルナンバーには既定の値がない()
+    [Theory]
+    [InlineData("1号機")]
+    [InlineData("D-1")] // これまでの ID のような形（記号と番号）
+    [InlineData("dr0001")] // 小文字
+    [InlineData("DR001")] // 数字が3桁
+    [InlineData("DR00001")] // 数字が5桁
+    [InlineData("D10001")] // 先頭がアルファベット2文字でない
+    [InlineData("ＤＲ0001")] // 全角のアルファベット
+    [InlineData("DR０００１")] // 全角の数字
+    [InlineData(" DR0001")] // 前に空白
+    [InlineData("D")]
+    public void シリアルナンバーの形が違えば既定の値はない(string value)
     {
-        Assert.IsType<NoDefaultDeviceKind>(DeviceKind.DefaultFor(new DeviceSerialNumber("1号機")));
+        Assert.IsType<NoDefaultDeviceKind>(DeviceKind.DefaultFor(new DeviceSerialNumber(value)));
     }
 }

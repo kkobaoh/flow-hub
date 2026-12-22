@@ -68,7 +68,7 @@ flowchart LR
 | 窓口（受け渡し） | `ITransferDesk` | 許可を出す（`GrantAsync`）、完了を受ける（`ReportTransferCompletedAsync`） |
 | ポート | `ITransferGateway` | 相手へ許可を送る（`GrantTransferAsync`） |
 | イベント | `TransferReported` | 受け渡しの完了が届いた（許可を出した要求元、相手、向き、出し入れしたもの） |
-| 値の型 | `SerialNumber`、`DeviceSerialNumber`、`StationSerialNumber`、`LoaderSerialNumber`、`DeviceKind`、`EquipmentHolder` | 作るときに検証します（空は断る） |
+| 値の型 | `DeviceSerialNumber`、`StationSerialNumber`、`LoaderSerialNumber`、`DeviceKind`、`EquipmentHolder` | 作るときに検証します（空は断る） |
 | 登録の形 | `DeviceRegistration`、`StationRegistration`、`LoaderRegistration`、`DeviceKindGroup` | |
 | 受け渡しの形 | `TransferPartner`（装置、ステーション、ローダー）、`TransferContents`、`TransferredItems` | 中身の型は、使う側が継いで決めます |
 | 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`、`TransferInProgress`）、`TransferReportResult`（`Delivered`、`Redelivered`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
@@ -128,17 +128,6 @@ flowchart LR
 
 ```mermaid
 classDiagram
-    class SerialNumber {
-        string 値
-        SerialForm 形
-    }
-    class SerialForm {
-        <<StandardSerialForm か NonStandardSerialForm>>
-    }
-    class StandardSerialForm {
-        string 先頭の2文字
-        int 通し番号
-    }
     class DeviceSerialNumber
     class StationSerialNumber
     class LoaderSerialNumber
@@ -235,12 +224,7 @@ classDiagram
         DisplayName(参照)
     }
 
-    DeviceSerialNumber --> SerialNumber
-    StationSerialNumber --> SerialNumber
-    LoaderSerialNumber --> SerialNumber
-    SerialNumber --> SerialForm
-    SerialForm <|-- StandardSerialForm
-    DeviceKind ..> StandardSerialForm : 先頭の2文字が既定の値
+    DeviceKind ..> DeviceSerialNumber : 決まった形なら、先頭の2文字が既定の値
     DeviceRegistration --> DeviceSerialNumber
     DeviceRegistration --> DeviceKind
     StationRegistration --> StationSerialNumber

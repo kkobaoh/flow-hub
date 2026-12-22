@@ -48,7 +48,7 @@ public class AgvTravelTests
     private static (AgvTravel Travel, PanelReservations Reservations) MovingAlongRouteAtoD()
     {
         var (travel, reservations) = IdleAt(new Pose("A", 0));
-        travel.SetRoute(RouteAtoD());
+        travel.SetRouteAndDispatch(RouteAtoD());
         travel.OnCommandRequest(1);
         return (travel, reservations);
     }
@@ -76,7 +76,7 @@ public class AgvTravelTests
     {
         var travel = new AgvTravel(Agv1, new PanelReservations());
 
-        Assert.Equal(AgvTravelStatus.Unregistered, travel.Status);
+        Assert.Equal(AgvState.Unregistered, travel.Status);
         Assert.Null(travel.Position);
     }
 
@@ -89,7 +89,7 @@ public class AgvTravelTests
         var result = travel.ResetPosition(new Pose("A", 90));
 
         Assert.True(result.Succeeded);
-        Assert.Equal(AgvTravelStatus.ResettingPosition, travel.Status);
+        Assert.Equal(AgvState.ResettingPosition, travel.Status);
         Assert.Equal(new Pose("A", 90), travel.Position);
         Assert.Equal(Agv1, reservations.OwnerOf(P("A")));
         Assert.Equal([new PositionResetCommand(1, new Pose("A", 90))], travel.OnCommandRequest(NoneReceived));
@@ -105,7 +105,7 @@ public class AgvTravelTests
         var result = travel.ResetPosition(new Pose("A", 0));
 
         Assert.False(result.Succeeded);
-        Assert.Equal(AgvTravelStatus.Unregistered, travel.Status);
+        Assert.Equal(AgvState.Unregistered, travel.Status);
         Assert.Empty(travel.OnCommandRequest(NoneReceived));
     }
 
@@ -119,7 +119,7 @@ public class AgvTravelTests
         var outcome = travel.OnPositionResetCompleted(1);
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class AgvTravelTests
         var travel = new AgvTravel(Agv1, new PanelReservations());
         travel.ResetPosition(new Pose("A", 0));
 
-        Assert.Throws<InvalidOperationException>(() => travel.SetRoute(RouteAtoD()));
+        Assert.Throws<InvalidOperationException>(() => travel.SetRouteAndDispatch(RouteAtoD()));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class AgvTravelTests
         var outcome = travel.OnPositionResetCompleted(1);
 
         Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class AgvTravelTests
 
         travel.ResetPosition(new Pose("B", 180));
 
-        Assert.Equal(AgvTravelStatus.ResettingPosition, travel.Status);
+        Assert.Equal(AgvState.ResettingPosition, travel.Status);
         Assert.Equal([P("B")], reservations.ReservedBy(Agv1));
     }
 
@@ -158,7 +158,7 @@ public class AgvTravelTests
     public void 位置リセットするとまだ渡していない動作コマンドを取り下げる()
     {
         var (travel, _) = IdleAt(new Pose("A", 0));
-        travel.SetRoute(RouteAtoD()); // 動作コマンド 2 を用意したが、まだ渡していない
+        travel.SetRouteAndDispatch(RouteAtoD()); // 動作コマンド 2 を用意したが、まだ渡していない
 
         travel.ResetPosition(new Pose("A", 0));
 
@@ -173,7 +173,7 @@ public class AgvTravelTests
         var (travel, _) = IdleAt(new Pose("A", 0));
         var route = RouteAtoD();
 
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
 
         Assert.Equal([Motion(2, route[0])], travel.OnCommandRequest(1));
     }
@@ -183,7 +183,7 @@ public class AgvTravelTests
     {
         var (travel, _) = IdleAt(new Pose("A", 0));
         var route = RouteAtoD();
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
         travel.OnCommandRequest(1); // 渡したが、レスポンスが失われた
 
         var commands = travel.OnCommandRequest(1);
@@ -202,18 +202,6 @@ public class AgvTravelTests
     }
 
     [Fact]
-    public void 受信の完了の通知はログに残すだけ()
-    {
-        var (travel, _) = MovingAlongRouteAtoD();
-
-        var outcome = travel.OnMotionReceived(2);
-
-        Assert.Equal(NotificationOutcome.Logged, outcome);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
-        Assert.Equal(2, travel.LastReceiptAcknowledged); // 画面などで見られるように覚えておく
-    }
-
-    [Fact]
     public void 再起動したAGVには走りかけの動作コマンドを渡し直さず位置リセットを待つ()
     {
         var (travel, reservations) = MovingAlongRouteAtoD();
@@ -221,7 +209,7 @@ public class AgvTravelTests
         var commands = travel.OnCommandRequest(NoneReceived);
 
         Assert.Empty(commands);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
         Assert.Equal(3, reservations.ReservedBy(Agv1).Count); // 渡した区間（A、B、C）の予約は保つ
     }
 
@@ -250,7 +238,7 @@ public class AgvTravelTests
         Assert.Equal(new NumbersRecounted(LastIssued: 1, LastReceived: 57), request.Recount);
         Assert.Equal(59, travel.NextNumber);
         Assert.Equal(NotificationOutcome.Accepted, travel.OnPositionResetCompleted(58));
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
     }
 
     [Fact]
@@ -258,7 +246,7 @@ public class AgvTravelTests
     {
         var (travel, _) = IdleAt(new Pose("A", 0));
         var route = RouteAtoD();
-        travel.SetRoute(route); // 番号 2
+        travel.SetRouteAndDispatch(route); // 番号 2
 
         var request = travel.HandleCommandRequest(10);
 
@@ -297,9 +285,9 @@ public class AgvTravelTests
         var (travel, reservations) = IdleAt(new Pose("A", 0));
         var route = RouteAtoD();
 
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
 
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
         Assert.Equal(["A", "B", "C"], reservations.ReservedBy(Agv1).Select(p => p.Value).Order(StringComparer.Ordinal));
         Assert.Equal([Motion(2, route[0])], travel.OnCommandRequest(1));
     }
@@ -311,7 +299,7 @@ public class AgvTravelTests
         reservations.TryReserve(Agv2, [P("D")]);
         var route = RouteAtoD();
 
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
 
         Assert.Equal([Motion(2, route[0])], travel.OnCommandRequest(1));
     }
@@ -323,13 +311,13 @@ public class AgvTravelTests
         reservations.TryReserve(Agv2, [P("B")]);
         var route = RouteAtoD();
 
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
         var whileReserved = travel.OnCommandRequest(1);
         reservations.Release(Agv2, P("B"));
         var dispatched = travel.TryDispatchNext();
 
         Assert.Empty(whileReserved);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status); // 走る経路はある（順番待ち）
+        Assert.Equal(AgvState.Moving, travel.Status); // 走る経路はある（順番待ち）
         Assert.True(dispatched);
         Assert.Equal([Motion(2, route[0])], travel.OnCommandRequest(1));
     }
@@ -363,7 +351,7 @@ public class AgvTravelTests
         travel.OnPositionResetCompleted(1);
         var route = RouteAtoD();
 
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
         var notMyTurn = travel.OnCommandRequest(1);
         gate.IsOpen = true;
         travel.TryDispatchNext();
@@ -383,7 +371,7 @@ public class AgvTravelTests
         travel.ResetPosition(new Pose("A", 0));
         travel.OnCommandRequest(NoneReceived);
         travel.OnPositionResetCompleted(1);
-        travel.SetRoute(TravelSectionBuilder.Build(
+        travel.SetRouteAndDispatch(TravelSectionBuilder.Build(
             new Pose("A", 0),
             [Forward("A", "B", 0), Forward("B", "C", 0), Rotate("C", 180), Forward("C", "B", 180)]));
         travel.OnCommandRequest(1);
@@ -407,7 +395,7 @@ public class AgvTravelTests
         var (travel, _) = MovingAlongRouteAtoD();
         var replaced = TravelSectionBuilder.Build(new Pose("C", 90), [Rotate("C", 180), Forward("C", "B", 180)]);
 
-        travel.SetRoute(replaced);
+        travel.SetRouteAndDispatch(replaced);
         travel.OnMoveCompleted(2, MoveDirection.Forward, P("B"));
         travel.OnMoveCompleted(2, MoveDirection.Forward, P("C"));
         travel.OnRotationCompleted(2, 90);
@@ -421,7 +409,7 @@ public class AgvTravelTests
         var (travel, _) = MovingAlongRouteAtoD();
 
         Assert.Throws<ArgumentException>(() =>
-            travel.SetRoute(TravelSectionBuilder.Build(new Pose("A", 0), [Forward("A", "B", 0)])));
+            travel.SetRouteAndDispatch(TravelSectionBuilder.Build(new Pose("A", 0), [Forward("A", "B", 0)])));
         Assert.Equal(new Pose("C", 90), travel.PlanningStart);
         Assert.Equal(3, travel.CommittedCommands.Count);
     }
@@ -432,7 +420,7 @@ public class AgvTravelTests
         var travel = new AgvTravel(Agv1, new PanelReservations());
         travel.ResetPosition(new Pose("A", 0));
 
-        Assert.Throws<InvalidOperationException>(() => travel.SetRoute(RouteAtoD()));
+        Assert.Throws<InvalidOperationException>(() => travel.SetRouteAndDispatch(RouteAtoD()));
     }
 
     [Fact]
@@ -440,7 +428,7 @@ public class AgvTravelTests
     {
         var (travel, _) = IdleAt(new Pose("B", 0));
 
-        Assert.Throws<ArgumentException>(() => travel.SetRoute(RouteAtoD()));
+        Assert.Throws<ArgumentException>(() => travel.SetRouteAndDispatch(RouteAtoD()));
     }
 
     [Fact]
@@ -460,7 +448,7 @@ public class AgvTravelTests
     {
         // A → B → A → C（A をあとでまた通る）
         var (travel, reservations) = IdleAt(new Pose("A", 0));
-        travel.SetRoute(TravelSectionBuilder.Build(
+        travel.SetRouteAndDispatch(TravelSectionBuilder.Build(
             new Pose("A", 0),
             [
                 Forward("A", "B", 0),
@@ -522,7 +510,7 @@ public class AgvTravelTests
         var outcome = travel.OnMoveCompleted(3, MoveDirection.Forward, P("D"));
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
         Assert.Equal([P("D")], reservations.ReservedBy(Agv1));
     }
 
@@ -538,7 +526,7 @@ public class AgvTravelTests
 
         Assert.Equal(NotificationOutcome.IgnoredDuplicate, outcome);
         Assert.Equal(new Pose("B", 0), travel.Position);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
     }
 
     [Fact]
@@ -553,7 +541,7 @@ public class AgvTravelTests
         var outcome = travel.OnMoveCompleted(2, MoveDirection.Forward, P("B"));
 
         Assert.Equal(NotificationOutcome.IgnoredDuplicate, outcome);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
     }
 
     [Fact]
@@ -569,7 +557,7 @@ public class AgvTravelTests
 
         Assert.Equal(NotificationOutcome.IgnoredStale, outcome);
         Assert.Equal(new Pose("A", 0), travel.Position);
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
     }
 
     [Theory]
@@ -582,7 +570,7 @@ public class AgvTravelTests
         var outcome = travel.OnMoveCompleted(number, MoveDirection.Forward, P("B"));
 
         Assert.Equal(NotificationOutcome.Rejected, outcome);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
     }
 
     [Fact]
@@ -603,7 +591,7 @@ public class AgvTravelTests
         var outcome = travel.OnMoveCompleted(2, MoveDirection.Backward, P("B"));
 
         Assert.Equal(NotificationOutcome.Fault, outcome);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
         Assert.Equal(new Pose("A", 0), travel.Position);
         Assert.Equal(3, reservations.ReservedBy(Agv1).Count); // 渡した区間（A、B、C）の予約は保つ
         Assert.Equal([new EmergencyStopCommand(3)], travel.OnCommandRequest(2));
@@ -617,7 +605,7 @@ public class AgvTravelTests
         var outcome = travel.OnMoveCompleted(2, MoveDirection.Forward, P("C")); // B を飛ばした
 
         Assert.Equal(NotificationOutcome.Fault, outcome);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
     }
 
     [Fact]
@@ -642,7 +630,7 @@ public class AgvTravelTests
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
         Assert.Equal(new Pose("B", 0), travel.Position);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
         Assert.Equal(Agv1, reservations.OwnerOf(P("A"))); // 異常のときは予約を解放しない
     }
 
@@ -657,7 +645,7 @@ public class AgvTravelTests
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
         Assert.Equal(new Pose("C", 0), travel.Position);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
     }
 
     [Fact]
@@ -681,7 +669,7 @@ public class AgvTravelTests
 
         travel.ResetPosition(new Pose("B", 0));
 
-        Assert.Equal(AgvTravelStatus.ResettingPosition, travel.Status);
+        Assert.Equal(AgvState.ResettingPosition, travel.Status);
     }
 
     // ---- 緊急停止とアラームクリア ----
@@ -693,7 +681,7 @@ public class AgvTravelTests
 
         travel.EmergencyStop();
 
-        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status);
+        Assert.Equal(AgvState.EmergencyStopped, travel.Status);
         Assert.Equal(3, reservations.ReservedBy(Agv1).Count); // 渡した区間（A、B、C）の予約は保つ
         Assert.Equal([new EmergencyStopCommand(3)], travel.OnCommandRequest(2));
     }
@@ -721,7 +709,7 @@ public class AgvTravelTests
     public void 渡したばかりの動作コマンドはAGVが受け取っていなかったとわかれば取り下げる()
     {
         var (travel, _) = IdleAt(new Pose("A", 0));
-        travel.SetRoute(RouteAtoD());
+        travel.SetRouteAndDispatch(RouteAtoD());
         travel.OnCommandRequest(1); // 動作コマンド 2 を渡したが、受け取ったかはまだわからない
 
         travel.EmergencyStop(); // 番号 3
@@ -734,7 +722,7 @@ public class AgvTravelTests
     {
         var (travel, _) = IdleAt(new Pose("A", 0));
         var route = RouteAtoD();
-        travel.SetRoute(route);
+        travel.SetRouteAndDispatch(route);
         travel.OnCommandRequest(1);
         travel.EmergencyStop(); // 番号 3
 
@@ -752,7 +740,7 @@ public class AgvTravelTests
 
         travel.ClearAlarm();
 
-        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status);
+        Assert.Equal(AgvState.EmergencyStopped, travel.Status);
         Assert.Equal([new EmergencyStopCommand(3), new AlarmClearCommand(4)], travel.OnCommandRequest(2));
     }
 
@@ -764,10 +752,10 @@ public class AgvTravelTests
         travel.ClearAlarm(); // 番号 4
         travel.OnCommandRequest(4);
 
-        travel.OnAgvError(AgvErrorKind.BumperPressed); // アラームクリアのあとに、またバンパースイッチで止まった
+        travel.OnAgvError(AgvReportedError.BumperPressed); // アラームクリアのあとに、またバンパースイッチで止まった
 
         Assert.Equal(NotificationOutcome.IgnoredUnexpected, travel.OnAlarmCleared(4));
-        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status);
+        Assert.Equal(AgvState.EmergencyStopped, travel.Status);
     }
 
     [Fact]
@@ -780,7 +768,7 @@ public class AgvTravelTests
         var outcome = travel.OnAlarmCleared(4);
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
     }
 
     [Fact]
@@ -810,7 +798,7 @@ public class AgvTravelTests
         var outcome = travel.OnAlarmCleared(2);
 
         Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
-        Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+        Assert.Equal(AgvState.Moving, travel.Status);
     }
 
     [Fact]
@@ -824,7 +812,7 @@ public class AgvTravelTests
         var outcome = travel.OnAlarmCleared(4);
 
         Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
-        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status); // 古い完了で、緊急停止を解かない
+        Assert.Equal(AgvState.EmergencyStopped, travel.Status); // 古い完了で、緊急停止を解かない
     }
 
     [Fact]
@@ -836,7 +824,7 @@ public class AgvTravelTests
 
         travel.OnAlarmCleared(3);
 
-        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+        Assert.Equal(AgvState.Idle, travel.Status);
     }
 
     [Fact]
@@ -864,7 +852,7 @@ public class AgvTravelTests
 
         travel.EmergencyStop();
 
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
     }
 
     [Fact]
@@ -878,34 +866,34 @@ public class AgvTravelTests
     // ---- AGV のエラー ----
 
     [Theory]
-    [InlineData(nameof(AgvErrorKind.CrossMissed))]
-    [InlineData(nameof(AgvErrorKind.CrossFalselyDetected))]
+    [InlineData(nameof(AgvReportedError.CrossMissed))]
+    [InlineData(nameof(AgvReportedError.CrossFalselyDetected))]
     public void 位置がずれた可能性のあるエラーは異常にする(string kindName)
     {
         var (travel, reservations) = MovingAlongRouteAtoD();
 
-        var outcome = travel.OnAgvError(Enum.Parse<AgvErrorKind>(kindName));
+        var outcome = travel.OnAgvError(Enum.Parse<AgvReportedError>(kindName));
 
         Assert.Equal(NotificationOutcome.Accepted, outcome);
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
         Assert.Equal(3, reservations.ReservedBy(Agv1).Count); // 渡した区間（A、B、C）の予約は保つ
         Assert.Empty(travel.OnCommandRequest(2)); // AGV は止まっているので、緊急停止は送らない
     }
 
     [Theory]
-    [InlineData(nameof(AgvErrorKind.BumperPressed))]
-    [InlineData(nameof(AgvErrorKind.CommunicationLost))]
-    [InlineData(nameof(AgvErrorKind.BatteryDepleted))]
-    [InlineData(nameof(AgvErrorKind.MotorDriverError))]
-    [InlineData(nameof(AgvErrorKind.HardwareError))]
-    [InlineData(nameof(AgvErrorKind.ServerRequestedStop))]
+    [InlineData(nameof(AgvReportedError.BumperPressed))]
+    [InlineData(nameof(AgvReportedError.CommunicationLost))]
+    [InlineData(nameof(AgvReportedError.BatteryDepleted))]
+    [InlineData(nameof(AgvReportedError.MotorDriverError))]
+    [InlineData(nameof(AgvReportedError.HardwareError))]
+    [InlineData(nameof(AgvReportedError.ServerRequestedStop))]
     public void 位置はずれていないエラーは緊急停止中にする(string kindName)
     {
         var (travel, _) = MovingAlongRouteAtoD();
 
-        travel.OnAgvError(Enum.Parse<AgvErrorKind>(kindName));
+        travel.OnAgvError(Enum.Parse<AgvReportedError>(kindName));
 
-        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status);
+        Assert.Equal(AgvState.EmergencyStopped, travel.Status);
     }
 
     [Fact]
@@ -917,7 +905,7 @@ public class AgvTravelTests
         travel.OnMoveCompleted(2, MoveDirection.Forward, P("C"));
         travel.OnRotationCompleted(2, reportedHeading: 90); // 動作コマンド 3 を用意したが、まだ渡していない
 
-        travel.OnAgvError(AgvErrorKind.BumperPressed);
+        travel.OnAgvError(AgvReportedError.BumperPressed);
         Assert.Empty(travel.OnCommandRequest(2));
 
         travel.ClearAlarm(); // 番号 4
@@ -932,9 +920,9 @@ public class AgvTravelTests
         var (travel, _) = MovingAlongRouteAtoD();
         travel.OnMoveCompleted(2, MoveDirection.Backward, P("B"));
 
-        travel.OnAgvError(AgvErrorKind.BumperPressed);
+        travel.OnAgvError(AgvReportedError.BumperPressed);
 
-        Assert.Equal(AgvTravelStatus.Error, travel.Status);
+        Assert.Equal(AgvState.Error, travel.Status);
     }
 
     [Fact]
@@ -942,10 +930,10 @@ public class AgvTravelTests
     {
         var travel = new AgvTravel(Agv1, new PanelReservations());
 
-        var outcome = travel.OnAgvError(AgvErrorKind.BumperPressed);
+        var outcome = travel.OnAgvError(AgvReportedError.BumperPressed);
 
         Assert.Equal(NotificationOutcome.Logged, outcome);
-        Assert.Equal(AgvTravelStatus.Unregistered, travel.Status);
+        Assert.Equal(AgvState.Unregistered, travel.Status);
     }
 
     // ---- 累計の走行距離 ----

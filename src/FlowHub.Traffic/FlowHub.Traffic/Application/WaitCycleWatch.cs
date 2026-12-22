@@ -197,7 +197,7 @@ internal sealed class WaitCycleWatch(
                 }
 
                 entry.EscapingTo = escape.Standby;
-                entry.Travel.SetRoute(sections, dispatchNow: false);
+                entry.Travel.SetRoute(sections);
                 entry.PendingEvents.Add(metadata => new AgvEscaped(metadata, escape.Agv, escape.Standby, escape.Reason));
                 _stage = WaitCycleStage.None;
                 StopTimer();

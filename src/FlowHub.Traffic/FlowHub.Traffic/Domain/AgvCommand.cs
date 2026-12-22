@@ -63,43 +63,14 @@ internal enum CarrierState
     Raising,
 }
 
-/// <summary>
-/// AGV が通知してくるエラーの種類。エラーを出した AGV は止まっている。
-/// </summary>
-internal enum AgvErrorKind
-{
-    /// <summary>十字の検出漏れ。位置がずれた可能性がある。</summary>
-    CrossMissed,
-
-    /// <summary>十字の誤検出。位置がずれた可能性がある。</summary>
-    CrossFalselyDetected,
-
-    /// <summary>バンパースイッチが押された。</summary>
-    BumperPressed,
-
-    /// <summary>通信が切れた（通信が戻ったときに通知される）。</summary>
-    CommunicationLost,
-
-    /// <summary>充電切れ。</summary>
-    BatteryDepleted,
-
-    /// <summary>モーターのドライバーのエラー。</summary>
-    MotorDriverError,
-
-    /// <summary>ハードウェアのエラー。</summary>
-    HardwareError,
-
-    /// <summary>サーバー要求エラー停止（システムが緊急停止を送ったとき）。</summary>
-    ServerRequestedStop,
-}
-
-internal static class AgvErrorKindExtensions
+/// <summary>AGV が通知してくるエラーの種類の決まり。</summary>
+internal static class AgvReportedErrorExtensions
 {
     /// <summary>
     /// 位置がずれた可能性のあるエラーか。ずれた可能性があれば「異常」、なければ「緊急停止中」として扱う。
     /// </summary>
-    public static bool MayShiftPosition(this AgvErrorKind kind) =>
-        kind is AgvErrorKind.CrossMissed or AgvErrorKind.CrossFalselyDetected;
+    public static bool MayShiftPosition(this AgvReportedError kind) =>
+        kind is AgvReportedError.CrossMissed or AgvReportedError.CrossFalselyDetected;
 }
 
 /// <summary>

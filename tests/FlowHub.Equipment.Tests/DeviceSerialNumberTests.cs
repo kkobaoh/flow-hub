@@ -6,27 +6,27 @@ namespace FlowHub.Equipment.Tests;
 public class DeviceSerialNumberTests
 {
     [Fact]
-    public void 文字から作れシリアルナンバーの形を読める()
+    public void 文字から作れる()
     {
         var device = new DeviceSerialNumber("AA0001");
 
         Assert.Equal("AA0001", device.Value);
         Assert.Equal("AA0001", device.ToString());
-        Assert.Equal(new SerialNumber("AA0001"), device.Serial);
-        Assert.Equal("AA", Assert.IsType<StandardSerialForm>(device.Serial.Form).Prefix);
     }
 
     [Fact]
     public void 形が違っても受け付け空は断る()
     {
-        Assert.IsType<NonStandardSerialForm>(new DeviceSerialNumber("1号機").Serial.Form);
+        Assert.Equal("1号機", new DeviceSerialNumber("1号機").Value);
+        Assert.ThrowsAny<ArgumentException>(() => new DeviceSerialNumber(""));
         Assert.ThrowsAny<ArgumentException>(() => new DeviceSerialNumber(" "));
     }
 
     [Fact]
-    public void 同じ文字なら同じ装置()
+    public void 同じ文字なら同じ装置で大文字と小文字は別のものにする()
     {
         Assert.Equal(new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("AA0001"));
         Assert.NotEqual(new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001"));
+        Assert.NotEqual(new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("aa0001"));
     }
 }

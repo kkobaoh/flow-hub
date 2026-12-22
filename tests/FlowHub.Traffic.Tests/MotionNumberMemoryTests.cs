@@ -24,7 +24,7 @@ public class MotionNumberMemoryTests
         {
             var from = travel.Position!.Heading;
             var to = (from + 90) % 360;
-            travel.SetRoute(TravelSectionBuilder.Build(travel.Position, [new RotateStep("A", to, new Pose("A", to))]));
+            travel.SetRouteAndDispatch(TravelSectionBuilder.Build(travel.Position, [new RotateStep("A", to, new Pose("A", to))]));
             var motion = travel.OnCommandRequest(i + 1).OfType<MotionCommand>().Single();
             Assert.Equal(NotificationOutcome.Accepted, travel.OnRotationCompleted(motion.Number, to));
         }

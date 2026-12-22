@@ -107,7 +107,14 @@ internal static class WorkTripPlanner
         var open = pulls.ToDictionary(p => p.Destination, p => p.Since);
         var trips = new List<PlannedWorkTrip>();
         var unplanned = new List<UnplannedWork>();
-        foreach (var work in works.OrderBy(w => w, WaitingWorkOrder.Instance))
+
+        // 運ぶワークの順：優先度（順位 → 順位なし）→ 待ち始めた時刻 → 入庫した時刻 → ID
+        var ordered = works
+            .OrderBy(w => TransportPriorityOf(w.Priority), TransportPriorityOrder.Comparer)
+            .ThenBy(w => w.WaitingSince)
+            .ThenBy(w => w.EnteredAt)
+            .ThenBy(w => w.Work.Value, StringComparer.Ordinal);
+        foreach (var work in ordered)
         {
             var accepting = work.Candidates.Where(open.ContainsKey).ToList();
             if (accepting.Count == 0)
@@ -154,37 +161,4 @@ internal static class WorkTripPlanner
         UnrankedPriority => TransportPriority.Unranked,
         _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
     };
-
-    /// <summary>運ぶワークの順：優先度（順位 → 順位なし）→ 待ち始めた時刻 → 入庫した時刻 → ID。</summary>
-    private sealed class WaitingWorkOrder : IComparer<WaitingWork>
-    {
-        public static WaitingWorkOrder Instance { get; } = new();
-
-        public int Compare(WaitingWork? x, WaitingWork? y)
-        {
-            ArgumentNullException.ThrowIfNull(x);
-            ArgumentNullException.ThrowIfNull(y);
-            var byPriority = RankOf(x.Priority).CompareTo(RankOf(y.Priority));
-            if (byPriority != 0)
-            {
-                return byPriority;
-            }
-
-            var byWaiting = x.WaitingSince.CompareTo(y.WaitingSince);
-            if (byWaiting != 0)
-            {
-                return byWaiting;
-            }
-
-            var byEntry = x.EnteredAt.CompareTo(y.EnteredAt);
-            return byEntry != 0 ? byEntry : string.CompareOrdinal(x.Work.Value, y.Work.Value);
-        }
-
-        private static int RankOf(WorkPriority priority) => priority switch
-        {
-            RankedPriority ranked => ranked.Order,
-            UnrankedPriority => int.MaxValue,
-            _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-        };
-    }
 }

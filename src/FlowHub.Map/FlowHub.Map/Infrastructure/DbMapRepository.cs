@@ -147,17 +147,16 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
     {
         await using var context = createContext();
         var rows = await context.CarrierHeights.ToListAsync(cancellationToken).ConfigureAwait(false);
-        var heights = rows
-            .Where(h => h.Source != CarrierHeightRow.ClearedSource)
-            .ToDictionary(h => new PanelId(h.PanelId), h => new CarrierHeightSetting(h.HeightMm, Enum.Parse<CarrierHeightSource>(h.Source), h.SetAt));
-        var clearedAt = rows
-            .Where(h => h.Source == CarrierHeightRow.ClearedSource)
-            .ToDictionary(h => new PanelId(h.PanelId), h => h.SetAt);
+        var heights = rows.ToDictionary(
+            h => new PanelId(h.PanelId),
+            KeptCarrierHeight (h) => h.Source == CarrierHeightRow.ClearedSource
+                ? new CarrierHeightClearedAt(h.SetAt)
+                : new CarrierHeightSet(new CarrierHeightSetting(h.HeightMm, Enum.Parse<CarrierHeightSource>(h.Source), h.SetAt)));
 
         var latest = await context.Versions.OrderByDescending(v => v.Version).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (latest is null)
         {
-            return new StoredMap(new NoPublishedVersion(), heights, clearedAt);
+            return new StoredMap(new NoPublishedVersion(), heights);
         }
 
         var version = latest.Version;
@@ -170,7 +169,6 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
             connections.Select(c => DraftCopies.ToConnection(MapRows.ToDraft(c))),
             ReloadOptions,
             new MapDrawing(latest.PanelSizeMm, drafts.ToDictionary(p => new PanelId(p.Id), DraftCopies.ToPlacement)));
-        return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights, clearedAt);
+        return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights);
     }
-
 }

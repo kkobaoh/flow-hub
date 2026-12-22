@@ -20,13 +20,3 @@ public enum AgvUnregisterResult
     /// <summary>動かす AGV に入っていない。</summary>
     NotFound,
 }
-
-/// <summary>AGV からの GET を受けたときの、その AGV の扱い。</summary>
-internal enum AgvContact
-{
-    /// <summary>動かす AGV（種類が決まっている）。</summary>
-    Registered,
-
-    /// <summary>種類が決まっていない（切り離しの AGV と同じに答える）。</summary>
-    Unconfigured,
-}

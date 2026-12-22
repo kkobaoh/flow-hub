@@ -470,7 +470,7 @@ classDiagram
 | `Agv/AgvMessages.cs` | `AgvMessages`（`internal`） | JSON と、交通整理の公開の形との読み書き。副作用のない関数だけ |
 | `Agv/AgvEndpointOptions.cs` | `AgvEndpointOptions`（`public`） | 窓口の設定 |
 | `IGatewayAlerts.cs` | `IGatewayAlerts`（`public`） | 受け付けなかった通信を知らせる口。実装は FlowHub.Api の `GatewayAlerts` |
-| `HostSystem/HostEndpoints.cs` | `HostEndpoints`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。`HostWorkWindow` は、搬送の頼みの窓口を渡す形（連携していなければ `NotLinked`） |
+| `HostSystem/HostEndpoints.cs` | `HostEndpoints`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。窓口は `HostWindow<TLink>` で受け取る（連携していなければ `NotLinked`） |
 | `HostSystem/HostWindow.cs` | `HostWindow<TLink>`・`HostWindow`（`public`） | 上位との連携の窓口（ワーク、セル、消耗品）を渡す形。つないでいなければ `NotLinked`、つないでいれば `LinkedTo` |
 | `HostSystem/HostCellEndpoints.cs` | `HostCellEndpoints`（`internal`） | セルとしての窓口の HTTP の口（`MapCellEndpoints`。`MapHostEndpoints` が `/host/cell` の下に登録する）。上位とつなぐインテグレーテッドでなければ、窓口は `NotLinked` |
 | `HostSystem/HostCellMessages.cs` | `HostCellMessages`・`HostPriorityChange`（`internal`） | セルとしての窓口の JSON と、上位との連携の公開の形との読み書き（指定、取り消し、優先度の変更、答え、結果、問い合わせの答え、断るわけの名前）。名前（ワークの ID、レシピ、サイズ）が 100 文字を超えたら、読めない頼み。副作用のない関数だけ |

@@ -70,7 +70,7 @@ public class AgvStateRestoreTests
         using (var before = stores.Start())
         {
             await before.ReadyAgvAsync(Agv1, new Pose("N", 180));
-            await before.HandleAgvErrorAsync(Agv1, AgvErrorKind.CrossMissed, None);
+            await before.HandleAgvErrorAsync(Agv1, AgvReportedError.CrossMissed, None);
             Assert.Equal(AgvState.Error, before.GetAgv(Agv1).State);
         }
 

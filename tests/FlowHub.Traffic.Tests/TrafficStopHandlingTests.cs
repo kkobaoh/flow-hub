@@ -44,7 +44,7 @@ public class TrafficStopHandlingTests
         var (service, _) = await Agv1WaitingBehindStoppedAgv2Async();
         var beforeFault = await MotionOf(service, Agv1);
 
-        await service.HandleAgvErrorAsync(Agv2, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv2, AgvReportedError.CrossMissed, None);
 
         Assert.Null(beforeFault);
         Assert.NotNull(await MotionOf(service, Agv1));
@@ -54,7 +54,7 @@ public class TrafficStopHandlingTests
     public async Task 異常で障害物にしたAGVは行き先を捨て位置リセットのあとも動かない()
     {
         var (service, _) = await Agv1WaitingBehindStoppedAgv2Async();
-        await service.HandleAgvErrorAsync(Agv2, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv2, AgvReportedError.CrossMissed, None);
 
         await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("E"), new Heading(270)), None); // 番号 3
         await service.HandleCommandRequestAsync(Agv2, 2, None);

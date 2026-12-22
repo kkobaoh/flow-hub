@@ -38,27 +38,15 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 _ => throw new InvalidOperationException($"想定していない版の読み方です：{stored.Latest}"),
             };
 
-            foreach (var (panel, setting) in stored.CarrierHeights)
+            foreach (var (panel, height) in stored.CarrierHeights)
             {
                 if (state.Map is { } map && IsTransferPanel(map, panel))
                 {
-                    state = state with { Heights = state.Heights.SetItem(panel, setting) }; // 残したときに確かめているので、もう一度は確かめない
+                    state = state with { Heights = state.Heights.SetItem(panel, height) }; // 残したときに確かめているので、もう一度は確かめない
                 }
                 else
                 {
                     // 版を残してから高さを消すまでのあいだに落ちたときの残り。今の版の受け渡しパネルでないので消す
-                    repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
-                }
-            }
-
-            foreach (var (panel, at) in stored.ClearedAt)
-            {
-                if (state.Map is { } map && IsTransferPanel(map, panel))
-                {
-                    state = state with { ClearedAt = state.ClearedAt.SetItem(panel, at) };
-                }
-                else
-                {
                     repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
                 }
             }
@@ -79,7 +67,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         {
             // 受け渡しパネルでなくなるパネルの高さを、先に消す。消せなければ公開しない（版も番号も変えない）。
             // 消せたぶんの高さは戻さない（測り直せばよい。2026-12-10 に決定）
-            foreach (var panel in _state.Heights.Keys.Concat(_state.ClearedAt.Keys).Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
+            foreach (var panel in _state.Heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
             {
                 Change(panel, new CarrierHeightCleared());
             }
@@ -91,7 +79,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     }
 
     public CarrierHeightState CarrierHeightOf(PanelId panel) =>
-        _state.Heights.TryGetValue(panel, out var height) ? height : CarrierHeightState.None;
+        _state.Heights.GetValueOrDefault(panel) is CarrierHeightSet { Setting: var setting } ? setting : CarrierHeightState.None;
 
     /// <summary>
     /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使い、使うことにしたら残す。人が空にした時刻より古い測定は捨てる（同じ時刻なら使う）。
@@ -101,9 +89,13 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
         return ChangeHeight(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Measured, setAt)), IsSuperseded);
 
-        bool IsSuperseded() =>
-            (_state.Heights.TryGetValue(panel, out var existing) && existing.SetAt > setAt) // すでに新しい設定がある
-            || (_state.ClearedAt.TryGetValue(panel, out var clearedAt) && clearedAt > setAt); // 人が空にする前に測ったもの（遅れて届いた）
+        bool IsSuperseded() => _state.Heights.GetValueOrDefault(panel) switch
+        {
+            CarrierHeightSet { Setting: var existing } => existing.SetAt > setAt, // すでに新しい設定がある
+            CarrierHeightClearedAt { At: var clearedAt } => clearedAt > setAt, // 人が空にする前に測ったもの（遅れて届いた）
+            null => false,
+            var other => throw new InvalidOperationException($"想定していないキャリアの高さの残し方です：{other}"),
+        };
     }
 
     public CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
@@ -196,13 +188,14 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     private void Change(PanelId panel, CarrierHeightChange change)
     {
         repository.SaveCarrierHeight(panel, change);
-        var state = _state;
-        _state = change switch
+        _state = _state with
         {
-            CarrierHeightSet set => state with { Heights = state.Heights.SetItem(panel, set.Setting), ClearedAt = state.ClearedAt.Remove(panel) },
-            CarrierHeightCleared => state with { Heights = state.Heights.Remove(panel), ClearedAt = state.ClearedAt.Remove(panel) },
-            CarrierHeightClearedAt cleared => state with { Heights = state.Heights.Remove(panel), ClearedAt = state.ClearedAt.SetItem(panel, cleared.At) },
-            _ => throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}"),
+            Heights = change switch
+            {
+                KeptCarrierHeight kept => _state.Heights.SetItem(panel, kept),
+                CarrierHeightCleared => _state.Heights.Remove(panel),
+                _ => throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}"),
+            },
         };
     }
 
@@ -214,15 +207,13 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     /// <param name="Map">今の版（まだ公開していなければ null）。</param>
     /// <param name="Version">今の版の番号（まだなら 0）。</param>
     /// <param name="Problems">今の版が、今の検証の決まりに合わないところ（読み直した版だけ。公開した版は空）。</param>
-    /// <param name="Heights">受け渡しパネルのキャリアの高さ。</param>
-    /// <param name="ClearedAt">人が手入力の高さを空にした時刻（高さの設定がないパネルだけ）。それより古い AGV の測定を捨てる。</param>
+    /// <param name="Heights">受け渡しパネルのキャリアの高さか、人が手入力の高さを空にした時刻（それより古い AGV の測定を捨てる）。</param>
     private sealed record MapState(
         MapSnapshot? Map,
         int Version,
         IReadOnlyList<MapValidationError> Problems,
-        ImmutableDictionary<PanelId, CarrierHeightSetting> Heights,
-        ImmutableDictionary<PanelId, DateTimeOffset> ClearedAt)
+        ImmutableDictionary<PanelId, KeptCarrierHeight> Heights)
     {
-        public static MapState Empty { get; } = new(null, 0, [], ImmutableDictionary<PanelId, CarrierHeightSetting>.Empty, ImmutableDictionary<PanelId, DateTimeOffset>.Empty);
+        public static MapState Empty { get; } = new(null, 0, [], ImmutableDictionary<PanelId, KeptCarrierHeight>.Empty);
     }
 }
