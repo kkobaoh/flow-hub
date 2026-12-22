@@ -70,7 +70,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             try
             {
-                state.Persistence.SaveDevice(layout);
+                state.Save(p => p.SaveDevice(layout));
                 state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (deviceRegistry is not null)
@@ -166,7 +166,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             try
             {
-                state.Persistence.SaveDevice(layout);
+                state.Save(p => p.SaveDevice(layout));
                 state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (deviceRegistry is not null && registeredBefore is not null)
@@ -187,7 +187,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             {
                 // 減った置き場所の設定も消す
                 var trimmed = setting.WithPlacesUpTo(layout.PlatePlaces);
-                state.Persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
+                state.Save(p => p.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places));
                 state.Catalog.PutSetting(layout.Id, trimmed);
             }
 
@@ -219,7 +219,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             }
 
             state.ClearSetupErrors(device); // 段取り替えのエラーも、DB から消してから忘れる
-            state.Persistence.DeleteDevice(device);
+            state.Save(p => p.DeleteDevice(device));
             state.SaveNow(); // 消耗品の設定を消せてから、登録から消す（2026-12-21）
             state.Catalog.RemoveDevice(device);
             state.Catalog.RemoveSetting(device);
@@ -278,7 +278,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             try
             {
-                state.Persistence.SaveStation(layout);
+                state.Save(p => p.SaveStation(layout));
                 state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (stationRegistry is not null)
@@ -344,7 +344,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             try
             {
-                state.Persistence.SaveStation(layout);
+                state.Save(p => p.SaveStation(layout));
                 state.SaveNow(); // その場で残す（残せなければ、登録を取り消す。2026-12-21）
             }
             catch (Exception saveFailure) when (registry is not null)
@@ -381,7 +381,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
                 return ConfigurationChangeResult.InUse;
             }
 
-            state.Persistence.DeleteStation(station);
+            state.Save(p => p.DeleteStation(station));
             state.SaveNow(); // 消耗品の設定を消せてから、登録から消す（2026-12-21）
             state.StationPlates.ForgetStation(station);
             state.Catalog.RemoveStation(station);

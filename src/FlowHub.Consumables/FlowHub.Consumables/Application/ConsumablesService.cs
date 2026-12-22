@@ -84,7 +84,7 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
         IStationRegistry? stationRegistry = null)
     {
         _outbound = new ConsumablesOutbound(publisher, timeProvider);
-        _state = new ConsumablesState(timeProvider, persistence ?? NoConsumablesPersistence.Instance, history ?? NoConsumableHistory.Instance, _outbound);
+        _state = new ConsumablesState(timeProvider, persistence, history ?? NoConsumableHistory.Instance, _outbound);
         _stationDesk = new StationDesk(_state, _outbound, stations, transfers);
         _planning = new PlanningDesk(_state, _outbound, upstream);
         _plates = new PlateLogistics(_state, _outbound, _stationDesk, _planning, transfers);
@@ -324,8 +324,6 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view) => _planning.TryGetConsumable(id, out view);
 
     ConsumableLocation IConsumablesPlanning.LocationOf(ConsumableId id) => _planning.LocationOf(id);
-
-    ConsumableVariety IConsumablesPlanning.VarietyOf(ConsumableId id) => _planning.VarietyOf(id);
 
     ConsumableVariety IConsumablesPlanning.VarietyOrUnknown(ConsumableId id) => _planning.VarietyOrUnknown(id);
 

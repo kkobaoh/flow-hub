@@ -203,12 +203,10 @@ public class ConsumablesPlateTransferTests
         var unknown = new ConsumableId("X-9");
 
         Assert.Equal(new AtStation(Station), planning.LocationOf(A1));
-        Assert.Equal(ConsumableVariety.Of(DicingBladeA), planning.VarietyOf(A1));
         Assert.Equal(ConsumableVariety.Of(DicingBladeA), planning.VarietyOrUnknown(A1));
         Assert.Equal(ConsumableVariety.Unknown, planning.VarietyOrUnknown(unknown)); // 登録されていなければ、わからないとする
         Assert.Equal([ConsumableKind.DicingBlade, ConsumableKind.DicingBlade], planning.KindsOf([A1, A2]));
         Assert.ThrowsAny<Exception>(() => planning.LocationOf(unknown));
-        Assert.ThrowsAny<Exception>(() => planning.VarietyOf(unknown));
         Assert.ThrowsAny<Exception>(() => planning.KindsOf([unknown]));
 
         Assert.True(planning.TryGetPlateRequest(f.Request, out var record));

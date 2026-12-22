@@ -179,12 +179,12 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
 
             if (current is null)
             {
-                state.Persistence.DeletePlateNeededSince(device, place);
+                state.Save(p => p.DeletePlateNeededSince(device, place));
                 state.PlatePlaces.NoteSettingRemoved(device, place);
             }
             else
             {
-                state.Persistence.SavePlateNeededSince(device, place, now);
+                state.Save(p => p.SavePlateNeededSince(device, place, now));
                 state.PlatePlaces.NoteSettingChanged(device, place, now);
             }
         }
@@ -257,7 +257,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             return;
         }
 
-        state.Persistence.SavePlacedPlate(request.Device, request.Place, request.PlateType);
+        state.Save(p => p.SavePlacedPlate(request.Device, request.Place, request.PlateType));
         state.PlatePlaces.Place(request.Device, request.Place, request.PlateType);
         stationDesk.Apply(state.PlateRequests.Close(plate));
     }
@@ -282,7 +282,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     {
         if (state.PlatePlaces.MarkNeedsCheck(device, place))
         {
-            state.Persistence.SavePlatePlaceToCheck(device, place);
+            state.Save(p => p.SavePlatePlaceToCheck(device, place));
             state.PlatePlaces.ClearWaiting(device, place);
         }
     }
@@ -310,7 +310,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
                 return PlaceCheckResult.NotNeedingCheck;
             }
 
-            state.Persistence.DeletePlatePlaceToCheck(device, place);
+            state.Save(p => p.DeletePlatePlaceToCheck(device, place));
             state.PlatePlaces.ResolveCheck(device, place);
             return PlaceCheckResult.Resolved;
         }, cancellationToken).ConfigureAwait(false);
@@ -346,7 +346,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             if (unrecorded && state.PlateTypeOfSetting(device, place) is { } plateType)
             {
                 // 装置の知らせを正として、プレートがあるものとして記録を直す
-                state.Persistence.SavePlacedPlate(device, place, plateType);
+                state.Save(p => p.SavePlacedPlate(device, place, plateType));
                 state.PlatePlaces.Place(device, place, plateType);
             }
 
@@ -448,7 +448,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             return false;
         }
 
-        state.Persistence.SavePlateRecovery(device, place, now, reason);
+        state.Save(p => p.SavePlateRecovery(device, place, now, reason));
         return true;
     }
 
@@ -485,8 +485,8 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         {
             // 置き場所が空き、回収の決定も消える（DB では、プレートの行と一緒に消える）。プレートが要るようになった時刻は、空いた今
             var now = state.Time.GetUtcNow();
-            state.Persistence.DeletePlacedPlate(device, place);
-            state.Persistence.SavePlateNeededSince(device, place, now);
+            state.Save(p => p.DeletePlacedPlate(device, place));
+            state.Save(p => p.SavePlateNeededSince(device, place, now));
             state.PlatePlaces.Lift(device, place, now);
         }
     }
@@ -499,7 +499,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     {
         if (pending is { End: TransferEnd.PlatePlace { Device: var device, Place: var place }, Plate: null, Side: TransferSide.Load })
         {
-            state.Persistence.DeletePlateRecovery(device, place);
+            state.Save(p => p.DeletePlateRecovery(device, place));
             state.PlatePlaces.ForgetRecovery(device, place);
         }
     }

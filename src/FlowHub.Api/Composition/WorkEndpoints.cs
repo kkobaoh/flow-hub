@@ -27,7 +27,7 @@ namespace FlowHub.Api.Composition;
 ///   現場の操作（仮の ID を直す、取り除いた、所在の手直し）は受ける。
 /// - 名前が空、優先度が 1 未満：400（何も変えていない）。ワークの閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
-internal static partial class WorkEndpoints
+internal static class WorkEndpoints
 {
     /// <param name="hostRoleOnScreen">上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか（上位と連携していれば、受けない）。</param>
     /// <param name="designate">
@@ -51,7 +51,7 @@ internal static partial class WorkEndpoints
         var commands = endpoints.MapGroup("/works").RequirePage(PermissionName.ViewWorks);
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkDesignate).MapPost("/{id}/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
-            RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの入庫の指定", id, async () => await designate(
+            ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの入庫の指定", id, async () => await designate(
                 new WorkId(id), new RecipeId(body.Recipe ?? ""), new WorkSizeId(body.Size ?? ""), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false) switch
             {
                 DesignationResult.Designated => "designated",
@@ -61,24 +61,24 @@ internal static partial class WorkEndpoints
                 DesignationResult.SizeNotFound => "sizeNotFound",
                 DesignationResult.InputFormMismatch => "inputFormMismatch",
                 DesignationResult.OutputFormMismatch => "outputFormMismatch",
-                DesignationResult.DesignatedByUpstream => HostRole,
+                DesignationResult.DesignatedByUpstream => ScreenOperation.HostRole,
                 DesignationResult.EntrySourceNotLoader => "entrySourceNotLoader",
                 DesignationResult.DesignatedOnScreen => throw new InvalidOperationException("画面からの指定を、上位システムの側からの指定として断りました（入庫の指定をするもとが、判断のあとに変わった）。"),
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             }));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkPriority).MapPost("/{id}/priority", (string id, PriorityBody body, CancellationToken cancellationToken) =>
-            RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの優先度の変更", id, async () => Text(await ledger.ChangePriorityAsync(new WorkId(id), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの優先度の変更", id, async () => Text(await ledger.ChangePriorityAsync(new WorkId(id), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false))));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/rename", (string id, RenameBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ワークの仮の ID を直す", id, async () => Text(await ledger.ReplaceTemporaryIdAsync(new WorkId(id), new WorkId(body.Id ?? ""), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunAsync(logger, "ワークの仮の ID を直す", id, async () => Text(await ledger.ReplaceTemporaryIdAsync(new WorkId(id), new WorkId(body.Id ?? ""), cancellationToken).ConfigureAwait(false))));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
 
         // 上位の頼みで運ぶ（上位と連携している）ときは、所在だけを直す（レシピを持たないので、加工の段階と終わった工程の数は持たせない）
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ワークの所在の手直し", id, async () => await (hostRoleOnScreen
+            ScreenOperation.RunAsync(logger, "ワークの所在の手直し", id, async () => await (hostRoleOnScreen
                 ? ledger.CorrectLocationAsync(new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken)
                 : ledger.CorrectPlaceAsync(new WorkId(id), PlaceOf(body), cancellationToken)).ConfigureAwait(false) switch
             {
@@ -93,7 +93,7 @@ internal static partial class WorkEndpoints
             }));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkProcessingRetry).MapPost("/{id}/retry-processing", (string id, CancellationToken cancellationToken) =>
-            RunHostRoleAsync(hostRoleOnScreen, logger, "加工のリクエストの出し直し", id, async () => await transfers.RetryProcessingAsync(new WorkId(id), cancellationToken).ConfigureAwait(false) switch
+            ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, "加工のリクエストの出し直し", id, async () => await transfers.RetryProcessingAsync(new WorkId(id), cancellationToken).ConfigureAwait(false) switch
             {
                 ProcessingRetryResult.Accepted => "accepted",
                 ProcessingRetryResult.Refused => "refused",
@@ -136,37 +136,6 @@ internal static partial class WorkEndpoints
         _ => throw new InvalidOperationException($"知らない結果です：{result}"),
     };
 
-    /// <summary>上位と連携しているときの、上位の役割の操作の結果（断った。何も変えていない）。</summary>
-    internal const string HostRole = "hostRole";
-
-    /// <summary>上位の役割の操作。上位と連携していれば、頼みの中身を見ずに断る（docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
-    private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<string>> action)
-    {
-        if (hostRoleOnScreen)
-        {
-            return RunAsync(logger, operation, target, action);
-        }
-
-        LogDone(logger, operation, target, HostRole);
-        return Task.FromResult(Results.Json(new OperationResponse(HostRole)));
-    }
-
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action)
-    {
-        try
-        {
-            var result = await action().ConfigureAwait(false);
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(result));
-        }
-        catch (ArgumentException exception)
-        {
-            // 頼みの形が正しくない（名前が空、優先度が 1 未満）。値を作れないので、ワークの記録には届いておらず、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
-
     private sealed record DesignationBody(string? Recipe, string? Size, int? Priority);
 
     private sealed record PriorityBody(int? Priority);
@@ -174,12 +143,4 @@ internal static partial class WorkEndpoints
     private sealed record RenameBody(string? Id);
 
     private sealed record LocationBody(string? Kind, string? SerialNumber, string? Phase, int? CompletedSteps);
-
-    private sealed record OperationResponse(string Result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, string result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
 }

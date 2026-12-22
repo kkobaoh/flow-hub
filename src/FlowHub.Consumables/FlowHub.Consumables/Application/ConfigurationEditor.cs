@@ -300,7 +300,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             }
 
             plates.ApplyPlaceSettingChanges(device, current, setting);
-            state.Persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
+            state.Save(p => p.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places));
             state.Catalog.PutSetting(device, setting);
             state.ClearSetupErrors(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
             return StockerSettingResult.Saved;
@@ -327,7 +327,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             }
 
             state.Replenishment.Expect(id, variety);
-            state.Persistence.AddExpectedArrival(id, variety);
+            state.Save(p => p.AddExpectedArrival(id, variety));
         });
 
     /// <summary>プレートを運ぶキャリアの種類を決める（次の判断から効く）。</summary>
@@ -336,7 +336,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
         ArgumentNullException.ThrowIfNull(carrier);
         return ChangeConfigurationAsync("plate-carrier", () =>
         {
-            state.Persistence.SavePlateCarrier(carrier);
+            state.Save(p => p.SavePlateCarrier(carrier));
             state.PlateCarrier = PlateCarrier.Of(carrier);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -351,7 +351,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 throw new ArgumentOutOfRangeException(nameof(rule), rule, "知らない選び方です。");
             }
 
-            state.Persistence.SaveStationSelection(rule);
+            state.Save(p => p.SaveStationSelection(rule));
             state.StationSelection = rule;
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -367,7 +367,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            state.Persistence.SaveProcessType(processType);
+            state.Save(p => p.SaveProcessType(processType));
             state.Catalog.PutProcessType(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -387,7 +387,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.InUse;
             }
 
-            state.Persistence.DeleteProcessType(processType);
+            state.Save(p => p.DeleteProcessType(processType));
             state.Catalog.RemoveProcessType(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -418,7 +418,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
-            state.Persistence.SaveKind(settings);
+            state.Save(p => p.SaveKind(settings));
             state.Catalog.PutKind(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -435,7 +435,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            state.Persistence.SavePlateType(settings);
+            state.Save(p => p.SavePlateType(settings));
             state.Catalog.PutPlateType(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -457,7 +457,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
-            state.Persistence.SavePlateType(settings);
+            state.Save(p => p.SavePlateType(settings));
             state.Catalog.PutPlateType(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -477,7 +477,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.InUse;
             }
 
-            state.Persistence.DeletePlateType(plateType);
+            state.Save(p => p.DeletePlateType(plateType));
             state.Catalog.RemovePlateType(plateType);
             state.StationPlates.ForgetPlateType(plateType);
             return ConfigurationChangeResult.Saved;
@@ -497,7 +497,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.NotFound;
             }
 
-            state.Persistence.SaveVariety(variety, kind);
+            state.Save(p => p.SaveVariety(variety, kind));
             state.Catalog.PutVariety(variety, kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -522,12 +522,12 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 foreach (var (device, setting) in state.Catalog.Settings.Where(s => s.Value.Mentions(variety)).ToArray())
                 {
                     var next = setting.Without(variety);
-                    state.Persistence.SaveStockerSetting(device, next.Counts, next.Priorities, next.Places);
+                    state.Save(p => p.SaveStockerSetting(device, next.Counts, next.Priorities, next.Places));
                     state.Catalog.PutSetting(device, next);
                 }
             }
 
-            state.Persistence.SaveVariety(variety, kind);
+            state.Save(p => p.SaveVariety(variety, kind));
             state.Catalog.PutVariety(variety, kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -548,7 +548,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.InUse;
             }
 
-            state.Persistence.DeleteVariety(variety);
+            state.Save(p => p.DeleteVariety(variety));
             state.Catalog.RemoveVariety(variety);
             foreach (var (device, setting) in state.Catalog.Settings.Where(s => s.Value.Mentions(variety)).ToArray())
             {
@@ -573,7 +573,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.NotFound;
             }
 
-            state.Persistence.AddExpectedArrival(id, variety);
+            state.Save(p => p.AddExpectedArrival(id, variety));
             state.Replenishment.Expect(id, variety);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -587,7 +587,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 return ConfigurationChangeResult.NotFound;
             }
 
-            state.Persistence.RemoveExpectedArrival(id);
+            state.Save(p => p.RemoveExpectedArrival(id));
             state.Replenishment.CancelExpectation(id);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);

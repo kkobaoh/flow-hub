@@ -501,24 +501,16 @@ public class ToolPlanningCancelTests
         f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         Carried(f, "B-1", VarietyB);
         await SetAsync(f, (VarietyA, 1));
-        var asked = new List<string>();
-        foreach (var name in new[]
+        var snapshots = 0;
+        f.Intercept.Override(nameof(IConsumablesPlanning.ReadPlanningSnapshot), _ =>
         {
-            nameof(IConsumablesPlanning.EvaluateDevice), nameof(IConsumablesPlanning.PriorityOf), nameof(IConsumablesPlanning.KindOf),
-            nameof(IConsumablesPlanning.SettingsOf), nameof(IConsumablesPlanning.StationsHandling), nameof(IConsumablesPlanning.OriginOf),
-            "get_" + nameof(IConsumablesPlanning.Devices), "get_" + nameof(IConsumablesPlanning.Stations),
-        })
-        {
-            f.Intercept.Override(name, _ =>
-            {
-                asked.Add(name);
-                throw new InvalidOperationException($"{name} を聞かない");
-            });
-        }
+            snapshots++;
+            return f.Consumables.ReadPlanningSnapshot();
+        });
 
         await CanceledAsync(f, Held, loaded: true); // 積んだまま止まったので、判断をやり直す
 
-        Assert.Empty(asked);
+        Assert.Equal(2, snapshots); // 積んだまま止まった AGV のぶんと、残りの判断のぶん
         Assert.Single(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["A-1"]));
         Assert.Single(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["Z-1"]));
         Assert.Single(f.Dispatching.ActiveFromAgvOrders);

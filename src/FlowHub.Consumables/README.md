@@ -470,7 +470,7 @@ classDiagram
 
 - `ConsumablesDatabase.OpenAsync`：DB を開く入り口（公開）。`IEquipmentDirectory` を受け取り、受け渡しパネルは登録から読みます。
 - `DbConsumablesStore`（`IConsumablesStore`）：保存と読み込み。`HistoryCodec`：これまでの動きを、種類と JSON にして残します。
-- `NoConsumablesPersistence`、`NoConsumableHistory`：DB を使わないときの、何も残さない保存先です。
+- `NoConsumableHistory`：DB を使わないときの、何も残さない、これまでの動きの保存先です（構成と記録は、保存先を渡さなければ `PendingWrites` が捨てます）。
 
 ## 公開しているもの（Contracts）
 
@@ -510,7 +510,7 @@ classDiagram
 ## ロックと後始末
 
 - ロックは `ConsumablesState` の `_gate`（`SemaphoreSlim`）の1つだけです。どの役割も、`ConsumablesState` の `Locked`・`LockedAsync` を通ってロックを取ります（構成を変えるときは、`ConfigurationEditor.ChangeConfigurationAsync` が `LockedAsync` を使います）。
-- ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。**ロックの中で書いたもの（構成、プレートの記録、段取り替えのエラーなど `Persistence` へ書いたもの）は、その場では残さず、包み `BatchingPersistence` にためます。** ロックを外すとき（`SaveNow`）に、変わった消耗品（台帳の `TakeChanged`）と補充待ち、これまでの動きと一緒に、**1つの束（`IConsumablesPersistence.SaveTogether`。DB では1つのトランザクション）で残します**（変わったものの束を1回で渡す。R13。2026-12-21）。
+- ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。**ロックの中で書いたもの（構成、プレートの記録、段取り替えのエラーなど `ConsumablesState.Save` へ渡した書き込み）は、その場では残さず、`PendingWrites` にためます。** ロックを外すとき（`SaveNow`）に、変わった消耗品（台帳の `TakeChanged`）と補充待ち、これまでの動きと一緒に、**1つの束（`IConsumablesPersistence.SaveTogether`。DB では1つのトランザクション）で残します**（変わったものの束を1回で渡す。R13。2026-12-21）。
 - ロックに入るとき（と束を残せたとき）に、状態の写し（各台帳の `Snapshot`。メモリーにだけ持つ、許可を待っている受け渡しや知らせた印も含む）を取ります。**束を残せなければ、写しに戻し、ためたものを捨てて、例外を返します**（処理を失敗にして状態を変えない。docs/domain/system.md「状態を変える処理の順番」。R8 の #19。2026-12-21）。中の値は変えられない record なので、写しは入れ物を写すだけです。
 - その場で残せたかを確かめたい所は、`SaveNow` を呼んでその場で束を残します（装置とステーションの設定を、登録より先に残すとき。受け渡しの完了の `SaveOrRollBack`）。受け渡しの完了を残せなければ、写しに戻して、これまでの動きも書かずに例外を返します。許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱います（2026-12-10 に決定）。
 - 受け渡しの完了では、プレートの記録も、所在と同じ束で、完了を受けた印（`CompletedTransfers`）より先に残します。配車へ「受け渡しが済んだ」と伝えられなければ、記録は残したまま、伝えていない印（`UnrelayedTransfers`）を付けて、ログと画面で知らせ（`TransferCompletionNotRelayed`）、例外を返します。受け渡しの窓口が同じ完了を届け直したら、記録は変えずに配車へ伝え直します（R8 の #33。2026-12-21 にユーザーが決定）。

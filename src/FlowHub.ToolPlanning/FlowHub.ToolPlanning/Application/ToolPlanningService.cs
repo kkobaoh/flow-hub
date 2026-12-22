@@ -1122,16 +1122,6 @@ public sealed class ToolPlanningService(
     /// <summary>専用 AGV 搬送の消耗品の種類か（プレート搬送は、プレートごと届ける）。</summary>
     private static bool CarriedByAgv(ConsumableKind kind, PlanningSnapshot snapshot) => Carriages.IsCarriedByAgv(snapshot.SettingsOf(kind));
 
-    /// <summary>
-    /// その消耗品の種類を運ぶキャリアの種類。プレート搬送なら、プレートを運ぶキャリアの種類（決めていなければ null）。
-    /// </summary>
-    private CarrierTypeId? CarrierOf(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
-    {
-        CarrierCarriage carriage => carriage.Carrier,
-        PlateCarriage => consumables.PlateCarrier is PlateCarrierSet { Carrier: var plateCarrier } ? plateCarrier : null,
-        var other => throw new InvalidOperationException($"知らない運ぶものの設定です（{other}）。"),
-    };
-
     /// <summary>専用 AGV 搬送の消耗品の種類の、キャリアの設定。</summary>
     private static CarrierLoad LoadOf(ConsumableKind kind, PlanningSnapshot snapshot) => Carriages.LoadOf(snapshot.SettingsOf(kind));
 

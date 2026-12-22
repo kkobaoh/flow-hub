@@ -46,7 +46,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
 
             if (state.Replenishment.CancelExpectation(id))
             {
-                state.Persistence.RemoveExpectedArrival(id);
+                state.Save(p => p.RemoveExpectedArrival(id));
             }
 
             state.Ledger.Put(new ConsumableItem(id, variety, kind, condition, location));

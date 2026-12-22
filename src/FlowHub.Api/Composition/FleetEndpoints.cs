@@ -18,7 +18,7 @@ namespace FlowHub.Api.Composition;
 /// - 頼みの形が正しくない（ID の文字、速さが 1 未満、残量の範囲など）：400。
 /// 登録・変更・削除には構成を変更する権限と CSRF トークンが必要。
 /// </remarks>
-internal static partial class FleetEndpoints
+internal static class FleetEndpoints
 {
     public static void MapFleetEndpoints(this IEndpointRouteBuilder endpoints, FleetCatalog catalog, ILogger logger, SettingsRevisions revisions)
     {
@@ -37,21 +37,8 @@ internal static partial class FleetEndpoints
             RunAsync(logger, "AGV の種類を消す", id, () => catalog.DeleteTypeAsync(id, cancellationToken)));
     }
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<AgvTypeOperationResult>> action)
-    {
-        try
-        {
-            var result = await action().ConfigureAwait(false);
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(ResultText(result)));
-        }
-        catch (ArgumentException exception)
-        {
-            // 頼みの形が正しくない。書く前に確かめるので、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<AgvTypeOperationResult>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, async () => ResultText(await action().ConfigureAwait(false)));
 
     private static string ResultText(AgvTypeOperationResult result) => result switch
     {
@@ -64,14 +51,6 @@ internal static partial class FleetEndpoints
         AgvTypeOperationResult.Failed => "failed",
         _ => throw new InvalidOperationException($"知らない AGV の種類の操作の結果です（{result}）。"),
     };
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, AgvTypeOperationResult result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
-
-    private sealed record OperationResponse(string Result) : IOperationOutcome;
 
     private sealed record TypeBody(string? Id, string? Name, double? Forward, double? Backward, double? Rotation, int? ChargeAt, int? ResumeAt, bool? Special)
     {

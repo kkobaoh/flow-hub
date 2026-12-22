@@ -151,7 +151,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
                 }
 
                 // 装置の知らせを正として、プレートがあるものとして記録を直す
-                state.Persistence.SavePlacedPlate(device, place, plateType);
+                state.Save(p => p.SavePlacedPlate(device, place, plateType));
                 state.PlatePlaces.Place(device, place, plateType);
             }
 

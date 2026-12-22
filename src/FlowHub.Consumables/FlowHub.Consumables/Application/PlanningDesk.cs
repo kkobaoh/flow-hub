@@ -75,8 +75,6 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
 
     public ConsumableLocation LocationOf(ConsumableId id) => state.Locked(() => state.Consumable(id).Location);
 
-    public ConsumableVariety VarietyOf(ConsumableId id) => state.Locked(() => ConsumablesState.VarietyOf(state.Consumable(id)));
-
     public ConsumableVariety VarietyOrUnknown(ConsumableId id) =>
         state.Locked(() => state.Ledger.TryFind(id, out var consumable) ? ConsumablesState.VarietyOf(consumable) : ConsumableVariety.Unknown);
 

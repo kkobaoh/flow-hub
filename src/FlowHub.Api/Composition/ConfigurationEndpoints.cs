@@ -32,7 +32,7 @@ namespace FlowHub.Api.Composition;
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（名前が空、個数が1未満など）：400。
 /// 構成の変更権限と CSRF トークンが必要。
 /// </remarks>
-internal static partial class ConfigurationEndpoints
+internal static class ConfigurationEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     public static void MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, SettingsRevisions revisions) =>
@@ -104,17 +104,8 @@ internal static partial class ConfigurationEndpoints
                 consumables.RemoveExpectedArrivalAsync(new ConsumableId(Required(consumableId, "消耗品の ID")), cancellationToken)));
     }
 
-    /// <summary>消耗品の上位の役割の構成の操作。消耗品のスタンダードなら、頼みの中身を見ずに断る（<c>hostRole</c>。何も変えていない）。</summary>
-    private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action)
-    {
-        if (hostRoleOnScreen)
-        {
-            return RunAsync(logger, operation, target, action);
-        }
-
-        LogDone(logger, operation, target, WorkEndpoints.HostRole);
-        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.HostRole)));
-    }
+    private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action) =>
+        ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, operation, target, async () => ResultText(await action().ConfigureAwait(false)));
 
     private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool consumableHostRoleOnScreen)
     {
@@ -213,29 +204,8 @@ internal static partial class ConfigurationEndpoints
         _ => throw new InvalidOperationException($"知らない消耗品の構成の変更の結果です（{result}）。"),
     };
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action)
-    {
-        try
-        {
-            var result = ResultText(await action().ConfigureAwait(false));
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(result));
-        }
-        catch (ArgumentException exception)
-        {
-            // 頼みの形が正しくない（名前が空、個数が1未満など）。値を作れないので、消耗品の管理には届いておらず、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, string result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
-
-    private sealed record OperationResponse(string Result) : IOperationOutcome;
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, async () => ResultText(await action().ConfigureAwait(false)));
 
     private sealed record ProcessTypeBody(string? Id);
 

@@ -201,7 +201,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         state.NoteStockArrived(location.Station); // 在庫が増えたので、また頼める
         if (state.Replenishment.TakeExpected(id, out var variety))
         {
-            state.Persistence.RemoveExpectedArrival(id);
+            state.Save(p => p.RemoveExpectedArrival(id));
             var kind = state.VarietyKind(variety);
             var check = state.Unhandled(location.Station, kind) ? NeedsCheckReason.UnhandledKind : NeedsCheckReason.NotNeeded;
             state.Put(new ConsumableItem(id, variety, kind, ConsumableCondition.New, location, check));
@@ -471,7 +471,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 // 作れないと応答したステーションには、在庫か空のプレートが増えるまで頼まない
                 if (state.StationPlates.NoteRefused(refused.Station))
                 {
-                    state.Persistence.SaveRefusedStation(refused.Station);
+                    state.Save(p => p.SaveRefusedStation(refused.Station));
                 }
             }
 
@@ -528,7 +528,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             case PlateRequestChange.Unchanged:
                 return;
             case PlateRequestChange.Saved { Record: var record }:
-                state.Persistence.SavePlateRequest(record);
+                state.Save(p => p.SavePlateRequest(record));
                 state.PlateRequests.Commit(change);
                 if (record.Stage != PlateRequestStage.Requested)
                 {
@@ -537,7 +537,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
                 return;
             case PlateRequestChange.Removed { Record: var record }:
-                state.Persistence.DeletePlateRequest(record.Id);
+                state.Save(p => p.DeletePlateRequest(record.Id));
                 state.PlateRequests.Commit(change);
                 StopAnswerTimer(record.Id);
                 return;
@@ -628,10 +628,10 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 return EmptyPlatesReportResult.Stale;
             }
 
-            state.Persistence.SaveEmptyPlates(station, plateType, count, number);
+            state.Save(p => p.SaveEmptyPlates(station, plateType, count, number));
             if (state.StationPlates.ReportEmpty(station, plateType, count, number)) // 増えたら、また頼める
             {
-                state.Persistence.DeleteRefusedStation(station);
+                state.Save(p => p.DeleteRefusedStation(station));
             }
 
             return EmptyPlatesReportResult.Accepted;

@@ -36,7 +36,7 @@ namespace FlowHub.Api.Composition;
 /// - 名前が空、形が違う、持てる数が 1 未満、工程や装置がない：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
-internal static partial class WorkSettingsEndpoints
+internal static class WorkSettingsEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     /// <param name="hostRoleOnScreen">
@@ -96,7 +96,7 @@ internal static partial class WorkSettingsEndpoints
         // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
             !hostRoleOnScreen ? RefuseHostRole(logger, "入庫の指定をするもとの設定", body.Source ?? "")
-            : (body.Source, upstreamDesignation) is ("upstream", UpstreamDesignationChoice.NoHostLink) ? Refused(logger, "入庫の指定をするもとの設定", body.Source, NoHostLink)
+            : (body.Source, upstreamDesignation) is ("upstream", UpstreamDesignationChoice.NoHostLink) ? ScreenOperation.Refuse(logger, "入庫の指定をするもとの設定", body.Source, NoHostLink)
             : RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
                 body.Source switch
                 {
@@ -120,14 +120,7 @@ internal static partial class WorkSettingsEndpoints
     internal const string NoHostLink = "noHostLink";
 
     /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain/host-link.md「上位と連携するときの画面」）。</summary>
-    private static Task<IResult> RefuseHostRole(ILogger logger, string operation, string target) => Refused(logger, operation, target, WorkEndpoints.HostRole);
-
-    /// <summary>業務の上で断る（何も変えていない）。結果は <c>{ "result": "…" }</c>。</summary>
-    private static Task<IResult> Refused(ILogger logger, string operation, string target, string result)
-    {
-        LogDone(logger, operation, target, result);
-        return Task.FromResult(Results.Json(new OperationResponse(result)));
-    }
+    private static Task<IResult> RefuseHostRole(ILogger logger, string operation, string target) => ScreenOperation.Refuse(logger, operation, target, ScreenOperation.HostRole);
 
     /// <summary>画面から届いたレシピにする。工程や装置がない、名前が空なら頼みの誤り（400）。</summary>
     private static Recipe ToRecipe(string? id, RecipeBody body) =>
@@ -136,9 +129,8 @@ internal static partial class WorkSettingsEndpoints
             [.. (body.Steps ?? throw new ArgumentException("工程を指定してください。", nameof(body)))
                 .Select(step => new RecipeStep([.. (step ?? []).Select(d => new RecipeStepDevice(new DeviceSerialNumber(d.SerialNumber ?? ""), new DeviceDataName(d.DeviceData ?? "")))]))]);
 
-    private static async Task<IResult> RunRecipeAsync(ILogger logger, string operation, string target, Func<Task<RecipeSaveResult>> action)
-    {
-        try
+    private static Task<IResult> RunRecipeAsync(ILogger logger, string operation, string target, Func<Task<RecipeSaveResult>> action) =>
+        ScreenOperation.RunOutcomeAsync(logger, operation, target, async () =>
         {
             var saved = await action().ConfigureAwait(false);
             var result = saved.Change switch
@@ -149,15 +141,8 @@ internal static partial class WorkSettingsEndpoints
                 RecipeChange.Invalid => "recipeInvalid",
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             };
-            LogDone(logger, operation, target, result);
-            return Results.Json(new RecipeResponse(result, [.. saved.Problems.Select(ProblemWire.From)]));
-        }
-        catch (ArgumentException exception)
-        {
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
+            return new RecipeResponse(result, [.. saved.Problems.Select(ProblemWire.From)]);
+        });
 
     private sealed record RecipeBody(string? Id, IReadOnlyList<IReadOnlyList<RecipeDeviceBody>?>? Steps);
 
@@ -206,43 +191,22 @@ internal static partial class WorkSettingsEndpoints
 
     private sealed record DeviceWorkBody(string? SerialNumber, string? Input, string? Output, int? Capacity);
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<WorkSettingChangeResult>> action)
-    {
-        try
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<WorkSettingChangeResult>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, async () => await action().ConfigureAwait(false) switch
         {
-            var result = await action().ConfigureAwait(false) switch
-            {
-                WorkSettingChangeResult.Saved => "saved",
-                WorkSettingChangeResult.AlreadyRegistered => "alreadyRegistered",
-                WorkSettingChangeResult.NotFound => "notFound",
-                WorkSettingChangeResult.PanelUnavailable => "panelUnavailable",
-                WorkSettingChangeResult.InUse => "inUse",
-                WorkSettingChangeResult.UsedByWorks => "usedByWorks",
-                WorkSettingChangeResult.TransferInProgress => "transferInProgress",
-                var other => throw new InvalidOperationException($"知らない結果です：{other}"),
-            };
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(result));
-        }
-        catch (ArgumentException exception)
-        {
-            // 頼みの形が正しくない（名前が空）。値を作れないので、ワークの管理には届いておらず、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
+            WorkSettingChangeResult.Saved => "saved",
+            WorkSettingChangeResult.AlreadyRegistered => "alreadyRegistered",
+            WorkSettingChangeResult.NotFound => "notFound",
+            WorkSettingChangeResult.PanelUnavailable => "panelUnavailable",
+            WorkSettingChangeResult.InUse => "inUse",
+            WorkSettingChangeResult.UsedByWorks => "usedByWorks",
+            WorkSettingChangeResult.TransferInProgress => "transferInProgress",
+            var other => throw new InvalidOperationException($"知らない結果です：{other}"),
+        });
 
     private sealed record NameBody(string? Id);
 
     private sealed record CarrierBody(string? Carrier);
 
     private sealed record DesignationSourceBody(string? Source);
-
-    private sealed record OperationResponse(string Result) : IOperationOutcome;
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, string result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
 }

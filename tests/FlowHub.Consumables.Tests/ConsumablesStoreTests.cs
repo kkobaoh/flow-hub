@@ -368,27 +368,6 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
-    public void DBを使わないときは何も保存しない()
-    {
-        var persistence = NoConsumablesPersistence.Instance;
-
-        persistence.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), new Dictionary<int, PlatePlaceSetting>());
-        persistence.AddExpectedArrival(new ConsumableId("C-1"), VarietyA);
-        persistence.RemoveExpectedArrival(new ConsumableId("C-1"));
-        persistence.SaveProcessType(Process);
-        persistence.SavePlateType(new PlateTypeSettings(new PlateTypeId("PL"), 1));
-        persistence.SaveKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(new PlateTypeId("PL"))));
-        persistence.SaveVariety(VarietyA, ConsumableKind.DicingBlade);
-        persistence.DeletePlateType(new PlateTypeId("PL"));
-        persistence.DeleteVariety(VarietyA);
-        persistence.DeleteProcessType(Process);
-        persistence.SaveDevice(new DeviceLayout(Device, new PanelId("D"), [1]));
-        persistence.DeleteDevice(Device);
-        persistence.SaveStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
-        persistence.DeleteStation(Station);
-    }
-
-    [Fact]
     public async Task 段取り替えのエラーは再起動しても残り設定を変えるか次のリクエストが通るか装置を消すと消える()
     {
         var store = await OpenAsync();

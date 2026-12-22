@@ -18,7 +18,7 @@ namespace FlowHub.Consumables.Application;
 /// どれもロックの中で呼ぶ。</item>
 /// </list>
 /// </remarks>
-internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence persistence, IConsumableHistoryStore history, ConsumablesOutbound outbound) : IDisposable
+internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence? persistence, IConsumableHistoryStore history, ConsumablesOutbound outbound) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -35,8 +35,8 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>ロックの中でためた、これまでの動き（ロックの中で変えたものと同じ束で残す。残せなければ捨てる）。</summary>
     private readonly List<ConsumableHistoryEntry> _pendingHistory = [];
 
-    /// <summary>ロックの中の書き込みをためておき、1つの束で残す包み。</summary>
-    private readonly BatchingPersistence _batch = new(persistence);
+    /// <summary>ロックの中でためた書き込み。</summary>
+    private readonly PendingWrites _batch = new(persistence);
 
     /// <summary>最後に DB に残せたときの状態へ戻す処理（ロックに入ったときと、束を残せたときに取り直す）。</summary>
     private Action? _restoreSaved;
@@ -45,10 +45,10 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public TimeProvider Time { get; } = time;
 
     /// <summary>
-    /// 実行中に変わる構成のデータと消耗品の記録の保存先。ロックの中で書いたものは、ためておき、ロックを外すとき（か <see cref="SaveNow"/>）に1つの束で残す
+    /// 実行中に変わる構成のデータと消耗品の記録を書く（ロックの中で呼ぶ）。すぐには書かず、ためておき、ロックを外すとき（か <see cref="SaveNow"/>）に1つの束で残す
     /// （変わったものの束を1回で渡す。R13。2026-12-21）。
     /// </summary>
-    public IConsumablesPersistence Persistence => _batch;
+    public void Save(Action<IConsumablesPersistence> write) => _batch.Add(write);
 
     /// <summary>消耗品のこれまでの動きの保存先。</summary>
     public IConsumableHistoryStore History { get; } = history;
@@ -126,7 +126,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             return;
         }
 
-        Persistence.SaveSetupError(device, variety);
+        Save(p => p.SaveSetupError(device, variety));
         if (!_setupErrors.TryGetValue(device, out var errors))
         {
             errors = [];
@@ -144,7 +144,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             return;
         }
 
-        Persistence.DeleteSetupErrors(device);
+        Save(p => p.DeleteSetupErrors(device));
         _setupErrors.Remove(device);
     }
 
@@ -286,18 +286,18 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         {
             if (Ledger.RecordOf(id, Replenishment.IsArrivedUnregistered(id)) is { } record)
             {
-                Persistence.SaveConsumable(record);
+                Save(p => p.SaveConsumable(record));
             }
             else
             {
-                Persistence.DeleteConsumable(id);
+                Save(p => p.DeleteConsumable(id));
             }
         }
 
         var changedOutstanding = Replenishment.TakeChangedOutstanding(Time.GetUtcNow());
         foreach (var outstanding in changedOutstanding)
         {
-            Persistence.SaveOutstandingReplenishment(outstanding);
+            Save(p => p.SaveOutstandingReplenishment(outstanding));
         }
 
         return changedOutstanding;
@@ -521,7 +521,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     {
         if (StationPlates.NoteStockArrived(station))
         {
-            Persistence.DeleteRefusedStation(station);
+            Save(p => p.DeleteRefusedStation(station));
         }
     }
 

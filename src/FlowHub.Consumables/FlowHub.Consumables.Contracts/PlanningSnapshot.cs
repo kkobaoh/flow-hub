@@ -67,7 +67,7 @@ public sealed class PlanningSnapshot
     public ConsumableKindSettings SettingsOf(ConsumableKind kind) =>
         _kinds.TryGetValue(kind, out var settings) ? settings : throw new InvalidOperationException($"消耗品の種類 {kind.Name} は、まだ決めていません。");
 
-    /// <summary>消耗品を出したステーション（<see cref="IConsumablesPlanning.OriginOf"/> と同じ）。わからなければ、わからない。</summary>
+    /// <summary>消耗品を出したステーション。わからなければ、わからない。</summary>
     public ConsumableOrigin OriginOf(ConsumableId id) =>
         _origins.TryGetValue(id, out var station) ? ConsumableOrigin.From(station) : ConsumableOrigin.Unknown;
 }
@@ -75,10 +75,10 @@ public sealed class PlanningSnapshot
 /// <summary>1台の装置の、判断に要る様子。</summary>
 /// <param name="Device">装置。</param>
 /// <param name="Endpoint">装置の受け渡し口。</param>
-/// <param name="Needs">不足と回収の判断（<see cref="IConsumablesPlanning.EvaluateDevice"/> と同じ）。</param>
+/// <param name="Needs">不足と回収の判断。</param>
 /// <param name="Priorities">ストッカーの設定の、品種ごとの優先度（設定していない品種は入らない）。</param>
 public sealed record DevicePlanningView(DeviceSerialNumber Device, TransferEndpoint Endpoint, DeviceNeeds Needs, IReadOnlyDictionary<VarietyId, DevicePriority> Priorities)
 {
-    /// <summary>装置ごとの優先度（<see cref="IConsumablesPlanning.PriorityOf"/> と同じ。設定していないか、設定にない品種なら順位なし）。</summary>
+    /// <summary>装置ごとの優先度（設定していないか、設定にない品種なら順位なし）。</summary>
     public DevicePriority PriorityOf(VarietyId variety) => Priorities.GetValueOrDefault(variety) ?? DevicePriority.Unranked;
 }

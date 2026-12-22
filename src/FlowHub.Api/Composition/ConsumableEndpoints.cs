@@ -30,7 +30,7 @@ namespace FlowHub.Api.Composition;
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：200 と <c>notFound</c>（2026-12-21）。
 /// ストッカー設定と消耗品操作では、ログイン・操作権限・CSRF トークンを確認する。
 /// </remarks>
-internal static partial class ConsumableEndpoints
+internal static class ConsumableEndpoints
 {
     public static void MapConsumableEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger, SettingsRevisions revisions)
     {
@@ -220,29 +220,12 @@ internal static partial class ConsumableEndpoints
     private static ConsumableId ToConsumable(string value) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("消耗品の ID を指定してください。", nameof(value)) : new ConsumableId(value);
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action)
-    {
-        try
-        {
-            var result = await action().ConfigureAwait(false);
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(result));
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            // 頼みの形が正しくない（知らない品種、負の個数など）。消耗品の管理は、確かめてから状態を変えるので、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, string result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
-
-    private sealed record OperationResponse(string Result) : IOperationOutcome;
+    /// <summary>
+    /// 操作を実行して答える。消耗品の管理が例外で断る頼み（知らない品種、負の個数など）も、頼みの形の誤りにする
+    /// （消耗品の管理は、確かめてから状態を変えるので、何も変えていない）。
+    /// </summary>
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, action, static exception => exception is ArgumentException or InvalidOperationException);
 
     /// <summary>画面から届いた置き場所ごとの設定にする。同じ置き場所が2回あるか、1 未満の優先度は頼みの誤り（400）。</summary>
     private static Dictionary<int, PlatePlaceSetting> ToPlaces(IReadOnlyList<PlaceBody> places) =>

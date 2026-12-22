@@ -19,10 +19,6 @@ public interface IConsumablesPlanning
 {
     // ---- 構成 ----
 
-    IReadOnlyList<DeviceSerialNumber> Devices { get; }
-
-    IReadOnlyList<StationSerialNumber> Stations { get; }
-
     /// <summary>搬送に使うキャリアの種類。</summary>
     IReadOnlyList<CarrierTypeId> CarrierTypes { get; }
 
@@ -36,23 +32,10 @@ public interface IConsumablesPlanning
 
     TransferEndpoint StationEndpoint(StationSerialNumber station);
 
-    /// <summary>品種の消耗品の種類。</summary>
-    ConsumableKind KindOf(VarietyId variety);
-
-    ConsumableKindSettings SettingsOf(ConsumableKind kind);
-
-    /// <summary>その消耗品の種類を扱うステーション。</summary>
-    IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind);
-
-    DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety);
-
     // ---- 消耗品 ----
 
     /// <summary>消耗品の所在。登録されていなければ例外。</summary>
     ConsumableLocation LocationOf(ConsumableId id);
-
-    /// <summary>消耗品の品種（わからないこともある）。登録されていなければ例外。</summary>
-    ConsumableVariety VarietyOf(ConsumableId id);
 
     /// <summary>消耗品の品種。登録されていなければ（出庫して記録から消えたものなど）、わからないとする。</summary>
     ConsumableVariety VarietyOrUnknown(ConsumableId id);
@@ -60,12 +43,7 @@ public interface IConsumablesPlanning
     /// <summary>消耗品の種類（渡した順。種類のわからないものは飛ばす）。登録されていないものがあれば例外。</summary>
     IReadOnlyList<ConsumableKind> KindsOf(IReadOnlyList<ConsumableId> ids);
 
-    /// <summary>消耗品が出たステーション。</summary>
-    ConsumableOrigin OriginOf(ConsumableId id);
-
     // ---- 不足と回収の判断、在庫、予約 ----
-
-    DeviceNeeds EvaluateDevice(DeviceSerialNumber device);
 
     /// <summary>1回の判断に要る様子を、1回で写す（装置ごとの不足と回収・受け渡し口・優先度、ステーション、種類と品種、消耗品を出したステーション）。</summary>
     PlanningSnapshot ReadPlanningSnapshot();
