@@ -45,7 +45,7 @@ internal sealed class HostLinkSite : IDisposable
         Equipment = InMemoryEquipment.Create();
         Settings = InMemoryWorks.Create(Equipment);
         Ledger = InMemoryWorks.CreateLedger(Settings, Bus, time);
-        Transfers = InMemoryWorks.CreateTransfers(Ledger, Partners, Partners, Dispatching, Bus, time, new HostDirectedTransports(HostLinkTransports.WorkRequester));
+        Transfers = WorkTransfers.Create(Ledger, Partners, Partners, Dispatching, Bus, time, new HostDirectedTransports(HostLinkTransports.WorkRequester));
         WorksSubscriptions.Register(_subscriptions, Transfers);
         _owned.Add(Transfers);
     }
@@ -144,7 +144,7 @@ internal sealed class HostLinkSite : IDisposable
     {
         _book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
         Link = new HostWorkLinkService(Commands, Heard, Processes, _book, Ledger, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
-        HostLinkSubscriptions.Register(_subscriptions, Link);
+        HostWorkLinkSubscriptions.Register(_subscriptions, Link);
         await _book.LoadAsync(cancellationToken); // 本物の組み立てと同じく、帳面は窓口より先に読み、窓口のあとで閉じる
         await Link.LoadAsync(cancellationToken);
     }
@@ -167,7 +167,7 @@ internal sealed class HostLinkSite : IDisposable
         {
             await Bus.FlushAsync(cancellationToken);
             await Link.WhenReportsIdleAsync();
-            await Link.WhenPrepositionIdleAsync();
+            await Link.WhenReviewIdleAsync();
         }
     }
 

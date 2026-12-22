@@ -318,7 +318,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             hostLink.Work,
             workHost,
             Reporting,
-            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            channel => HostLinkDatabase.OpenWorksAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
             channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
 

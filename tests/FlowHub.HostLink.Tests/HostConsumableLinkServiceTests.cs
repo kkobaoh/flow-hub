@@ -19,8 +19,8 @@ public sealed class HostConsumableLinkServiceTests
     private static readonly ContainerId P1 = new("P-1");
     private static readonly ContainerId P2 = new("P-2");
     private static readonly HostRequestAccepted AcceptedNow = new(HostWaitingReason.NotWaiting);
-    private static readonly HostWorkPlace StationPlace = HostWorkPlace.Of(St1Place);
-    private static readonly HostWorkPlace DevicePlace = HostWorkPlace.Of(Aa1Place);
+    private static readonly HostPlace StationPlace = HostPlace.Of(St1Place);
+    private static readonly HostPlace DevicePlace = HostPlace.Of(Aa1Place);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -46,7 +46,7 @@ public sealed class HostConsumableLinkServiceTests
             new TransportOrder(
                 HostLinkTransports.ConsumableRequester, order.CargoRefs, new PanelId("S1"), "station:ST0001", new PanelId("D"), "device:AA0001", new CarrierTypeId("X"), TransportPriority.Unranked, Start),
             order);
-        Assert.Equal([new HostContainerLocationReport(P1, HostWorkPlace.Outside, StationPlace), Progress(C1, P1, HostTransportProgress.Accepted)], site.Received);
+        Assert.Equal([new HostContainerLocationReport(P1, HostPlace.Outside, StationPlace), Progress(C1, P1, HostTransportProgress.Accepted)], site.Received);
         Assert.Equal(
             [new HostContainerTransportStatus(C1, P1, Blade, StationPlace, DevicePlace, HostTransportProgress.Accepted, HostWaitingReason.NotWaiting)],
             site.Link.Transports());
@@ -98,13 +98,13 @@ public sealed class HostConsumableLinkServiceTests
 
         Assert.Equal(
             [
-                new HostContainerLocationReport(P1, HostWorkPlace.Outside, StationPlace),
+                new HostContainerLocationReport(P1, HostPlace.Outside, StationPlace),
                 Progress(C1, P1, HostTransportProgress.Accepted),
                 Progress(C1, P1, HostTransportProgress.AgvAssigned),
                 Progress(C1, P1, HostTransportProgress.Loaded),
-                new HostContainerLocationReport(P1, StationPlace, HostWorkPlace.Agv),
+                new HostContainerLocationReport(P1, StationPlace, HostPlace.Agv),
                 Progress(C1, P1, HostTransportProgress.Unloaded),
-                new HostContainerLocationReport(P1, HostWorkPlace.Agv, DevicePlace),
+                new HostContainerLocationReport(P1, HostPlace.Agv, DevicePlace),
                 Progress(C1, P1, HostTransportProgress.Completed),
             ],
             site.Received);
@@ -123,7 +123,7 @@ public sealed class HostConsumableLinkServiceTests
         await site.TransferAsync(transport, TransferSide.Load, St1Place, P1, P2, Token);
 
         Assert.Equal(
-            [new HostContainerLocationReport(P1, StationPlace, HostWorkPlace.Unknown), new HostContainerIdMismatchReport(C1, P1, P2)],
+            [new HostContainerLocationReport(P1, StationPlace, HostPlace.Unknown), new HostContainerIdMismatchReport(C1, P1, P2)],
             site.Received.Skip(2));
         Assert.Equal(new ContainerLost(ContainerLostReason.IdMismatch), Assert.Single(site.Containers.Containers()).Location);
     }
@@ -156,7 +156,7 @@ public sealed class HostConsumableLinkServiceTests
         Assert.Empty(site.Containers.Containers());
         Assert.Equal([site.Dispatching.Orders[0].Id], site.Dispatching.Canceled);
         Assert.Equal(
-            [new HostContainerLocationReport(P1, StationPlace, HostWorkPlace.Outside), Progress(C1, P1, HostTransportProgress.Canceled)],
+            [new HostContainerLocationReport(P1, StationPlace, HostPlace.Outside), Progress(C1, P1, HostTransportProgress.Canceled)],
             site.Received.Skip(2));
     }
 

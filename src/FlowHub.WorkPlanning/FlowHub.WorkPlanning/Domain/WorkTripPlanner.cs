@@ -110,7 +110,7 @@ internal static class WorkTripPlanner
 
         // 運ぶワークの順：優先度（順位 → 順位なし）→ 待ち始めた時刻 → 入庫した時刻 → ID
         var ordered = works
-            .OrderBy(w => TransportPriorityOf(w.Priority), TransportPriorityOrder.Comparer)
+            .OrderBy(w => w.Priority.ToTransportPriority(), TransportPriorityOrder.Comparer)
             .ThenBy(w => w.WaitingSince)
             .ThenBy(w => w.EnteredAt)
             .ThenBy(w => w.Work.Value, StringComparer.Ordinal);
@@ -142,7 +142,7 @@ internal static class WorkTripPlanner
             trips.Add(new PlannedWorkTrip(
                 work.Work,
                 chosen.Destination,
-                TransportPriorityOf(work.Priority),
+                work.Priority.ToTransportPriority(),
                 work.WaitingSince <= chosen.Since ? work.WaitingSince : chosen.Since,
                 chosen.Millimeters,
                 chosen.Since));
@@ -153,12 +153,4 @@ internal static class WorkTripPlanner
 
     /// <summary>運ぶ先のシリアルナンバー（同じ条件のときの並べ順）。</summary>
     public static string SerialNumberOf(WorkAcceptor acceptor) => DestinationKind.Of(acceptor).SerialNumber;
-
-    /// <summary>ワークの優先度を、搬送の優先度にする（順位はそのまま、順位なしは順位なし）。</summary>
-    public static TransportPriority TransportPriorityOf(WorkPriority priority) => priority switch
-    {
-        RankedPriority ranked => TransportPriority.Rank(ranked.Order),
-        UnrankedPriority => TransportPriority.Unranked,
-        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-    };
 }

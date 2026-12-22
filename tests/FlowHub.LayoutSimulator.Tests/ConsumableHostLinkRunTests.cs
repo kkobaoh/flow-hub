@@ -15,8 +15,8 @@ public sealed class ConsumableHostLinkRunTests
 {
     private static readonly ContainerId P1 = new("P-1");
     private static readonly HostCommandId C1 = new("C-1");
-    private static readonly HostWorkPlace AtStation = HostWorkPlace.Of(ContainerPlace.Station(St1));
-    private static readonly HostWorkPlace AtDevice = HostWorkPlace.Of(ContainerPlace.Device(Aa1));
+    private static readonly HostPlace AtStation = HostPlace.Of(ContainerPlace.Station(St1));
+    private static readonly HostPlace AtDevice = HostPlace.Of(ContainerPlace.Device(Aa1));
     private static readonly HostRequestAccepted AcceptedNow = new(HostWaitingReason.NotWaiting);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -65,13 +65,13 @@ public sealed class ConsumableHostLinkRunTests
             [
                 new HostOperationReport(HostOperationState.Stopped), // 起動したときの停止
                 new HostOperationReport(HostOperationState.Started),
-                new HostContainerLocationReport(P1, HostWorkPlace.Outside, AtStation),
+                new HostContainerLocationReport(P1, HostPlace.Outside, AtStation),
                 Progress(C1, HostTransportProgress.Accepted),
                 Progress(C1, HostTransportProgress.AgvAssigned),
                 Progress(C1, HostTransportProgress.Loaded),
-                new HostContainerLocationReport(P1, AtStation, HostWorkPlace.Agv),
+                new HostContainerLocationReport(P1, AtStation, HostPlace.Agv),
                 Progress(C1, HostTransportProgress.Unloaded),
-                new HostContainerLocationReport(P1, HostWorkPlace.Agv, AtDevice),
+                new HostContainerLocationReport(P1, HostPlace.Agv, AtDevice),
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Reports.Select(r => r.Content));
@@ -90,7 +90,7 @@ public sealed class ConsumableHostLinkRunTests
 
         Assert.Equal(new ContainerLost(ContainerLostReason.IdMismatch), site.ContainerLocationOf(P1));
         Assert.Equal(new HostContainerIdMismatchReport(C1, P1, new ContainerId("P-9")), site.Reports.Select(r => r.Content).OfType<HostContainerIdMismatchReport>().Single());
-        Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostWorkPlace.Unknown), site.Reports.Select(r => r.Content));
+        Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostPlace.Unknown), site.Reports.Select(r => r.Content));
         Assert.Contains(site.Server.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います");
 
         // 所在不明にした入れ物は、装置へ降ろす許可を出さない（推測で受け渡さない）。搬送は受け渡しを待ったまま止まり、警報を報告する（人が確かめて取りやめる）

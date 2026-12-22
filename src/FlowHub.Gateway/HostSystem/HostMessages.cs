@@ -314,22 +314,22 @@ internal static class HostMessages
         }
     }
 
-    internal static JsonObject Place(HostWorkPlace place)
+    internal static JsonObject Place(HostPlace place)
     {
         var json = new JsonObject
         {
             ["kind"] = place.Kind switch
             {
-                HostWorkPlaceKind.Loader => Loader,
-                HostWorkPlaceKind.Device => Device,
-                HostWorkPlaceKind.Station => "station",
-                HostWorkPlaceKind.Agv => "agv",
-                HostWorkPlaceKind.Unknown => "unknown",
-                HostWorkPlaceKind.Outside => "outside",
+                HostPlaceKind.Loader => Loader,
+                HostPlaceKind.Device => Device,
+                HostPlaceKind.Station => "station",
+                HostPlaceKind.Agv => "agv",
+                HostPlaceKind.Unknown => "unknown",
+                HostPlaceKind.Outside => "outside",
                 _ => throw new ArgumentOutOfRangeException(nameof(place), place.Kind, "知らない、いるところの種類です。"),
             },
         };
-        if (place.Kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device or HostWorkPlaceKind.Station)
+        if (place.Kind is HostPlaceKind.Loader or HostPlaceKind.Device or HostPlaceKind.Station)
         {
             json["serialNumber"] = place.SerialNumber;
         }

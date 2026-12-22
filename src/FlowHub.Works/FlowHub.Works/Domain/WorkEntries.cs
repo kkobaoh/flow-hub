@@ -92,23 +92,13 @@ internal static class WorkEntries
     /// 同じ ID のワークがあれば、仮の ID は付けずに断る（上位が ID を添えて頼んだものなので、別の名前では運ばない）。持てる数は確かめない。
     /// </summary>
     /// <param name="setting">その装置の、ワークの設定。</param>
-    public static LedgerDecision<DeviceEntryResult> FoundOnDevice(WorkLedgerSnapshot current, DeviceSerialNumber device, WorkId work, DeviceWorkSetting setting, DateTimeOffset now)
+    public static LedgerDecision<FoundOnDeviceResult> FoundOnDevice(WorkLedgerSnapshot current, DeviceSerialNumber device, WorkId work, DeviceWorkSetting setting, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(setting);
-        if (current.Works.Any(w => w.Id == work))
-        {
-            return LedgerDecision.Unchanged(DeviceEntryResult.AlreadyRegistered, current);
-        }
-
-        var number = new WorkNumber(current.LastWorkNumber + 1);
-        var found = new WorkRecord(number, work, setting.Output, new OnDevice(device, DeviceWorkPhase.Processing), WorkEntrySource.Device(device), now, now, new AwaitingDesignation());
-        return new LedgerDecision<DeviceEntryResult>(DeviceEntryResult.Recorded, (current with { Works = [.. current.Works, found], LastWorkNumber = number.Value }).Sorted())
-        {
-            Writes = [new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(number.Value)],
-        };
+        return RecordFound(current, work, setting.Output, new OnDevice(device, DeviceWorkPhase.Processing), WorkEntrySource.Device(device), now, FoundOnDeviceResult.Recorded, FoundOnDeviceResult.AlreadyRegistered);
     }
 
     /// <summary>
@@ -118,20 +108,27 @@ internal static class WorkEntries
     /// 置ける数は見ず、超えても知らせない（運ぶものと置く場所は、上位が決める）。
     /// </summary>
     /// <param name="setting">そのローダーの、ワークの設定。</param>
-    public static LedgerDecision<LoaderEntryResult> FoundOnLoader(WorkLedgerSnapshot current, LoaderSerialNumber loader, WorkId work, LoaderWorkSetting setting, DateTimeOffset now)
+    public static LedgerDecision<FoundOnLoaderResult> FoundOnLoader(WorkLedgerSnapshot current, LoaderSerialNumber loader, WorkId work, LoaderWorkSetting setting, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(setting);
+        return RecordFound(current, work, setting.Input, new OnLoader(loader), WorkEntrySource.Loader(loader), now, FoundOnLoaderResult.Recorded, FoundOnLoaderResult.AlreadyRegistered);
+    }
+
+    /// <summary>上位が知らせた、まだ知らないワークを記録する。同じ ID のワークがあれば断る。</summary>
+    private static LedgerDecision<TResult> RecordFound<TResult>(
+        WorkLedgerSnapshot current, WorkId work, WorkForm form, WorkLocation location, WorkEntrySource source, DateTimeOffset now, TResult recorded, TResult alreadyRegistered)
+    {
         if (current.Works.Any(w => w.Id == work))
         {
-            return LedgerDecision.Unchanged(LoaderEntryResult.AlreadyRegistered, current);
+            return LedgerDecision.Unchanged(alreadyRegistered, current);
         }
 
         var number = new WorkNumber(current.LastWorkNumber + 1);
-        var found = new WorkRecord(number, work, setting.Input, new OnLoader(loader), WorkEntrySource.Loader(loader), now, now, new AwaitingDesignation());
-        return new LedgerDecision<LoaderEntryResult>(LoaderEntryResult.Recorded, (current with { Works = [.. current.Works, found], LastWorkNumber = number.Value }).Sorted())
+        var found = new WorkRecord(number, work, form, location, source, now, now, new AwaitingDesignation());
+        return new LedgerDecision<TResult>(recorded, (current with { Works = [.. current.Works, found], LastWorkNumber = number.Value }).Sorted())
         {
             Writes = [new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(number.Value)],
         };

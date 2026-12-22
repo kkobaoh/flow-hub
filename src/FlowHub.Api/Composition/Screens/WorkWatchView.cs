@@ -199,13 +199,13 @@ internal sealed record WatchedLoaderWire(string SerialNumber, string Signals, bo
 internal sealed record WatchedPlaceWire(string Kind, string SerialNumber)
 {
     /// <exception cref="ArgumentOutOfRangeException">ローダーでも装置でもないとき。</exception>
-    public static WatchedPlaceWire From(HostWorkPlace place)
+    public static WatchedPlaceWire From(HostPlace place)
     {
         ArgumentNullException.ThrowIfNull(place);
         return place.Kind switch
         {
-            HostWorkPlaceKind.Loader => new("loader", place.SerialNumber),
-            HostWorkPlaceKind.Device => new("device", place.SerialNumber),
+            HostPlaceKind.Loader => new("loader", place.SerialNumber),
+            HostPlaceKind.Device => new("device", place.SerialNumber),
             var other => throw new ArgumentOutOfRangeException(nameof(place), other, "搬送元と搬送先は、ローダーか装置です。"),
         };
     }

@@ -27,7 +27,7 @@ flowchart LR
 
     subgraph hostlink["FlowHub.HostLink"]
         Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes・HostLinkProfile、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、<br/>WorkModeMark・WorkModeChange（モードを変えたときの片付け）、イベント"]
-        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions、<br/>WorkModeSettlement（前のモードの覚えを捨てる）"]
+        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostWorkLinkSubscriptions、<br/>WorkModeSettlement（前のモードの覚えを捨てる）"]
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
         Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
@@ -46,7 +46,7 @@ flowchart LR
     SimHost -.実装（IHostReportSink。仮の上位）.-> Contracts
     SimHost -->|"上位の代わりに頼む（IHostWorkLink）"| Contracts
     Setting --> Contracts
-    Part -->|"HostLinkDatabase.OpenAsync"| Repo
+    Part -->|"HostLinkDatabase.OpenWorksAsync"| Repo
     Part --> Gateway
     Part --> SimHost
     Service -.実装.-> Contracts
@@ -350,8 +350,8 @@ classDiagram
         HostAlarmReport 警報（受け渡しの3つと、AGV の3つ）
         HostOperationReport 全体の状態
     }
-    class HostWorkPlace {
-        HostWorkPlaceKind Kind ローダー・装置・AGV の中・所在不明・外
+    class HostPlace {
+        HostPlaceKind Kind ローダー・装置・AGV の中・所在不明・外
         string SerialNumber
     }
 
@@ -377,7 +377,7 @@ classDiagram
     HostPrepositionPlan ..> HostProcessBook : 見込みは、始まり ＋ 見積もり
     HostReportQueue --> HostReport : 連番の順
     HostReport --> HostReportContent
-    HostReportContent ..> HostWorkPlace : 所在の変化で使う
+    HostReportContent ..> HostPlace : 所在の変化で使う
 ```
 
 - 集約は3つです。受けた頼み（`HostCommand`）と、装置とローダーの知らせの覚え（`HostEquipmentBook`。コネクテッド）は、窓口 `HostWorkLinkService` が、同じロックを取って進めます。報告の帳面（`HostReportQueue`）は、`HostReportBook` がロックを取って足す・消します。

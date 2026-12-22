@@ -35,10 +35,10 @@ public class HostWorkLinkServiceTests
     private static HostTransportProgressReport Progress(HostCommandId command, HostTransportProgress progress, HostWaitingReason waiting = HostWaitingReason.NotWaiting) =>
         new(command, progress, waiting);
 
-    private static HostWorkLocationReport Moved(HostWorkPlace before, HostWorkPlace after) => new(W1, before, after);
+    private static HostWorkLocationReport Moved(HostPlace before, HostPlace after) => new(W1, before, after);
 
-    private static readonly HostWorkPlace AtLoader = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
-    private static readonly HostWorkPlace AtFr1 = HostWorkPlace.Of(WorkAcceptor.Device(Fr1));
+    private static readonly HostPlace AtLoader = HostPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostPlace AtFr1 = HostPlace.Of(WorkAcceptor.Device(Fr1));
 
     /// <summary>W-1 を、ローダーから FR0001 へ運ぶ頼みを受けたところ（搬送 #1）。</summary>
     private static async Task<HostLinkSite> AcceptedAsync()
@@ -66,7 +66,7 @@ public class HostWorkLinkServiceTests
             new TransportOrder(HostLinkTransports.WorkRequester, [work.Number.CargoRef], new PanelId("L1"), "loader:LD0001", new PanelId("P1"), "device:FR0001", new CarrierTypeId("bare-carrier"), TransportPriority.Rank(2), needed) with { CargoRefs = order.CargoRefs },
             order);
         Assert.Equal([work.Number.CargoRef], order.CargoRefs);
-        Assert.Equal([Moved(HostWorkPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
+        Assert.Equal([Moved(HostPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
         Assert.Equal(
             [new HostTransportStatus(C1, W1, AtLoader, AtFr1, HostTransportProgress.Accepted, HostWaitingReason.NotWaiting)],
             site.Link.Transports());
@@ -123,7 +123,7 @@ public class HostWorkLinkServiceTests
             (work.Id, work.Form, work.Location, work.EntrySource)); // 形は、装置の出す形。入庫のもとは、その装置
         var (transport, order) = Assert.Single(site.Dispatching.Orders);
         Assert.Equal(("device:FR0001", "device:DC0001", new CarrierTypeId("frame-carrier")), (order.SourceEndpoint, order.DestinationEndpoint, order.Carrier));
-        Assert.Equal([Moved(HostWorkPlace.Outside, AtFr1), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
+        Assert.Equal([Moved(HostPlace.Outside, AtFr1), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
 
         // 加工の段階を知らないので、加工中のままでも積める
         await site.TransferAsync(transport, W1, "device:FR0001", TransferSide.Load, Token);
@@ -194,7 +194,7 @@ public class HostWorkLinkServiceTests
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.OperationStopped), answer);
         Assert.Single(site.Dispatching.Orders); // 配車へは頼んである（スタートにしたら割り当てる）
         Assert.Equal(
-            [Moved(HostWorkPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted), Progress(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped)],
+            [Moved(HostPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted), Progress(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped)],
             site.Delivered);
         Assert.Equal((HostTransportProgress.Waiting, HostWaitingReason.OperationStopped), (site.Link.Transports()[0].Progress, site.Link.Transports()[0].Waiting));
 
@@ -259,12 +259,12 @@ public class HostWorkLinkServiceTests
 
         Assert.Equal(
             [
-                Moved(HostWorkPlace.Outside, AtLoader),
+                Moved(HostPlace.Outside, AtLoader),
                 Progress(C1, HostTransportProgress.Accepted),
                 Progress(C1, HostTransportProgress.Loaded),
-                Moved(AtLoader, HostWorkPlace.Agv),
+                Moved(AtLoader, HostPlace.Agv),
                 Progress(C1, HostTransportProgress.Unloaded),
-                Moved(HostWorkPlace.Agv, AtFr1),
+                Moved(HostPlace.Agv, AtFr1),
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Delivered);
@@ -382,7 +382,7 @@ public class HostWorkLinkServiceTests
         await site.PublishAsync(started, Token);
         await site.PublishAsync(started, Token);
 
-        Assert.Equal([Moved(AtLoader, HostWorkPlace.Unknown), new HostOperationReport(HostOperationState.Started)], site.Delivered.Skip(2));
+        Assert.Equal([Moved(AtLoader, HostPlace.Unknown), new HostOperationReport(HostOperationState.Started)], site.Delivered.Skip(2));
     }
 
     [Fact]
@@ -455,7 +455,7 @@ public class HostWorkLinkServiceTests
 
         Assert.Empty(site.Ledger.Works());
         Assert.Equal([T1], site.Dispatching.Canceled);
-        Assert.Equal([Moved(AtLoader, HostWorkPlace.Outside), Progress(C1, HostTransportProgress.Canceled)], site.Delivered.Skip(2));
+        Assert.Equal([Moved(AtLoader, HostPlace.Outside), Progress(C1, HostTransportProgress.Canceled)], site.Delivered.Skip(2));
         Assert.Empty(site.Link.Transports());
         Assert.Empty(site.Link.WorkLocations());
     }
@@ -470,7 +470,7 @@ public class HostWorkLinkServiceTests
         await site.SettleAsync(Token);
 
         Assert.Empty(site.Dispatching.Canceled); // 画面の「取り除いた」と同じ：積んだあとの搬送は取りやめない
-        Assert.Equal(Moved(HostWorkPlace.Agv, HostWorkPlace.Outside), site.Delivered[^1]);
+        Assert.Equal(Moved(HostPlace.Agv, HostPlace.Outside), site.Delivered[^1]);
         Assert.Single(site.Link.Transports());
     }
 
@@ -485,8 +485,8 @@ public class HostWorkLinkServiceTests
         await site.SettleAsync(Token);
 
         Assert.Contains(new HostIdMismatchReport(C1, W1, new WorkId("W-X")), site.Delivered);
-        Assert.Contains(Moved(AtLoader, HostWorkPlace.Unknown), site.Delivered);
-        Assert.Equal([new HostWorkLocation(W1, HostWorkPlace.Unknown)], site.Link.WorkLocations());
+        Assert.Contains(Moved(AtLoader, HostPlace.Unknown), site.Delivered);
+        Assert.Equal([new HostWorkLocation(W1, HostPlace.Unknown)], site.Link.WorkLocations());
     }
 
     [Fact]
@@ -562,7 +562,7 @@ public class HostWorkLinkServiceTests
 
         Assert.Empty(site.Commands.Saved);
         Assert.Empty(site.Link.Transports());
-        Assert.Equal([Moved(HostWorkPlace.Outside, AtLoader)], site.Delivered); // ワークは、上位が言うとおりローダーにあるものとして記録した
+        Assert.Equal([Moved(HostPlace.Outside, AtLoader)], site.Delivered); // ワークは、上位が言うとおりローダーにあるものとして記録した
 
         // 上位が同じコマンド ID で送り直したら、あらためて受ける
         site.Dispatching.FailRequests = false;

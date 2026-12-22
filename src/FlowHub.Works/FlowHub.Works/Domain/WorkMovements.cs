@@ -13,7 +13,7 @@ internal static class WorkMovements
 {
     /// <summary>受け渡しの許可を出してよいか（ワークが、受け渡しの相手のところにあるか）。よければ null、だめならそのわけ。</summary>
     /// <param name="partner">受け渡しの相手（積むときは、ワークのいる装置かローダー）。</param>
-    /// <param name="directedByHost">上位の頼みの搬送か（装置の上のワークを、加工の段階によらず積ませる。<see cref="AcceptorKind.Holds"/>）。</param>
+    /// <param name="directedByHost">上位の頼みの搬送か（装置の上のワークを、加工の段階によらず積ませる。<see cref="AcceptorKind.CanLoadWhenDirectedByHost"/>）。</param>
     /// <exception cref="ArgumentOutOfRangeException">知らない受け渡しの向きのとき。</exception>
     public static WorkTransferRefusal? CheckTransfer(WorkLedgerSnapshot current, WorkId work, TransportId transport, TransferSide side, WorkAcceptor partner, bool directedByHost = false)
     {
@@ -26,7 +26,7 @@ internal static class WorkMovements
 
         var there = side switch
         {
-            TransferSide.Load => directedByHost ? AcceptorKind.Of(partner).Holds(record.Location) : AcceptorKind.Of(partner).HoldsToLoad(record.Location),
+            TransferSide.Load => directedByHost ? AcceptorKind.Of(partner).CanLoadWhenDirectedByHost(record.Location) : AcceptorKind.Of(partner).CanLoad(record.Location),
             TransferSide.Unload => record.Location is InAgv { LoadedBy: var by } && by == transport,
             _ => throw new ArgumentOutOfRangeException(nameof(side), side, "知らない受け渡しの向きです。"),
         };

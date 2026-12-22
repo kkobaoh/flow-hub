@@ -70,7 +70,7 @@ public class WorkLedgerRulesTests
     {
         var acceptor = kind == "device" ? WorkAcceptor.Device(Fr1) : WorkAcceptor.Loader(Ld1);
 
-        Assert.Equal(expected, AcceptorKind.Of(acceptor).HoldsToLoad(Place(location)));
+        Assert.Equal(expected, AcceptorKind.Of(acceptor).CanLoad(Place(location)));
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class WorkLedgerRulesTests
 
         var decision = WorkEntries.FoundOnDevice(current, Fr1, W1, new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Now);
 
-        Assert.Equal(DeviceEntryResult.Recorded, decision.Result);
+        Assert.Equal(FoundOnDeviceResult.Recorded, decision.Result);
         var found = new WorkRecord(new WorkNumber(1), W1, WorkForm.Framed, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Device(Fr1), Now, Now, new AwaitingDesignation());
         Assert.Equal([found, Awaiting(W2)], decision.Next.Works);
         Assert.Equal(1, decision.Next.LastWorkNumber);
@@ -316,7 +316,7 @@ public class WorkLedgerRulesTests
 
         var decision = WorkEntries.FoundOnDevice(current, Fr1, W1, new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Now);
 
-        Assert.Equal(DeviceEntryResult.AlreadyRegistered, decision.Result);
+        Assert.Equal(FoundOnDeviceResult.AlreadyRegistered, decision.Result);
         Assert.Same(current, decision.Next);
         Assert.Empty(decision.Writes);
     }
@@ -331,7 +331,7 @@ public class WorkLedgerRulesTests
 
         var decision = WorkEntries.FoundOnLoader(current, Ld1, W1, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
 
-        Assert.Equal(LoaderEntryResult.Recorded, decision.Result);
+        Assert.Equal(FoundOnLoaderResult.Recorded, decision.Result);
         var found = new WorkRecord(new WorkNumber(1), W1, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Now, Now, new AwaitingDesignation());
         Assert.Equal([found, Awaiting(W2)], decision.Next.Works);
         Assert.Equal(1, decision.Next.LastWorkNumber);
@@ -346,7 +346,7 @@ public class WorkLedgerRulesTests
 
         var decision = WorkEntries.FoundOnLoader(current, Ld1, W1, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
 
-        Assert.Equal(LoaderEntryResult.AlreadyRegistered, decision.Result);
+        Assert.Equal(FoundOnLoaderResult.AlreadyRegistered, decision.Result);
         Assert.Same(current, decision.Next);
         Assert.Empty(decision.Writes);
         Assert.Empty(decision.Notices);

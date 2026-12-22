@@ -81,8 +81,8 @@ public sealed class HostConsumableDatabaseTests : IDisposable
         [
             new HostContainerProgressReport(C1, P1, HostTransportProgress.Loaded),
             new HostContainerProgressReport(C1, P1, HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
-            new HostContainerLocationReport(P1, HostWorkPlace.Outside, HostWorkPlace.Of(St1)),
-            new HostContainerLocationReport(P1, HostWorkPlace.Agv, HostWorkPlace.Of(Aa1)),
+            new HostContainerLocationReport(P1, HostPlace.Outside, HostPlace.Of(St1)),
+            new HostContainerLocationReport(P1, HostPlace.Agv, HostPlace.Of(Aa1)),
             new HostContainerIdMismatchReport(C1, P1, new ContainerId("P-9")),
         ];
         var reports = contents.Select((content, index) => new HostReport(index + 1, Now.AddSeconds(index), content)).ToArray();

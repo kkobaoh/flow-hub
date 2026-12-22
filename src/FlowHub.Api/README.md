@@ -424,7 +424,7 @@ classDiagram
 
 `CellLinked` のときの、組み立てのつなぎです。
 
-- 窓口は、`HostLinkDatabase.OpenCellAsync` で開きます。運転状態を切り替えるポートには `DispatchingOperationSwitch` を、AGV の一覧には交通整理を渡します。購読は `HostCellSubscriptions.Register`（`Linked` の `HostLinkSubscriptions` とは、どちらか片方）。
+- 窓口は、`HostLinkDatabase.OpenCellAsync` で開きます。運転状態を切り替えるポートには `DispatchingOperationSwitch` を、AGV の一覧には交通整理を渡します。購読は `HostCellSubscriptions.Register`（`Linked` の `HostWorkLinkSubscriptions` とは、どちらか片方）。
 - 装置とローダーの知らせは、今までどおりワークの記録へ渡します。ローダーの「入庫した」だけ、渡したあとで、セルとしての窓口に伝えます（`EquipmentSignalsTo` が返す包み `WorkEntriesToldToCell`。窓口が、覚えた指定を当て、上位へ報告する）。
 - 画面の操作は、インテグレーテッドの今までどおり受けます（`HostRoleOnScreen` が真。ワークの中身も画面へ送る：`WorkContents` は `System`）。入庫の指定だけ、セルとしての窓口を通します（`DesignateOnScreenAsync` → `HostCellLinkService.DesignateOnScreenAsync`。入庫の指定をするもとと、上位との通信の様子で、受けるか断るかが決まる）。
 - 画面の運転の停止は、もう停止だったときも、セルとしての窓口に伝えます（`NoticeOperationStoppedAsync(wasRunning)` → `NoticeStoppedOnScreenAsync`。人が止めたものとして覚える）。

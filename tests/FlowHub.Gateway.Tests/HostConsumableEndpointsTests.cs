@@ -122,8 +122,8 @@ public sealed class HostConsumableEndpointsTests : IAsyncDisposable
     public async Task 今ある搬送と入れ物の所在の一覧を答える()
     {
         var host = await StartAsync();
-        _link.TransportList = [new HostContainerTransportStatus(C1, P1, Blade, HostWorkPlace.Of(St1), HostWorkPlace.Of(Aa1), HostTransportProgress.Loaded, HostWaitingReason.NotWaiting)];
-        _link.Locations = [new HostContainerLocation(P1, Blade, HostWorkPlace.Agv), new HostContainerLocation(new ContainerId("P-2"), Blade, HostWorkPlace.Of(St1))];
+        _link.TransportList = [new HostContainerTransportStatus(C1, P1, Blade, HostPlace.Of(St1), HostPlace.Of(Aa1), HostTransportProgress.Loaded, HostWaitingReason.NotWaiting)];
+        _link.Locations = [new HostContainerLocation(P1, Blade, HostPlace.Agv), new HostContainerLocation(new ContainerId("P-2"), Blade, HostPlace.Of(St1))];
 
         using var transports = await host.GetAsync("/host/consumables/transports");
         using var locations = await host.GetAsync("/host/consumables/locations");

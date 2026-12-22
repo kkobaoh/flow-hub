@@ -13,7 +13,7 @@ namespace FlowHub.HostLink.Application;
 /// 警報として報告するのは、交通整理（AGV の異常、緊急停止、通信が切れているおそれ）と、配車とワークの管理が出すもの。
 /// 警報が消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は報告しないので、購読しない。
 /// </remarks>
-public static class HostLinkSubscriptions
+public static class HostWorkLinkSubscriptions
 {
     public static void Register(IEventSubscriptions subscriptions, HostWorkLinkService service)
     {
@@ -158,7 +158,7 @@ internal sealed class HostWorkTransferGrantFailedSubscriber(HostWorkLinkService 
 /// セルとしての窓口（上位とつなぐインテグレーテッド）が購読するイベントの一覧（上位への報告のもと）。購読は、ここにだけ明示的に書く。
 /// </summary>
 /// <remarks>
-/// 搬送の頼みの窓口（<see cref="HostLinkSubscriptions"/>）とは、どちらか片方だけを登録する（モードで決まる）。
+/// 搬送の頼みの窓口（<see cref="HostWorkLinkSubscriptions"/>）とは、どちらか片方だけを登録する（モードで決まる）。
 /// ワークの入庫は、イベントではなく、組み立てが、ローダーの知らせをワークの記録に渡したあとで伝える（<see cref="HostCellLinkService.OnWorkEnteredAsync"/>）。
 /// </remarks>
 public static class HostCellSubscriptions

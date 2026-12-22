@@ -231,7 +231,7 @@ internal static partial class ModeRun
         await system.WhenSimulatorIdleAsync().ConfigureAwait(false);
         await system.Traffic.WhenTimersIdleAsync().ConfigureAwait(false);
         await system.Dispatching.WhenTimersIdleAsync().ConfigureAwait(false);
-        await linked.WhenPrepositionIdleAsync().ConfigureAwait(false);
+        await linked.WhenReviewIdleAsync().ConfigureAwait(false);
         await deliveries.WhenDeliveredAsync(cancellationToken).ConfigureAwait(false);
         await linked.WhenReportsIdleAsync().ConfigureAwait(false);
     }

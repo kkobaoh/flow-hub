@@ -275,8 +275,8 @@ public class ScreenAccessTests
                 new(
                     new FlowHub.HostLink.Contracts.HostCommandId("C-1"),
                     w3,
-                    FlowHub.HostLink.Contracts.HostWorkPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Device(fr1)),
-                    FlowHub.HostLink.Contracts.HostWorkPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Loader(ld1)),
+                    FlowHub.HostLink.Contracts.HostPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Device(fr1)),
+                    FlowHub.HostLink.Contracts.HostPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Loader(ld1)),
                     FlowHub.HostLink.Contracts.HostTransportProgress.Waiting,
                     FlowHub.HostLink.Contracts.HostWaitingReason.SourceNotFinished),
             ]);

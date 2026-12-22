@@ -20,8 +20,8 @@ public sealed class WorkHostLinkRunTests
     private static readonly WorkId W4 = new("W-4");
     private static readonly HostCommandId C1 = new("C-1");
     private static readonly HostCommandId C2 = new("C-2");
-    private static readonly HostWorkPlace AtLoader1 = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
-    private static readonly HostWorkPlace AtDevice = HostWorkPlace.Of(WorkAcceptor.Device(Aa1));
+    private static readonly HostPlace AtLoader1 = HostPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostPlace AtDevice = HostPlace.Of(WorkAcceptor.Device(Aa1));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -82,13 +82,13 @@ public sealed class WorkHostLinkRunTests
             [
                 new HostOperationReport(HostOperationState.Stopped), // 起動したときの停止
                 new HostOperationReport(HostOperationState.Started),
-                new HostWorkLocationReport(W1, HostWorkPlace.Outside, AtLoader1),
+                new HostWorkLocationReport(W1, HostPlace.Outside, AtLoader1),
                 Progress(C1, HostTransportProgress.Accepted),
                 Progress(C1, HostTransportProgress.AgvAssigned),
                 Progress(C1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, AtLoader1, HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, AtLoader1, HostPlace.Agv),
                 Progress(C1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtDevice),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtDevice),
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Reports.Select(r => r.Content));

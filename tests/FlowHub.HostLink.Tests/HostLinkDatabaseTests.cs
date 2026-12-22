@@ -267,7 +267,7 @@ public sealed class HostLinkDatabaseTests : IDisposable
     {
         "progress" => new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
         "waiting" => new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
-        "location" => new HostWorkLocationReport(W1, HostWorkPlace.Of(new OnLoader(Ld1)), HostWorkPlace.Agv),
+        "location" => new HostWorkLocationReport(W1, HostPlace.Of(new OnLoader(Ld1)), HostPlace.Agv),
         "mismatch" => new HostIdMismatchReport(C1, W1, new WorkId("W-X")),
         "alarm" => new HostAlarmReport(HostAlarm.TransferOverdue, "受け渡しが終わりません。"),
         _ => new HostOperationReport(HostOperationState.Started),

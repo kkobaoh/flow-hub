@@ -503,7 +503,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         switch (Server.WorkHostLink, Server.ConsumableHostLink)
         {
             case (WorkHostLinkPart.Linked linked, _):
-                await linked.WhenPrepositionIdleAsync();
+                await linked.WhenReviewIdleAsync();
                 await _deliveries.WhenDeliveredAsync(Token);
                 await linked.WhenReportsIdleAsync();
                 break;
