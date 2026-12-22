@@ -67,9 +67,8 @@ internal static class SetupEndpoints
         }));
         app.MapGet("/identity/setup/login-form", (HttpContext context, IAntiforgery antiforgery) =>
             Results.Ok(new { requestToken = antiforgery.GetAndStoreTokens(context).RequestToken }));
-        app.MapPost("/identity/setup/login", async (LoginRequest request, HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
+        app.MapPost("/identity/setup/login", async (LoginRequest request, HttpContext context, CancellationToken token) =>
         {
-            if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var configured = app.Configuration["Identity:SetupPassword"];
             var matches = !string.IsNullOrEmpty(configured) && request.Password is not null &&
                 CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(configured)),
@@ -87,7 +86,7 @@ internal static class SetupEndpoints
                     return Results.Json(new { result = "allowed" });
                 default: throw new InvalidOperationException("未対応の初期設定のログイン結果です。");
             }
-        });
+        }).RequireCsrfToken();
         var group = app.MapGroup("/identity/setup").RequireAuthorization(Policy);
         group.MapGet("/form", async (HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
         {
@@ -99,14 +98,9 @@ internal static class SetupEndpoints
 
             return Results.Json(new { result = "ready", requestToken = antiforgery.GetAndStoreTokens(context).RequestToken });
         });
-        group.MapPost("/administrator", async (CreateRequest request, HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
+        group.MapPost("/administrator", async (CreateRequest request, HttpContext context, CancellationToken token) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false))
-            {
-                return Results.BadRequest();
-            }
-
             var result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
             if (result is FirstAdministratorResult.InvalidId)
             {
@@ -120,6 +114,6 @@ internal static class SetupEndpoints
                 FirstAdministratorResult.AlreadyCompleted => Results.Json(new { result = "completed" }),
                 _ => throw new InvalidOperationException("未対応の初期設定結果です。"),
             };
-        });
+        }).RequireCsrfToken();
     }
 }

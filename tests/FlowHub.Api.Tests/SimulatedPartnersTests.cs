@@ -73,7 +73,7 @@ public class SimulatedPartnersTests
     {
         using var partners = SimulatedPartners.Create(new SimulatorOptions(), TimeProvider.System, NullLoggerFactory.Instance, HostLinkMode.Integrated);
 
-        Assert.IsType<EquipmentSimulator>(partners.Stations);
+        Assert.IsType<ConsumablePartnersSimulator>(partners.Stations);
         Assert.Same(partners.Stations, partners.Upstream);
         Assert.IsType<WorkEquipmentSimulator>(partners.WorkProcessing);
         Assert.IsType<TransferGatewayRouter>(partners.Transfers);

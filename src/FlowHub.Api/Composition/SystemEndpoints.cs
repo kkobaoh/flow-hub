@@ -26,11 +26,11 @@ internal static class SystemEndpoints
 
         var group = endpoints.MapGroup("/system");
         group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
-            .RequireAuthorization(UserLoginEndpoints.Ready);
+            .RequireAuthorization(ScreenAuthorization.Ready);
 
         // 画面の頭に出す、上位システムとの連携の様子（運転状態と同じく、ログインしていれば読める。画面の更新は、SignalR の hostLink で届く）
         group.MapGet("/host-link", () => Results.Json(hostLink().ToStatus()))
-            .RequireAuthorization(UserLoginEndpoints.Ready);
+            .RequireAuthorization(ScreenAuthorization.Ready);
         var commands = group.MapGroup("").RequirePage(PermissionName.ViewMap);
         commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStart).MapPost("/start", async (CancellationToken cancellationToken) =>
         {

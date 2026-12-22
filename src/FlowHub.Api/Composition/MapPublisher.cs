@@ -85,7 +85,7 @@ internal static class MapPublishRules
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(partners);
-        var transfer = snapshot.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
+        var transfer = snapshot.Panels.Where(p => p.IsTransfer).Select(p => p.Id).ToHashSet();
         return [.. partners
             .Where(e => !transfer.Contains(e.Panel))
             .Select(e => $"{e.Kind} {e.SerialNumber} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind}を消してください。")];

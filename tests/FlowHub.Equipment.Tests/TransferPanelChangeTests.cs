@@ -18,7 +18,7 @@ public class TransferPanelChangeTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>配車にある、まだ終わっていない搬送の受け渡しの相手（テストが決める）。</summary>
-    private sealed class FakeTransports : ITransportEndpoints
+    private sealed class FakeTransports : ITransportPartnerUsage
     {
         public HashSet<string> Endpoints { get; } = [];
 

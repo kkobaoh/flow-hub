@@ -69,7 +69,7 @@ public interface ISimulationTarget
 /// <remarks>
 /// 通知を送ったあとは、組み立てが渡した後処理（ためたイベントを届ける）を呼ぶ。通知が失敗したら、ログに残して続ける。
 /// </remarks>
-public sealed partial class EquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<EquipmentSimulator> logger)
+public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<ConsumablePartnersSimulator> logger)
     : ITransferGateway, IStationGateway, IUpstreamGateway, IDisposable
 {
     private readonly Lock _lock = new();

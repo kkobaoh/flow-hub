@@ -45,7 +45,7 @@ flowchart TB
     System --> Settings
     System --> Helpers
     System --> Stand
-    Stand -->|"EquipmentSimulator を持つ。受け渡しの許可を振り分ける、通知を渡す"| Simulator
+    Stand -->|"ConsumablePartnersSimulator を持つ。受け渡しの許可を振り分ける、通知を渡す"| Simulator
     Stand -->|"完了と知らせを渡す"| Contexts
     Settings --> Config
     Contexts --> DB
@@ -55,7 +55,7 @@ flowchart TB
 - シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、配車のタイマー（受け渡しが終わらないかの確かめ）、消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）、古い記録を消すタイマーのあとも、同じ後始末を通します（交通整理、配車、消耗品の管理、上位との連携には、組み立ての最後に `BackgroundWork` がまとめてつなぎます。失敗の知らせも、ここでつなぎます。交通整理のタイマーの処理が失敗したときも、失敗を知らせたあとに呼ばれます）。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
 - 外の相手（装置・ステーション・上位システム・ワークの装置とローダー）のポートの実装は、組み立てが「外の相手の組」（`IExternalPartners`）からだけ受け取ります（下の「仮の相手」）。
-- 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に組の `Transfers` を渡します。今の組（`SimulatedPartners`）では `TransferGatewayRouter` で、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
+- 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に組の `Transfers` を渡します。今の組（`SimulatedPartners`）では `TransferGatewayRouter` で、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`ConsumablePartnersSimulator`）へ振り分けます。
 - ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、このプロジェクトの中にあります。ワークの記録と設定に知らせを渡すので、組み立ての側に置いています（FlowHub.Simulator がワークの管理から使うのは、仮の上位の頼みの中の値の型だけです）。
 
 ## ユースケース
@@ -354,7 +354,7 @@ classDiagram
         次の入庫の ID = SIM-000003
         待っている知らせ = W-0002 の加工が終わった（1分後）
     }
-    class sim["消耗品の仮の相手 : EquipmentSimulator"]
+    class sim["消耗品の仮の相手 : ConsumablePartnersSimulator"]
 
     system --> settings
     system --> feed
@@ -374,7 +374,7 @@ classDiagram
 | `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、前の起動とワークの搬送のモードを比べて、変えていたら前のモードの知らせの覚えを捨てて画面で1回知らせる（`HostLinkDatabase.SettleWorkModeAsync`。2026-12-19）、コンテキストを作る、購読をつなぐ、外の相手の組をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
 | `Composition/SettingsRevisions.cs` | `SettingsRevisions`・`TabRevisions`・`SettingsRevisionEndpoints` | 画面で直す設定の、タブごとの版（docs/domain/system.md「設定を2人が同時に保存したとき」。2026-12-19）。設定の保存の口のグループに `RequireRevision` で付け、ヘッダー `X-FlowHub-Revision` の版が今の版と違えば、何も変えずに `stale` で断る（版を添えなければ 400）。断ったことは、タブと添えた版・今の版をログに残す（2026-12-20）。保存して変えたとき（`saved`・`deleted`）だけ版を進める。版は、構成・AGV の登録・装置の様子のスナップショットに `revisions` として載せる。DB には残さず、起動ごとに違う印から数え直す。画面へ送る様子は `ReadConsistent` で、保存の途中には読まず、データと版をそろえて読む（2026-12-20） |
 | `Composition/OperationRecorder.cs`・`RecordedOperations.cs`・`OperationLogEndpoints.cs` | `OperationRecorder`・`RecordedOperations`・`OperationLogEndpoints` | 画面の操作を、HTTP の要求が通る所で1か所でまとめて記録する（秘密は除く）、操作の名前の表（窓口を足したら足す。足し忘れはテストが見つける）、管理者が読む窓口（docs/domain/system.md「操作の記録」） |
-| `Composition/LateTransportEndpoints.cs` | `LateTransportEndpoints` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportEndpoints`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
+| `Composition/LateTransportPartnerUsage.cs` | `LateTransportPartnerUsage` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportPartnerUsage`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
 | `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
 | `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`ServerCertificates`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る。画面の HTTPS の証明書を1時間ごとに読み直し、期限を知らせる（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
@@ -399,7 +399,7 @@ classDiagram
 | `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗と、交通整理・配車のタイマーの処理の失敗を、ログと画面で知らせる |
 | `Composition/BackgroundWork.cs` | `BackgroundWork` | 頼まれずに裏で動く処理（タイマー、上位への報告、仮の上位の頼み、受け付けたあとの割り当て）に、後始末と失敗の知らせをまとめてつなぐ。裏で動く部品が増えたら、ここに足す |
 | `Composition/IExternalPartners.cs` | `IExternalPartners`・`ExternalPartnerTargets` | 外の相手の組（ポートの実装、知らせる先のつなぎ、起動の知らせ、知らせ終えるまで待つ。下の「仮の相手」） |
-| `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる）。画面で知らせた空のプレートの不足（`PlateShortageNoticed`）は、購読者 `EmptyPlatesShortToPartners` が `IExternalPartners.NoticeEmptyPlatesShortAsync` で伝え、仮のステーションが人の代わりに空のプレートを足す（上位へは送らない。2026-12-17） |
+| `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`ConsumablePartnersSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる）。画面で知らせた空のプレートの不足（`PlateShortageNoticed`）は、購読者 `EmptyPlatesShortToPartners` が `IExternalPartners.NoticeEmptyPlatesShortAsync` で伝え、仮のステーションが人の代わりに空のプレートを足す（上位へは送らない。2026-12-17） |
 | `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |
 | `Composition/WorkEquipmentSimulator.cs` | `WorkEquipmentSimulator` | ワークを扱う装置とローダーの仮の相手（下の「仮の相手」） |
 | `Composition/ConsumablesSimulationTarget.cs` | `ConsumablesSimulationTarget` | FlowHub.Simulator の通知（`ISimulationTarget`）を、消耗品の管理と受け渡しの窓口へ渡す |
@@ -461,7 +461,7 @@ classDiagram
 - **画面の運転の停止**（`POST /system/stop`）は、停止にしたあと、停止にする前にスタートしていたか（`wasRunning`）を添えて、上位との連携へ伝えます（`WorkHostLinkPart.NoticeOperationStoppedAsync`。配車が、停止をイベントで出さないため）。もう停止だったときも伝えます（2026-12-15）：搬送の頼みの窓口（`Linked`。消耗品の窓口も）は、`wasRunning` をそのまま窓口（`NoticeStoppedOnScreenAsync`）へ渡し、窓口が、スタートから停止に変わったときだけ上位へ報告します（スタートの知らせがまだ届いていなければ、スタート → 停止の順に。2026-12-18）。セルとしての窓口（`CellLinked`）は、スタートから停止に変わったときに報告し、もう停止だったときも、人が止めたものとして覚えます（上位が止めたあとに人が停止を押したら、上位からはスタートできなくなる）。
 - **起動のときの停止**（起動したら、いつも配車を停止にしてから始める）も、上位との連携へ伝えます（`WorkHostLinkPart.NoticeStoppedOnLaunchAsync`・`ConsumableHostLinkPart.NoticeStoppedOnLaunchAsync`。2026-12-17）。画面の操作を通らない停止も、全体の状態として報告するためです。報告するのは、AGV の警報と同じく1つの窓口だけで、起動したら最初の報告（連番 1）が「停止」になります。セルとしての窓口は、人が止めたものとして覚えます。
 - **ワークの入庫の指定**（`POST /works/{id}/designate`）は、ワークの記録を直に呼ばず、組み立てが渡す口（`WorkHostLinkPart.DesignateOnScreenAsync`）を通します（2026-12-15）。画面からの指定の扱い（`HostScreenDesignation`）が、画面で指定する（`OnScreen`）なら `IWorkDesignationDesk.DesignateAsync`、上位の代わりに指定する（`StandingIn`：上位とつながない設定で、もとが「上位」。上位とつないでいて、通信が切れているあいだ）なら `IWorkDesignationDesk.DesignateAsUpstreamAsync`、上位が指定する（`ByHost`）なら、何も変えずに断ります（結果は、今までの「上位システムが指定する」と同じ `DesignatedByUpstream`。画面へは、上位の役割の操作の断りと同じ `hostRole` で返します）。セルとしての窓口があれば、指定したことを上位へ報告します。
-- パーミッションの確かめは、`UserLoginEndpoints` の2つの拡張メソッドで付けます。`RequirePage("view…")` は、画面を見るパーミッションを確かめます。`RequireScreenCommand("…")` は、操作ごとのパーミッションと CSRF トークンを確かめます。
+- パーミッションの確かめは、`ScreenAuthorization`（`ScreenAuthorization.cs`）の2つの拡張メソッドで付けます。`RequirePage("view…")` は、画面を見るパーミッションを確かめます。`RequireScreenCommand("…")` は、操作ごとのパーミッションと CSRF トークンを確かめます。パーミッションの要らない頼み（ログイン、パスワード、ログアウトなど）は、`RequireCsrfToken()` で CSRF トークンだけを確かめます。
 - 断ったときは、何も変えずに、結果の言葉を返します。頼みの形が正しくないとき（名前が空、個数が1未満など）は 400 です。
 - 窓口の道を足したら、Vite の設定（`frontend/vite.config.ts`）と [docs/development.md](../../docs/development.md) の図も直します。
 
@@ -538,7 +538,7 @@ sequenceDiagram
 - `ScreenFeed` は、様子を13種類に分けて持ちます。種類の一覧（送る名前、読み元、送る形、比べ方）は `ScreenTopics` の1か所にあり、つなぐとき、読み直すとき、今の様子を返すときは、一覧の順に回します。種類を足すときは、`ScreenTopics` の1行と、`ScreenSources` の読み元を足します。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works`・`hostLink`・`workWatch`・`containers` です。
   - `containers`（`ContainersSnapshot`。2026-12-16 に追加。`Composition/Screens/ContainersView.cs`）は、消耗品のスタンダードの入れ物の一覧です：`{ "version", "containers": [{ "id", "kind", "place": { "kind", "serialNumber", "transportId", "lostReason" } }] }`。`place.kind` は `station`・`device`（`serialNumber`）、`agv`（`transportId`：積んだ搬送）、`lost`（`lostReason`：`idMismatch`・`transferInterrupted`・`restarted`）で、ほかの項目は null です。消耗品の閲覧（`viewConsumables`）があれば送ります。消耗品がインテグレーテッドなら空です。
   - `transports` の入れ物の搬送は、`purpose` が `container` で、`container`（`{ "id", "kind" }`。記録から外した入れ物なら `kind` は null）が付きます。上位の頼みの搬送なので、`hostRequested` は true です。
-  - `hostLink`（`HostLinkSnapshot`。2026-12-14 に追加）は、画面の頭に出す、上位システムとの連携の様子です：`{ "version", "workMode", "consumableMode", "hostConnection", "workHost", "stoppedBy" }`。`workMode` と `consumableMode` は `standard`（スタンダード）・`connected`（コネクテッド）・`integrated`（インテグレーテッド）、`hostConnection` は `notLinked`（上位と連携していない）・`connected`（届いている）・`disconnected`（切れている）。上位とつないでいるとき、サーバーは起動したらすぐ報告か確かめを1回送り、その結果が出るまでの「まだわからない」あいだは `connected` と同じに送ります（`HostConnectionStates.From`。様子の番号も進めない。2026-12-16）。モードは起動のときに決まり、動いているあいだは変わりません。運転状態と同じく、ログインしていれば、だれにでも送ります。
+  - `hostLink`（`HostLinkSnapshot`。2026-12-14 に追加）は、画面の頭に出す、上位システムとの連携の様子です：`{ "version", "workMode", "consumableMode", "hostConnection", "workHost", "stoppedBy" }`。`workMode` と `consumableMode` は `standard`（スタンダード）・`connected`（コネクテッド）・`integrated`（インテグレーテッド）、`hostConnection` は `notLinked`（上位と連携していない）・`connected`（届いている）・`disconnected`（切れている）。上位とつないでいるとき、サーバーは起動したらすぐ報告か確かめを1回送り、その結果が出るまでの「まだわからない」あいだは `connected` と同じに送ります（`HostConnectionState.From`。様子の番号も進めない。2026-12-16）。モードは起動のときに決まり、動いているあいだは変わりません。運転状態と同じく、ログインしていれば、だれにでも送ります。
     - `workHost`（2026-12-15 に追加）は、ワークのインテグレーテッドで上位とつないでいるか（セルとしての窓口があるか）です：`none`（つないでいない。ほかのモードのときも）か `linked`。`linked` のとき、`hostConnection` は `connected` か `disconnected` です。
     - `stoppedBy`（2026-12-15 に追加）は、運転を止めたのはだれかです：`none`（スタートしている。または、上位とつなぐインテグレーテッドでないので、送らない）、`screen`（人が画面で止めた。起動のときの停止も。上位からは、スタートできない）、`host`（上位が止めた）。読み元は `WorkHostLinkPart.OperationHold`（`HostOperationHold`）で、送るのは `workHost` が `linked` のときだけです。
     - 連携の判定（2026-12-16 に追加。B7）：`workLinked`（ワークの搬送が上位と連携している：スタンダードかコネクテッド。画面は、ワークの上位の役割の画面と操作を出さない）、`consumableLinked`（消耗品の搬送が上位と連携している）、`workCellLinked`（ワークのインテグレーテッドで上位とつないでいる。`workHost` の `linked` と同じ）、`sendsReports`（上位へ報告を送る：どれかが連携しているか、つないでいる。画面は、頭に今のモードを出す）。決めるのは HostLink の Contracts の `HostLinkProfile`（`HostLinkScreenState` が、モードと `workHost` から作る）で、画面はモードを自分で比べず、この判定を使います。組み立ての判定（搬送計画を組み込むか、報告を送るか、コネクテッドの設定を確かめるか、スタンドアロンの設定の誤りを知らせるか、消耗品の上位の役割の操作を断るか、仮のワークの装置の動き）も、`HostLinkProfile` に聞きます。
@@ -577,7 +577,7 @@ sequenceDiagram
 
 装置・ステーション・上位システムとの通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。それまでは、仮の相手の組（`SimulatedPartners`）で代わりをします。組の中は、次の3つです。
 
-- 消耗品の装置・ステーション・上位システム（補充など）：[FlowHub.Simulator](../FlowHub.Simulator/README.md) の `EquipmentSimulator`。通知は `ConsumablesSimulationTarget` が消耗品の管理へ渡します。
+- 消耗品の装置・ステーション・上位システム（補充など）：[FlowHub.Simulator](../FlowHub.Simulator/README.md) の `ConsumablePartnersSimulator`。通知は `ConsumablesSimulationTarget` が消耗品の管理へ渡します。
 - ワークを扱う装置とローダー：`WorkEquipmentSimulator`。
   - 受け渡しの許可を受けたら、装置の受け渡しの待ち時間のあとに、完了を知らせます。
   - 装置からワークを積み終えたら、その装置の「受け入れできる」を知らせます。

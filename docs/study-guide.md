@@ -117,7 +117,7 @@
   - [通知のテスト](../tests/FlowHub.Notifications.Tests/) と一緒に、通知への採番、保持件数、DB からの復元を追います。
 - [ ] [Simulator](../src/FlowHub.Simulator/)
 - [ ] [Api/Database](../src/FlowHub.Api/Database/) → [Composition/FlowHubSystem.cs](../src/FlowHub.Api/Composition/FlowHubSystem.cs) → [Subscriptions.cs](../src/FlowHub.Api/Subscriptions.cs) → [InitialData](../src/FlowHub.Api/InitialData/) → [Program.cs](../src/FlowHub.Api/Program.cs)
-  - ワークの装置とローダーの仮の相手は、組み立ての中の [WorkEquipmentSimulator.cs](../src/FlowHub.Api/Composition/WorkEquipmentSimulator.cs) にあります（Simulator はワークの管理を参照しない決まりのため）。
+  - ワークの装置とローダーの仮の相手は、組み立ての中の [WorkEquipmentSimulator.cs](../src/FlowHub.Api/Composition/WorkEquipmentSimulator.cs) にあります。
 - [ ] [ScreenFeed.cs](../src/FlowHub.Api/Composition/Screens/ScreenFeed.cs) → [ScreenHub.cs](../src/FlowHub.Api/Composition/Screens/ScreenHub.cs)
   - [ScreenFeedTests.cs](../tests/FlowHub.Api.Tests/ScreenFeedTests.cs) と一緒に、運転状態・AGV・メッセージ・マップ・装置とステーション・搬送の一覧の変更が番号付きで配信される流れを追います。
   - 送る形は [Screens](../src/FlowHub.Api/Composition/Screens/) にあります（[EquipmentStatusView.cs](../src/FlowHub.Api/Composition/Screens/EquipmentStatusView.cs)、[TransportsView.cs](../src/FlowHub.Api/Composition/Screens/TransportsView.cs)、[ConsumablesView.cs](../src/FlowHub.Api/Composition/Screens/ConsumablesView.cs) など）。搬送の一覧は、配車の一覧と搬送計画の中身を、組み立てで結び付けています。

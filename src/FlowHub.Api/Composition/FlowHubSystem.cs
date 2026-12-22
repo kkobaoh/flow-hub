@@ -251,7 +251,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         // 装置の登録（Equipment）を先に開く。消耗品の管理は、装置の受け渡しパネルを、ここから読む
         // 受け渡しの相手との搬送がまだ終わっていないあいだは、受け渡しパネルを変えさせない（配車は、作ったあとでつなぐ）
-        var transportEndpoints = new LateTransportEndpoints();
+        var transportEndpoints = new LateTransportPartnerUsage();
         var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, transportEndpoints, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
         // イベントの届け先を先に作る（ワークの管理は、ローダーの登録と設定のずれを知らせる）。届けるのは、組み立て終えたあと
@@ -591,7 +591,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
-        _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
+        _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.IsTransfer).Select(p => p.Id).ToHashSet() : [];
 
     /// <summary>
     /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
@@ -681,7 +681,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
-        }).RequireAuthorization(UserLoginEndpoints.Ready);
+        }).RequireAuthorization(ScreenAuthorization.Ready);
         HealthEndpoints.Map(app, OpenedSchemas);
         OperationLogEndpoints.Map(app, operationLog);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);

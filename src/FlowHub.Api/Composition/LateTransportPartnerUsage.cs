@@ -6,12 +6,12 @@ namespace FlowHub.Api.Composition;
 /// 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手。登録は配車より先に開くので、配車を作ったあとでつなぐ。
 /// つなぐ前（初期データの投入など）は、配車が動いていないので、搬送はない。
 /// </summary>
-internal sealed class LateTransportEndpoints : ITransportEndpoints
+internal sealed class LateTransportPartnerUsage : ITransportPartnerUsage
 {
-    private ITransportEndpoints? _dispatching;
+    private ITransportPartnerUsage? _dispatching;
 
     /// <summary>配車をつなぐ（組み立てのときに1回）。</summary>
-    public void Attach(ITransportEndpoints dispatching)
+    public void Attach(ITransportPartnerUsage dispatching)
     {
         ArgumentNullException.ThrowIfNull(dispatching);
         if (Interlocked.CompareExchange(ref _dispatching, dispatching, null) is not null)

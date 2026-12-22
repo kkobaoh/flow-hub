@@ -133,16 +133,11 @@ internal sealed partial class FleetCatalog(
                 return saved == AgvTypeSaveResult.IdTaken ? AgvTypeOperationResult.IdTaken : AgvTypeOperationResult.NameTaken;
             }
 
-            try
-            {
-                await dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt is { } chargeAt ? ChargePercent.Of(chargeAt) : ChargePercent.Default, input.ResumeAt is { } resumeAt ? ChargePercent.Of(resumeAt) : ChargePercent.Default, cancellationToken).ConfigureAwait(false);
-                return AgvTypeOperationResult.Saved;
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                await UndoAsync(exception, input.Id, () => trafficStore.DeleteAgvTypeAsync(input.Id, CancellationToken.None)).ConfigureAwait(false);
-                return AgvTypeOperationResult.Failed;
-            }
+            var written = await TryWriteDispatchingAsync(
+                input.Id,
+                () => dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt is { } chargeAt ? ChargePercent.Of(chargeAt) : ChargePercent.Default, input.ResumeAt is { } resumeAt ? ChargePercent.Of(resumeAt) : ChargePercent.Default, cancellationToken),
+                () => trafficStore.DeleteAgvTypeAsync(input.Id, CancellationToken.None)).ConfigureAwait(false);
+            return written ? AgvTypeOperationResult.Saved : AgvTypeOperationResult.Failed;
         }, cancellationToken);
     }
 
@@ -165,16 +160,16 @@ internal sealed partial class FleetCatalog(
                 return saved == AgvTypeSaveResult.NameTaken ? AgvTypeOperationResult.NameTaken : AgvTypeOperationResult.NotFound;
             }
 
-            try
+            async Task UpdateDispatchingAsync()
             {
                 if (await dispatchingStore.UpdateAgvTypeAsync(input.Id, input.ChargeAt!.Value, input.ResumeAt!.Value, cancellationToken).ConfigureAwait(false) != AgvTypeChangeResult.Changed)
                 {
                     throw new InvalidOperationException($"AGV の種類 {input.Id} が、配車の DB にありません。");
                 }
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+
+            if (!await TryWriteDispatchingAsync(input.Id, UpdateDispatchingAsync, () => trafficStore.UpdateAgvTypeAsync(before, CancellationToken.None)).ConfigureAwait(false))
             {
-                await UndoAsync(exception, input.Id, () => trafficStore.UpdateAgvTypeAsync(before, CancellationToken.None)).ConfigureAwait(false);
                 return AgvTypeOperationResult.Failed;
             }
 
@@ -183,7 +178,7 @@ internal sealed partial class FleetCatalog(
             foreach (var agv in (await trafficStore.AgvsOfTypeAsync(input.Id, cancellationToken).ConfigureAwait(false)).Where(running.Contains))
             {
                 traffic.UpdateAgvMotion(agv, settings.Motion, settings.CanTravelSpecialTransfer);
-                dispatching.UpdateChargingPolicy(agv, input.ChargeAt.Value, input.ResumeAt!.Value);
+                dispatching.UpdateChargingPolicy(agv, input.ChargeAt!.Value, input.ResumeAt!.Value);
             }
 
             return AgvTypeOperationResult.Saved;
@@ -218,16 +213,9 @@ internal sealed partial class FleetCatalog(
                     throw new InvalidOperationException("知らない結果です。");
             }
 
-            try
-            {
-                await dispatchingStore.DeleteAgvTypeAsync(id, cancellationToken).ConfigureAwait(false);
-                return AgvTypeOperationResult.Deleted;
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                await UndoAsync(exception, id, () => trafficStore.AddAgvTypeAsync(before, CancellationToken.None)).ConfigureAwait(false);
-                return AgvTypeOperationResult.Failed;
-            }
+            return await TryWriteDispatchingAsync(id, () => dispatchingStore.DeleteAgvTypeAsync(id, cancellationToken), () => trafficStore.AddAgvTypeAsync(before, CancellationToken.None)).ConfigureAwait(false)
+                ? AgvTypeOperationResult.Deleted
+                : AgvTypeOperationResult.Failed;
         }, cancellationToken);
 
     [GeneratedRegex("^[A-Za-z0-9_-]+$")]
@@ -267,7 +255,8 @@ internal sealed partial class FleetCatalog(
         return new AgvTypeSettings(input.Id, input.Name.Trim(), new AgvMotion(input.Forward, input.Backward, input.Rotation), input.Special);
     }
 
-    private async Task<AgvTypeOperationResult> RunAsync(Func<Task<AgvTypeOperationResult>> operation, CancellationToken cancellationToken)
+    /// <summary>1つずつ順に行い、終えたら、画面に見せる登録を読み直す。</summary>
+    private async Task<TResult> RunAsync<TResult>(Func<Task<TResult>> operation, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -282,20 +271,36 @@ internal sealed partial class FleetCatalog(
         }
     }
 
-    /// <summary>配車に書けなかったので、交通整理を元に戻す。戻すのにも失敗したら、ログに残して画面のメッセージで知らせる。</summary>
-    private async Task UndoAsync(Exception cause, string typeId, Func<Task> undo)
+    /// <summary>配車の DB に書く。書けなければ、交通整理を元に戻して false。</summary>
+    /// <param name="subject">書くもの（AGV の番号か、種類の ID。知らせとログに出す）。</param>
+    private async Task<bool> TryWriteDispatchingAsync(string subject, Func<Task> write, Func<Task> undo)
     {
-        LogDispatchingFailed(logger, cause, typeId);
+        try
+        {
+            await write().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await UndoAsync(exception, subject, undo).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    /// <summary>配車に書けなかったので、交通整理を元に戻す。戻すのにも失敗したら、ログに残して画面のメッセージで知らせる。</summary>
+    private async Task UndoAsync(Exception cause, string subject, Func<Task> undo)
+    {
+        LogDispatchingFailed(logger, cause, subject);
         try
         {
             await undo().ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogUndoFailed(logger, exception, typeId);
+            LogUndoFailed(logger, exception, subject);
             await notices.PostAsync(
                 "AGV の登録が食い違っています",
-                $"{typeId} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
+                $"{subject} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
                 NoticeAudience.WithPermission(PermissionName.ViewAgvs), CancellationToken.None).ConfigureAwait(false);
         }
     }

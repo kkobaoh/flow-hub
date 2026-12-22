@@ -197,7 +197,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
 
     /// <summary>キャリアの高さを持てるパネル（受け渡しパネルと、特殊消耗品受け渡しパネル）か。</summary>
     private static bool IsTransferPanel(MapSnapshot map, PanelId panel) =>
-        map.Panels.Any(p => p.Id == panel && p.Type is PanelType.Transfer or PanelType.SpecialTransfer);
+        map.Panels.Any(p => p.Id == panel && p.IsTransfer);
 
     /// <summary>手元の写し。変えるときは作り直す（読む側がロックなしで読めるように）。</summary>
     /// <param name="Map">今の版（まだ公開していなければ null）。</param>

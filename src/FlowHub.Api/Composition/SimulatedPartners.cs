@@ -8,15 +8,15 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 仮の相手の組（本物の通信ができるまでの代わり）。消耗品の装置・ステーション・上位システムは FlowHub.Simulator の <see cref="EquipmentSimulator"/>、
+/// 仮の相手の組（本物の通信ができるまでの代わり）。消耗品の装置・ステーション・上位システムは FlowHub.Simulator の <see cref="ConsumablePartnersSimulator"/>、
 /// ワークを扱う装置とローダーは <see cref="WorkEquipmentSimulator"/>。受け渡しの許可は、中身で2つへ振り分ける（<see cref="TransferGatewayRouter"/>）。
 /// </summary>
 internal sealed class SimulatedPartners : IExternalPartners
 {
-    private readonly EquipmentSimulator _consumables;
+    private readonly ConsumablePartnersSimulator _consumables;
     private readonly WorkEquipmentSimulator _works;
 
-    private SimulatedPartners(EquipmentSimulator consumables, WorkEquipmentSimulator works)
+    private SimulatedPartners(ConsumablePartnersSimulator consumables, WorkEquipmentSimulator works)
     {
         _consumables = consumables;
         _works = works;
@@ -35,7 +35,7 @@ internal sealed class SimulatedPartners : IExternalPartners
         ArgumentNullException.ThrowIfNull(loggerFactory);
 
         return new SimulatedPartners(
-            new EquipmentSimulator(options, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>()),
+            new ConsumablePartnersSimulator(options, timeProvider, loggerFactory.CreateLogger<ConsumablePartnersSimulator>()),
             new WorkEquipmentSimulator(options, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>()) { WorkMode = workMode });
     }
 

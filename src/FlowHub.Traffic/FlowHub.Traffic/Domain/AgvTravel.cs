@@ -474,7 +474,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             throw new ArgumentException($"{currentPanel.Id} は {Id} の今いるパネル（{Position.NodeId}）ではありません。", nameof(currentPanel));
         }
 
-        if (currentPanel.Type is not (PanelType.Transfer or PanelType.SpecialTransfer))
+        if (!currentPanel.IsTransfer)
         {
             throw new InvalidOperationException($"{currentPanel.Id} は受け渡しパネルでないため、キャリアを下げられません。");
         }

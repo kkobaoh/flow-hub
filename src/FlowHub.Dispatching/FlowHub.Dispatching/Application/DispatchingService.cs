@@ -16,7 +16,7 @@ namespace FlowHub.Dispatching.Application;
 /// 交通整理のイベントを受ける窓口は、同じプロジェクトの購読者から呼ぶので internal にする。
 /// 処理は1つずつ順に行う（同時に呼ばれても状態が崩れないようにする）。
 /// </remarks>
-public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ITransportEndpoints, IDisposable
+public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ITransportPartnerUsage, IDisposable
 {
     private readonly ITrafficService _traffic;
     private readonly IMapReader _mapReader;

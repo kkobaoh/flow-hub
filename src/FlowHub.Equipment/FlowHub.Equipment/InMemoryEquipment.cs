@@ -17,7 +17,7 @@ public static class InMemoryEquipment
     /// <summary>
     /// まだ何も登録していない、DB に残さない登録。<paramref name="transports"/> に、まだ終わっていない搬送があるあいだは、その相手の受け渡しパネルを変えさせない。
     /// </summary>
-    public static IEquipmentRegistry Create(Dispatching.Contracts.ITransportEndpoints transports)
+    public static IEquipmentRegistry Create(Dispatching.Contracts.ITransportPartnerUsage transports)
     {
         ArgumentNullException.ThrowIfNull(transports);
         return new EquipmentRegistry(new InMemoryEquipmentRepository(), transports);

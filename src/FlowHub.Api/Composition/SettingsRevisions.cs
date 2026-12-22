@@ -65,7 +65,7 @@ internal sealed partial class SettingsRevisions(ILogger logger) : IDisposable
         ("/agv-registrations", "agv"),
     ];
 
-    private readonly string _boot = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
+    private readonly string _boot = RandomNumberGenerator.GetHexString(12, lowercase: true);
     private readonly Dictionary<string, long> _counters = ConfigurationTabs.Concat(FleetTabs).Append(StockerTab).ToDictionary(tab => tab, _ => 0L, StringComparer.Ordinal);
     private readonly Lock _countersLock = new();
     private readonly SemaphoreSlim _saving = new(1, 1);

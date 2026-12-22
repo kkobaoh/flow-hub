@@ -598,4 +598,28 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.Equal(HttpStatusCode.Unauthorized, (await WithCookieAsync(client.BaseAddress!, cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await WithCookieAsync(client.BaseAddress!, otherCookie)).StatusCode); // ほかの端末のログインはそのまま
     }
+
+    [Theory]
+    [InlineData("/identity/user/users", """{"userId":"csrf-user"}""")]
+    [InlineData("/identity/user/users/temporary-password", """{"userId":"nobody"}""")]
+    [InlineData("/identity/user/users/role", """{"userId":"nobody","roleId":"viewer"}""")]
+    [InlineData("/identity/user/users/unlock", """{"userId":"nobody","lockToken":"1"}""")]
+    [InlineData("/identity/user/roles/permissions", """[{"roleId":"viewer","permission":"manualMove","enabled":true}]""")]
+    [InlineData("/identity/user/roles/save", """{"name":"CSRF","minutes":"480"}""")]
+    [InlineData("/identity/user/roles/delete", """{"roleId":"gone"}""")]
+    [InlineData("/identity/user/roles/default", """{"roleId":"gone"}""")]
+    [InlineData("/identity/user/password", """{"currentPassword":"screen-test-password","password":"another-test-password"}""")]
+    [InlineData("/identity/user/logout", "{}")]
+    [InlineData("/messages/seen", """{"seenUpTo":0}""")]
+    public async Task ログインしていてもCSRFトークンが正しくない頼みは断る(string path, string body)
+    {
+        var system = await StartAsync();
+        await ServeSignedInScreenAsync(system);
+
+        using var refused = await Send(path, body, "wrong-token");
+        using var accepted = await Send(path, body, await FormToken("/identity/user/session"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.True(accepted.IsSuccessStatusCode, $"{path}：{accepted.StatusCode}"); // 断ったのは、中身のせいではない
+    }
 }

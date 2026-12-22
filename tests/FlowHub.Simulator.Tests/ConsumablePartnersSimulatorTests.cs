@@ -11,7 +11,7 @@ namespace FlowHub.Simulator.Tests;
 /// <summary>
 /// 装置・ステーション・上位システムのシミュレーター（自動で完了を返す）のテスト。
 /// </summary>
-public class EquipmentSimulatorTests
+public class ConsumablePartnersSimulatorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly DeviceSerialNumber Device = new("AA0001");
@@ -164,10 +164,10 @@ public class EquipmentSimulatorTests
         PlateUseDuration = TimeSpan.FromSeconds(300),
     };
 
-    private static (EquipmentSimulator Simulator, RecordingTarget Target, FakeTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null, ILogger<EquipmentSimulator>? logger = null)
+    private static (ConsumablePartnersSimulator Simulator, RecordingTarget Target, FakeTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null, ILogger<ConsumablePartnersSimulator>? logger = null)
     {
         var clock = new FakeTimeProvider(Start);
-        var simulator = new EquipmentSimulator(options ?? Options, clock, logger ?? NullLogger<EquipmentSimulator>.Instance);
+        var simulator = new ConsumablePartnersSimulator(options ?? Options, clock, logger ?? NullLogger<ConsumablePartnersSimulator>.Instance);
         var target = new RecordingTarget();
         var afterNotified = new List<string>();
         simulator.Attach(target, _ =>
@@ -331,7 +331,7 @@ public class EquipmentSimulatorTests
     public async Task ステーションが1つもなければ補充できないとわけをログに残し入庫の予定は出さない()
     {
         using var logs = new RecordingLoggerProvider();
-        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
+        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<ConsumablePartnersSimulator>());
         target.Stations = [];
         IUpstreamGateway upstream = simulator;
         await upstream.RequestReplenishmentAsync(Variety, 2, Token);
@@ -442,14 +442,14 @@ public class EquipmentSimulatorTests
     private static PlateRequestRecord Record(params ConsumableId[] made) =>
         new(Request, Device, 1, Station1, Plate, [new PlaceCount(Variety, made.Length)], [], Start, PlateRequestStage.Made, made, UnansweredNoticed: false);
 
-    private static async Task AdvanceAsync(EquipmentSimulator simulator, FakeTimeProvider clock, TimeSpan by)
+    private static async Task AdvanceAsync(ConsumablePartnersSimulator simulator, FakeTimeProvider clock, TimeSpan by)
     {
         clock.Advance(by);
         await simulator.WhenIdleAsync();
     }
 
     /// <summary>応答の待ち時間と、作る待ち時間を順に進める。</summary>
-    private static async Task MakePlateAsync(EquipmentSimulator simulator, FakeTimeProvider clock)
+    private static async Task MakePlateAsync(ConsumablePartnersSimulator simulator, FakeTimeProvider clock)
     {
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(5));
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
@@ -523,7 +523,7 @@ public class EquipmentSimulatorTests
     public async Task もうないプレートの受け渡しの許可には完了を知らせずログに残す()
     {
         using var logs = new RecordingLoggerProvider();
-        var (simulator, target, clock, afterNotified) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
+        var (simulator, target, clock, afterNotified) = Setup(logger: logs.LoggerOf<ConsumablePartnersSimulator>());
 
         // 頼まれたプレートは、届け終えたか取りやめたかで、もうない
         await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new StationPlateTransferContents(Request), Token);
@@ -540,7 +540,7 @@ public class EquipmentSimulatorTests
     public async Task 作れると応えたあとに在庫がなくなったら作ったと知らせず空のプレートも減らさずログに残す()
     {
         using var logs = new RecordingLoggerProvider();
-        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
+        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<ConsumablePartnersSimulator>());
         target.Stock[Variety] = [new StationStock(C1, Station1)];
         target.Empty[(Station1, Plate)] = 1;
         IStationGateway stations = simulator;

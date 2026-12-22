@@ -194,7 +194,7 @@ internal static class ConsumableEndpoints
         endpoints.MapGroup("").RequireScreenCommand(PermissionName.Designate).MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
-                var device = string.IsNullOrWhiteSpace(body.DeviceSerialNumber) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceSerialNumber(body.DeviceSerialNumber);
+                var device = new DeviceSerialNumber(ScreenOperation.Required(body.DeviceSerialNumber, "届け先の装置"));
                 var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
@@ -218,14 +218,11 @@ internal static class ConsumableEndpoints
     }
 
     /// <summary>操作した利用者（ログイン名）。ログインを確かめる窓口からだけ呼ぶ。</summary>
-    private static OperatorName OperatorOf(ClaimsPrincipal user) =>
-        new(UserLoginEndpoints.ReadTicket(user)?.UserId ?? throw new InvalidOperationException("ログインしていない頼みです。"));
+    private static OperatorName OperatorOf(ClaimsPrincipal user) => new(ScreenAuthorization.SignedInUserId(user));
 
-    private static VarietyId ToVariety(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("品種を指定してください。", nameof(value)) : new VarietyId(value);
+    private static VarietyId ToVariety(string? value) => new(ScreenOperation.Required(value, "品種"));
 
-    private static ConsumableId ToConsumable(string value) =>
-        string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("消耗品の ID を指定してください。", nameof(value)) : new ConsumableId(value);
+    private static ConsumableId ToConsumable(string value) => new(ScreenOperation.Required(value, "消耗品の ID"));
 
     /// <summary>
     /// 操作を実行して答える。消耗品の管理が例外で断る頼み（知らない品種、負の個数など）も、頼みの形の誤りにする

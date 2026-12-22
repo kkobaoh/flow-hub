@@ -375,7 +375,7 @@ internal static partial class ModeRun
     /// </summary>
     private sealed class FloorPartners(SimulatedPartners inner, FloorGateway floor, Action<ExternalPartnerTargets> attached) : IExternalPartners
     {
-        public ITransferGateway Transfers { get; } = new Router(inner.Transfers, floor);
+        public ITransferGateway Transfers { get; } = new TransferGatewayRouter(inner.Transfers, floor);
 
         public IStationGateway Stations => inner.Stations;
 
@@ -396,11 +396,5 @@ internal static partial class ModeRun
         public Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType) => inner.NoticeEmptyPlatesShortAsync(station, plateType);
 
         public void Dispose() => inner.Dispose();
-
-        private sealed class Router(ITransferGateway others, FloorGateway works) : ITransferGateway
-        {
-            public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) =>
-                (contents is WorkTransferContents ? works : others).GrantTransferAsync(partner, transport, side, contents, cancellationToken);
-        }
     }
 }

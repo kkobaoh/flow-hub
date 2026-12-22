@@ -20,7 +20,7 @@ namespace FlowHub.Api.Composition;
 /// <item>設定の間隔（<see cref="SimulatorOptions.WorkEntryInterval"/>）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせる（ID は記録にない通し番号。既定は入庫しない。ワークの搬送が上位と連携しているときは、出さない）。</item>
 /// </list>
 /// 知らせたあとは、組み立ての後始末（ためたイベントを届ける）を呼ぶ。知らせに失敗したら、ログに残して続ける。
-/// 消耗品のシミュレーター（FlowHub.Simulator）は、ワークの管理を参照しない決まり（ContextRules）なので、組み立ての中に置く。
+/// 消耗品の装置・ステーション・上位の仮の相手（<see cref="ConsumablePartnersSimulator"/>）は、FlowHub.Simulator にある。
 /// </remarks>
 internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<WorkEquipmentSimulator> logger)
     : ITransferGateway, IWorkProcessingGateway, IDisposable

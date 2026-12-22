@@ -15,7 +15,7 @@ flowchart LR
     Consumables["FlowHub.Consumables<br/>（ポートを呼ぶ）"]
 
     subgraph simulator["FlowHub.Simulator"]
-        Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・<br/>IStationGateway・IUpstreamGateway（Consumables）を実装"]
+        Sim["ConsumablePartnersSimulator<br/>ITransferGateway（Equipment）・<br/>IStationGateway・IUpstreamGateway（Consumables）を実装"]
         Target["ISimulationTarget<br/>（通知を返す先）"]
         Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション、仮の上位を使うか）"]
         Host["HostSimulator（仮の上位）<br/>IHostReportSink（HostLink）を実装。<br/>届いた報告を覚える。上位の代わりに頼みを出す<br/>（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方へ）"]
@@ -104,7 +104,7 @@ flowchart LR
 
 ```mermaid
 classDiagram
-    class EquipmentSimulator {
+    class ConsumablePartnersSimulator {
         <<装置・ステーション・上位システムの代わり>>
         予定した通知（時刻つき）
         品種ごとの通し番号
@@ -198,11 +198,11 @@ classDiagram
         NotifySetupErrorAsync
     }
 
-    EquipmentSimulator ..|> ITransferGateway
-    EquipmentSimulator ..|> IStationGateway
-    EquipmentSimulator ..|> IUpstreamGateway
-    EquipmentSimulator --> SimulatorOptions
-    EquipmentSimulator --> ISimulationTarget
+    ConsumablePartnersSimulator ..|> ITransferGateway
+    ConsumablePartnersSimulator ..|> IStationGateway
+    ConsumablePartnersSimulator ..|> IUpstreamGateway
+    ConsumablePartnersSimulator --> SimulatorOptions
+    ConsumablePartnersSimulator --> ISimulationTarget
     HostSimulator ..|> IHostReportSink
     HostSimulator --> IHostWorkLink : どちらか片方だけ
     HostSimulator --> IHostCellLink : どちらか片方だけ
@@ -221,7 +221,7 @@ classDiagram
 
     class desk["受け渡しの窓口 : TransferDesk"]
     class router["振り分け : TransferGatewayRouter"]
-    class sim["シミュレーター : EquipmentSimulator"]
+    class sim["シミュレーター : ConsumablePartnersSimulator"]
     class opt["設定 : SimulatorOptions"] {
         装置の受け渡し = 10秒
         補充 = 60秒
@@ -302,9 +302,9 @@ classDiagram
 
 | ファイル | 型 | 受け持ち |
 |---|---|---|
-| `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
+| `ConsumablePartnersSimulator.cs` | `ConsumablePartnersSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
 | `DelayedNotifications.cs` | `DelayedNotifications`（`public`） | 待ち時間のあとに知らせ、時刻が来た知らせを終えるまで待つ仕組み。閉じたら、待っている知らせは出さない。ワークの仮の相手（FlowHub.Api の `WorkEquipmentSimulator`）も使う |
-| `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
+| `ConsumablePartnersSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
 | `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
 | `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼みと、入れ物の頼み） |
 
@@ -318,9 +318,9 @@ classDiagram
 - `AttachConsumables(link, afterWork)`：入れ物の頼みを渡す先（消耗品のスタンダードの窓口 `IHostConsumableLink`）と、後始末をつなぎます（2026-12-16。ワークの窓口とは別に、1回だけ）。`RequestContainerTransportAsync`・`CancelContainerTransportAsync`・`ReportContainerTakenOutAsync` で、上位の代わりに入れ物の頼みを出します。つないでいなければ、契約違反です。
 - `Received`・`Attempts`・`Checks`・`Fail`：届いた報告と回数を読み、届かない上位の代わりをさせます（テストと、開発のときの確かめ）。
 
-装置・ステーション・上位システムの代わり（`EquipmentSimulator`）の入り口は3つです。
+装置・ステーション・上位システムの代わり（`ConsumablePartnersSimulator`）の入り口は3つです。
 
-- `new EquipmentSimulator(options, timeProvider, logger)`：組み立てが作り、ポートとして消耗品の管理と受け渡しの窓口に渡します。
+- `new ConsumablePartnersSimulator(options, timeProvider, logger)`：組み立てが作り、ポートとして消耗品の管理と受け渡しの窓口に渡します。
 - `Attach(target, afterNotified)`：通知を返す先と、通知のあとの後処理（ためたイベントを届ける）をつなぎます。消耗品の管理は、このシミュレーターを受け取って作るので、あとからつなぎます。
 - `WhenIdleAsync()`：通知する時刻が来た頼みが、すべて終わるまで待ちます。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼びます。
 
@@ -356,7 +356,7 @@ classDiagram
 
 ## テスト
 
-テストは `tests/FlowHub.Simulator.Tests` にあります（`EquipmentSimulatorTests.cs`、`HostSimulatorTests.cs`）。
+テストは `tests/FlowHub.Simulator.Tests` にあります（`ConsumablePartnersSimulatorTests.cs`、`HostSimulatorTests.cs`）。
 
 ```
 dotnet test --project tests/FlowHub.Simulator.Tests

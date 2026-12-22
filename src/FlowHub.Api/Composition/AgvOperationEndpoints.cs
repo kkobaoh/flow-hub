@@ -80,7 +80,7 @@ internal static partial class AgvOperationEndpoints
         manual.MapGroup("").RequireScreenCommand(PermissionName.ManualMove).MapPost("/move", (string agvSerialNumber, ManualMoveBody body, CancellationToken cancellationToken) =>
             Run(agvSerialNumber, "マニュアルの行き先", async id =>
             {
-                var destination = string.IsNullOrWhiteSpace(body.Destination) ? throw new ArgumentException("行き先を指定してください。", nameof(body)) : new PanelId(body.Destination);
+                var destination = new PanelId(ScreenOperation.Required(body.Destination, "行き先"));
                 var arrival = body.Arrival is { } degrees ? new Heading(degrees) : (Heading?)null;
                 var result = await traffic.ManualMoveAsync(id, destination, arrival, cancellationToken).ConfigureAwait(false);
                 return result switch
