@@ -550,7 +550,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `ControlStatusTests`、`ManualCommandTests` | コントロールステータスの切り替え、マニュアルのコマンド。 |
 | `SpecialTransferAccessTests`、`SpecialTransferMotionTests` | 特殊消耗品受け渡しパネルの出入りと回転。 |
 | `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
-| `RandomSiteTests` | ランダムなマップの現場（`RandomSite`。現物の AGV の代わりは `FieldAgv`）で、通知の遅れ・重なり・入れ替わり、応答の紛失、緊急停止、エラー、AGV とサーバーの再起動が混ざっても、現物が予約したパネルにだけいて、だまって止まる AGV がいないこと |
+| `RandomSiteTests` | ランダムなマップの現場（`RandomSite`。現物の AGV の代わりは `FieldAgv`）で、通知の遅れ・重なり・入れ替わり、応答の紛失、緊急停止、エラー、AGV とサーバーの再起動、コントロールステータスの切り替え（切り離しと戻すのも）、マニュアル、キャリアの上げ下げが混ざっても、現物が予約したパネルにだけいて、だまって止まる AGV がいないこと |
 | `LostDestinationTests`、`StopWithPendingCommandTests`、`EscapeWhileMovingTests` | ランダムな現場で見つけた誤りの、固定のテスト（行き先の取り違え、止まったときの取り下げと予約、走っている途中に逃がす） |
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
 | `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |
