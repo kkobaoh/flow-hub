@@ -128,4 +128,17 @@ public class SafeIntervalSearchTests
         Assert.Null(Search(occupancy, ignoreProvisional: false));
         Assert.Equal([new TimedStep(AToB, Ticks(0), Ticks(1.6)), new TimedStep(BToC, Ticks(1.6), Ticks(3.2))], Search(occupancy, ignoreProvisional: true));
     }
+
+    [Fact]
+    public void 行き先をほかのAGVがずっと使うなら途中が空いていても行けない() => Assert.Null(Search(Reserved("C", 100, endSeconds: null)));
+
+    [Fact]
+    public void いくつもの行き先は近い順に見つかり止まり続けられないものと着けないものは入らない()
+    {
+        var near = SafeIntervalSearch.Nearest(Line, new Occupancy(), Motion, new AgentPose("A", 0), 0, new HashSet<string> { "C", "B", "マップにない" }, Ticks(600));
+        Assert.Equal([("B", Ticks(1.6)), ("C", Ticks(3.2))], near.Select(found => (found.Node, found.Arrival)));
+
+        var reserved = SafeIntervalSearch.Nearest(Line, Reserved("B", 100, endSeconds: null), Motion, new AgentPose("A", 0), 0, new HashSet<string> { "C", "B" }, Ticks(600));
+        Assert.Equal(["C"], reserved.Select(found => found.Node));
+    }
 }

@@ -23,6 +23,12 @@ internal sealed class PanelReservations
     private readonly Dictionary<PanelId, AgvSerialNumber> _owners = [];
 
     /// <summary>
+    /// AGV ごとの、予約しているパネル（予約した順。<see cref="_owners"/> から引ける索引）。変更のたびに全台ぶんを読むので、
+    /// 1台ごとにすべてのパネルを見ると、台数が多いほど遅くなるため。変えるときは、必ず <see cref="_owners"/> と一緒に変える。
+    /// </summary>
+    private readonly Dictionary<AgvSerialNumber, List<PanelId>> _panels = [];
+
+    /// <summary>
     /// パネルをまとめて予約する。1枚でもほかの AGV が予約していたら、何も予約しない。
     /// 自分がすでに予約しているパネルは、重ねて予約できる。
     /// </summary>
@@ -43,7 +49,10 @@ internal sealed class PanelReservations
 
         foreach (var panel in requested)
         {
-            _owners[panel] = agv;
+            if (_owners.TryAdd(panel, agv))
+            {
+                PanelsOf(agv).Add(panel);
+            }
         }
 
         return new ReservationResult([], []);
@@ -66,6 +75,7 @@ internal sealed class PanelReservations
         }
 
         _owners.Remove(panel);
+        PanelsOf(agv).Remove(panel);
     }
 
     /// <summary>
@@ -73,10 +83,12 @@ internal sealed class PanelReservations
     /// </summary>
     public void ReleaseAll(AgvSerialNumber agv)
     {
-        foreach (var panel in ReservedBy(agv))
+        foreach (var panel in PanelsOf(agv))
         {
             _owners.Remove(panel);
         }
+
+        _panels.Remove(agv);
     }
 
     /// <summary>
@@ -85,8 +97,18 @@ internal sealed class PanelReservations
     public AgvSerialNumber? OwnerOf(PanelId panel) => _owners.TryGetValue(panel, out var owner) ? owner : null;
 
     /// <summary>
-    /// AGV が予約しているパネル。
+    /// AGV が予約しているパネル（予約した順。今の写し）。
     /// </summary>
-    public IReadOnlyList<PanelId> ReservedBy(AgvSerialNumber agv) =>
-        _owners.Where(pair => pair.Value == agv).Select(pair => pair.Key).ToArray();
+    public IReadOnlyList<PanelId> ReservedBy(AgvSerialNumber agv) => _panels.TryGetValue(agv, out var panels) ? [.. panels] : [];
+
+    private List<PanelId> PanelsOf(AgvSerialNumber agv)
+    {
+        if (!_panels.TryGetValue(agv, out var panels))
+        {
+            panels = [];
+            _panels[agv] = panels;
+        }
+
+        return panels;
+    }
 }
