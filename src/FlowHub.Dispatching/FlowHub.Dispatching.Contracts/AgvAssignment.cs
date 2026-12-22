@@ -105,7 +105,11 @@ public enum AgvRemovalResult
 public abstract record TransportProgress;
 
 /// <summary>待ち行列で、AGV の割り当てを待っている。</summary>
-public sealed record WaitingForAgv : TransportProgress;
+public sealed record WaitingForAgv : TransportProgress
+{
+    /// <summary>搬送元か搬送先の受け渡しパネルが混んでいる（もう上限の台数の AGV が向かっている）ので、割り当てずに待たせているか。</summary>
+    public bool PanelCrowded { get; init; }
+}
 
 /// <summary>AGV に割り当てている。</summary>
 /// <param name="Paused">一時停止しているか（運転状態の停止、AGV の緊急停止など）。</param>

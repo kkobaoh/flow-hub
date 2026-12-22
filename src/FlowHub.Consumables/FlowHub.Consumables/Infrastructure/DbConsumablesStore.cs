@@ -18,6 +18,18 @@ public static class ConsumablesDatabase
     public const string Schema = "consumables";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
+        configure(builder);
+        return new ConsumablesDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// 消耗品の管理の保存場所を開く。DB を使える状態にしてから返す。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

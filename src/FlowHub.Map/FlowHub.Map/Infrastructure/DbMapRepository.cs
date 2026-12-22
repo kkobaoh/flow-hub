@@ -14,6 +14,18 @@ public static class MapDatabase
     public const string Schema = "map";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<MapDbContext>();
+        configure(builder);
+        return new MapDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// DB に残すマップの窓口を開く。DB を使える状態にしてから、一番新しい版とキャリアの高さを読む。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

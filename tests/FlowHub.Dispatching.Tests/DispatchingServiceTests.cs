@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
@@ -99,6 +100,23 @@ public class DispatchingServiceTests
 
         var assigned = Assert.Single(events.Of<TransportAssigned>());
         Assert.Equal((id, "ToolPlanning", Agv, $"transport:{id}"), (assigned.Transport, assigned.Requester, assigned.Agv, assigned.Metadata.CorrelationId));
+    }
+
+    [Fact]
+    public async Task 割り当ての知らせに頼まれた時刻を添える()
+    {
+        var time = new FakeTimeProvider(Now);
+        var (service, traffic, events) = await Setup(A, time);
+        traffic.SetAgv(A, AgvState.EmergencyStopped);
+        await service.RequestTransportAsync(Order(), None);
+
+        time.Advance(TimeSpan.FromSeconds(42));
+        traffic.SetAgv(A);
+        await service.OnAgvResumedAsync(new AgvResumed(Meta(), Agv), None);
+
+        var assigned = Assert.Single(events.Of<TransportAssigned>());
+        Assert.Equal(Now, assigned.RequestedAt);
+        Assert.Equal(TimeSpan.FromSeconds(42), assigned.Metadata.OccurredAt - assigned.RequestedAt);
     }
 
     [Fact]

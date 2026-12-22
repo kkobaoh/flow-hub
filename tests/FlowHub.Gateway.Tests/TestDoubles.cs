@@ -127,6 +127,8 @@ internal sealed class RecordingAlerts : IGatewayAlerts
     /// <summary>キーが合わずに断った頼み（どの頼みか）。</summary>
     public List<string> KeyRejected { get; } = [];
 
+    public List<string> PreviousHostKeys { get; } = [];
+
     public Task UnreadableHostRequestAsync(string request, string body, CancellationToken cancellationToken)
     {
         UnreadableHost.Add((request, body));
@@ -136,6 +138,12 @@ internal sealed class RecordingAlerts : IGatewayAlerts
     public Task HostKeyRejectedAsync(string request, CancellationToken cancellationToken)
     {
         KeyRejected.Add(request);
+        return Task.CompletedTask;
+    }
+
+    public Task HostPreviousKeyUsedAsync(string request, CancellationToken cancellationToken)
+    {
+        PreviousHostKeys.Add(request);
         return Task.CompletedTask;
     }
 }

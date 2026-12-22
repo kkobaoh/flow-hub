@@ -24,6 +24,9 @@ public sealed class HostReportChannel : IDisposable
     /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
     public HostReach Reach => Book.Reach;
 
+    /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
+    public IReadOnlyList<HostReport> Pending => Book.Pending;
+
     /// <summary>報告を裏で送り終えたあとの、組み立ての後始末（知らせたイベントを届ける）をつなぐ。</summary>
     public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => Book.AttachAfterBackgroundWork(afterBackgroundWork);
 

@@ -89,6 +89,23 @@ internal sealed class CrossingPlanner(AgvSerialNumber first, AgvSerialNumber sec
 }
 
 /// <summary>
+/// 走っている途中で「互いを塞いでいて行けない」になる計画の代わり。はじめは、頼まれた1台を P4 → P3 へ走らせる計画にし、
+/// その区間を渡したあとは、行き先のある AGV を、すべて互いに塞がれているものとする。
+/// </summary>
+internal sealed class BlockedWhileRunningPlanner : IPathPlanner
+{
+    public PlanningResult Plan(PlanningRequest request)
+    {
+        var running = request.Agents.Any(agent => agent.Committed.Count > 0);
+        var going = request.Agents.Where(agent => agent.Goal is not NoGoal || agent.Committed.Count > 0).Select(agent => agent.Id).ToArray();
+        var plans = request.Agents.Select(agent => agent.Goal is NoGoal ? new AgentPlan(agent.Id, PlanStatus.Stays, [])
+            : running ? new AgentPlan(agent.Id, PlanStatus.Blocked, []) { BlockedBy = [.. going.Where(id => id != agent.Id)] }
+            : new AgentPlan(agent.Id, PlanStatus.Planned, [new TimedAction(new MoveAction(AgentDirection.Forward, "P4", "P3", 800), TimeSpan.Zero, TimeSpan.Zero)])).ToArray();
+        return new PlanningResult(plans, new Dictionary<string, IReadOnlyList<string>>());
+    }
+}
+
+/// <summary>
 /// 寄り道で解かない計画の代わり。本物の計画が寄り道で解いたら、寄り道のない「互いを塞いでいて行けない」結果に差し替える
 /// （寄り道が成り立たないのに逃がせる場面は、本物の計画では作りにくいため）。
 /// </summary>

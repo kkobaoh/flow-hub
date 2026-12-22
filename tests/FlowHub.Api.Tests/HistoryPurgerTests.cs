@@ -84,6 +84,38 @@ public class HistoryPurgerTests
             where TEvent : IIntegrationEvent => throw new NotSupportedException();
     }
 
+    private sealed class MemoryOperations : IOperationLog
+    {
+        public List<DateTimeOffset> Purged { get; } = [];
+
+        public Task AddAsync(OperationRecord record, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<OperationPage> FindAsync(OperationQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task PurgeAsync(DateTimeOffset before, CancellationToken cancellationToken)
+        {
+            Purged.Add(before);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 消耗品の記録を消せなくても操作の記録は1日ごとに消す()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var history = new MemoryHistory();
+        var unused = new Unused();
+        using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
+        var operations = new MemoryOperations();
+        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), operations, TimeSpan.FromDays(365), clock, NullLogger.Instance, InMemoryNotices.Create(clock), _ => Task.CompletedTask);
+
+        await purger.PurgeOperationsAsync(TestContext.Current.CancellationToken);
+        history.Broken = true;
+        clock.Advance(TimeSpan.FromDays(1));
+
+        Assert.Equal([Start.AddDays(-365), Start.AddDays(-364)], operations.Purged);
+    }
+
     private static ConsumableHistoryEntry At(DateTimeOffset at) => new(C1, at, new CheckResolved());
 
     [Fact]
@@ -95,7 +127,7 @@ public class HistoryPurgerTests
         var unused = new Unused();
         using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
 
-        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), clock, NullLogger.Instance, InMemoryNotices.Create(clock), _ => Task.CompletedTask);
+        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), new MemoryOperations(), TimeSpan.FromDays(365), clock, NullLogger.Instance, InMemoryNotices.Create(clock), _ => Task.CompletedTask);
         var afterStart = history.Entries.Select(e => e.At).ToArray();
         clock.Advance(TimeSpan.FromHours(23));
         var beforeADay = history.Entries.Select(e => e.At).ToArray();
@@ -116,7 +148,7 @@ public class HistoryPurgerTests
         using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
         var notices = InMemoryNotices.Create(clock);
         var afterWork = 0;
-        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), clock, NullLogger.Instance, notices, _ => { afterWork++; return Task.CompletedTask; });
+        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), new MemoryOperations(), TimeSpan.FromDays(365), clock, NullLogger.Instance, notices, _ => { afterWork++; return Task.CompletedTask; });
 
         history.Broken = true;
         await purger.PurgeOnTimerAsync();

@@ -48,7 +48,8 @@ internal static class Databases
     }
 
     /// <summary>
-    /// 起動するときに、DB を使える状態にする。PostgreSQL はマイグレーションを当て、SQLite は今のモデルからテーブルを作る。
+    /// DB を使える状態にする。PostgreSQL はマイグレーションを当て、SQLite は今のモデルからテーブルを作る。
+    /// PostgreSQL では、起動のときは呼ばない（<see cref="DatabaseMigrations"/> が、別のコマンドで当てる）。
     /// </summary>
     public static Task InitializeAsync(DbContext context, DatabaseOptions options, CancellationToken cancellationToken)
     {

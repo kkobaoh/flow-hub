@@ -28,6 +28,9 @@ export function createMockIdentity(): IdentityClient {
       return Promise.resolve({ userId: MOCK_USER, roleName: mine?.name ?? '管理者', permissions: [...(mine?.permissions ?? [])] });
     },
     directory: {
+      loadOperations() {
+        return Promise.resolve({ entries: [], hasMore: false }); // モックのサーバーは、操作を記録しない
+      },
       load() {
         return Promise.resolve({ currentUserId: MOCK_USER, canAddUser: myRole()?.permissions.has('userAdmin') ?? false, users: [...users], roles: [...roles] });
       },

@@ -1,0 +1,2 @@
+# 本番に入れたマイグレーション（ハッシュ　場所）。scripts/freeze-migrations.ps1 が書く。手で直さない（docs/update.md）。
+# まだ本番に入れていないので、空。

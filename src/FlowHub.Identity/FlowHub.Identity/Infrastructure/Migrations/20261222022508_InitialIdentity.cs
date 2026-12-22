@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -8,12 +9,33 @@ namespace FlowHub.Identity.Infrastructure.Migrations
     public partial class InitialIdentity : Migration
     {
         private static readonly string[] SetupLoginColumns = ["Id", "Failures", "LockedUntilTicks", "Version"];
+        private static readonly string[] OperationsUserIdIdColumns = ["UserId", "Id"];
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
                 name: "identity");
+
+            migrationBuilder.CreateTable(
+                name: "operations",
+                schema: "identity",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    AtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
+                    UserId = table.Column<string>(type: "text", nullable: false),
+                    Operation = table.Column<string>(type: "text", nullable: false),
+                    Target = table.Column<string>(type: "text", nullable: false),
+                    Detail = table.Column<string>(type: "text", nullable: false),
+                    Succeeded = table.Column<bool>(type: "boolean", nullable: false),
+                    Result = table.Column<string>(type: "text", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_operations", x => x.Id);
+                });
 
             migrationBuilder.CreateTable(
                 name: "roles",
@@ -119,6 +141,18 @@ namespace FlowHub.Identity.Infrastructure.Migrations
                 values: new object[] { 1, 0, 0L, 0L });
 
             migrationBuilder.CreateIndex(
+                name: "IX_operations_AtUtcTicks",
+                schema: "identity",
+                table: "operations",
+                column: "AtUtcTicks");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_operations_UserId_Id",
+                schema: "identity",
+                table: "operations",
+                columns: OperationsUserIdIdColumns);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_roles_Name",
                 schema: "identity",
                 table: "roles",
@@ -135,6 +169,10 @@ namespace FlowHub.Identity.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "operations",
+                schema: "identity");
+
             migrationBuilder.DropTable(
                 name: "role_permissions",
                 schema: "identity");

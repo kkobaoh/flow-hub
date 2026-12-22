@@ -61,6 +61,19 @@ public sealed class HostConnectionSettingTests
     }
 
     [Fact]
+    public void 前のキーを書けば入れ替えのあいだはどちらも受け付け前のキーだけでは起動を止める()
+    {
+        const string Url = "http://mes.example/flowhub";
+        var rotating = HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(Url, "new", "old"), false, Logger);
+        Assert.True(rotating.Key.Matches("new") && rotating.Key.Matches("old"));
+
+        var blank = HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(Url, "new", " "), false, Logger);
+        Assert.False(blank.Key.Matches(" "));
+
+        Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(Url, null, "old"), false, Logger));
+    }
+
+    [Fact]
     public void URLもキーも誤っていればどちらのわけも知らせキーの中身は出さない()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read("mes", null), false, Logger));

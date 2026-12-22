@@ -27,4 +27,8 @@ public interface IGatewayAlerts
     /// </summary>
     /// <param name="request">どの頼みか（HTTP のメソッドと道）。</param>
     Task HostKeyRejectedAsync(string request, CancellationToken cancellationToken);
+
+    /// <summary>上位システムが、入れ替える前のキーを使っている（受け付けた。前のキーを消すと、断ることになる）。</summary>
+    /// <param name="request">どの頼みか（HTTP のメソッドと道）。</param>
+    Task HostPreviousKeyUsedAsync(string request, CancellationToken cancellationToken);
 }

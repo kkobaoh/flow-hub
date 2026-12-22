@@ -55,7 +55,11 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
         {
             foreach (var line in device.Stocker.Where(l => l.Target > 0).OrderBy(l => l.Variety.Value, StringComparer.Ordinal))
             {
-                if (_inUse.ContainsKey((device.Device, line.Variety)) || NextNew(device.Device, line.Variety) is not { } next)
+                // 様子は、知らせるたびに変わるので、取り込む前に読み直す。読み直すのは重いので、はじめに読んだ様子に候補があるときだけにする
+                // （読んだあとに入った新品は、何かが変わったときにもう一度呼ばれるので、そのときに取り込む）
+                if (_inUse.ContainsKey((device.Device, line.Variety))
+                    || SlotChoice.NextNew(device.StockerSlots, line.Variety) is null
+                    || NextNew(device.Device, line.Variety) is not { } next)
                 {
                     continue;
                 }

@@ -1301,9 +1301,9 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             _manualStepsChanged = true; // 1つずつの動作を終えた（パネルが空いたかもしれない）
         }
 
-        if (outcome == NotificationOutcome.Accepted && entry.Destination is null)
+        if (outcome == NotificationOutcome.Accepted && (entry.Destination is null || (entry.PlanStatus == PlanStatus.Blocked && !travel.HasRoute)))
         {
-            _replanRequested = true; // 着いた（道が空いたかもしれない）
+            _replanRequested = true; // 着いた（道が空いたかもしれない）か、ほかの AGV を通すために待機パネルへ退き終えた（もう行き先へ行けるかもしれない）
         }
 
         return outcome;

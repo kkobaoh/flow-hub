@@ -78,6 +78,23 @@ internal sealed class SetupLoginRow
     public long Version { get; set; }
 }
 
+/// <summary>画面の操作の記録（だれが、いつ、何をしたか）。</summary>
+[Table("operations")]
+[Index(nameof(AtUtcTicks))]
+[Index(nameof(UserId), nameof(Id))]
+internal sealed class OperationRow
+{
+    [Key]
+    public long Id { get; init; }
+    public long AtUtcTicks { get; init; }
+    public required string UserId { get; init; }
+    public required string Operation { get; init; }
+    public required string Target { get; init; }
+    public required string Detail { get; init; }
+    public bool Succeeded { get; init; }
+    public required string Result { get; init; }
+}
+
 /// <summary>利用者とロールのコンテキストの DB。</summary>
 internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options)
 {
@@ -86,6 +103,7 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     public DbSet<SetupLoginRow> SetupLogin => Set<SetupLoginRow>();
     public DbSet<SetupCompletion> SetupCompletions => Set<SetupCompletion>();
     public DbSet<SessionRow> Sessions => Set<SessionRow>();
+    public DbSet<OperationRow> Operations => Set<OperationRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

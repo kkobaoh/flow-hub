@@ -14,6 +14,18 @@ public static class TrafficDatabase
     public const string Schema = "traffic";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<TrafficDbContext>();
+        configure(builder);
+        return new TrafficDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// DB に残す、交通整理の残すものの窓口を開く。DB を使える状態にしてから返す。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

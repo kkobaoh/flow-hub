@@ -67,6 +67,7 @@ flowchart LR
 - 行き先に着いた AGV と、行き先のない AGV は、そのノードに止まり続けるものとします。
 - どかす先と寄り道の先は、移動コストが一番近い、空いている待機パネルです（同じ近さなら ID の順）。空いているとは、どの AGV も使わず、誰の行き先でもないことです。
 - 寄り道させる AGV は、互いを塞いでいる輪の中から、搬送のない移動を先に、必要時刻の遅い順、同じなら ID の順に試し、計画できた AGV が増えたものを選びます。
+- 寄り道で解けなければ、行き先へ行けないまま、ほかの行けない AGV を塞いでいる AGV（`MayYield` のものだけ）を、待機パネルへ退かせます。計画できた AGV が増えるときだけです。退いたあとに行き先へ行ければ向かわせ、行けなければ `Blocked` のまま、待機パネルまでの動作と `DetourVia` を返します（2026-12-22）。
 - 1台の経路は、一番早く着くものを選びます。同じ時刻なら回転の少ないほう、それも同じなら後退の少ないほうです（途中で待つときは、回転や後退が最少とは限りません）。
 - 改善は、順番の隣り合う2台の入れ替えを前から試します。よさは、計画できなかった AGV の数、必要時刻に対する遅れの合計、到着時刻の合計の順に比べます（どれも小さいほどよい）。`KeepOrder` の AGV と、行き先のない AGV どうしは入れ替えません。
 - 計画する時間の長さの上限（`Horizon`）までに着けなければ、計画できないとします。
@@ -112,6 +113,7 @@ classDiagram
         DueTime Due 必要時刻までの残り（NoDueTime か DueIn）
         bool KeepOrder 順番を入れ替えない
         string[] ForbiddenNodes 入れないノード
+        bool MayYield 行けないまま塞いでいたら退かせてよい
     }
     class PlanningObstacle {
         string AgentId
@@ -157,7 +159,7 @@ classDiagram
         <<計画のよさ：計画できなかった数、遅れ、到着時刻>>
     }
     class MutualBlocks {
-        <<互いを塞いでいる輪と、寄り道を試す順>>
+        <<互いを塞いでいる輪と、寄り道を試す順、退かせる AGV>>
     }
 
     PrioritizedPlanner ..|> IPathPlanner
@@ -242,7 +244,7 @@ classDiagram
 | Domain | `Occupancy`、`Reservation`（internal） | ノードごとの使う時間帯。空いている時間帯、通る順番、止まり続ける AGV を出します。動作の並びが使う時間帯の予約（`ReserveTimeline`）もここです。 |
 | Domain | `Timeline`（internal） | すでに渡した動作に時刻を付ける（`Schedule`）、動作のあとの姿勢（`After`）。 |
 | Domain | `PlanScore`（internal） | 計画のよさ（計画できなかった数、遅れの合計、到着時刻の合計）と比べ方。改善と寄り道の採否に使います。 |
-| Domain | `MutualBlocks`、`Detour`（internal） | 互いを塞いでいる輪の中の AGV から、寄り道を試す順に並べる（選んだ理由つき）。 |
+| Domain | `MutualBlocks`、`Detour`（internal） | 互いを塞いでいる輪の中の AGV から、寄り道を試す順に並べる（選んだ理由つき）。行けないまま塞いでいて、退かせる AGV も選ぶ（`YieldCandidates`）。 |
 | Domain | `SafeIntervalSearch`（internal） | 1台の、時刻つきの探索。必要ならその場で待って進みます。 |
 | Contracts | `PlanningRequest`、`PlanningMap`、`PlanningAgent`、`PlanningObstacle` など | 入力。作るときに確かめます（ノードの重複、ないノード、同じ AGV が二度、角度、速さ、時間の範囲）。 |
 | Contracts | `PlanningResult`、`AgentPlan`、`TimedAction`、`PlanStatus`、`PlanDetour` | 出力。 |
@@ -272,6 +274,7 @@ classDiagram
 | `PrioritizedPlannerTests` | 1台の経路、渡した動作の続き、先の AGV を待つ、通る順番、繰り上げ、経路なし、塞がれている相手、時間の上限、行き止まり、一方通行 |
 | `EvacuationTests` | 通り道を塞いでいる AGV を待機パネルへどかす |
 | `DetourTests` | 互いを塞いでいる AGV の寄り道と、選び方 |
+| `YieldTests` | 行き先へ行けないまま塞いでいる AGV を、待機パネルへ退かせる |
 | `PlanImprovementTests` | 順番の入れ替えでの改善 |
 | `ForbiddenNodeTests` | AGV ごとの入れないノード |
 | `TieBreakTests` | 同じ時刻に着く経路の選び方 |

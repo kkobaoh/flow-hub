@@ -50,6 +50,11 @@ public static class HostEndpoints
                 return Results.Unauthorized();
             }
 
+            if (key.IsPrevious(presented))
+            {
+                await alerts.HostPreviousKeyUsedAsync(Name(request), context.HttpContext.RequestAborted).ConfigureAwait(false);
+            }
+
             return await next(context).ConfigureAwait(false);
         });
 

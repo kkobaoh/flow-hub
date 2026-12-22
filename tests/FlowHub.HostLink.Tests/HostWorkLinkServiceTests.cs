@@ -285,7 +285,7 @@ public class HostWorkLinkServiceTests
     public async Task AGVを割り当てたと知らされたら報告し付け替えのあとに割り当て直されても同じ報告は重ねない()
     {
         using var site = await AcceptedAsync();
-        TransportAssigned Assigned(string agv, string requester) => new(site.Metadata(T1), T1, requester, new AgvSerialNumber(agv));
+        TransportAssigned Assigned(string agv, string requester) => new(site.Metadata(T1), T1, requester, new AgvSerialNumber(agv), site.Time.GetUtcNow());
 
         await site.PublishAsync(Assigned("AG0001", WorkTransportRequests.Requester), Token); // ほかの要求元の搬送
         Assert.Equal(2, site.Delivered.Count);

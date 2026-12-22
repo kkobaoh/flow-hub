@@ -48,6 +48,54 @@ public class ConsumableLedgerTests
     }
 
     [Fact]
+    public void 装置とステーションにあるものは移したり消したりしてもいつも記録どおりに引ける()
+    {
+        var ledger = Stocked();
+        Assert.Equal([A1, A2], ledger.InStation(Station).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal));
+        Assert.Empty(ledger.InDevice(Device));
+
+        ledger.Put(ledger[A1] with { Location = new OnAgv(new TransportId(1)) }); // どちらでもない所
+        Assert.Equal(A2, Assert.Single(ledger.InStation(Station)).Id);
+
+        // 装置の中のどこにあっても、その装置にあるものとして引ける
+        ConsumableLocation[] places = [new AtTransferUnit(Device, SlotHint.None), new InStocker(Device, new SlotRef(1, 1)), new InProcessing(Device, ProcessingHome.Unknown), new LostInSlot(Device, new SlotRef(1, 1)), new OnPlate(Device, 1)];
+        foreach (var place in places)
+        {
+            ledger.Put(ledger[A1] with { Location = place });
+            Assert.Equal(place, Assert.Single(ledger.InDevice(Device)).Location);
+        }
+
+        ledger.Put(ledger[A1] with { Location = new InStocker(Other, new SlotRef(1, 1)) });
+        Assert.Empty(ledger.InDevice(Device));
+        Assert.Equal(A1, Assert.Single(ledger.InDevice(Other)).Id);
+
+        var restore = ledger.Snapshot();
+        ledger.Drop(A1);
+        ledger.Erase(A2);
+        Assert.Empty(ledger.InDevice(Other));
+        Assert.Empty(ledger.InStation(Station));
+
+        restore(); // 保存に失敗して戻したときも、合っている
+        Assert.Equal(A1, Assert.Single(ledger.InDevice(Other)).Id);
+        Assert.Equal(A2, Assert.Single(ledger.InStation(Station)).Id);
+    }
+
+    [Fact]
+    public void 装置にあるものはIDの順で起動したときに戻した記録も引ける()
+    {
+        var source = new ConsumableLedger();
+        source.Put(AtStation(A2) with { Location = new InStocker(Device, new SlotRef(1, 1)) });
+        source.Put(AtStation(A1) with { Location = new InStocker(Device, new SlotRef(1, 2)) });
+        var ledger = new ConsumableLedger();
+        foreach (var id in new[] { A2, A1 })
+        {
+            ledger.Restore(source.RecordOf(id, arrivedUnregistered: false)!);
+        }
+
+        Assert.Equal([A1, A2], ledger.InDevice(Device).Select(c => c.Id));
+    }
+
+    [Fact]
     public void ステーションを出たら出したステーションを覚えステーションにあるあいだはわからない()
     {
         var ledger = Stocked();

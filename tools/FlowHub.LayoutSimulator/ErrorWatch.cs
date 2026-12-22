@@ -16,10 +16,12 @@ internal sealed record LoggedFailure(string Reason) : LoggedOutcome;
 /// システムが出したエラーのログ（エラーより上）を見張る。後始末（イベントを届ける）の失敗などは、本番では例外を外へ出さず、
 /// ログと画面で知らせるだけなので、この道具は、エラーのログが出たら、その案を流すのをやめる（気づかないまま数字を出さないため）。
 /// </summary>
-internal sealed class ErrorWatch
+/// <param name="alerts">流し続けてよい、人への知らせとしてのエラーのログの分類。数だけ数える（長時間の負荷試験で使う。失敗ではなく、現場を見てほしいという知らせ）。</param>
+internal sealed class ErrorWatch(params IReadOnlyList<string> alerts)
 {
     private readonly Lock _lock = new();
     private LoggedOutcome _first = new NoFailure();
+    private int _alertCount;
 
     /// <summary>最初に出たエラーのログ。出ていなければ <see cref="NoFailure"/>。</summary>
     public LoggedOutcome First
@@ -33,12 +35,28 @@ internal sealed class ErrorWatch
         }
     }
 
-    /// <summary>エラーのログが出た。最初の1件だけを覚える（通知は別のスレッドからも来る）。</summary>
+    /// <summary>流し続けてよい知らせの数。</summary>
+    public int AlertCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _alertCount;
+            }
+        }
+    }
+
+    /// <summary>エラーのログが出た。最初の1件だけを覚える（通知は別のスレッドからも来る）。流し続けてよい知らせなら、数だけ数える。</summary>
     public void Record(string category, string message)
     {
         lock (_lock)
         {
-            if (_first is NoFailure)
+            if (alerts.Contains(category, StringComparer.Ordinal))
+            {
+                _alertCount++;
+            }
+            else if (_first is NoFailure)
             {
                 _first = new LoggedFailure($"{category}：{message}");
             }

@@ -362,12 +362,14 @@ classDiagram
 
 | 置き場 | 型 | 受け持ち |
 |---|---|---|
-| `Program.cs` | （トップレベル） | 設定を読み、`AddScreenServices` → `StartAsync` → `MapEndpoints` の順に呼んで起動する |
+| `Program.cs` | （トップレベル） | 設定を読み（現場ごとの設定のフォルダーも）、`AddScreenServices` → `StartAsync` → 画面のファイル → `MapEndpoints` の順に呼んで起動する。`--migrate` なら、DB の作り替えだけをして終える |
 | `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、前の起動とワークの搬送のモードを比べて、変えていたら前のモードの知らせの覚えを捨てて画面で1回知らせる（`HostLinkDatabase.SettleWorkModeAsync`。2026-12-19）、コンテキストを作る、購読をつなぐ、外の相手の組をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
 | `Composition/SettingsRevisions.cs` | `SettingsRevisions`・`TabRevisions`・`SettingsRevisionEndpoints` | 画面で直す設定の、タブごとの版（docs/domain/system.md「設定を2人が同時に保存したとき」。2026-12-19）。設定の保存の口のグループに `RequireRevision` で付け、ヘッダー `X-FlowHub-Revision` の版が今の版と違えば、何も変えずに `stale` で断る（版を添えなければ 400）。断ったことは、タブと添えた版・今の版をログに残す（2026-12-20）。保存して変えたとき（`saved`・`deleted`）だけ版を進める。版は、構成・AGV の登録・装置の様子のスナップショットに `revisions` として載せる。DB には残さず、起動ごとに違う印から数え直す。画面へ送る様子は `ReadConsistent` で、保存の途中には読まず、データと版をそろえて読む（2026-12-20） |
+| `Composition/OperationRecorder.cs`・`RecordedOperations.cs`・`OperationLogEndpoints.cs` | `OperationRecorder`・`RecordedOperations`・`OperationLogEndpoints` | 画面の操作を、HTTP の要求が通る所で1か所でまとめて記録する（秘密は除く）、操作の名前の表（窓口を足したら足す。足し忘れはテストが見つける）、管理者が読む窓口（docs/domain/system.md「操作の記録」） |
 | `Composition/LateTransportEndpoints.cs` | `LateTransportEndpoints` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportEndpoints`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
-| `Database/` | `Databases`・`DatabaseOptions` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）と、起動するときの準備 |
+| `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
+| `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`ServerCertificates`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る。画面の HTTPS の証明書を1時間ごとに読み直し、期限を知らせる（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
 | `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていないモードは、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
@@ -581,12 +583,36 @@ sequenceDiagram
 - 組を選ぶ設定は、まだありません（選べる組が1つしかなく、設定の名前や既定値は振る舞いの仕様なので、本物ができたときに決めます）。
 - **搬送の頼みと報告の相手の上位システム** は、この組の外です（通信の形が決まって、本物があるため）。上位と連携するモードと、インテグレーテッドで上位とつなぐ設定では、上位へ報告を送るポートを、設定した上位の URL へ送る本物（Gateway の `HttpHostReportSink`）にします。設定の `Simulator:UseHost` が `true` のときだけ、仮の上位（Simulator の `HostSimulator`）にします（`HostReporting.CreateSink`）。仮の上位は、上位の代わりに頼みを出す入り口も持ち、組み立てが、上位との連携の窓口（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方）と後始末につなぎます。
 
+## メトリクス
+
+- `Observability/FlowHubMetrics.cs` が、メーター `FlowHub` で数を出します（製品化の P2。一覧は [docs/domain/system.md「メトリクス」](../../docs/domain/system.md#メトリクス2026-12-21-に決定)）。
+- 様子の数（割り当て待ち、AGV の状態と予約待ち、上位へためた報告）は、読まれたときに、配車・交通整理の読み口と、上位への報告の帳面から数えます。起きたことの数（割り当てまでの時間、外との通信の失敗）は、`Subscribers/MetricsSubscribers.cs` がイベントを受けて記録します（購読は `Subscriptions.cs` の `RegisterMetrics`）。
+- 割り当てまでの時間は、配車の割り当ての知らせ（`TransportAssigned`）の、頼まれた時刻（`RequestedAt`）から測ります。
+- 応答時間は、ASP.NET Core が標準で出す `http.server.request.duration` を使います。
+- 読み方の例：`dotnet-counters monitor -n FlowHub.Api --counters FlowHub,Microsoft.AspNetCore.Hosting`
+
+## ログの保存
+
+製品化の P3（仕様は [docs/domain/system.md「ログの保存」](../../docs/domain/system.md#ログの保存2026-12-21-に決定)）。`Program.cs` が `FlowHubLogging.Configure` で組み立てます。
+
+| ファイル | 中身 |
+|---|---|
+| `Observability/FlowHubLogging.cs` | 組み立て。ファイルの口を足し、ログにトレースの情報（トレース ID、タグの相関 ID）を添えさせ、Windows ではイベントログの口をエラー以上に絞る。`ListenToTraces` で、イベントを届ける流れと HTTP の要求のトレースを作らせる |
+| `Observability/JsonFileLoggerProvider.cs` | ファイルの口（設定の名前は `File`）。ログを出した側は待たせず、ためた行を1つの係が書く。あふれた数と、書けないことを知らせる |
+| `Observability/JsonLogLine.cs` | 1件を JSON の1行にする（副作用のない計算） |
+| `Observability/RollingLogFile.cs` | 日ごとのファイル、大きさで次のファイルへ、古いファイルを消す |
+| `Observability/FileLogSettings.cs` | 設定（`Logging:File`）を読む |
+
+- 起動に失敗しても、`await using` でアプリを片付けるので、そこまでのログはファイルに書き終えます。
+
 ## 設定（appsettings の項目）
 
 `FlowHubSettings.Read` が読みます。書いていないものは既定値です。**設定のキーと既定値の表は、ここが1つだけのもとです**（ほかの文書は、ここを指し、キーと既定値の表を写しません）。仮の相手の待ち時間（`Simulator:…`）の既定値は、仮の値です。
 
 | 項目 | 中身 | 既定 |
 |---|---|---|
+| `Kestrel:Endpoints:Http:Url`・`Kestrel:Endpoints:Https:Url`・`…:Https:Certificate:…` | 待ち受ける場所と証明書（ASP.NET Core の決まり）。**本番の画面のログインには HTTPS が要る**（docs/service.md） | `http://localhost:5000` |
+| `Logging:File:Directory`・`RetentionDays`・`MaxFileSizeMegabytes` | ログのファイルを置くフォルダー（相対ならアプリのフォルダーから）、残す日数、1つのファイルの大きさの上限（MB） | `logs`、90、100 |
 | `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
 | `Traffic:Planning:Horizon` | 全台の経路を計画する時間の長さの上限（計算の上限） | 10分 |
 | `Traffic:Planning:ImprovementBudget` | 止まらない計画ができたあと、改善にかけてよい時間の上限（計算の上限） | 0.2秒 |
@@ -601,6 +627,7 @@ sequenceDiagram
 | `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
 | `Simulator:ReplenishmentDelay` | 仮の相手：補充を頼んでから、入庫するまで | 60秒 |
 | `Simulator:ReplenishmentStation` | 仮の相手：補充を入庫するステーション | なし（ID の順で一番目） |
+| `Simulator:SpreadReplenishment` | 仮の相手：補充を入れるステーションを、頼みごとに順に替えるか（`Simulator:ReplenishmentStation` を書けば、そちらを使う） | `false` |
 | `Simulator:PlateAnswerDelay` | 仮の相手：プレートを頼んでから、作れるかを応えるまで | 5秒 |
 | `Simulator:PlateMakeDelay` | 仮の相手：作れると応えてから、できたと知らせるまで | 30秒 |
 | `Simulator:PlateUseDuration` | 仮の相手：装置にプレートを降ろしてから、回収を指示するまで | 5分 |
@@ -613,6 +640,7 @@ sequenceDiagram
 | `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか。1 より小さければ、起動を止める（数の設定。docs/domain/system.md「設定の誤りの基準」） | 200 |
 | `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
 | `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |
+| `Identity:OperationRetentionDays` | 画面の操作の記録を残す日数（1以上） | 365 |
 | `External:CallTimeout` | 外部との通信を待つ時間 | 10秒 |
 | `Station:PickTimeout` | ステーションが出す消耗品の ID を返すのを待つ時間 | 30秒 |
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
@@ -628,6 +656,7 @@ sequenceDiagram
 | `HostLink:PickupWaitRetentionDays` | ワークのコネクテッドで、装置から取りに来るまで待った時間の記録を残す日数。1 より小さければ、ワークが上位と連携するモードのときに、起動を止める | 365日 |
 | `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定（`HostLink:WorkHost=Linked`）で、ないか読めなければ、起動を止める（仮の上位を使うときを除く） | なし |
 | `HostLink:ApiKey` | 上位からの窓口（`/host/…`）を守るキー。上位は、ヘッダー `X-FlowHub-Key` に付ける。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定で、なければ、起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401。ログには出さない | なし |
+| `HostLink:PreviousApiKey` | キーを入れ替えるあいだだけ、一緒に受け付ける、前のキー（docs/service.md）。`HostLink:ApiKey` がなければ効かない | なし |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |

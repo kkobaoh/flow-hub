@@ -91,7 +91,7 @@ public sealed class HostConsumableLinkServiceTests
         await site.Link.RequestTransportAsync(IntoDevice(C1, P1), Token);
         var transport = site.Dispatching.Orders[0].Id;
 
-        await site.PublishAsync(new TransportAssigned(site.Metadata(transport), transport, HostLinkTransports.ConsumableRequester, new AgvSerialNumber("AG0001")), Token);
+        await site.PublishAsync(new TransportAssigned(site.Metadata(transport), transport, HostLinkTransports.ConsumableRequester, new AgvSerialNumber("AG0001"), site.Time.GetUtcNow()), Token);
         await site.TransferAsync(transport, TransferSide.Load, St1Place, P1, P1, Token);
         await site.TransferAsync(transport, TransferSide.Unload, Aa1Place, P1, P1, Token);
         await site.PublishAsync(new TransportCompleted(site.Metadata(transport), transport, HostLinkTransports.ConsumableRequester), Token);

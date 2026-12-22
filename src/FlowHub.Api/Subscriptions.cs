@@ -37,6 +37,20 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new EmptyPlatesShortToPartners(partners));
     }
 
+    /// <summary>メトリクス（P2）を記録する購読（割り当てまでの時間、外との通信の失敗）。</summary>
+    public static void RegisterMetrics(IEventSubscriptions subscriptions, Observability.FlowHubMetrics metrics)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(metrics);
+
+        subscriptions.Subscribe(() => new TransportAssignedMetric(metrics));
+        subscriptions.Subscribe(() => new ExternalCallFailedMetric(metrics));
+        subscriptions.Subscribe(() => new WorkTransferGrantFailedMetric(metrics));
+        subscriptions.Subscribe(() => new ContainerTransferGrantFailedMetric(metrics));
+        subscriptions.Subscribe(() => new ProcessingRequestFailedMetric(metrics));
+        subscriptions.Subscribe(() => new HostConnectionChangedMetric(metrics));
+    }
+
     public static void Register(IEventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
     {
         ArgumentNullException.ThrowIfNull(reloadFleet);

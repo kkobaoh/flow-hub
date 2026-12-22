@@ -10,6 +10,7 @@ AGENTS.md から、ふだんは読まなくてよい、調べるときに見る�
 |---|---|---|
 | xunit.v3 | テスト | Apache-2.0 |
 | Microsoft.Extensions.TimeProvider.Testing | テストの時計（`FakeTimeProvider`。時刻とタイマーを手で進める。.NET 公式。テストのプロジェクトだけが使う。2026-12-10 に追加） | MIT |
+| Microsoft.Extensions.Hosting.WindowsServices（依存の System.ServiceProcess.ServiceController も） | FlowHub を Windows サービスとして動かす（.NET 公式。2026-12-22 にユーザーが確認） | MIT |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 本番の DB（PostgreSQL）とのやり取り（EF Core） | PostgreSQL |
 | Npgsql | PostgreSQL のドライバー（上の部品が使う） | PostgreSQL |
 | @microsoft/signalr（npm） | 画面のリアルタイム更新（SignalR のブラウザ側のクライアント。Microsoft 公式） | MIT |
@@ -74,23 +75,25 @@ flowchart LR
 
 ```powershell
 ./scripts/check.ps1                # ふだん
-./scripts/check.ps1 -Integration   # DB の部分（テーブル）を変えたとき（先に最初の1本のマイグレーションを作り直す）
-./scripts/check.ps1 -Install       # まっさらな環境（CI など）で、先に道具と部品を入れる
+./scripts/check.ps1 -Integration   # DB の部分（テーブル）を変えたとき（先に最初の1本のマイグレーションを作り直す）。PostgreSQL の bin が PATH になければ -PgBin で指定する
+./scripts/check.ps1 -Install       # まっさらな環境で、先に道具と部品を入れる
+./scripts/check.ps1 -Install -Integration   # 社内の CI（いつもこの形で呼ぶ）
 ```
 
 | 順 | 確かめ | 中身 |
 |---|---|---|
 | 1 | サーバーのビルド | `dotnet build`（警告はエラー） |
 | 2 | サーバーのテスト | `dotnet test --no-build`（アーキテクチャテストを含む。PostgreSQL は使わない） |
-| 3 | 画面の型チェック | `npm run typecheck` |
-| 4 | 画面のテスト | `npm test`（Vitest） |
-| 5 | 画面のビルド | `npm run build` |
-| 6 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
-| 7 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
-| 8 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
+| 3 | バックアップの部品のテスト | `scripts/backup/Test-FlowHubBackupModule.ps1`（PostgreSQL は使わない） |
+| 4 | 画面の型チェック | `npm run typecheck` |
+| 5 | 画面のテスト | `npm test`（Vitest） |
+| 6 | 画面のビルド | `npm run build` |
+| 7 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
+| 8 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
+| 9 | 統合テスト | `-Integration` のときだけ。`scripts/integration-tests.ps1` が、使い捨ての PostgreSQL を作って流し、終わったら消す（環境変数 `Postgres__ConnectionString` があれば、その DB で流す） |
 
 - 1つでも失敗したら、そこで止めて 0 以外の終了コードを返します。最後に、確かめごとの結果と時間の表を出します。
-- **PostgreSQL の統合テストは、CI では流しません**（社内で Docker を使えないため）。DB の部分を変えた人が、push する前にローカルで `-Integration` を付けて流します。
+- **PostgreSQL の統合テストは、社内の CI で必ず流します**（`-Integration`。2026-12-22 にユーザーが決定）。CI の機械には、PostgreSQL のプログラム（本番と同じ版）を入れ、`bin` の場所を環境変数 `FLOWHUB_PG_BIN` に書いておきます。サービスを動かすことも、Docker も、パスワードも要りません。CI ができるまでは、DB の部分を変えた人が、push する前に手元で流します。
 - 本物のサーバーを使う E2E（`npm run e2e`）と応答時間のテストは、時間がかかるので含めません。画面やサーバーの流れを大きく変えたときに、別に流します。
 - Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
 - Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。

@@ -203,6 +203,7 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
 
   it('一時停止中なら、段階の補足に出す', () => {
     expect(toTransports([data({ stage: 'movingToDestination', agv: 'AG0001', paused: true })])[0]?.stepNote).toBe('一時停止中');
+    expect(toTransports([data({ stage: 'waiting', agv: null, panelCrowded: true })])[0]?.stepNote).toBe('受け渡しパネルが混んでいます');
   });
 });
 

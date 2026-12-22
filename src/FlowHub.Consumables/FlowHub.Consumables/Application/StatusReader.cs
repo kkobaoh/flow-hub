@@ -48,12 +48,8 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
     private DeviceStatus DeviceStatusOf(DeviceSerialNumber device)
     {
         var needs = state.Evaluate(device);
-        var atDevice = state.Ledger.Items.Where(c => c.Location switch
-        {
-            InStocker s => s.Device == device,
-            LostInSlot u => u.Device == device,
-            _ => false,
-        }).ToArray();
+        var items = state.Ledger.InDevice(device);
+        var atDevice = items.Where(c => c.Location is InStocker or LostInSlot).ToArray();
 
         // 回収待ち：回収が要るがまだ頼んでいないもの（判断の結果）と、回収を頼んでまだ取り出していないもの
         var collectWaiting = needs.Recoveries.Count + atDevice.Count(c => state.Ledger.IsReservedForRecovery(c.Id));
@@ -71,7 +67,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
         var have = atDevice
             .Where(c => c.Location is InStocker && c.Condition == ConsumableCondition.New)
             .Concat(reserved)
-            .Concat(state.Ledger.Items.Where(c => c.Location is AtTransferUnit u && u.Device == device && c.Condition == ConsumableCondition.New))
+            .Concat(items.Where(c => c.Location is AtTransferUnit && c.Condition == ConsumableCondition.New))
             .Where(c => c.Variety is not null)
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -92,7 +88,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
             DiscardRequested: state.Ledger.IsDiscardRequested(c.Id),
             state.Ledger.IsReservedForRecovery(c.Id) ? new RecoveryRequested() : needed.TryGetValue(c.Id, out var reason) ? new RecoveryNeeded(reason) : new NotRecovering());
         HeldConsumable[] HeldWhere(Func<ConsumableLocation, bool> where) =>
-            state.Ledger.Items.Where(c => where(c.Location)).OrderBy(c => c.Id.Value, StringComparer.Ordinal).Select(Held).ToArray();
+            items.Where(c => where(c.Location)).Select(Held).ToArray();
 
         var slots = state.Layout(device).AllSlots
             .Select(slot => new StockerSlot(
@@ -108,9 +104,9 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
             setupErrors,
             stocker,
             new SlotSummary(state.Layout(device).SlotsPerStocker.Sum(), needs.FreeSlots, reserved.Length),
-            Processing: HeldWhere(l => l is InProcessing p && p.Device == device),
+            Processing: HeldWhere(l => l is InProcessing),
             StockerSlots: slots,
-            Handover: HeldWhere(l => l is AtTransferUnit u && u.Device == device),
+            Handover: HeldWhere(l => l is AtTransferUnit),
             TransferPanel: state.Layout(device).TransferPanel)
         {
             PlatePlaces = [.. Enumerable.Range(1, state.Layout(device).PlatePlaces).Select(place => (deviceSetting.Places.TryGetValue(place, out var placeSetting)
@@ -129,7 +125,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
 
     private StationStatus StationStatusOf(StationSerialNumber station)
     {
-        var here = state.Ledger.Items.Where(c => c.Location is AtStation s && s.Station == station).ToArray();
+        var here = state.Ledger.InStation(station);
         var available = here
             .Where(state.Ledger.IsFreeStock)
             .GroupBy(c => c.Variety!)
@@ -161,9 +157,8 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
         {
             return new PlacedPlacePlate(
                 plateType,
-                [.. state.Ledger.Items
+                [.. state.Ledger.InDevice(device)
                     .Where(c => c.Location == new OnPlate(device, place))
-                    .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
                     .Select(held)])
             {
                 Recovery = state.PlatePlaces.RecoveryStatusOf(device, place, state.HasTakenFrom(device, place)),
