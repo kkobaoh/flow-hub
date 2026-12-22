@@ -1,17 +1,33 @@
 using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
+using FlowHub.Api.Hosting;
 using FlowHub.Api.Observability;
 
 var migrateOnly = args.Contains(DatabaseMigrations.Argument);
-var builder = WebApplication.CreateBuilder([.. args.Where(arg => arg != DatabaseMigrations.Argument)]);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = [.. SiteSettings.WithoutPlace(args).Where(arg => arg != DatabaseMigrations.Argument)],
+    ContentRootPath = WindowsServiceHosting.ContentRoot,
+});
+// 現場ごとの設定と秘密を、プログラムと別のフォルダーから読む（場所は現場ごとに変えられる）。開発のときと Windows でないときは、決めたときだけ読む
+var place = SiteSettings.PlaceOf(
+    args,
+    Environment.GetEnvironmentVariable(SiteSettings.EnvironmentVariable),
+    OperatingSystem.IsWindows() && !builder.Environment.IsDevelopment()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FlowHub")
+        : null);
+SiteSettings.AddTo(builder.Configuration, place);
 FlowHubLogging.Configure(
     builder.Logging,
     FileLogSettings.Read(builder.Configuration.GetSection("Logging:File"), builder.Environment.ContentRootPath),
     TimeProvider.System);
 using var traces = FlowHubLogging.ListenToTraces();
+WindowsServiceHosting.Configure(builder.Services);
 var settings = FlowHubSettings.Read(builder.Configuration, builder.Environment.ContentRootPath);
 FlowHubSystem.AddScreenServices(builder.Services, settings.Database);
 await using var app = builder.Build();
+var readFrom = SiteSettings.Describe(place);
+StartupLog.SettingsPlace(app.Logger, readFrom);
 
 if (migrateOnly)
 {
@@ -21,8 +37,22 @@ if (migrateOnly)
     return migrated ? 0 : 1;
 }
 
-using var system = await FlowHubSystem.StartAsync(
-    settings, TimeProvider.System, app.Services.GetRequiredService<ILoggerFactory>(), app.Lifetime.ApplicationStopping);
+await WindowsServiceHosting.ReportStartedAsync(app.Services, app.Lifetime.ApplicationStopping);
+FlowHubSystem started;
+try
+{
+    started = await FlowHubSystem.StartAsync(
+        settings, TimeProvider.System, app.Services.GetRequiredService<ILoggerFactory>(), app.Lifetime.ApplicationStopping);
+}
+catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCancellationRequested)
+{
+    // 起動の途中で、サービスを止めるように頼まれた
+    await WindowsServiceHosting.ReportStoppedAsync(app.Services);
+    return 0;
+}
+
+using var system = started;
+ScreenFiles.Use(app);
 system.MapEndpoints(app);
 
 await app.RunAsync();

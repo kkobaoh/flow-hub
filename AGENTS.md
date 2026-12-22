@@ -21,6 +21,7 @@
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、確かめ、初期データ、シミュレーター、新しい機能をどこに置くか、ディレクトリ） |
 | [scripts/backup/README.md](scripts/backup/README.md) | DB のバックアップの手順（はじめの設定、毎日の取り方、戻し方、試し方） |
 | [docs/update.md](docs/update.md) | 版の更新と DB の作り替えの手順（はじめて入れる、更新する、前の版に戻す、本番に入れたあとのマイグレーションの足し方） |
+| [docs/service.md](docs/service.md) | Windows サービスとして動かす手順（現場に置く形を作る、登録する、設定と秘密を書く、時計を合わせる） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
 | [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |
 | 各プロジェクトの README.md（`src/FlowHub.<名前>/README.md`、`tools/FlowHub.<名前>/README.md`、`frontend/README.md`） | そのプロジェクトのくわしい説明と、4つの図（システム構成、ユースケース、ドメインモデル、オブジェクト）。一覧は [docs/diagrams/README.md](docs/diagrams/README.md#プロジェクトごとの図)。**プロジェクトの中を変えたら、その README の図と説明も直します** |
