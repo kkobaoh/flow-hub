@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { initialRoles } from '../auth/permissions';
 import {
   durationLabel,
   roleChangeBlockedReason,
@@ -26,18 +25,14 @@ const user = (id: string, roleId: string): UserAccount => ({ id, role: roleId, l
 
 describe('roleChangeBlockedReason（ロールを付け替えられない理由）', () => {
   it('最後の管理者は付け替えられない', () => {
-    expect(roleChangeBlockedReason(user('admin01', 'admin'), [user('admin01', 'admin'), user('ops01', 'ops')], roles, initialRoles.管理者)).toBe(
+    expect(roleChangeBlockedReason(user('admin01', 'admin'), [user('admin01', 'admin'), user('ops01', 'ops')], roles)).toBe(
       '最後の管理者なので、ロールを付け替えられません。',
     );
   });
 
   it('管理者がほかにもいれば、自分も含めて付け替えられる', () => {
     const users = [user('admin01', 'admin'), user('admin02', 'admin')];
-    expect(roleChangeBlockedReason(users[0]!, users, roles, initialRoles.管理者)).toBeNull();
-  });
-
-  it('管理者のロールでなければ使えない', () => {
-    expect(roleChangeBlockedReason(user('ops01', 'ops'), [user('ops01', 'ops')], roles, initialRoles.保守)).toBe('ユーザーとロールの管理は、管理者のロールで使えます。');
+    expect(roleChangeBlockedReason(users[0]!, users, roles)).toBeNull();
   });
 });
 

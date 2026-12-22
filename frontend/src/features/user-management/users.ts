@@ -43,18 +43,8 @@ export interface RoleDraft {
   readonly unit: DurationUnit;
 }
 
-const NO_PERMISSION = 'ユーザーとロールの管理は、管理者のロールで使えます。';
-
-export function userAdminBlockedReason(permissions: Permissions): string | null {
-  return permissions.has('userAdmin') ? null : NO_PERMISSION;
-}
-
 /** ユーザーのロールを付け替えられない理由。最後の管理者は付け替えられない。 */
-export function roleChangeBlockedReason(user: UserAccount, users: readonly UserAccount[], roles: readonly Role[], permissions: Permissions): string | null {
-  const blocked = userAdminBlockedReason(permissions);
-  if (blocked !== null) {
-    return blocked;
-  }
+export function roleChangeBlockedReason(user: UserAccount, users: readonly UserAccount[], roles: readonly Role[]): string | null {
   const admin = roles.find((r) => r.fixed);
   if (admin !== undefined && user.role === admin.id && users.filter((u) => u.role === admin.id).length <= 1) {
     return '最後の管理者なので、ロールを付け替えられません。';

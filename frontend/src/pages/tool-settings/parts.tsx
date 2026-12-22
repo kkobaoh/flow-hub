@@ -1,55 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Permissions } from '../../features/auth/permissions';
-import type { ConfigurationCommand, DesignationSource, UpstreamDesignation, WorkCarriers } from '../../features/tool/api/configurationSnapshot';
-import type {
-  ConsumableKindConfig,
-  DeviceConfig,
-  DeviceWorkSetting,
-  LoaderConfig,
-  PlateTypeConfig,
-  ProcessKind,
-  RecipeConfig,
-  StationConfig,
-  StationSelection,
-  Variety,
-} from '../../features/tool/config';
+import type { ConfigurationCommand, ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { plainButton, RowActions, section, TextField, th } from '../../shared/components/forms';
 import type { TabActions } from './tabs';
 
 /** サーバーから届いた、消耗品の構成とワークの設定（画面に出すもの）。 */
-export interface ToolSettingsData {
-  readonly processKinds: readonly ProcessKind[];
-  /** 消耗品の種類（品種を加えるときに選ぶ。設定を決めたものだけ選べる）。 */
-  readonly kinds: readonly ConsumableKindConfig[];
-  /** プレートの種類。 */
-  readonly plateTypes: readonly PlateTypeConfig[];
-  /** プレートを運ぶキャリアの種類（まだ決めていなければ null）。 */
-  readonly plateCarrier: string | null;
-  readonly varieties: readonly Variety[];
-  readonly devices: readonly DeviceConfig[];
-  readonly stations: readonly StationConfig[];
-  /** 届ける元のステーションの選び方。 */
-  readonly stationSelection: StationSelection;
-  /** ワークのサイズの名前（名前の順）。 */
-  readonly workSizes: readonly string[];
-  /** フレームの種類の名前（名前の順）。 */
-  readonly frameTypes: readonly string[];
-  /** 装置のワークの設定（これがある装置が、ワークを扱う装置）。 */
-  readonly deviceWorkSettings: readonly DeviceWorkSetting[];
-  /** ローダー（シリアルナンバーの順）。 */
-  readonly loaders: readonly LoaderConfig[];
-  /** レシピ（名前の順）。 */
-  readonly recipes: readonly RecipeConfig[];
-  /** ワークの形ごとの、運ぶキャリアの種類。 */
-  readonly workCarriers: WorkCarriers;
-  /** 入庫したワークに指定するのはだれか（heldByHost は、上位に任せていて、サーバーが送らない。そのときは、レシピのタブを出さない）。 */
-  readonly workDesignationSource: DesignationSource | 'heldByHost';
-  /** 入庫したワークに指定するのを「上位システム」にできるか（noHostLink：上位システムとつないでいないので、選ばせない）。 */
-  readonly upstreamDesignation: UpstreamDesignation;
+export type ToolSettingsData = Omit<ConfigurationSnapshot, 'version' | 'revisions'> & {
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
-}
+};
 
 /** タブの部品の引数（届いたものと、画面から渡すもの）。 */
 export interface TabProps {

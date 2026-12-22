@@ -454,29 +454,13 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           <Loading what="消耗品の構成" />
         ) : (
           <ToolSettingsPage
-            processKinds={server.configuration.snapshot.processKinds}
-            kinds={server.configuration.snapshot.kinds}
-            plateTypes={server.configuration.snapshot.plateTypes}
-            plateCarrier={server.configuration.snapshot.plateCarrier}
-            varieties={server.configuration.snapshot.varieties}
-            devices={server.configuration.snapshot.devices}
-            stations={server.configuration.snapshot.stations}
-            stationSelection={server.configuration.snapshot.stationSelection}
+            {...server.configuration.snapshot}
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
             // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
             workHostRole={hostRole || server.configuration.snapshot.workDesignationSource === 'heldByHost'}
             consumableHostRole={consumableStandard === true}
-            workSizes={server.configuration.snapshot.workSizes}
-            frameTypes={server.configuration.snapshot.frameTypes}
-            deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
-            workCarriers={server.configuration.snapshot.workCarriers}
-            workDesignationSource={server.configuration.snapshot.workDesignationSource}
-            upstreamDesignation={server.configuration.snapshot.upstreamDesignation}
-            loaders={server.configuration.snapshot.loaders}
-            recipes={server.configuration.snapshot.recipes}
-            revisions={server.configuration.snapshot.revisions}
             onOperate={operateConfiguration}
           />
         );

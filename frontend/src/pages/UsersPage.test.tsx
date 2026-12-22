@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { initialRoles } from '../features/auth/permissions';
 import type { Role, UserAccount } from '../features/user-management/users';
-import { UsersPage, type UsersPageProps } from './UsersPage';
+import { UsersPage } from './UsersPage';
 
 const roles: Role[] = [
   { id: 'viewer', name: '閲覧のみ', permissions: initialRoles.閲覧のみ, timeout: { amount: 7, unit: 'days' }, isDefault: true, fixed: false },
@@ -16,7 +16,7 @@ const users: UserAccount[] = [
   { id: 'ops01', role: 'ops', lastLogin: null, state: { kind: 'locked', until: new Date('2026-11-22T10:15:00') } },
 ];
 
-function setup(overrides: Partial<UsersPageProps> = {}) {
+function setup() {
   const handlers = {
     onChangeRole: vi.fn(),
     onUnlock: vi.fn(),
@@ -25,9 +25,9 @@ function setup(overrides: Partial<UsersPageProps> = {}) {
     onSaveRole: vi.fn(),
     onDeleteRole: vi.fn(),
     onMakeDefault: vi.fn(),
-    onSavePermissions: vi.fn(),
+    onSavePermissionChanges: vi.fn(),
   };
-  const view = render(<UsersPage users={users} roles={roles} permissions={initialRoles.管理者} {...handlers} {...overrides} />);
+  const view = render(<UsersPage users={users} roles={roles} {...handlers} />);
   return { ...view, ...handlers };
 }
 
@@ -39,7 +39,7 @@ const flush = () => act(() => Promise.resolve());
 describe('UsersPage（ユーザーとロールの管理）', () => {
   it('保存済みの一覧から未使用ロールを削除するときは確認してから操作を渡す', () => {
     const remove = vi.fn();
-    const { container } = render(<UsersPage readOnly users={users} roles={roles} onDeleteRole={remove} />);
+    const { container } = render(<UsersPage users={users} roles={roles} onDeleteRole={remove} />);
     click(tab(container, 'ロール'));
     for (const name of ['管理者', '閲覧のみ', '運用']) expect(byText(row(container, name), '消す').disabled).toBe(true);
     const button = byText(row(container, '夜勤'), '消す');
@@ -53,34 +53,34 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
   });
   it('ロールを消すのを確かめているあいだに、そのロールのユーザーができたら押せなくし、ロールがなくなったら閉じて知らせる', () => {
     const remove = vi.fn();
-    const { container, rerender } = render(<UsersPage readOnly users={users} roles={roles} onDeleteRole={remove} />);
+    const { container, rerender } = render(<UsersPage users={users} roles={roles} onDeleteRole={remove} />);
     click(tab(container, 'ロール'));
     click(byText(row(container, '夜勤'), '消す'));
 
-    rerender(<UsersPage readOnly users={[...users, { id: 'n01', role: 'night', lastLogin: null, state: { kind: 'active' } }]} roles={roles} onDeleteRole={remove} />);
+    rerender(<UsersPage users={[...users, { id: 'n01', role: 'night', lastLogin: null, state: { kind: 'active' } }]} roles={roles} onDeleteRole={remove} />);
     const dialog = container.querySelector('[role="alertdialog"]')!;
     expect(byText(dialog, 'ロールを消す').disabled).toBe(true);
 
-    rerender(<UsersPage readOnly users={users} roles={roles.filter((r) => r.id !== 'night')} onDeleteRole={remove} />);
+    rerender(<UsersPage users={users} roles={roles.filter((r) => r.id !== 'night')} onDeleteRole={remove} />);
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
     expect(container.querySelector('[role="status"]')?.textContent).toBe('夜勤 は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。');
     expect(remove).not.toHaveBeenCalled();
   });
   it('ロールを変える入力の画面を開いたあとに、ロールがなくなったら、送らずに閉じて知らせる', () => {
     const onSaveRole = vi.fn();
-    const { container, rerender } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
+    const { container, rerender } = render(<UsersPage users={users} roles={roles} onSaveRole={onSaveRole} />);
     click(tab(container, 'ロール'));
     click(byText(row(container, '夜勤'), '変える'));
     change(container.querySelector<HTMLInputElement>('[role="dialog"] input[aria-label="ロールの名前"]')!, '夜勤2');
 
-    rerender(<UsersPage readOnly users={users} roles={roles.filter((r) => r.id !== 'night')} onSaveRole={onSaveRole} />);
+    rerender(<UsersPage users={users} roles={roles.filter((r) => r.id !== 'night')} onSaveRole={onSaveRole} />);
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     expect(container.querySelector('[role="status"]')?.textContent).toBe('夜勤 は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。');
     expect(onSaveRole).not.toHaveBeenCalled();
   });
   it('保存済みの一覧から、選んだロールを新規ユーザーのデフォルトとして指定する', () => {
     const choose = vi.fn();
-    const view = render(<UsersPage readOnly users={users} roles={roles} onMakeDefault={choose} />);
+    const view = render(<UsersPage users={users} roles={roles} onMakeDefault={choose} />);
     click(tab(view.container, 'ロール'));
     expect(byText(row(view.container, '管理者'), 'デフォルトにする')).toBeUndefined();
     expect(byText(row(view.container, '閲覧のみ'), 'デフォルトにする')).toBeUndefined();
@@ -110,9 +110,9 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
 
   it('保存済みの一覧では、解除操作が有効なときだけロック中の行から対象 ID を渡す', () => {
     const onUnlock = vi.fn();
-    const view = render(<UsersPage readOnly users={users} roles={roles} />);
+    const view = render(<UsersPage users={users} roles={roles} />);
     expect(byText(row(view.container, 'ops01'), 'ロックを外す').disabled).toBe(true);
-    view.rerender(<UsersPage readOnly users={users} roles={roles} onUnlock={onUnlock} />);
+    view.rerender(<UsersPage users={users} roles={roles} onUnlock={onUnlock} />);
     const unlock = byText(row(view.container, 'ops01'), 'ロックを外す');
     expect(unlock.disabled).toBe(false);
     click(unlock);
@@ -136,7 +136,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
   it('保存済み一覧の仮パスワード再発行は確認してから実行し、閉じたときに一覧を更新する', async () => {
     const reset = vi.fn().mockResolvedValue('one-time-value');
     const closed = vi.fn();
-    const { container } = render(<UsersPage readOnly users={users} roles={roles} onResetPassword={reset} onIssuedClosed={closed} />);
+    const { container } = render(<UsersPage users={users} roles={roles} onResetPassword={reset} onIssuedClosed={closed} />);
     const open = () => click(byText(row(container, 'ops01'), '仮のパスワードにする'));
     open();
     click(byText(container.querySelector('[role="alertdialog"]')!, 'やめる'));
@@ -184,7 +184,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
 
   it('ロールを加える：時間は数と単位で入れる', () => {
     const onSaveRole = vi.fn();
-    const { container } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
+    const { container } = render(<UsersPage users={users} roles={roles} onSaveRole={onSaveRole} />);
 
     click(tab(container, 'ロール'));
     click(byText(container, 'ロールを加える'));
@@ -203,7 +203,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
 
   it('保存済みの固定管理者ロールは無操作期限だけを編集できる', () => {
     const onSaveRole = vi.fn();
-    const { container } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
+    const { container } = render(<UsersPage users={users} roles={roles} onSaveRole={onSaveRole} />);
     click(tab(container, 'ロール'));
     click(byText(row(container, '管理者'), '変える'));
     const d = container.querySelector('[role="dialog"]')!;
@@ -216,7 +216,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
   it('構成画面の閲覧と入庫予定の追加・解除を作成時と変更時に別々に保存する', async () => {
     const onSaveRole = vi.fn();
     const onSavePermissionChanges = vi.fn();
-    const show = (data: Role[]) => <UsersPage readOnly users={users} roles={data} onSaveRole={onSaveRole} onSavePermissionChanges={onSavePermissionChanges} />;
+    const show = (data: Role[]) => <UsersPage users={users} roles={data} onSaveRole={onSaveRole} onSavePermissionChanges={onSavePermissionChanges} />;
     const { container, rerender } = render(show(roles));
     click(tab(container, 'ロール'));
     click(byText(container, 'ロールを加える'));
@@ -237,8 +237,8 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(onSavePermissionChanges).toHaveBeenCalledWith([{ roleId: 'arrival', permission: 'arrivalRemove', enabled: true }]);
   });
 
-  it('パーミッション：管理者の列は固定し、ほかのロールの閲覧と作業は選択できる', () => {
-    const { container, onSavePermissions } = setup();
+  it('パーミッション：管理者の列は固定し、ほかのロールの閲覧と作業は選択できる', async () => {
+    const { container, onSavePermissionChanges } = setup();
 
     click(tab(container, 'ロール'));
     const box = (label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
@@ -252,23 +252,22 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(save.disabled).toBe(true);
 
     click(box('夜勤：マニュアル操作（移動）'));
-    click(save);
+    await act(async () => click(save));
 
-    const saved = onSavePermissions.mock.calls[0]![0] as ReadonlyMap<string, ReadonlySet<string>>;
-    expect(saved.get('night')).toEqual(new Set([...initialRoles.閲覧のみ, 'manualMove']));
-    expect(saved.has('admin')).toBe(false);
+    expect(onSavePermissionChanges).toHaveBeenCalledWith([{ roleId: 'night', permission: 'manualMove', enabled: true }]);
   });
 
   it('管理者でなければ、どの操作も使えない', () => {
-    const { container } = setup({ permissions: initialRoles.保守 });
+    const { container } = render(<UsersPage users={users} roles={roles} />);
 
     expect(byText(container, 'ユーザーを加える').disabled).toBe(true);
-    expect(container.textContent).toContain('管理者のロールで使えます');
+    expect(row(container, 'ops01').querySelector('select')!.disabled).toBe(true);
+    expect(container.textContent).toContain('ユーザーとロールの変更には管理者ロールが必要です。');
   });
 
   it('一覧の再取得でほかの管理者の変更を表示し、自分が変更したチェックだけを保存する', async () => {
     const onSavePermissions = vi.fn();
-    const show = (data: Role[]) => <UsersPage readOnly users={users} roles={data} onSavePermissionChanges={onSavePermissions} />;
+    const show = (data: Role[]) => <UsersPage users={users} roles={data} onSavePermissionChanges={onSavePermissions} />;
     const { container, rerender } = render(show(roles));
     click(tab(container, 'ロール'));
     const manual = container.querySelector<HTMLInputElement>('input[aria-label="夜勤：マニュアル操作（移動）"]')!;
