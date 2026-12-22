@@ -18,9 +18,11 @@ internal static class GrowthReport
     /// <summary>報告（Markdown）。</summary>
     /// <param name="real">流すのに、実際にかかった時間。</param>
     /// <param name="escapeImpossible">「どの AGV も逃がせません」の知らせの数。</param>
-    public static string Markdown(RunOutcome outcome, TimeSpan real, int escapeImpossible, IReadOnlyList<GrowthSample> samples, GrowthJudgement judgement)
+    /// <param name="stall">現場が固まったかの見張り。</param>
+    public static string Markdown(RunOutcome outcome, TimeSpan real, int escapeImpossible, StallWatch stall, IReadOnlyList<GrowthSample> samples, GrowthJudgement judgement)
     {
         ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(stall);
         ArgumentNullException.ThrowIfNull(samples);
         ArgumentNullException.ThrowIfNull(judgement);
         var text = new StringBuilder().AppendLine(CultureInfo.InvariantCulture, $"# 長時間の負荷試験：{outcome.Name}").AppendLine();
@@ -42,6 +44,18 @@ internal static class GrowthReport
         }
 
         text.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"「待ちの輪の中のどの AGV も逃がせません」の知らせ：{escapeImpossible}回").AppendLine();
+        text.AppendLine(CultureInfo.InvariantCulture, $"動かせなくなった AGV：{(stall.StoppedAgvs.Count == 0 ? "なし" : string.Join("、", stall.StoppedAgvs))}").AppendLine();
+        if (stall.LastAgvs.Count > 0)
+        {
+            text.AppendLine("## 固まったときの AGV").AppendLine();
+            foreach (var agv in stall.LastAgvs)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"- {agv}");
+            }
+
+            text.AppendLine();
+        }
+
         AppendJudgement(text, judgement);
         text.AppendLine().AppendLine("## 測ったもの").AppendLine().AppendLine("| 流した時間（分） | かかった時間（秒） | メモリー（MB） | DB（行） |").AppendLine("|---|---|---|---|");
         foreach (var sample in samples)

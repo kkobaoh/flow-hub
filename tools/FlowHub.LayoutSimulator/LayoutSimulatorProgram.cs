@@ -121,7 +121,7 @@ internal static class LayoutSimulatorProgram
         var watch = Stopwatch.StartNew();
         var outcome = await SimulationRun.RunAsync(scenario, loggers, errors, growth, cancellationToken).ConfigureAwait(false);
         var judgement = GrowthJudgement.Of(growth.Samples);
-        var text = GrowthReport.Markdown(outcome, watch.Elapsed, errors.AlertCount, growth.Samples, judgement);
+        var text = GrowthReport.Markdown(outcome, watch.Elapsed, errors.AlertCount, growth.Stall, growth.Samples, judgement);
         var path = Path.Combine(arguments.OutputDirectory, "load-report.md");
         await File.WriteAllTextAsync(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken).ConfigureAwait(false);
         Console.WriteLine(text);

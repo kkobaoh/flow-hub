@@ -101,7 +101,11 @@ internal static class SimulationRun
             var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
             var metrics = new RunMetrics(Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes));
-            completed.On(e => metrics.Completed(e.Transport, clock.GetUtcNow()));
+            completed.On(e =>
+            {
+                metrics.Completed(e.Transport, clock.GetUtcNow());
+                growth?.Stall.Delivered(clock.GetUtcNow() - Start);
+            });
             canceled.On(e => metrics.Canceled(e.Transport, clock.GetUtcNow()));
             waitCycles.On(_ => metrics.WaitCycleDetected(clock.GetUtcNow()));
             escaped.On(_ => metrics.Escaped(clock.GetUtcNow()));
@@ -145,6 +149,11 @@ internal static class SimulationRun
                 {
                     metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels, countsWorks: works is not null));
                     nextObservation = clock.GetUtcNow() + TimeSpan.FromMinutes(1);
+                    growth?.Stall.Observe(clock.GetUtcNow() - Start, system.Dispatching.ListTransports().Count, [.. system.Traffic.ListAgvs().Where(view => placed.Contains(view.Id))]);
+                    if (growth?.Stall.Result is Stalled stalled)
+                    {
+                        return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, stalled.Reason);
+                    }
                 }
 
                 if (clock.GetUtcNow() >= end)

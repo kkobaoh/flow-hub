@@ -72,7 +72,7 @@ public sealed class GrowthTests : IDisposable
     {
         var samples = Hourly(72, hour => hour * 10, _ => 10 * Megabyte);
 
-        var text = GrowthReport.Markdown(new RunFailed("現場", TimeSpan.FromHours(72), "壊れた"), TimeSpan.FromMinutes(5), 2, samples, GrowthJudgement.Of(samples));
+        var text = GrowthReport.Markdown(new RunFailed("現場", TimeSpan.FromHours(72), "壊れた"), TimeSpan.FromMinutes(5), 2, new StallWatch(), samples, GrowthJudgement.Of(samples));
 
         Assert.Contains("**失敗しました**（流し始めてから 72.0時間のところ）。わけ：壊れた", text, StringComparison.Ordinal);
         Assert.Contains("知らせ：2回", text, StringComparison.Ordinal);

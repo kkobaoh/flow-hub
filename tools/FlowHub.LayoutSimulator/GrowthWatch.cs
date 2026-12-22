@@ -36,6 +36,9 @@ internal sealed class GrowthWatch
 
     public IReadOnlyList<GrowthSample> Samples => _samples;
 
+    /// <summary>現場が固まったかの見張り。</summary>
+    public StallWatch Stall { get; } = new();
+
     /// <summary>次に測る時刻が来ていれば、測る。</summary>
     /// <param name="simulated">流し始めてからの時間。</param>
     /// <param name="databaseDirectory">DB のファイルのあるフォルダ。</param>
