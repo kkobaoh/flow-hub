@@ -406,29 +406,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
         partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
 
-        // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
-        // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
-        traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        dispatching.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        consumables.AttachAfterBackgroundWork(system.AfterWorkAsync);
-
-        // 上位への報告を裏で送り終えたあとも同じ（送れなくなったことなどの知らせを届ける）
-        hostReporting?.Channel.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        workHostLink.AttachAfterBackgroundWork(system.AfterWorkAsync);
-
-        // 仮の上位を使うなら、上位の代わりに頼みを出す入り口を、上位との連携の窓口につなぐ（頼みのあとも、後始末をする）
-        (workHostLink as WorkHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
-        (workHostLink as WorkHostLinkPart.CellLinked)?.AttachSimulatedHost(system.AfterWorkAsync);
-        (consumableHostLink as ConsumableHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
-
-        // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
-        Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
-        traffic.AttachTimerFailures(ReportTimerFailureAsync);
-        dispatching.AttachTimerFailures(ReportTimerFailureAsync);
-        // 配車が搬送を受け付けたあとの割り当ての失敗も、ログと画面で知らせる（頼んだ側へは、受け付けたことを成功として返す）
-        dispatching.AttachAssignmentFailures((work, exception) => AfterWorkFailures.ReportAssignmentFailureAsync(work, exception, notices, logger));
-        consumables.AttachTimerFailures(ReportTimerFailureAsync);
-        workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（コネクテッド）
+        // タイマーや報告など、頼まれずに裏で動く処理のあとも後始末をし、失敗したらログと画面で知らせる
+        BackgroundWork.ReportingTo(notices, logger, system.AfterWorkAsync)
+            .AttachTo(traffic, dispatching, consumables, hostReporting, workHostLink, consumableHostLink);
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);

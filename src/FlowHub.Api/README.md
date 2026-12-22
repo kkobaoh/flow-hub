@@ -52,7 +52,7 @@ flowchart TB
 ```
 
 - リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain/system.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。交通整理と配車と消耗品の管理のタイマーの処理の失敗も、同じに扱います（組み立てが `AttachTimerFailures` で `AfterWorkFailures.ReportTimerFailureAsync` をつなぎ、どの処理が失敗したかを知らせます）。
-- シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、配車のタイマー（受け渡しが終わらないかの確かめ）、消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）、古い記録を消すタイマーのあとも、同じ後始末を通します（交通整理と配車と消耗品の管理には `AttachAfterBackgroundWork` でつなぎます。交通整理のタイマーの処理が失敗したときも、失敗を知らせたあとに呼ばれます）。
+- シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、配車のタイマー（受け渡しが終わらないかの確かめ）、消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）、古い記録を消すタイマーのあとも、同じ後始末を通します（交通整理、配車、消耗品の管理、上位との連携には、組み立ての最後に `BackgroundWork` がまとめてつなぎます。失敗の知らせも、ここでつなぎます。交通整理のタイマーの処理が失敗したときも、失敗を知らせたあとに呼ばれます）。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
 - 外の相手（装置・ステーション・上位システム・ワークの装置とローダー）のポートの実装は、組み立てが「外の相手の組」（`IExternalPartners`）からだけ受け取ります（下の「仮の相手」）。
 - 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に組の `Transfers` を渡します。今の組（`SimulatedPartners`）では `TransferGatewayRouter` で、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
@@ -231,6 +231,11 @@ classDiagram
         workSizes・frameTypes・deviceWorkSettings・
         loaders・recipes
     }
+    class BackgroundWork {
+        <<裏で動く処理に、あとからつなぐもの>>
+        AfterWork・TimerFailed・AssignmentFailed
+        AttachTo(裏で動く部品すべて)
+    }
     class AfterWorkFailures {
         <<後始末とタイマーの処理の失敗を、ログと画面で知らせる>>
         RunAsync(後始末)
@@ -297,6 +302,9 @@ classDiagram
     ScreenSources ..> WorksSnapshot
     ScreenSources ..> ConfigurationSnapshot
     FlowHubSystem --> AfterWorkFailures
+    FlowHubSystem --> BackgroundWork
+    BackgroundWork --> AfterWorkFailures : 失敗の知らせ方
+    BackgroundWork ..> WorkHostLinkPart : Attach
     FlowHubSystem --> WorkHostLinkPart
     WorkHostLinkPart ..> WorkEntriesToldToCell : CellLinked が、知らせの渡し先にかぶせる
     WorkHostLinkPart ..> DispatchingOperationSwitch : セルとしての窓口が使う
@@ -388,6 +396,7 @@ classDiagram
 | `Composition/OutdatedMapWarning.cs` | `OutdatedMapWarning` | 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせる |
 | `Composition/HistoryPurger.cs` | `HistoryPurger` | 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す |
 | `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗と、交通整理・配車のタイマーの処理の失敗を、ログと画面で知らせる |
+| `Composition/BackgroundWork.cs` | `BackgroundWork` | 頼まれずに裏で動く処理（タイマー、上位への報告、仮の上位の頼み、受け付けたあとの割り当て）に、後始末と失敗の知らせをまとめてつなぐ。裏で動く部品が増えたら、ここに足す |
 | `Composition/IExternalPartners.cs` | `IExternalPartners`・`ExternalPartnerTargets` | 外の相手の組（ポートの実装、知らせる先のつなぎ、起動の知らせ、知らせ終えるまで待つ。下の「仮の相手」） |
 | `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる）。画面で知らせた空のプレートの不足（`PlateShortageNoticed`）は、購読者 `EmptyPlatesShortToPartners` が `IExternalPartners.NoticeEmptyPlatesShortAsync` で伝え、仮のステーションが人の代わりに空のプレートを足す（上位へは送らない。2026-12-17） |
 | `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |
@@ -418,7 +427,7 @@ classDiagram
 - 装置とローダーの知らせは、今までどおりワークの記録へ渡します。ローダーの「入庫した」だけ、渡したあとで、セルとしての窓口に伝えます（`EquipmentSignalsTo` が返す包み `WorkEntriesToldToCell`。窓口が、覚えた指定を当て、上位へ報告する）。
 - 画面の操作は、インテグレーテッドの今までどおり受けます（`HostRoleOnScreen` が真。ワークの中身も画面へ送る：`WorkContents` は `System`）。入庫の指定だけ、セルとしての窓口を通します（`DesignateOnScreenAsync` → `HostCellLinkService.DesignateOnScreenAsync`。入庫の指定をするもとと、上位との通信の様子で、受けるか断るかが決まる）。
 - 画面の運転の停止は、もう停止だったときも、セルとしての窓口に伝えます（`NoticeOperationStoppedAsync(wasRunning)` → `NoticeStoppedOnScreenAsync`。人が止めたものとして覚える）。
-- 仮の上位（`Simulator:UseHost`）を使うときは、`AttachSimulatedHost` が、仮の上位にセルとしての窓口と後始末をつなぎます（`HostSimulator.AttachCell`）。
+- 仮の上位（`Simulator:UseHost`）を使うときは、`WorkHostLinkPart.Attach` が、仮の上位にセルとしての窓口と後始末をつなぎます（`HostSimulator.AttachCell`）。
 
 ## HTTP の窓口
 
@@ -706,7 +715,7 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `FlowHubSystemWorkConnectedTests.cs` | ワークのコネクテッドの組み立て（装置とローダーの知らせを上位との連携が受けて覚える、搬送先の装置が受け入れできない頼みと加工が終わっていない頼みを待たせて、仮の装置の知らせが来たら運ぶ、報告が順に仮の上位へ届く、画面へ送る `workWatch` の中身、消耗品のコネクテッドは起動を止める） |
 | `FlowHubSystemWorkPrepositionTests.cs` | ワークのコネクテッドの先回りの組み立て（配車と交通整理は本物、上位と装置は仮。実績が 3回たまると、4回めの加工の終わる見込みの前に配車が AGV を寄せ、上位の頼みが来たらその AGV で運ぶ。見込みを決まった時間過ぎたらやめる。実績が足りない装置は寄せない。寄せた AGV に、ほかの搬送を割り当てる） |
 | `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
-| `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
+| `AfterWorkFailuresTests.cs`・`BackgroundWorkTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、裏で動く処理へのつなぎ、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 
 - 時刻を進めるテストは、公式の `FakeTimeProvider`を使います。
 - 操作のあとにイベントが届いたことを確かめるときは、`FlowHubSystemTestBase.SettleAsync(system)` を使います（後始末をして、イベントのバスが `IsIdle` になるまで待つ）。`AfterWorkAsync` だけでは、裏の処理が届けている途中なら、届け終える前に戻ります（2026-12-20）。
