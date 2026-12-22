@@ -487,9 +487,6 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     /// マニュアルとロックへは、待機中か緊急停止中のときだけで、行き先と残りの経路を捨てる。
     /// 切り離しへは、ロック中のときだけで、予約を外す。切り離しからは、位置を指定してもらい、位置リセットの完了の通知を受けたら切り替わる。
     /// </remarks>
-    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
-        ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
-
     public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {

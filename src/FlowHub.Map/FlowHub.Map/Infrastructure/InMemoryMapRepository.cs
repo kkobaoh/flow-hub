@@ -66,12 +66,4 @@ internal sealed class InMemoryMapRepository : IMapRepository
             _draft = state;
         }
     }
-
-    public Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            return Task.FromResult<IReadOnlyList<int>>([.. _versions.Keys]);
-        }
-    }
 }

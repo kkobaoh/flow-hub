@@ -151,7 +151,11 @@ public sealed class MapDatabaseTests : SqliteMapTests
 
         var reopened = await OpenAsync();
 
-        Assert.Equal([1, 2], await reopened.GetPublishedVersionsAsync(Token));
+        await using (var context = NewContext())
+        {
+            Assert.Equal([1, 2], await context.Versions.Select(v => v.Version).Order().ToListAsync(Token)); // 前の版も残す
+        }
+
         Assert.Equal(TwoPanels().Connections, ((PublishedMap)reopened.Current).Snapshot.Connections);
     }
 

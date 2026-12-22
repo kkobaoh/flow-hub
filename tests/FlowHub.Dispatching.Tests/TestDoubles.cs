@@ -131,9 +131,6 @@ internal sealed class FakeTraffic : ITrafficService
         return Task.CompletedTask;
     }
 
-    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
-        ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
-
     public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
     {
         checkPermission(Agvs[id].Control);

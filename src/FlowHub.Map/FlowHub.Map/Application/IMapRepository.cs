@@ -22,9 +22,6 @@ internal interface IMapRepository
 
     /// <summary>下書きを、番号を付けて書く（<see cref="MapDraftState.Saved"/> が null なら、中身を消して番号だけ残す）。</summary>
     void WriteDraft(MapDraftState state);
-
-    /// <summary>残してある版の番号（小さい順）。</summary>
-    Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>起動したときに読んだもの。</summary>

@@ -69,9 +69,6 @@ public interface ITrafficService
     /// <exception cref="InvalidOperationException">切り替えの条件を満たさないとき。</exception>
     /// <exception cref="ArgumentException">切り離しから切り替えるのに、位置を指定していないとき。</exception>
     Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken);
-
-    /// <summary>コントロールステータスを切り替える（今のステータスによる確かめはしない）。</summary>
-    Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken);
 }
 
 /// <summary>パネルまでの移動コスト（所要時間）の見積もり。</summary>

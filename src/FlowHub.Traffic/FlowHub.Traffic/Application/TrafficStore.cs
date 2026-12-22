@@ -47,18 +47,6 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
 {
     public Task<bool> IsEmptyAsync(CancellationToken cancellationToken) => repository.IsEmptyAsync(cancellationToken);
 
-    public Task AddAgvTypeAsync(string id, AgvMotion motion, CancellationToken cancellationToken) =>
-        AddAgvTypeAsync(id, motion, canTravelSpecialTransfer: false, cancellationToken);
-
-    public async Task AddAgvTypeAsync(string id, AgvMotion motion, bool canTravelSpecialTransfer, CancellationToken cancellationToken)
-    {
-        var result = await AddAgvTypeAsync(new AgvTypeSettings(id, id, motion, canTravelSpecialTransfer), cancellationToken).ConfigureAwait(false);
-        if (result != AgvTypeSaveResult.Saved)
-        {
-            throw new InvalidOperationException($"AGV の種類 {id} を登録できません（{result}）。");
-        }
-    }
-
     public async Task<AgvTypeSaveResult> AddAgvTypeAsync(AgvTypeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
