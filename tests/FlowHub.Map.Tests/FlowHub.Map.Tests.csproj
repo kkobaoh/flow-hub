@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <UseSharedRandomMaps>true</UseSharedRandomMaps>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
   </ItemGroup>
