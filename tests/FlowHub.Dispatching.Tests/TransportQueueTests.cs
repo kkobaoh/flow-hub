@@ -276,9 +276,9 @@ public class TransportQueueTests
         var queue = new TransportQueue();
         var rank2 = queue.Add(Request("C-1", 10, TransportPriority.Rank(2)), BaseTime);
         var unrankedFar = queue.Add(Request("C-2", 10), BaseTime);
-        var unrankedNear = queue.Add(Request("C-3", 10), BaseTime);
+        var unrankedNear = queue.Add(From("S3", "C-3", 10), BaseTime); // 搬送元ごとの上限にかからないように、別の搬送元
         queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002"), IdleAgv("AG0003")], AnyCost);
-        var urgent = queue.Add(Request("C-4", 10, TransportPriority.Rank(1)), BaseTime);
+        var urgent = queue.Add(From("S4", "C-4", 10, TransportPriority.Rank(1)), BaseTime);
         TimeSpan? Cost(AgvCandidate agv, PanelId source) => agv.Id == unrankedNear.AssignedAgv ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(10);
 
         var assigned = Assert.Single(queue.AssignWaiting(
@@ -297,6 +297,90 @@ public class TransportQueueTests
 
         Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Reassignable = false }], AnyCost, active: ActiveOf(running)));
         Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Carrier = new CarrierTypeId("Y") }], AnyCost, active: ActiveOf(running)));
+    }
+
+    private static TransportRequest From(string source, string cargo, int neededInMinutes, TransportPriority? priority = null) =>
+        Request(cargo, neededInMinutes, priority) with { Source = new TransferPoint(new PanelId(source), $"station-{source}") };
+
+    [Fact]
+    public void 同じ搬送元へ同時に向かわせるのは2台までで残りは待たせ空いたAGVはほかの搬送元へ回す()
+    {
+        var queue = new TransportQueue();
+        var first = queue.Add(Request("C-1", 10), BaseTime);
+        var second = queue.Add(Request("C-2", 20), BaseTime);
+        var third = queue.Add(Request("C-3", 30), BaseTime);
+        var elsewhere = queue.Add(From("S2", "C-4", 40), BaseTime);
+
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002"), IdleAgv("AG0003"), IdleAgv("AG0004")], AnyCost);
+
+        Assert.Equal([first.Id, second.Id, elsewhere.Id], assigned.Select(a => a.Transport.Id));
+        Assert.Equal([third], queue.Waiting);
+        Assert.True(queue.IsCrowded(third));
+        Assert.Empty(queue.AssignWaiting([IdleAgv("AG0004")], AnyCost)); // 前に割り当てたものも数える
+    }
+
+    [Fact]
+    public void 搬送元で積み終えたら次の搬送を割り当てる()
+    {
+        var queue = new TransportQueue();
+        var first = queue.Add(Request("C-1", 10), BaseTime);
+        queue.Add(Request("C-2", 20), BaseTime);
+        var third = queue.Add(Request("C-3", 30), BaseTime);
+        queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002")], AnyCost);
+
+        first.OnArrived(new PanelId("S"));
+        first.OnCarrierLowered();
+        first.OnTransferCompleted();
+        Assert.True(queue.IsCrowded(third)); // キャリアを上げ終えるまでは、まだ搬送元にいる
+        first.OnCarrierRaised();
+
+        Assert.False(queue.IsCrowded(third));
+        Assert.Equal([third.Id], queue.AssignWaiting([IdleAgv("AG0003")], AnyCost).Select(a => a.Transport.Id));
+    }
+
+    [Fact]
+    public void 同じ搬送先へ同時に運ぶのは4台までで降ろし終えたら次を割り当てる()
+    {
+        var queue = new TransportQueue();
+        var transports = Enumerable.Range(1, 5).Select(n => queue.Add(From($"S{n}", $"C-{n}", n), BaseTime)).ToArray(); // 搬送先は、どれも D
+        var elsewhere = queue.Add(From("S6", "C-6", 6) with { Destination = new TransferPoint(new PanelId("D2"), "device-2") }, BaseTime);
+        var agvs = Enumerable.Range(1, 6).Select(n => IdleAgv($"AG000{n}")).ToArray();
+
+        var assigned = queue.AssignWaiting(agvs, AnyCost);
+
+        Assert.Equal([.. transports[..4].Select(t => t.Id), elsewhere.Id], assigned.Select(a => a.Transport.Id));
+        Assert.True(queue.IsCrowded(transports[4]));
+
+        var first = transports[0];
+        first.OnArrived(new PanelId("S1"));
+        first.OnCarrierLowered();
+        first.OnTransferCompleted();
+        first.OnCarrierRaised();
+        first.OnArrived(new PanelId("D"));
+        first.OnCarrierLowered();
+        first.OnTransferCompleted();
+        Assert.True(queue.IsCrowded(transports[4])); // キャリアを上げ終えるまでは、まだ搬送先にいる
+        first.OnCarrierRaised();
+
+        Assert.Equal([transports[4].Id], queue.AssignWaiting([IdleAgv("AG0006")], AnyCost).Select(a => a.Transport.Id));
+    }
+
+    [Fact]
+    public void 搬送元が上限なら急ぎの搬送は同じ搬送元へ向かっているAGVだけを付け替える()
+    {
+        var queue = new TransportQueue();
+        var near = queue.Add(Request("C-1", 10), BaseTime);
+        var alsoNear = queue.Add(Request("C-2", 10), BaseTime);
+        var elsewhere = queue.Add(From("S2", "C-3", 10), BaseTime);
+        queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002"), IdleAgv("AG0003")], AnyCost);
+        var urgent = queue.Add(Request("C-4", 10, TransportPriority.Rank(1)), BaseTime);
+        TimeSpan? Cost(AgvCandidate agv, PanelId source) => TimeSpan.FromSeconds(agv.Id == elsewhere.AssignedAgv ? 1 : 10); // 別の搬送元の AGV のほうが近い
+        var active = ActiveOf(near, alsoNear, elsewhere);
+
+        var assigned = Assert.Single(queue.AssignWaiting([IdleAgv("AG0004"), .. active.Keys.Select(agv => BusyAgv(agv.Value))], Cost, active: active));
+
+        Assert.Equal((urgent.Id, near.Id), (assigned.Transport.Id, assigned.Released?.Id)); // 待機中の AG0004 も、向かわせると上限を超えるので使わない
+        Assert.True(queue.IsCrowded(near));
     }
 
     [Fact]

@@ -170,13 +170,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// 搬送の一覧（待ち行列にあるものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す（画面に出すため）。
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
-    public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting));
+    public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting, transport => _queue.IsCrowded(transport)));
 
     /// <inheritdoc />
     public bool HasTransportWith(string endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        return Run(() => DispatchingListings.AnyWith(DispatchingListings.Transports(_agvs, _queue.Waiting), endpoint));
+        return Run(() => DispatchingListings.AnyWith(DispatchingListings.Transports(_agvs, _queue.Waiting, transport => _queue.IsCrowded(transport)), endpoint));
     }
 
     /// <summary>

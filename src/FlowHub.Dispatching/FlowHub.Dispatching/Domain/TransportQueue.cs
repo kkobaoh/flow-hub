@@ -23,6 +23,14 @@ internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAc
 /// <param name="nextId">次に付ける搬送の番号（再起動のあとも続きから数えるため、保存しておいた番号を渡す）。</param>
 internal sealed class TransportQueue(long nextId = 1)
 {
+    /// <summary>同じ搬送元の受け渡しパネルへ、同時に向かわせる（受け渡し中を含む）AGV の台数の上限。受け渡し中の1台と、次の1台。</summary>
+    public const int MaxAgvsPerSource = 2;
+
+    /// <summary>
+    /// 同じ搬送先の受け渡しパネルへ、同時に運ぶ AGV の台数の上限。積みに行くあいだも数えるので、搬送元の上限より多くする。
+    /// </summary>
+    public const int MaxAgvsPerDestination = 4;
+
     private readonly Dictionary<TransportId, Transport> _transports = [];
     private long _nextId = nextId >= 1 ? nextId : throw new ArgumentOutOfRangeException(nameof(nextId), nextId, "搬送の番号は 1 以上です。");
 
@@ -59,6 +67,34 @@ internal sealed class TransportQueue(long nextId = 1)
         _transports.Add(transport.Id, transport);
         return transport;
     }
+
+    /// <summary>
+    /// その搬送の搬送元か搬送先の受け渡しパネルへ、もう上限（<see cref="MaxAgvsPerSource"/>、<see cref="MaxAgvsPerDestination"/>）まで AGV が向かっているか。
+    /// 受け渡しパネルには1台ずつしか入れないので、それより多く向かわせても、待つ AGV がほかのパネルを塞ぐだけになるため
+    /// （docs/domain/dispatching.md「AGV の割り当て」）。AGV 自身が搬送元の搬送は、もう積んでいるので待たせない。
+    /// </summary>
+    /// <param name="released">この搬送を外したとしたら（急ぎの搬送への付け替え）。省略したら、今のまま。</param>
+    public bool IsCrowded(Transport transport, Transport? released = null)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        if (transport.Request.FromAgv is not null)
+        {
+            return false;
+        }
+
+        var assigned = _transports.Values.Where(t => t != released).ToArray();
+        return assigned.Count(t => IsBoundForSource(t.Stage) && t.Request.Source.Panel == transport.Request.Source.Panel) >= MaxAgvsPerSource
+            || assigned.Count(t => IsBoundForDestination(t.Stage) && t.Request.Destination.Panel == transport.Request.Destination.Panel) >= MaxAgvsPerDestination;
+    }
+
+    /// <summary>搬送元へ向かっているか、搬送元で受け渡し中（積み終えてキャリアを上げるまで）。</summary>
+    private static bool IsBoundForSource(TransportStage stage) =>
+        stage is TransportStage.MovingToSource or TransportStage.LoweringAtSource or TransportStage.TransferringAtSource or TransportStage.RaisingAtSource;
+
+    /// <summary>これから搬送先へ行くか、搬送先で受け渡し中（割り当ててから、降ろし終えてキャリアを上げるまで）。</summary>
+    private static bool IsBoundForDestination(TransportStage stage) =>
+        IsBoundForSource(stage)
+        || stage is TransportStage.MovingToDestination or TransportStage.LoweringAtDestination or TransportStage.TransferringAtDestination or TransportStage.RaisingAtDestination;
 
     /// <summary>
     /// 割り当て待ちの搬送に、並べた順に AGV を割り当てる。1台の AGV には1つの搬送だけを割り当てる。
@@ -98,10 +134,12 @@ internal sealed class TransportQueue(long nextId = 1)
             var source = transport.Request.Source.Panel;
             var special = isSpecialTransfer is not null && (isSpecialTransfer(source) || isSpecialTransfer(transport.Request.Destination.Panel));
             var request = new AssignmentRequest(source, transport.Request.Carrier, special);
-            if (AgvAssigner.Choose(request, available, candidate => costOf(candidate, source)) is not { } agv)
+            if (IsCrowded(transport) || AgvAssigner.Choose(request, available, candidate => costOf(candidate, source)) is not { } agv)
             {
                 // 待機中の AGV で割り当てられなければ、まだ積んでいない AGV を付け替えられるか確かめる
-                if (UrgentReassignment.Choose(transport.Request.Priority, request, busy, candidate => costOf(candidate, source)) is { } chosen)
+                // （受け渡しパネルが混んでいるなら、外せば上限に収まる搬送の AGV だけ）
+                var releasable = busy.Where(pair => !IsCrowded(transport, released: pair.Transport));
+                if (UrgentReassignment.Choose(transport.Request.Priority, request, releasable, candidate => costOf(candidate, source)) is { } chosen)
                 {
                     chosen.Transport.Release();
                     busy.Remove(chosen);

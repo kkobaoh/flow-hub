@@ -138,6 +138,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             Work = work,
             Container = container,
             HostRequested = HostRequestedTransports.Includes(listing.Requester),
+            PanelCrowded = listing.Progress is WaitingForAgv { PanelCrowded: true },
         };
     }
 
@@ -149,6 +150,9 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
     /// </summary>
     public bool HostRequested { get; init; }
+
+    /// <summary>搬送元か搬送先の受け渡しパネルが混んでいるので、AGV を割り当てずに待たせているか（docs/domain/dispatching.md「AGV の割り当て」）。</summary>
+    public bool PanelCrowded { get; init; }
 
     /// <summary>ワークの搬送なら、運んでいるワーク。ワークの搬送でなければ null。</summary>
     public TransportWorkView? Work { get; init; }
@@ -176,7 +180,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Equals(Refusal, other.Refusal)
         && Work == other.Work
         && Container == other.Container
-        && HostRequested == other.HostRequested;
+        && HostRequested == other.HostRequested
+        && PanelCrowded == other.PanelCrowded;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, AgvSerialNumber, Paused);
 

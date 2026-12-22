@@ -218,6 +218,7 @@ classDiagram
         Cancel(番号)
         CancelUnheld(まだ積んでいるか) もう積んでいない AGV からの搬送を取りやめる
         AssignWaiting(候補) 割り当てと付け替え
+        IsCrowded(搬送) 搬送元か搬送先へ上限まで向かっているか
     }
     class Assignment {
         Transport 割り当てた搬送
@@ -356,6 +357,7 @@ classDiagram
 |---|---|
 | 搬送の状態遷移と、次に頼むこと | `Transport`（`TransportAction` の一覧を返す） |
 | 待ち行列の順と、割り当て | `TransportQueue.AssignWaiting`、`AgvAssigner.Choose` |
+| 同じ受け渡しパネルへ同時に向かわせる台数の上限 | `TransportQueue.IsCrowded`（`MaxAgvsPerSource`、`MaxAgvsPerDestination`。2026-12-22） |
 | 段階ごとの性質（画面に出す段階、移動・キャリアの上げ下げ・受け渡しの段階か） | `TransportStages`（段階を足すときに直す表。2026-12-21） |
 | 積み荷の位置と中断の種類 | `Transport` の `CargoPosition`（搬送元・AGV の上・搬送先）と `Interruption`（中断した段階と、やり直せるか・受け渡しの途中か）。bool の組み合わせから直した（2026-12-21） |
 | 急ぎの搬送への付け替え | `UrgentReassignment.Choose`、`Transport.CanBeReleased`、`AgvCandidate.CanBeReassignedTo` |
