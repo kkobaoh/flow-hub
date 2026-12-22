@@ -86,6 +86,7 @@ internal sealed partial class StationReportMismatchedNotifier(ILogger<StationRep
         {
             StationReportKind.Read => "ID の読み取り",
             StationReportKind.Shipped => "出庫",
+            StationReportKind.Discarded => "廃棄品の排出",
             _ => throw new InvalidOperationException($"想定していないステーションの知らせの種類です：{integrationEvent.Report}"),
         };
         var ids = string.Join("、", integrationEvent.Mismatched);

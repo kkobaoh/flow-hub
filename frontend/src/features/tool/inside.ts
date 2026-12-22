@@ -148,6 +148,7 @@ const checkReasonText: Record<CheckReason, string> = {
   foundAfterLost: '所在不明だったものが、ステーションで見つかりました。',
   idMismatch: '装置で ID が食い違ったので、回収しました。',
   unhandledKind: 'このステーションが扱えない種類の消耗品が入りました。',
+  returnedAfterDiscard: '廃棄したはずの ID が、また入ってきました。',
 };
 
 function itemStateOf(state: StationItemStatus): StationItemState {

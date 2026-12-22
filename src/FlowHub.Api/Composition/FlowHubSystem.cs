@@ -287,7 +287,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, transferDesk, partners.Stations, partners.Upstream, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
+        var consumables = new ConsumablesService(dispatching, transferDesk, partners.Stations, partners.Upstream, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry, consumablesStore)
         {
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Consumables.Infrastructure.Migrations
 {
     [DbContext(typeof(ConsumablesDbContext))]
-    [Migration("20261219025519_InitialConsumables")]
+    [Migration("20261222133756_InitialConsumables")]
     partial class InitialConsumables
     {
         /// <inheritdoc />
@@ -223,6 +223,40 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasKey("DeviceSerialNumber", "StockerNumber");
 
                     b.ToTable("device_stockers", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DiscardedConsumableRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("AtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("StationSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtcTicks");
+
+                    b.ToTable("discarded_consumables", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>

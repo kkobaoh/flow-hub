@@ -34,6 +34,7 @@ function setup(overrides: Partial<ConsumablesPageProps> = {}) {
     onEdit: vi.fn<ConsumablesPageProps['onEdit']>().mockResolvedValue(null),
     onDelete: vi.fn<ConsumablesPageProps['onDelete']>().mockResolvedValue(null),
     onLoadHistory: vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue({ entries: [], hasMore: false }),
+    onLoadDiscarded: vi.fn<ConsumablesPageProps['onLoadDiscarded']>().mockResolvedValue('notFound'),
   };
   const view = render(
     <ConsumablesPage
@@ -365,5 +366,47 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     const failed = setup({ selected: base.id, onLoadHistory: vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue('failed') });
     await flush();
     expect(failed.container.querySelector('[role="alert"]')?.textContent).toContain('これまでの動きを読めませんでした');
+  });
+});
+
+describe('廃棄した消耗品', () => {
+  const discarded = { id: 'T-0999', variety: '[品種A]', condition: 'used' as const, station: 'ST0001', at: new Date(2026, 11, 22, 9, 5) };
+  const found = () => vi.fn<ConsumablesPageProps['onLoadDiscarded']>().mockResolvedValue(discarded);
+  const settle = () =>
+    act(async () => {
+      await Promise.resolve();
+    });
+
+  it('ID を全部入れて探すと、廃棄した日時とステーションと、これまでの動きを出す', async () => {
+    const onLoadDiscarded = found();
+    const { container, onLoadHistory, onOpen } = setup({ onLoadDiscarded });
+    search(container, ' T-0999 ');
+    await settle();
+
+    expect(onLoadDiscarded).toHaveBeenCalledWith('T-0999');
+    const record = container.querySelector('[aria-labelledby="discarded-title"]')!;
+    expect(record.textContent).toContain('T-0999[品種A]・中古品廃棄した');
+    expect(record.textContent).toContain('2026/12/22 09:05 に、ステーション ST0001 が廃棄品として排出しました。');
+    expect(onLoadHistory).toHaveBeenCalledWith('T-0999', 0);
+    expect(container.textContent).not.toContain('合う消耗品はありません');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('URL で開いた ID が今の記録になければ、廃棄した記録を探す', async () => {
+    const { container } = setup({ selected: 'T-0999', onLoadDiscarded: found() });
+    expect(container.textContent).toContain('T-0999 は、記録にありません。');
+    await settle();
+    expect(container.querySelector('[aria-labelledby="discarded-title"]')).not.toBeNull();
+  });
+
+  it('今の記録にある ID では探さず、読めなければそのことを出す', async () => {
+    const onLoadDiscarded = vi.fn<ConsumablesPageProps['onLoadDiscarded']>().mockResolvedValue('failed');
+    const { container } = setup({ selected: null, onLoadDiscarded });
+    search(container, 'T-0101');
+    expect(onLoadDiscarded).not.toHaveBeenCalled();
+    search(container, 'Z');
+    await settle();
+    expect(container.textContent).toContain('「Z」に合う消耗品はありません。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('廃棄した記録があるかを、読めませんでした。');
   });
 });

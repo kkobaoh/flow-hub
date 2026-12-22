@@ -222,6 +222,40 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("device_stockers", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DiscardedConsumableRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("AtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("StationSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtcTicks");
+
+                    b.ToTable("discarded_consumables", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>
                 {
                     b.Property<string>("StationSerialNumber")

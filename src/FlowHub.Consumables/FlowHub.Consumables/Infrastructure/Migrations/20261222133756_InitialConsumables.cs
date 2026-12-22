@@ -92,6 +92,23 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "discarded_consumables",
+                schema: "consumables",
+                columns: table => new
+                {
+                    Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    VarietyId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    Kind = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    Condition = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    StationSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    AtUtcTicks = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_discarded_consumables", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "outstanding_replenishments",
                 schema: "consumables",
                 columns: table => new
@@ -591,6 +608,12 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 columns: ConsumableIdAndId);
 
             migrationBuilder.CreateIndex(
+                name: "IX_discarded_consumables_AtUtcTicks",
+                schema: "consumables",
+                table: "discarded_consumables",
+                column: "AtUtcTicks");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_empty_plates_PlateTypeId",
                 schema: "consumables",
                 table: "empty_plates",
@@ -666,6 +689,10 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "device_stockers",
+                schema: "consumables");
+
+            migrationBuilder.DropTable(
+                name: "discarded_consumables",
                 schema: "consumables");
 
             migrationBuilder.DropTable(

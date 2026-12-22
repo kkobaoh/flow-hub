@@ -78,12 +78,17 @@ internal static class HistoryCodec
     private static PlacePayload PlaceOf(HistoryPlace place) => place switch
     {
         OutsideSystem => new PlacePayload { Kind = "outside" },
+        DiscardedFrom discarded => new PlacePayload { Kind = "discarded", Station = discarded.Station.Value },
         InSystem inSystem => LocationOf(inSystem.Location),
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない所在です。"),
     };
 
-    private static HistoryPlace PlaceFrom(PlacePayload? place) =>
-        Required(place).Kind == "outside" ? new OutsideSystem() : new InSystem(LocationFrom(place));
+    private static HistoryPlace PlaceFrom(PlacePayload? place) => Required(place).Kind switch
+    {
+        "outside" => new OutsideSystem(),
+        "discarded" => new DiscardedFrom(new StationSerialNumber(Required(Required(place).Station))),
+        _ => new InSystem(LocationFrom(place)),
+    };
 
     private static PlacePayload LocationOf(ConsumableLocation location) => location switch
     {

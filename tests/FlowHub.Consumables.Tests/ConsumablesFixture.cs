@@ -27,7 +27,8 @@ internal static class ConsumablesFixture
         IConsumablesPersistence? persistence = null,
         IConsumableHistoryStore? history = null,
         IDeviceRegistry? deviceRegistry = null,
-        IStationRegistry? stationRegistry = null) =>
+        IStationRegistry? stationRegistry = null,
+        IDiscardedConsumableStore? discarded = null) =>
         new(
             dispatching ?? new NoDispatching(),
             transfers ?? new RecordingTransferDesk(),
@@ -38,5 +39,6 @@ internal static class ConsumablesFixture
             persistence,
             history,
             deviceRegistry,
-            stationRegistry);
+            stationRegistry,
+            discarded);
 }

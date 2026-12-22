@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
@@ -81,10 +82,11 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
         IConsumablesPersistence? persistence = null,
         IConsumableHistoryStore? history = null,
         IDeviceRegistry? deviceRegistry = null,
-        IStationRegistry? stationRegistry = null)
+        IStationRegistry? stationRegistry = null,
+        IDiscardedConsumableStore? discarded = null)
     {
         _outbound = new ConsumablesOutbound(publisher, timeProvider);
-        _state = new ConsumablesState(timeProvider, persistence, history ?? NoConsumableHistory.Instance, _outbound);
+        _state = new ConsumablesState(timeProvider, persistence, history ?? NoConsumableHistory.Instance, discarded ?? NoDiscardedConsumables.Instance, _outbound);
         _stationDesk = new StationDesk(_state, _outbound, stations, transfers);
         _planning = new PlanningDesk(_state, _outbound, upstream);
         _plates = new PlateLogistics(_state, _outbound, _stationDesk, _planning, transfers);
@@ -321,7 +323,7 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     public ConsumableView GetConsumable(ConsumableId id) => _planning.GetConsumable(id);
 
     /// <inheritdoc cref="PlanningDesk.TryGetConsumable"/>
-    public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view) => _planning.TryGetConsumable(id, out view);
+    public bool TryGetConsumable(ConsumableId id, [NotNullWhen(true)] out ConsumableView? view) => _planning.TryGetConsumable(id, out view);
 
     ConsumableLocation IConsumablesStock.LocationOf(ConsumableId id) => _planning.LocationOf(id);
 
@@ -460,6 +462,10 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     public Task<NotificationReport> ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
         _stationDesk.ReportShippedFromStationAsync(station, id, cancellationToken);
 
+    /// <inheritdoc cref="StationDesk.ReportDiscardedFromStationAsync"/>
+    public Task<NotificationReport> ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
+        _stationDesk.ReportDiscardedFromStationAsync(station, id, cancellationToken);
+
     /// <inheritdoc cref="StationDesk.PickAtStationAsync"/>
     public Task<StationPickResult> PickAtStationAsync(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken) =>
         _stationDesk.PickAtStationAsync(station, device, order, cancellationToken);
@@ -512,13 +518,13 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
         _plates.NotifyPlateShortageAsync(need, lack, outbox, cancellationToken);
 
     /// <inheritdoc cref="PlateLogistics.TryGetPlacedPlate"/>
-    public bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType) =>
+    public bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [NotNullWhen(true)] out PlateTypeId? plateType) =>
         _plates.TryGetPlacedPlate(device, place, out plateType);
 
     /// <inheritdoc cref="PlateLogistics.PlateRequest"/>
     public PlateRequestRecord? PlateRequest(PlateRequestId request) => _plates.PlateRequest(request);
 
-    bool IPlateTransports.TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
+    bool IPlateTransports.TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record) =>
         _plates.TryGetPlateRequest(request, out record);
 
     /// <inheritdoc cref="PlateLogistics.PlatesToDeliver"/>
@@ -527,7 +533,7 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     /// <inheritdoc cref="PlateLogistics.StalePlateDeliveries"/>
     public IReadOnlyList<PlateRequestRecord> StalePlateDeliveries() => _plates.StalePlateDeliveries();
 
-    bool IPlateTransports.TryGetPlateLoadedBy(TransportId loadedBy, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
+    bool IPlateTransports.TryGetPlateLoadedBy(TransportId loadedBy, [NotNullWhen(true)] out PlateRequestRecord? record) =>
         _plates.TryGetPlateLoadedBy(loadedBy, out record);
 
     /// <inheritdoc cref="PlateLogistics.PlateDestinationsFor"/>
@@ -619,6 +625,9 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
 
     /// <inheritdoc cref="StatusReader.ReadHistory"/>
     public ConsumableHistoryPage ReadHistory(ConsumableId id, int skip, int take) => _status.ReadHistory(id, skip, take);
+
+    /// <inheritdoc cref="StatusReader.TryFindDiscarded"/>
+    public bool TryFindDiscarded(ConsumableId id, [NotNullWhen(true)] out DiscardedConsumable? discarded) => _status.TryFindDiscarded(id, out discarded);
 
     /// <inheritdoc cref="StatusReader.PurgeHistory"/>
     public void PurgeHistory(TimeSpan retention) => _status.PurgeHistory(retention);

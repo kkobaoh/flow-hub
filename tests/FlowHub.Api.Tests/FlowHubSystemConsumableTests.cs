@@ -353,4 +353,31 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(new Uri("/consumables/T-1/history?skip=-1", UriKind.Relative), Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token)).StatusCode);
     }
+
+    [Fact]
+    public async Task ステーションが排出した廃棄品は在庫から消え廃棄した記録とこれまでの動きを同じIDで読める()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "used", "location": { "kind": "station", "stationSerialNumber": "ST0001" } }"""));
+        var path = new Uri("/consumables/T-1/discarded", UriKind.Relative);
+        Assert.Equal("""{"result":"notFound"}""", await client.GetStringAsync(path, Token));
+
+        await system.Consumables.ReportDiscardedFromStationAsync(new StationSerialNumber("ST0001"), new ConsumableId("T-1"), Token);
+
+        Assert.Empty(system.Consumables.ReadConsumables());
+        using var discarded = JsonDocument.Parse(await client.GetStringAsync(path, Token));
+        var record = discarded.RootElement;
+        Assert.Equal(("found", "T-1", "DR-5", "used", "ST0001"), (Text("result"), Text("id"), Text("variety"), Text("condition"), Text("station")));
+        string? Text(string name) => record.GetProperty(name).GetString();
+        using var history = JsonDocument.Parse(await client.GetStringAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token));
+        var to = history.RootElement.GetProperty("entries")[0].GetProperty("to");
+        Assert.Equal(("discarded", "ST0001"), (to.GetProperty("kind").GetString(), to.GetProperty("stationSerialNumber").GetString()));
+
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(path, Token)).StatusCode);
+    }
 }

@@ -97,6 +97,7 @@ public sealed class ConsumablesStoreTests : IDisposable
             new Moved(new OutsideSystem(), new InSystem(new AtStation(Station))),
             new Moved(new InSystem(new OnAgv(new TransportId(7))), new InSystem(new AtTransferUnit(Device, SlotHint.At(new SlotRef(1, 2))))),
             new Moved(new InSystem(new InStocker(Device, new SlotRef(2, 1))), new InSystem(new InProcessing(Device, ProcessingHome.Unknown))),
+            new Moved(new InSystem(new AtStation(Station)), new DiscardedFrom(Station)),
             new Moved(new InSystem(new LostInSlot(Device, new SlotRef(1, 1))), new InSystem(new LostLocation())),
             new ConditionChanged(ConsumableCondition.New, ConsumableCondition.Used),
             new SlotPlanned(Device, new SlotRef(1, 2)),
@@ -118,6 +119,33 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal([.. changes.Reverse()], page.Entries.Select(e => e.Change));
         Assert.All(page.Entries, e => Assert.Equal((c1, at), (e.Consumable, e.At)));
         Assert.False(page.HasMore);
+    }
+
+    [Fact]
+    public async Task 廃棄した記録は開き直しても読め置き換えと消すことと期間で消すことができる()
+    {
+        var at = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+        var known = new DiscardedConsumable(new ConsumableId("C-1"), ConsumableVariety.Of(VarietyA), StoredKind.Of(ConsumableKind.GrinderWheel), ConsumableCondition.Used, Station, at);
+        var unknown = new DiscardedConsumable(new ConsumableId("C-2"), ConsumableVariety.Unknown, StoredKind.Unknown, ConsumableCondition.New, Station, at.AddDays(-1));
+        var store = await OpenAsync();
+        store.SaveDiscarded(known with { At = at.AddDays(-2) });
+        store.SaveDiscarded(known); // 同じ ID は置き換える
+        store.SaveDiscarded(unknown);
+
+        var reopened = await OpenAsync();
+        Assert.True(reopened.TryFindDiscarded(known.Id, out var first));
+        Assert.Equal(known, first);
+        Assert.True(reopened.TryFindDiscarded(unknown.Id, out var second));
+        Assert.Equal(unknown, second);
+        Assert.Empty((await reopened.LoadAsync(Token)).Consumables); // 在庫の記録としては戻さない
+
+        reopened.DeleteDiscardedOlderThan(at); // ちょうどの日時は残す
+        Assert.True(reopened.TryFindDiscarded(known.Id, out _));
+        Assert.False(reopened.TryFindDiscarded(unknown.Id, out _));
+
+        reopened.DeleteDiscarded(known.Id);
+        reopened.DeleteDiscarded(known.Id); // なければ何もしない
+        Assert.False(reopened.TryFindDiscarded(known.Id, out _));
     }
 
     [Fact]

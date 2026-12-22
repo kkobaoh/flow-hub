@@ -17,12 +17,13 @@ internal static class HistoryChanges
     /// </summary>
     /// <param name="before">変わる前。システムの外から入ったなら null。</param>
     /// <param name="after">変わったあと。システムの外に出たなら null。</param>
-    public static IReadOnlyList<HistoryChange> Between(ConsumableState? before, ConsumableState? after)
+    /// <param name="exit">システムの外に出たときの行き先（省けば、システムの外。廃棄したなら <see cref="DiscardedFrom"/>）。</param>
+    public static IReadOnlyList<HistoryChange> Between(ConsumableState? before, ConsumableState? after, HistoryPlace? exit = null)
     {
         var changes = new List<HistoryChange>();
         if (!SamePlace(before?.Location, after?.Location))
         {
-            changes.Add(new Moved(Place(before?.Location), Place(after?.Location)));
+            changes.Add(new Moved(Place(before?.Location), after is null && exit is not null ? exit : Place(after?.Location)));
         }
 
         if (before is not null && after is not null && before.Condition != after.Condition)

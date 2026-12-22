@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
@@ -207,6 +208,67 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var context = lease.Context;
         context.History.Where(h => h.AtUtcTicks < cutoff.UtcTicks).ExecuteDelete();
     }
+
+    // ---- 「廃棄した」記録 ----
+
+    public void SaveDiscarded(DiscardedConsumable discarded)
+    {
+        ArgumentNullException.ThrowIfNull(discarded);
+        using var lease = Lease();
+        var context = lease.Context;
+        var row = context.DiscardedConsumables.Find(discarded.Id.Value);
+        if (row is null)
+        {
+            row = new DiscardedConsumableRow { Id = discarded.Id.Value };
+            context.DiscardedConsumables.Add(row);
+        }
+
+        row.VarietyId = discarded.Variety is KnownVariety variety ? variety.Variety.Value : null;
+        row.Kind = discarded.Kind is KnownStoredKind kind ? kind.Kind.Id : null;
+        row.Condition = discarded.Condition.ToString();
+        row.StationSerialNumber = discarded.Station.Value;
+        row.AtUtcTicks = discarded.At.UtcTicks;
+        context.SaveChanges();
+    }
+
+    public void DeleteDiscarded(ConsumableId id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        using var lease = Lease();
+        var context = lease.Context;
+        if (context.DiscardedConsumables.Find(id.Value) is { } row)
+        {
+            context.DiscardedConsumables.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public bool TryFindDiscarded(ConsumableId id, [NotNullWhen(true)] out DiscardedConsumable? discarded)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        using var lease = Lease();
+        var row = lease.Context.DiscardedConsumables.AsNoTracking().SingleOrDefault(d => d.Id == id.Value);
+        discarded = row is null
+            ? null
+            : new DiscardedConsumable(
+                id,
+                row.VarietyId is { } variety ? ConsumableVariety.Of(new VarietyId(variety)) : ConsumableVariety.Unknown,
+                StoredKindOf(row.Kind),
+                Enum.Parse<ConsumableCondition>(row.Condition),
+                new StationSerialNumber(row.StationSerialNumber),
+                new DateTimeOffset(row.AtUtcTicks, TimeSpan.Zero));
+        return discarded is not null;
+    }
+
+    public void DeleteDiscardedOlderThan(DateTimeOffset cutoff)
+    {
+        using var lease = Lease();
+        lease.Context.DiscardedConsumables.Where(d => d.AtUtcTicks < cutoff.UtcTicks).ExecuteDelete();
+    }
+
+    /// <summary>列から、消耗品の種類（わからなければ null の列）を読む。</summary>
+    private static StoredKind StoredKindOf(string? kind) =>
+        kind is null ? StoredKind.Unknown : StoredKind.Of(ConsumableKind.All.Single(k => k.Id == kind));
 
     // ---- 構成のデータ ----
 
@@ -944,7 +1006,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         new(
             new ConsumableId(row.Id),
             row.VarietyId is { } variety ? ConsumableVariety.Of(new VarietyId(variety)) : ConsumableVariety.Unknown,
-            row.Kind is { } kind ? StoredKind.Of(ConsumableKind.All.Single(k => k.Id == kind)) : StoredKind.Unknown,
+            StoredKindOf(row.Kind),
             Enum.Parse<ConsumableCondition>(row.Condition),
             HistoryCodec.DecodeLocation(row.Location),
             Enum.Parse<NeedsCheckReason>(row.Check))

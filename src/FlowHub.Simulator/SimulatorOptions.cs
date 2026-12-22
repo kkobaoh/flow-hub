@@ -14,6 +14,9 @@ public sealed record SimulatorOptions
     /// <summary>ステーションに出庫を頼んでから、「出た」を通知するまでの待ち時間（既定は10秒）。</summary>
     public TimeSpan ShipmentDelay { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>使い終えた消耗品がステーションに戻ってから、廃棄品として排出するまでの時間（既定は10分）。</summary>
+    public TimeSpan DiscardDelay { get; init; } = TimeSpan.FromMinutes(10);
+
     /// <summary>上位システムに補充を頼んでから、入庫するまでの待ち時間（既定は60秒）。</summary>
     public TimeSpan ReplenishmentDelay { get; init; } = TimeSpan.FromSeconds(60);
 

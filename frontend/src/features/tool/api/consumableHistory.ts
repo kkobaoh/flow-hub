@@ -21,6 +21,7 @@ export const DEFAULT_HISTORY_CATEGORIES: readonly HistoryCategory[] = ['location
 /** これまでの動きの所在。AGV の中は、積んだ搬送の番号で表す。 */
 export type HistoryPlace =
   | { readonly kind: 'outside' }
+  | { readonly kind: 'discarded'; readonly station: string }
   | { readonly kind: 'station'; readonly station: string }
   | { readonly kind: 'slot'; readonly device: string; readonly stocker: number; readonly slot: number }
   | { readonly kind: 'plate'; readonly device: string; readonly place: number }
@@ -30,7 +31,7 @@ export type HistoryPlace =
   | { readonly kind: 'unknown' };
 
 type Condition = 'new' | 'used';
-type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind';
+type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind' | 'returnedAfterDiscard';
 
 /** これまでの動きの中身。 */
 export type HistoryChange =
@@ -83,17 +84,18 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], what: st
 
 const CATEGORIES = HISTORY_CATEGORIES.map((c) => c.category);
 const CONDITIONS = ['new', 'used'] as const;
-const REASONS = ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const;
+const REASONS = ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const;
 
 function parsePlace(value: unknown): HistoryPlace {
   if (!isRecord(value)) {
     throw new TypeError('所在がありません。');
   }
-  const kind = oneOf(value.kind, ['outside', 'station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, '所在の種類');
+  const kind = oneOf(value.kind, ['outside', 'discarded', 'station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, '所在の種類');
   switch (kind) {
     case 'outside':
     case 'unknown':
       return { kind };
+    case 'discarded':
     case 'station':
       return { kind, station: text(value.stationSerialNumber, 'ステーション') };
     case 'slot':
@@ -187,6 +189,7 @@ const reasonText: Record<CheckReason, string> = {
   foundAfterLost: '所在不明だったものが、ステーションで見つかった',
   idMismatch: '装置で ID が食い違った',
   unhandledKind: 'ステーションが扱えない種類が入った',
+  returnedAfterDiscard: '廃棄したはずの ID が、ステーションに入ってきた',
 };
 
 /** 所在を、画面に出す言葉にする。 */
@@ -194,6 +197,8 @@ export function placeText(place: HistoryPlace): string {
   switch (place.kind) {
     case 'outside':
       return 'システムの外';
+    case 'discarded':
+      return `廃棄（${place.station}）`;
     case 'station':
       return place.station;
     case 'slot':
@@ -215,6 +220,9 @@ export function placeText(place: HistoryPlace): string {
 export function historyText(change: HistoryChange): { readonly text: string; readonly operator: string | null } {
   switch (change.kind) {
     case 'moved':
+      if (change.to.kind === 'discarded') {
+        return { text: `${placeText(change.from)} から排出して、廃棄した`, operator: null };
+      }
       return { text: `${placeText(change.from)} から ${placeText(change.to)} へ`, operator: null };
     case 'conditionChanged':
       return { text: `${conditionText[change.from]}から${conditionText[change.to]}になった`, operator: null };

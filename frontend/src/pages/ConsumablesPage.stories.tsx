@@ -20,6 +20,7 @@ const meta = {
     onRegister: () => Promise.resolve(null),
     onEdit: () => Promise.resolve(null),
     onDelete: () => Promise.resolve(null),
+    onLoadDiscarded: () => Promise.resolve('notFound'),
     onLoadHistory: () =>
       Promise.resolve({
         hasMore: true,

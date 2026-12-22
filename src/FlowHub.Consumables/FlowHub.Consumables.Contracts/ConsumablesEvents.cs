@@ -59,6 +59,9 @@ public enum StationReportKind
 
     /// <summary>消耗品が出た。</summary>
     Shipped,
+
+    /// <summary>消耗品を廃棄品として排出した。</summary>
+    Discarded,
 }
 
 /// <summary>
