@@ -34,6 +34,7 @@ using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.Equipment;
@@ -462,6 +463,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         UserLoginEndpoints.AddServices(services, database);
         services.AddSingleton<ScreenConnections>();
         services.AddSingleton<IScreenBroadcast, HubScreenBroadcast>();
+        services.AddSingleton(provider => new ScreenSender(
+            provider.GetRequiredService<IHubContext<ScreenHub>>(), TimeProvider.System, provider.GetRequiredService<ILogger<ScreenSender>>()));
         services.AddSingleton(provider => new ScreenFeed(
             provider.GetRequiredService<IScreenBroadcast>(),
             TimeProvider.System,

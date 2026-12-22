@@ -36,7 +36,7 @@ test('業務メニューでログアウトすると履歴にある業務画面�
   }
 });
 
-test('仮パスワード再発行後は接続済みの画面も次のポーリングでログイン画面に移る', async ({ request, browser, baseURL }) => {
+test('仮パスワード再発行後はサーバーが接続済みの画面を切り、画面はログイン画面に移る', async ({ request, browser, baseURL }) => {
   const userId = 'screen-session-test';
   const added = await submit(request, 'users', { userId });
   const viewer = await browser.newContext({ baseURL });
@@ -46,7 +46,7 @@ test('仮パスワード再発行後は接続済みの画面も次のポーリ�
     const page = await viewer.newPage();
     await page.goto('/');
     await expect(page.locator('[data-agv="AG0001"]')).toBeVisible();
-    const refused = page.waitForResponse(r => r.url().includes('/hubs/screen?') && r.request().method() === 'GET' && r.status() === 401);
+    const refused = page.waitForResponse(r => r.url().includes('/hubs/screen') && r.status() === 401);
     await submit(request, 'users/temporary-password', { userId });
     await refused;
     await expect(page).toHaveURL(/\/login$/);
