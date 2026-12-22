@@ -21,7 +21,11 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
     /// </summary>
     private static readonly TimeSpan KeyRejectedNoticeInterval = TimeSpan.FromMinutes(1);
 
+    /// <summary>上位がまだ前のキーを使っていることを知らせる間隔（頼みのたびには知らせない）。</summary>
+    private static readonly TimeSpan PreviousKeyNoticeInterval = TimeSpan.FromDays(1);
+
     private readonly Lock _keyRejected = new();
+    private DateTimeOffset? _previousKeyNoticedAt;
     private DateTimeOffset? _keyRejectedNoticedAt;
     private int _keyRejectedSinceNotice;
 
@@ -73,6 +77,27 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
             NoticeAudience.Administrators, cancellationToken);
     }
 
+    public Task HostPreviousKeyUsedAsync(string request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_keyRejected)
+        {
+            var now = timeProvider.GetUtcNow();
+            if (_previousKeyNoticedAt is { } last && now - last < PreviousKeyNoticeInterval)
+            {
+                return Task.CompletedTask;
+            }
+
+            _previousKeyNoticedAt = now;
+        }
+
+        LogPreviousKeyUsed(logger, request);
+        return notices.PostAsync(
+            "上位システムが、入れ替える前のキーを使っています",
+            $"上位システムの頼み（{request}）に、前のキーが付いていました（受け付けました）。上位システムの側のキーを、新しいものに替えてください。替わる前に設定の {HostConnectionSetting.PreviousApiKeyKey} を消すと、頼みを断ることになります。",
+            NoticeAudience.Administrators, cancellationToken);
+    }
+
     private static string Shorten(string body) => body.Length > MaxLoggedBody ? $"{body[..MaxLoggedBody]}…（{body.Length}文字）" : body;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} から読めない通知が届いたので、受け付けませんでした：{Body}")]
@@ -83,4 +108,7 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "上位システムからの窓口に、キーが合わない頼み（{Request}）が届いたので、断りました。")]
     private static partial void LogKeyRejected(ILogger logger, string request);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "上位システムが、入れ替える前のキーを使っています（{Request}。受け付けました）。")]
+    private static partial void LogPreviousKeyUsed(ILogger logger, string request);
 }

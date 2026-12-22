@@ -2,6 +2,7 @@ using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
 using FlowHub.Api.Hosting;
 using FlowHub.Api.Observability;
+using FlowHub.Notifications.Contracts;
 
 var migrateOnly = args.Contains(DatabaseMigrations.Argument);
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -23,6 +24,9 @@ FlowHubLogging.Configure(
     TimeProvider.System);
 using var traces = FlowHubLogging.ListenToTraces();
 WindowsServiceHosting.Configure(builder.Services);
+// 画面の HTTPS の証明書（作り替えだけなら、口を開かないので読まない）
+using var certificates = migrateOnly ? null : ServerCertificates.Read(builder.Configuration, TimeProvider.System);
+certificates?.Use(builder.WebHost);
 var settings = FlowHubSettings.Read(builder.Configuration, builder.Environment.ContentRootPath);
 FlowHubSystem.AddScreenServices(builder.Services, settings.Database);
 await using var app = builder.Build();
@@ -54,6 +58,12 @@ catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCanc
 using var system = started;
 ScreenFiles.Use(app);
 system.MapEndpoints(app);
+
+certificates?.Watch(app.Services.GetRequiredService<ILogger<ServerCertificates>>(), async (title, detail) =>
+{
+    await system.Notices.PostAsync(title, detail, NoticeAudience.Administrators, CancellationToken.None);
+    await system.AfterWorkAsync(CancellationToken.None);
+});
 
 await app.RunAsync();
 return 0;

@@ -13,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning:…」（ContactLossAfter は読まない）「Traffic:AgvEndpoints:CommandWait」「Consumables:PlateAnswerTimeout」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning:…」（ContactLossAfter は読まない）「Traffic:AgvEndpoints:CommandWait」「Consumables:PlateAnswerTimeout」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」「HostLink:PreviousApiKey」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -187,7 +187,7 @@ internal sealed record FlowHubSettings(
             HostPrepositionGiveUp = TimeoutSetting.HostPrepositionGiveUp(configuration[TimeoutSetting.HostPrepositionGiveUpKey]),
             HostHoldLimit = TimeoutSetting.HostHoldLimit(configuration[TimeoutSetting.HostHoldLimitKey]),
             HostPickupWaitRetentionDays = configuration.GetValue(HostPickupWaitRetentionDaysKey, HostPrepositionSettings.DefaultPickupWaitRetentionDays),
-            HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey]),
+            HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey], configuration[HostConnectionSetting.PreviousApiKeyKey]),
         };
     }
 

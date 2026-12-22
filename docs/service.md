@@ -79,17 +79,50 @@ cd C:\FlowHub\scripts\service
 2. `certlm.msc` でその証明書を右クリックし、「すべてのタスク」→「秘密キーの管理」で、`NT SERVICE\FlowHub` に読み取りを許します。
 3. 設定の `Subject` に、証明書の名前を書きます。
 
-証明書の更新のしかたは、製品化の P7（セキュリティ）で決めます。
+**証明書を更新するとき** は、FlowHub を止めずに済みます。
+
+1. 期限の30日前から、管理者の画面に1日に1回「証明書の期限が、あと○日で切れます」と出ます。
+2. **同じ名前（Subject）の** 新しい証明書を、同じ場所に入れます。
+3. 新しい証明書にも、上の 2 と同じく、`NT SERVICE\FlowHub` に秘密キーの読み取りを許します（**忘れやすい所です**。許さないと切り替わりません）。
+4. 1時間のうちに切り替わり、ログに「証明書を切り替えました」と出ます。ブラウザーの鍵の印から、期限が新しくなったことを確かめます。
+5. 古い証明書は、切り替わってから消します。
+
+### 上位とのキーを入れ替える
+
+上位システムとの通信を断らずに、入れ替えられます。設定は起動のときに読むので、FlowHub の起動し直しが2回要ります（走っている搬送は取りやめになるので、運転を止めて行います）。
+
+1. `secrets.json` に、新しいキーを `ApiKey`、今までのキーを `PreviousApiKey` として書き、FlowHub を起動し直します。
+
+   ```json
+   "HostLink": { "ApiKey": "（新しいキー）", "PreviousApiKey": "（今までのキー）" }
+   ```
+
+2. 上位システムの担当に、新しいキーへ替えてもらいます。それまでは、今までのキーも受け付け、管理者の画面に1日に1回「上位システムが、入れ替える前のキーを使っています」と出ます。
+3. この知らせが **丸1日出なくなったら**、次に運転を止めるときに、`PreviousApiKey` を消して起動し直します。
+
+キーが漏れたおそれがあるときは、`PreviousApiKey` を書かずに、すぐに入れ替えます（上位が替えるまで、頼みは断ります）。新しいキーは、次のように作れます。
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+```
 
 ### ファイアウォール
 
-ほかの PC から画面を開き、AGV がつなぐには、ファイアウォールも開けます。
+**AGV との通信には、認証がありません。** AGV の名前を知っていれば、だれでも、その AGV になりすまして指示を取れてしまいます。次のように、つなげる機械を絞って守ります。
+
+- **AGV 用のネットワーク（VLAN など）を、事務所のネットワークと分けます。** AGV 用の無線は、AGV だけがつなげるようにします。
+- ファイアウォールで、**HTTP（5020）は AGV のネットワークと上位システムだけ**、HTTPS（5443）は画面を使う PC のネットワークだけに開けます。
 
 ```powershell
-New-NetFirewallRule -DisplayName 'FlowHub' -Direction Inbound -Protocol TCP -LocalPort 5020, 5443 -Action Allow
+# 例：AGV のネットワーク 192.168.10.0/24、上位システム 192.168.1.20、画面を使う PC 192.168.1.0/24
+New-NetFirewallRule -DisplayName 'FlowHub（AGV と上位）' -Direction Inbound -Protocol TCP -LocalPort 5020 -RemoteAddress 192.168.10.0/24, 192.168.1.20 -Action Allow
+New-NetFirewallRule -DisplayName 'FlowHub（画面）' -Direction Inbound -Protocol TCP -LocalPort 5443 -RemoteAddress 192.168.1.0/24 -Action Allow
 ```
 
-AGV と上位システムとの HTTP の通信は、まだ暗号化していません（製品化の P7）。工場の中の、外とつながらないネットワークで使ってください。
+- 画面を使う PC から `http://（サーバー）:5020/health/live` を開いて、**つながらない** ことを確かめます。
+- AGV と上位システムとの HTTP の通信は、暗号化していません。上位とのキーもそのまま流れるので、外とつながらないネットワークで使ってください。
 
 ## 4. DB を作り、始める
 

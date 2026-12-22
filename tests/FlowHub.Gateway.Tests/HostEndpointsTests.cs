@@ -376,4 +376,32 @@ public sealed class HostEndpointsTests : IAsyncDisposable
         Assert.False(HostAccessKey.NotConfigured.Matches(""));
         Assert.Throws<ArgumentException>(() => HostAccessKey.Of(" "));
     }
+
+    [Fact]
+    public void 入れ替えのあいだは前のキーも合い前のものだと見分けられる()
+    {
+        var key = HostAccessKey.Of("new-key").AlsoAccepting("old-key");
+
+        Assert.True(key.Matches("new-key"));
+        Assert.True(key.Matches("old-key"));
+        Assert.False(key.Matches("other"));
+        Assert.True(key.IsPrevious("old-key"));
+        Assert.False(key.IsPrevious("new-key"));
+        Assert.False(key.IsPrevious("other"));
+        Assert.False(HostAccessKey.Of("same").AlsoAccepting("same").IsPrevious("same")); // 同じキーを両方に書いても、今のキーとみなす
+        Assert.False(HostAccessKey.NotConfigured.AlsoAccepting("old-key").Matches("old-key")); // 今のキーがなければ、窓口は閉じたまま
+        Assert.DoesNotContain("old-key", key.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 前のキーの頼みは受け付けて知らせる()
+    {
+        await using var host = await HostEndpointHost.StartAsync(HostWorkWindow.NotLinked, HostAccessKey.Of("new-key").AlsoAccepting(HostEndpointHost.Key), _alerts);
+
+        var response = await host.GetAsync("/host/agvs");
+
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(["GET /host/agvs"], _alerts.PreviousHostKeys);
+        Assert.Empty(_alerts.KeyRejected);
+    }
 }

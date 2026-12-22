@@ -368,7 +368,7 @@ classDiagram
 | `Composition/LateTransportEndpoints.cs` | `LateTransportEndpoints` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportEndpoints`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
 | `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
-| `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
+| `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`ServerCertificates`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る。画面の HTTPS の証明書を1時間ごとに読み直し、期限を知らせる（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
 | `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていないモードは、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
@@ -651,6 +651,7 @@ sequenceDiagram
 | `HostLink:PickupWaitRetentionDays` | ワークのコネクテッドで、装置から取りに来るまで待った時間の記録を残す日数。1 より小さければ、ワークが上位と連携するモードのときに、起動を止める | 365日 |
 | `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定（`HostLink:WorkHost=Linked`）で、ないか読めなければ、起動を止める（仮の上位を使うときを除く） | なし |
 | `HostLink:ApiKey` | 上位からの窓口（`/host/…`）を守るキー。上位は、ヘッダー `X-FlowHub-Key` に付ける。上位と連携するモードか、インテグレーテッドで上位とつなぐ設定で、なければ、起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401。ログには出さない | なし |
+| `HostLink:PreviousApiKey` | キーを入れ替えるあいだだけ、一緒に受け付ける、前のキー（docs/service.md）。`HostLink:ApiKey` がなければ効かない | なし |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |

@@ -88,6 +88,25 @@ public class GatewayAlertsTests
     }
 
     [Fact]
+    public async Task 上位が前のキーを使っていることは1日に1回だけ知らせる()
+    {
+        var logger = new RecordingLogger();
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero));
+        var board = InMemoryNotices.Create(time);
+        var alerts = new GatewayAlerts(logger, board, time);
+
+        await alerts.HostPreviousKeyUsedAsync("GET /host/agvs", TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
+        await alerts.HostPreviousKeyUsedAsync("GET /host/agvs", TestContext.Current.CancellationToken);
+        Assert.Single(logger.Entries);
+        Assert.Contains("HostLink:PreviousApiKey", Assert.Single(board.Recent).Detail, StringComparison.Ordinal);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await alerts.HostPreviousKeyUsedAsync("GET /host/agvs", TestContext.Current.CancellationToken);
+        Assert.Equal(2, board.Recent.Count);
+    }
+
+    [Fact]
     public async Task キーが合わない頼みが続いてもログには毎回残し画面のメッセージは1分に1回にする()
     {
         var logger = new RecordingLogger();
