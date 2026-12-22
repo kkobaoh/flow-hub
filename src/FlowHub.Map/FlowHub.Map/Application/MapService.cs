@@ -180,10 +180,6 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         }
     }
 
-    /// <summary>残してある版の番号（小さい順）。</summary>
-    internal Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken) =>
-        repository.GetPublishedVersionsAsync(cancellationToken);
-
     /// <summary>キャリアの高さを残してから、手元の写しを差し替える（書き換えのロックの中で呼ぶ）。</summary>
     private void Change(PanelId panel, CarrierHeightChange change)
     {

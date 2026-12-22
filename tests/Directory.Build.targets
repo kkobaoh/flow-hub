@@ -6,6 +6,12 @@
     <Using Include="FlowHub.Tests.Shared" />
   </ItemGroup>
 
+  <!-- csproj で UseSharedTrafficShortcuts を true にしたプロジェクトだけに、交通整理のテストを短く書くための呼び方を取り込む（交通整理を参照するテスト用）。 -->
+  <ItemGroup Condition="'$(UseSharedTrafficShortcuts)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/TrafficShortcuts.cs" Link="Shared/TrafficShortcuts.cs" />
+    <Using Include="FlowHub.Tests.Shared" />
+  </ItemGroup>
+
   <!-- csproj で UseSharedRandomMaps を true にしたプロジェクトだけに、ランダムなマップの生成器と、経路の答え合わせのための総当たりを取り込む。 -->
   <ItemGroup Condition="'$(UseSharedRandomMaps)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/RandomMaps.cs" Link="Shared/RandomMaps.cs" />

@@ -3,6 +3,7 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.IntegrationTests;
 
@@ -53,7 +54,13 @@ public class MapDatabaseTests
 
         var reopened = await OpenAsync(options);
 
-        Assert.Equal([1, 2], await reopened.GetPublishedVersionsAsync(Token));
+        var builder = new DbContextOptionsBuilder<MapDbContext>();
+        Databases.Configure(builder, options, MapDatabase.Schema);
+        await using (var context = new MapDbContext(builder.Options))
+        {
+            Assert.Equal([1, 2], await context.Versions.Select(v => v.Version).Order().ToListAsync(Token)); // 前の版も残す
+        }
+
         Assert.Equal(latest.Panels, ((PublishedMap)reopened.Current).Snapshot.Panels);
         Assert.Equal(latest.Connections, ((PublishedMap)reopened.Current).Snapshot.Connections);
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);

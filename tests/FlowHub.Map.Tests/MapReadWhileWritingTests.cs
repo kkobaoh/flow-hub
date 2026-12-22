@@ -46,9 +46,6 @@ public class MapReadWhileWritingTests
             _inner.WriteDraft(state);
         }
 
-        public Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken) =>
-            _inner.GetPublishedVersionsAsync(cancellationToken);
-
         private void BlockIf(bool block)
         {
             if (block)

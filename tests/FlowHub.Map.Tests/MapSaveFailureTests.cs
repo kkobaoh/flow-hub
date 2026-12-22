@@ -46,9 +46,6 @@ public class MapSaveFailureTests
             _inner.WriteDraft(state);
         }
 
-        public Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken) =>
-            _inner.GetPublishedVersionsAsync(cancellationToken);
-
         private static void ThrowIf(bool fail)
         {
             if (fail)
@@ -66,6 +63,10 @@ public class MapSaveFailureTests
 
     /// <summary>A だけ。</summary>
     private static MapSnapshot Single() => MapSnapshot.Create([new Panel(A, PanelType.Normal, false)], []).Snapshot!;
+
+    /// <summary>残してある、一番新しい版の番号。</summary>
+    private static async Task<int> KeptVersionAsync(FailingRepository repository) =>
+        Assert.IsType<PublishedVersion>((await repository.LoadAsync(TestContext.Current.CancellationToken)).Latest).Version;
 
     private static MapDraft Draft() => new(PanelSizeMm: 1000, Panels: [], Connections: []);
 
@@ -86,7 +87,7 @@ public class MapSaveFailureTests
         repository.FailSaveVersion = false;
         service.Publish(Single());
         Assert.Equal(2, service.CurrentVersion);
-        Assert.Equal([1, 2], await repository.GetPublishedVersionsAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, await KeptVersionAsync(repository));
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public class MapSaveFailureTests
 
         Assert.Same(first, Assert.IsType<PublishedMap>(service.Current).Snapshot);
         Assert.Equal(1, service.CurrentVersion);
-        Assert.Equal([1], await repository.GetPublishedVersionsAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await KeptVersionAsync(repository));
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), service.CarrierHeightOf(T));
 
         repository.FailSaveCarrierHeight = false;

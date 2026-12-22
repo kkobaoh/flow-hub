@@ -77,14 +77,6 @@ public interface ITrafficRegistry
     /// <summary>構成のデータ（AGV の種類も AGV も）が、まだ何もないか。</summary>
     Task<bool> IsEmptyAsync(CancellationToken cancellationToken);
 
-    /// <summary>AGV の種類を登録する。特殊消耗品受け渡しパネルは、走れないとする。</summary>
-    Task AddAgvTypeAsync(string id, AgvMotion motion, CancellationToken cancellationToken);
-
-    /// <summary>AGV の種類を登録する（名前は ID と同じにする。初期データから入れるとき）。</summary>
-    /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。</param>
-    /// <exception cref="InvalidOperationException">同じ ID か同じ名前の種類が、もうあるとき。</exception>
-    Task AddAgvTypeAsync(string id, AgvMotion motion, bool canTravelSpecialTransfer, CancellationToken cancellationToken);
-
     /// <summary>AGV の種類を加える。同じ ID か同じ名前の種類があれば、断る。</summary>
     Task<AgvTypeSaveResult> AddAgvTypeAsync(AgvTypeSettings settings, CancellationToken cancellationToken);
 

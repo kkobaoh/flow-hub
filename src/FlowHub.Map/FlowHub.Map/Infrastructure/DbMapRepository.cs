@@ -149,12 +149,6 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         context.SaveChanges();
     }
 
-    public async Task<IReadOnlyList<int>> GetPublishedVersionsAsync(CancellationToken cancellationToken)
-    {
-        await using var context = createContext();
-        return await context.Versions.Select(v => v.Version).OrderBy(v => v).ToListAsync(cancellationToken).ConfigureAwait(false);
-    }
-
     public async Task<StoredMap> LoadAsync(CancellationToken cancellationToken)
     {
         await using var context = createContext();

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <UseSharedEventPublishers>true</UseSharedEventPublishers>
+    <UseSharedTrafficShortcuts>true</UseSharedTrafficShortcuts>
     <UseSharedRandomMaps>true</UseSharedRandomMaps>
     <UseSharedRandomMapSnapshots>true</UseSharedRandomMapSnapshots>
   </PropertyGroup>

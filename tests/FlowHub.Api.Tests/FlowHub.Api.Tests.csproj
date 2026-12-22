@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <UseSharedEventPublishers>true</UseSharedEventPublishers>
+    <UseSharedTrafficShortcuts>true</UseSharedTrafficShortcuts>
   </PropertyGroup>
 
   <ItemGroup>
