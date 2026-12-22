@@ -1,4 +1,4 @@
-namespace FlowHub.Routing.Tests;
+namespace FlowHub.Tests.Shared;
 
 /// <summary>ランダムなマップの上で頼む経路。</summary>
 /// <param name="Avoid">避けるパネル（グラフから取り除く）。</param>
@@ -21,7 +21,7 @@ internal readonly record struct RouteScore(long Ticks, int Rotations, int Backwa
 /// <summary>
 /// 経路探索の答え合わせのための、遅いが単純な探し方。良くなった姿勢から先を、どこも良くならなくなるまで見直す
 /// （優先度つきの待ち行列、途中での打ち切りなど、本物の工夫を使わない）。
-/// 本物の部品（RouteGraph、Angles）も使わず、動き方の決まり（docs/domain/traffic.md）を、マップから直に当てはめる。
+/// 本物の部品（ルーティングの RouteGraph、全台の計画の MotionGraph など）も使わず、動き方の決まり（docs/domain/traffic.md）を、マップから直に当てはめる。
 /// </summary>
 internal sealed class ExhaustiveRouter(RandomMap map, double forward, double backward, double rotation)
 {

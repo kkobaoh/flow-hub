@@ -279,6 +279,8 @@ classDiagram
 | `OccupancyTests` | 空いている時間帯の求め方（重なり、ちょうど接する、仮の予約） |
 | `SafeIntervalSearchTests` | 1台の、時刻つきの探索 |
 | `TimelineTests` | 渡した動作の時刻の付け方、動作のあとの姿勢、動作の並びが使う時間帯の予約（`Timeline`、`Occupancy.ReserveTimeline`） |
+| `RandomFleetPlanTests` | ランダムなマップと AGV（`RandomFleet`）で、どの計画も決まりを守ること（パネルを同時に使わない、できる動作だけ、時刻、結果の種類、通る順番）、改善で悪くならないこと、1台なら総当たりと同じよさで着くこと |
+| `RandomSafeIntervalSearchTests` | ランダムに塞がれた時間帯で、1台の時刻つきの探索が、総当たりと同じ時刻に着くこと |
 | `PlanScoreTests` | 計画のよさの数え方と比べ方 |
 | `MutualBlocksTests` | 互いを塞いでいる輪の見つけ方と、寄り道を試す AGV の並べ方 |
 

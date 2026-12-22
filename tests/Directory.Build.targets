@@ -6,9 +6,10 @@
     <Using Include="FlowHub.Tests.Shared" />
   </ItemGroup>
 
-  <!-- csproj で UseSharedRandomMaps を true にしたプロジェクトだけに、ランダムなマップの生成器を取り込む。 -->
+  <!-- csproj で UseSharedRandomMaps を true にしたプロジェクトだけに、ランダムなマップの生成器と、経路の答え合わせのための総当たりを取り込む。 -->
   <ItemGroup Condition="'$(UseSharedRandomMaps)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/RandomMaps.cs" Link="Shared/RandomMaps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/ExhaustiveRouter.cs" Link="Shared/ExhaustiveRouter.cs" />
     <Using Include="FlowHub.Tests.Shared" />
   </ItemGroup>
 
