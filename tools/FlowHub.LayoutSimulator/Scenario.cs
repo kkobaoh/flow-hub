@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FlowHub.AgvSimulator;
+using FlowHub.Api.Composition;
 
 namespace FlowHub.LayoutSimulator;
 
@@ -49,6 +50,18 @@ internal sealed record Scenario
 
     /// <summary>ワークの動き（入庫の間隔と指定、加工と取り出しの時間）。書かなければ、ワークは入庫しない。</summary>
     public WorkDemandSettings? Works { get; init; }
+
+    /// <summary>仮の上位が、補充を入れるステーションを、頼みごとに順に替えるか。書かなければ、いつも同じステーション（ID の順で一番目）に入れる。</summary>
+    public bool SpreadReplenishment { get; init; }
+
+    /// <summary>
+    /// 全台の計画の改善をするか（書かなければ、する）。改善にかけてよい時間は、仮の時刻では減らないので、早送りでは打ち切られずに最後まで試す。
+    /// AGV が多いと、流すのに時間がかかりすぎるので、負荷を見るときは、しない（false）にする。
+    /// </summary>
+    public bool ImprovePlans { get; init; } = true;
+
+    /// <summary>消耗品のこれまでの動きを残す日数（製品の設定と同じ）。負荷試験では、古い記録が消えて増え続けないことを短い時間で見るため、1日にする。</summary>
+    public int HistoryRetentionDays { get; init; } = FlowHubSettings.DefaultHistoryRetentionDays;
 
     /// <summary>乱数の種（使う時間のばらつき）。同じ種なら、同じ結果になる。</summary>
     public int Seed { get; init; } = 1;

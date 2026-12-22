@@ -625,6 +625,7 @@ sequenceDiagram
 | `Simulator:ShipmentDelay` | 仮の相手：出庫を頼んでから、「出た」を通知するまで | 10秒 |
 | `Simulator:ReplenishmentDelay` | 仮の相手：補充を頼んでから、入庫するまで | 60秒 |
 | `Simulator:ReplenishmentStation` | 仮の相手：補充を入庫するステーション | なし（ID の順で一番目） |
+| `Simulator:SpreadReplenishment` | 仮の相手：補充を入れるステーションを、頼みごとに順に替えるか（`Simulator:ReplenishmentStation` を書けば、そちらを使う） | `false` |
 | `Simulator:PlateAnswerDelay` | 仮の相手：プレートを頼んでから、作れるかを応えるまで | 5秒 |
 | `Simulator:PlateMakeDelay` | 仮の相手：作れると応えてから、できたと知らせるまで | 30秒 |
 | `Simulator:PlateUseDuration` | 仮の相手：装置にプレートを降ろしてから、回収を指示するまで | 5分 |

@@ -352,6 +352,24 @@ public class EquipmentSimulatorTests
     }
 
     [Fact]
+    public async Task 補充を散らす設定なら頼みごとにステーションを順に替える()
+    {
+        var (simulator, target, clock, _) = Setup(Options with { SpreadReplenishment = true });
+        IUpstreamGateway upstream = simulator;
+        await upstream.RequestReplenishmentAsync(Variety, 2, Token);
+        await upstream.RequestReplenishmentAsync(Variety, 1, Token);
+        await upstream.RequestReplenishmentAsync(Variety, 1, Token);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        await simulator.WhenIdleAsync();
+
+        // 1回の頼みの分は、同じステーションに入れる
+        Assert.Equal(
+            ["読み取り ST0001 SIM-V-1", "読み取り ST0001 SIM-V-2", "読み取り ST0002 SIM-V-3", "読み取り ST0001 SIM-V-4"],
+            target.Calls.Where(call => call.StartsWith("読み取り", StringComparison.Ordinal)).Order(StringComparer.Ordinal).OrderBy(call => call[^1]));
+    }
+
+    [Fact]
     public async Task 補充のIDの連番は品種ごとに続けて振る()
     {
         var (simulator, target, clock, _) = Setup();

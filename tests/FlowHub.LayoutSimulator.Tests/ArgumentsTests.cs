@@ -70,6 +70,7 @@ public sealed class ArgumentsTests
     [InlineData("--seed", "1.5")]
     [InlineData("--warm-up", "-1")]
     [InlineData("--measure", "0")]
+    [InlineData("--growth", "0")]
     public void 読めない値は読めない(string option, string value)
     {
         Assert.False(Arguments.TryParse(["a.json", option, value], out _));
@@ -85,5 +86,24 @@ public sealed class ArgumentsTests
         var applied = arguments.Apply(scenario);
 
         Assert.Equal((9, 30, 60), (applied.Seed, applied.WarmUpMinutes, applied.MeasureMinutes));
+    }
+
+    [Fact]
+    public void 負荷試験の台数と測る間隔を読む()
+    {
+        Assert.True(Arguments.TryParse(["--load", "100"], out var arguments));
+        Assert.Equal(100, arguments.LoadSize);
+        Assert.Equal(60, arguments.GrowthMinutes);
+
+        Assert.True(Arguments.TryParse(["--load", "20", "--growth", "15"], out arguments));
+        Assert.Equal(15, arguments.GrowthMinutes);
+    }
+
+    [Fact]
+    public void 負荷試験はシナリオのファイルやモードの比べと一緒には書けない()
+    {
+        Assert.False(Arguments.TryParse(["--load", "0"], out _));
+        Assert.False(Arguments.TryParse(["--load", "100", "a.json"], out _));
+        Assert.False(Arguments.TryParse(["--load", "100", "--work-mode", "standard"], out _));
     }
 }

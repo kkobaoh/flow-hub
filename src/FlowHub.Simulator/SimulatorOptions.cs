@@ -20,6 +20,12 @@ public sealed record SimulatorOptions
     /// <summary>補充を入庫するステーションの ID。指定がなければ、ID の順で一番目のステーション。</summary>
     public string? ReplenishmentStation { get; init; }
 
+    /// <summary>
+    /// 補充を入れるステーションを、頼みごとに、その品種を扱うステーションの中で順に替えるか（既定は替えない）。ステーションが多い現場の見本で、1台に集まらないようにする。
+    /// <see cref="ReplenishmentStation"/> を書いていれば、そちらを使う。
+    /// </summary>
+    public bool SpreadReplenishment { get; init; }
+
     /// <summary>ステーションにプレートを頼んでから、作れるかを応えるまでの待ち時間（既定は5秒）。</summary>
     public TimeSpan PlateAnswerDelay { get; init; } = TimeSpan.FromSeconds(5);
 
