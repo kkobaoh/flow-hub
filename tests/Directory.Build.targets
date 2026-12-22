@@ -6,6 +6,12 @@
     <Using Include="FlowHub.Tests.Shared" />
   </ItemGroup>
 
+  <!-- csproj で UseSharedRecordingLogs を true にしたプロジェクトだけに、出したログを覚えるものを取り込む。 -->
+  <ItemGroup Condition="'$(UseSharedRecordingLogs)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/RecordingLogs.cs" Link="Shared/RecordingLogs.cs" />
+    <Using Include="FlowHub.Tests.Shared" />
+  </ItemGroup>
+
   <!-- csproj で UseSharedTrafficShortcuts を true にしたプロジェクトだけに、交通整理のテストを短く書くための呼び方を取り込む（交通整理を参照するテスト用）。 -->
   <ItemGroup Condition="'$(UseSharedTrafficShortcuts)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/TrafficShortcuts.cs" Link="Shared/TrafficShortcuts.cs" />

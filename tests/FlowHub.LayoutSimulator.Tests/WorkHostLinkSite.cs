@@ -93,7 +93,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
     public VirtualClock Clock { get; }
 
     /// <summary>システムが出したログ（判断のわけを確かめる。失敗したときに、どこで止まったかを読む）。</summary>
-    public required RecordedLogs Logs { get; init; }
+    public required RecordingLoggerProvider Logs { get; init; }
 
     public FlowHubSystem Server { get; }
 
@@ -234,7 +234,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
 
         var clock = new VirtualClock(Start);
         var errors = new ErrorWatch();
-        var logs = new RecordedLogs();
+        var logs = new RecordingLoggerProvider { MinimumLevel = LogLevel.Information };
         var loggers = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Information).AddProvider(logs));
         var watching = new WatchingLoggerFactory(loggers, errors);
         // 届け終えたかの見張りと、届けるのを止める目印の購読は、起動の口で登録する（登録は起動のときだけ。2026-12-21）
@@ -336,51 +336,12 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         }
     }
 
-    /// <summary>出したログを覚えておく。</summary>
-    internal sealed class RecordedLogs : ILoggerProvider
-    {
-        private readonly Lock _lock = new();
-        private readonly List<string> _messages = [];
+    /// <summary>出したログの文（出した順。例外を添えたものは、その型と文も付ける）。</summary>
+    public IReadOnlyList<string> LogMessages =>
+        [.. Logs.Entries.Select(e => $"{e.Level}：{e.Message}{(e.Exception is { } exception ? $"（{exception.GetType().Name}：{exception.Message}）" : "")}")];
 
-        /// <summary>出したログの文（出した順）。</summary>
-        public IReadOnlyList<string> Messages
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return [.. _messages];
-                }
-            }
-        }
-
-        /// <summary>その言葉をすべて含むログがあるか。</summary>
-        public bool Has(params string[] parts) => Messages.Any(m => parts.All(part => m.Contains(part, StringComparison.Ordinal)));
-
-        public ILogger CreateLogger(string categoryName) => new Recorder(this);
-
-        public void Dispose()
-        {
-            // 持っているものがない
-        }
-
-        private sealed class Recorder(RecordedLogs logs) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var message = exception is null ? formatter(state, exception) : $"{formatter(state, exception)}（{exception.GetType().Name}：{exception.Message}）";
-                lock (logs._lock)
-                {
-                    logs._messages.Add($"{logLevel}：{message}");
-                }
-            }
-        }
-    }
+    /// <summary>その言葉をすべて含むログがあるか。</summary>
+    public bool HasLog(params string[] parts) => LogMessages.Any(m => parts.All(part => m.Contains(part, StringComparison.Ordinal)));
 
     /// <summary>
     /// 切り離しの AGV を、決めた場所に置いてオートに戻す（位置リセットのコマンドが AGV に届き、終えると充電残量も知らせる）。搬送を割り当てられる AGV になるまで流す。
@@ -603,7 +564,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         Server.Dispatching.ListTransports().Select(t => $"搬送 {t.Transport}：{t.Progress}")
             .Concat(Server.Traffic.ListAgvs().Select(a => $"{a.Id}：{a.Position}、{a.State}、予約 [{string.Join(", ", a.ReservedPanels)}]、待ち {a.Waiting}"))
             .Concat(Reports.Select(r => $"報告 {r.Sequence}（{r.At:HH:mm:ss.fff}）：{r.Content}"))
-            .Concat(Logs.Messages.TakeLast(60).Select(m => $"ログ：{m}")));
+            .Concat(LogMessages.TakeLast(60).Select(m => $"ログ：{m}")));
 
     private async Task AdvanceToAsync(DateTimeOffset target)
     {
