@@ -8,12 +8,12 @@ using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -56,7 +56,9 @@ internal static partial class InitialDataSeeder
         IMapEditor map,
         ITrafficStore traffic,
         IDispatchingRegistry dispatching,
+        IEquipmentRegistry devices,
         IConsumablesStore consumables,
+        IWorkSettings works,
         MapValidationOptions mapValidation,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -64,11 +66,20 @@ internal static partial class InitialDataSeeder
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(traffic);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(consumables);
+        ArgumentNullException.ThrowIfNull(works);
 
         var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
+            && devices.ListDevices().Count == 0
+            && devices.ListStations().Count == 0
+            && works.Sizes().Count == 0
+            && works.FrameTypes().Count == 0
+            && works.DeviceSettings().Count == 0
+            && works.Loaders().Count == 0
+            && works.Recipes().Count == 0
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
         if (!empty)
         {
@@ -115,13 +126,27 @@ internal static partial class InitialDataSeeder
             await consumables.AddVarietyAsync(variety.Variety, variety.Kind, cancellationToken).ConfigureAwait(false);
         }
 
+        // 装置とステーションは、先に登録（Equipment）へ入れ、そのあと消耗品の設定を入れる
+        var devicePanels = configuration.Devices.Select(d => d.TransferPanel).Concat(configuration.Stations.Select(s => s.TransferPanel)).ToHashSet();
         foreach (var device in configuration.Devices)
         {
+            var registered = await devices.AddAsync(new DeviceRegistration(device.Id, device.TransferPanel, data.DeviceKinds[device.Id]), devicePanels, cancellationToken).ConfigureAwait(false);
+            if (registered != RegistrationResult.Saved)
+            {
+                throw new InvalidDataException($"初期データの装置 {device.Id} を、装置の登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置やステーションと重なっていないか確かめてください。");
+            }
+
             await consumables.AddDeviceAsync(device, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var station in configuration.Stations)
         {
+            var registered = await devices.AddAsync(new StationRegistration(station.Id, station.TransferPanel), devicePanels, cancellationToken).ConfigureAwait(false);
+            if (registered != RegistrationResult.Saved)
+            {
+                throw new InvalidDataException($"初期データのステーション {station.Id} を、ステーションの登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置やステーションと重なっていないか確かめてください。");
+            }
+
             await consumables.AddStationAsync(station, cancellationToken).ConfigureAwait(false);
         }
 
@@ -140,8 +165,54 @@ internal static partial class InitialDataSeeder
             consumables.AddExpectedArrival(arrival.Consumable, arrival.Variety);
         }
 
+        foreach (var size in data.WorkSizes)
+        {
+            await works.AddSizeAsync(size, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var frameType in data.FrameTypes)
+        {
+            await works.AddFrameTypeAsync(frameType, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var setting in data.DeviceWorkSettings)
+        {
+            Ensure(await works.AddDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false), $"装置 {setting.Device} のワークの設定");
+        }
+
+        var transferPanels = data.Map.Panels.Where(p => p.Type is PanelType.Transfer).Select(p => p.Id).ToHashSet();
+        foreach (var (registration, setting) in data.Loaders)
+        {
+            Ensure(
+                await works.AddLoaderAsync(registration, setting, transferPanels, cancellationToken).ConfigureAwait(false),
+                $"ローダー {registration.SerialNumber}（受け渡しパネルが、ほかの装置・ステーション・ローダーと重なっていないか確かめてください）");
+        }
+
+        foreach (var recipe in data.Recipes)
+        {
+            var saved = await works.AddRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
+            if (saved.Change != RecipeChange.Saved)
+            {
+                throw new InvalidDataException($"初期データのレシピ {recipe.Id} を入れられませんでした（{saved.Change}：{string.Join("、", saved.Problems)}）。工程の装置にワークの設定があり、形がつながるか確かめてください。");
+            }
+        }
+
+        foreach (var (form, carrier) in data.WorkCarriers)
+        {
+            Ensure(await works.SetCarrierAsync(form, carrier, cancellationToken).ConfigureAwait(false), $"{form} のワークを運ぶキャリアの種類");
+        }
+
         LogSeeded(logger, path);
         return true;
+    }
+
+    /// <summary>ワークの設定を入れられなかったら、起動を止める。</summary>
+    private static void Ensure(WorkSettingChangeResult result, string what)
+    {
+        if (result != WorkSettingChangeResult.Saved)
+        {
+            throw new InvalidDataException($"初期データの {what} を入れられませんでした（{result}）。");
+        }
     }
 
     /// <summary>読んで、全体を確かめる。正しくなければ、ログに出して投げる。</summary>
@@ -217,7 +288,7 @@ internal static partial class InitialDataSeeder
         var agvTypes = Each(file.AgvTypes, errors, "AGV の種類", t =>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(t.Id, "id");
-            var motion = new MotionProfile(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
+            var motion = new AgvMotion(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
             var goBelow = t.GoChargeBelowPercent ?? ChargingDefaults.InitialGoChargeBelowPercent;
             var resumeAt = t.ResumeAtPercent ?? ChargingDefaults.InitialResumeAtPercent;
             if (goBelow is < 0 or > 100 || resumeAt is < 0 or > 100 || goBelow >= resumeAt)
@@ -233,10 +304,10 @@ internal static partial class InitialDataSeeder
         {
             if (!agvTypes.Any(t => t.Id == a.Type))
             {
-                throw new ArgumentException($"AGV {a.Id} の種類 {a.Type} がありません。");
+                throw new ArgumentException($"AGV {a.SerialNumber} の種類 {a.Type} がありません。");
             }
 
-            return new AgvSeed(new AgvId(a.Id), a.Type, new CarrierTypeId(a.Carrier));
+            return new AgvSeed(new AgvSerialNumber(a.SerialNumber), a.Type, new CarrierTypeId(a.Carrier));
         });
         Unique(agvs.Select(a => a.Id.Value), errors, "AGV");
 
@@ -282,26 +353,40 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
-                : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
+                ? new DeviceLayout(new DeviceSerialNumber(d.SerialNumber), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
+                : throw new ArgumentException($"装置 {d.SerialNumber} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
+
+        // 装置の種類：書いてあればそれ、なければシリアルナンバーの先頭の2文字。形が違って読めなければ、書いてもらう
+        var deviceKinds = Each(consumables.Devices, errors, "装置の種類", d =>
+        {
+            var serial = new DeviceSerialNumber(d.SerialNumber);
+            if (!string.IsNullOrWhiteSpace(d.Kind))
+            {
+                return (Serial: serial, Kind: new DeviceKind(d.Kind));
+            }
+
+            return DeviceKind.DefaultFor(serial) is DefaultDeviceKind { Kind: var kind }
+                ? (Serial: serial, Kind: kind)
+                : throw new ArgumentException($"装置 {d.SerialNumber} の装置の種類（kind）を書いてください（シリアルナンバーの形が違うので、先頭の2文字を既定の値にできません）。");
+        });
 
         var stations = Each(consumables.Stations, errors, "ステーション", s =>
         {
             var panel = new PanelId(s.TransferPanel);
             return IsTransferPanel(panel)
-                ? new StationLayout(new StationId(s.Id), panel, [.. s.Kinds.Select(ConsumableKind.FromId)])
-                : throw new ArgumentException($"ステーション {s.Id} の受け渡しパネル {s.TransferPanel} が、マップの受け渡しパネルにありません。");
+                ? new StationLayout(new StationSerialNumber(s.SerialNumber), panel, [.. s.Kinds.Select(ConsumableKind.FromId)])
+                : throw new ArgumentException($"ステーション {s.SerialNumber} の受け渡しパネル {s.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(stations.Select(s => s.Id.Value), errors, "ステーション");
 
         var stockerSettings = Each(consumables.StockerSettings, errors, "ストッカーの設定", s =>
         {
-            var device = new DeviceId(s.Device);
+            var device = new DeviceSerialNumber(s.DeviceSerialNumber);
             if (!devices.Any(d => d.Id == device))
             {
-                throw new ArgumentException($"ストッカーの設定の装置 {s.Device} がありません。");
+                throw new ArgumentException($"ストッカーの設定の装置 {s.DeviceSerialNumber} がありません。");
             }
 
             var counts = s.Counts.ToDictionary(pair => new VarietyId(pair.Key), pair => pair.Value);
@@ -309,15 +394,15 @@ internal static partial class InitialDataSeeder
             {
                 if (!HasVariety(variety) || count < 0)
                 {
-                    throw new ArgumentException($"装置 {s.Device} のストッカーの設定の品種 {variety}（{count} 本）が正しくありません。");
+                    throw new ArgumentException($"装置 {s.DeviceSerialNumber} のストッカーの設定の品種 {variety}（{count} 本）が正しくありません。");
                 }
             }
 
             var platePlaces = devices.Single(d => d.Id == device).PlatePlaces;
             var places = s.Places.ToDictionary(
-                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.Device} に、置き場所 {p.Place} はありません。"),
+                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.DeviceSerialNumber} に、置き場所 {p.Place} はありません。"),
                 p => new PlatePlaceSetting(p.Counts.ToDictionary(
-                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.Device} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
+                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.DeviceSerialNumber} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
                     pair => pair.Value)));
             return new StockerSettingConfiguration(device, counts) { Places = places };
         });
@@ -332,6 +417,40 @@ internal static partial class InitialDataSeeder
         });
         Unique(arrivals.Select(a => a.Consumable.Value), errors, "入庫の予定の消耗品");
 
+        // ---- ワークの設定 ----
+        var workSizes = Each(file.Works?.Sizes ?? [], errors, "ワークのサイズ", s => new WorkSizeId(s));
+        Unique(workSizes.Select(s => s.Value), errors, "ワークのサイズ");
+        var frameTypes = Each(file.Works?.FrameTypes ?? [], errors, "フレームの種類", f => new FrameTypeId(f));
+        Unique(frameTypes.Select(f => f.Value), errors, "フレームの種類");
+
+        // 装置のワークの設定は、消耗品の装置（装置の登録に入れるもの）にだけ書ける
+        var deviceWorkSettings = Each(file.Works?.Devices ?? [], errors, "装置のワークの設定", d =>
+        {
+            var device = new DeviceSerialNumber(d.DeviceSerialNumber);
+            return devices.Any(x => x.Id == device)
+                ? new DeviceWorkSetting(device, d.Input, d.Output, d.Capacity)
+                : throw new ArgumentException($"装置のワークの設定の装置 {d.DeviceSerialNumber} が、consumables.devices にありません。");
+        });
+        Unique(deviceWorkSettings.Select(d => d.Device.Value), errors, "装置のワークの設定の装置");
+
+        var loaders = Each(file.Works?.Loaders ?? [], errors, "ローダー", l =>
+        {
+            var panel = new PanelId(l.TransferPanel);
+            return IsTransferPanel(panel)
+                ? (new LoaderRegistration(new LoaderSerialNumber(l.SerialNumber), panel), new LoaderWorkSetting(l.Input, l.Output, l.Capacity))
+                : throw new ArgumentException($"ローダー {l.SerialNumber} の受け渡しパネル {l.TransferPanel} が、マップの受け渡しパネルにありません。");
+        });
+        Unique(loaders.Select(l => l.Item1.SerialNumber.Value), errors, "ローダー");
+
+        // 工程の装置にワークの設定があるか、形がつながるかは、入れるときにワークの管理が確かめる
+        var recipes = Each(file.Works?.Recipes ?? [], errors, "レシピ", r => new Recipe(
+            new RecipeId(r.Id),
+            [.. r.Steps.Select(step => new RecipeStep([.. step.Select(s => new RecipeStepDevice(new DeviceSerialNumber(s.Device), new DeviceDataName(s.Data)))]))]));
+        Unique(recipes.Select(r => r.Id.Value), errors, "レシピ");
+
+        var workCarriers = Each(file.Works?.Carriers ?? [], errors, "ワークを運ぶキャリアの種類", c =>
+            Enum.IsDefined(c.Key) ? (c.Key, new CarrierTypeId(c.Value)) : throw new ArgumentException($"知らないワークの形です（{c.Key}）。"));
+
         return map is null || errors.Count > 0
             ? null
             : new SeedData(
@@ -343,7 +462,16 @@ internal static partial class InitialDataSeeder
                     Kinds = kinds,
                     PlateTypes = plateTypes,
                     PlateCarrier = string.IsNullOrWhiteSpace(consumables.PlateCarrier) ? PlateCarrier.NotSet : PlateCarrier.Of(new CarrierTypeId(consumables.PlateCarrier)),
-                });
+                })
+            {
+                DeviceKinds = deviceKinds.GroupBy(k => k.Serial).ToDictionary(g => g.Key, g => g.First().Kind),
+                WorkSizes = workSizes,
+                FrameTypes = frameTypes,
+                DeviceWorkSettings = deviceWorkSettings,
+                Loaders = loaders,
+                Recipes = recipes,
+                WorkCarriers = workCarriers,
+            };
     }
 
     /// <summary>要素ごとに作る。作れなかったもの（ID が空、値が範囲外など）は errors に足して飛ばす。</summary>
@@ -384,11 +512,32 @@ internal static partial class InitialDataSeeder
     private static void Unique(IEnumerable<string> ids, List<string> errors, string what) =>
         errors.AddRange(ids.GroupBy(id => id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => $"{what}の ID {g.Key} が重なっています。"));
 
-    private sealed record AgvTypeSeed(string Id, string Name, MotionProfile Motion, int? GoChargeBelowPercent, int? ResumeAtPercent, bool CanTravelSpecialTransfer);
+    private sealed record AgvTypeSeed(string Id, string Name, AgvMotion Motion, int? GoChargeBelowPercent, int? ResumeAtPercent, bool CanTravelSpecialTransfer);
 
-    private sealed record AgvSeed(AgvId Id, string Type, CarrierTypeId Carrier);
+    private sealed record AgvSeed(AgvSerialNumber Id, string Type, CarrierTypeId Carrier);
 
-    private sealed record SeedData(MapSnapshot Map, IReadOnlyList<AgvTypeSeed> AgvTypes, IReadOnlyList<AgvSeed> Agvs, ConsumablesConfiguration Consumables);
+    private sealed record SeedData(MapSnapshot Map, IReadOnlyList<AgvTypeSeed> AgvTypes, IReadOnlyList<AgvSeed> Agvs, ConsumablesConfiguration Consumables)
+    {
+        /// <summary>装置ごとの、装置の種類（装置の登録に入れる）。</summary>
+        public Dictionary<DeviceSerialNumber, DeviceKind> DeviceKinds { get; init; } = [];
+
+        /// <summary>ワークのサイズ。</summary>
+        public IReadOnlyList<WorkSizeId> WorkSizes { get; init; } = [];
+
+        /// <summary>フレームの種類。</summary>
+        public IReadOnlyList<FrameTypeId> FrameTypes { get; init; } = [];
+
+        /// <summary>装置のワークの設定。</summary>
+        public IReadOnlyList<DeviceWorkSetting> DeviceWorkSettings { get; init; } = [];
+
+        /// <summary>ローダー（登録とワークの設定）。</summary>
+        public IReadOnlyList<(LoaderRegistration Registration, LoaderWorkSetting Setting)> Loaders { get; init; } = [];
+
+        public IReadOnlyList<Recipe> Recipes { get; init; } = [];
+
+        /// <summary>ワークの形ごとの、運ぶキャリアの種類。</summary>
+        public IReadOnlyList<(WorkForm Form, CarrierTypeId Carrier)> WorkCarriers { get; init; } = [];
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "DB が空なので、初期データ {Path} を入れました。")]
     private static partial void LogSeeded(ILogger logger, string path);

@@ -7,10 +7,10 @@ namespace FlowHub.Traffic;
 /// </summary>
 public sealed class InMemoryCommandNumberStore : ICommandNumberStore
 {
-    private readonly Dictionary<AgvId, long> _numbers = [];
+    private readonly Dictionary<AgvSerialNumber, long> _numbers = [];
     private readonly Lock _lock = new();
 
-    public long NextNumberOf(AgvId id)
+    public long NextNumberOf(AgvSerialNumber id)
     {
         lock (_lock)
         {
@@ -18,7 +18,7 @@ public sealed class InMemoryCommandNumberStore : ICommandNumberStore
         }
     }
 
-    public void Save(AgvId id, long nextNumber)
+    public void Save(AgvSerialNumber id, long nextNumber)
     {
         lock (_lock)
         {

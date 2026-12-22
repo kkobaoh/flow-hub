@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Chromium の場所を変える（PLAYWRIGHT_CHROMIUM_PATH）。Playwright の版と合う Chromium が、別の場所にしかない環境（クラウドの
+// 開発環境など）で使う。ないときは、npx playwright install で入れたものを使う（Node の型は入れていないので、process は自分で型を付ける）
+const chromiumPath = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PLAYWRIGHT_CHROMIUM_PATH;
+const launchOptions = chromiumPath ? { executablePath: chromiumPath } : {};
+
 // 開発で使う 5173 や、ほかの確かめで起こすサーバー（5174、5175 など）と重ならないポートにする
 const port = 5190;
 const apiPort = 5199;
@@ -11,6 +16,13 @@ export const screenSessionFile = 'test-results/.auth/screen.json';
 const database = '../../frontend/.e2e-data';
 
 /**
+ * E2E のあいだの Api のログを書き出すファイル（Api のフォルダーから見た場所）。テストの出力は増やさず、たまに落ちたときに、その回のログをあとから読む
+ * （設定の保存を版で断ったかなど。2026-12-20）。test-results は、テストの始めに Playwright が空にするので、使わない。流すたびに書き直す。
+ */
+const apiLogDirectory = '../../frontend/.e2e-logs';
+const apiLogFile = `${apiLogDirectory}/api.log`;
+
+/**
  * 画面を本物のブラウザーで開いて確かめる E2E テスト（npm run e2e）。
  * ふだんの npm test（Vitest）には含めない。サーバー（FlowHub.Api）と開発用のサーバーは、テストが自分で起こす。
  * PC の幅（chromium）と、スマートフォンの幅（phone。phone.spec.ts だけ）で流す。
@@ -19,7 +31,7 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   reporter: 'list',
-  use: { baseURL: `http://localhost:${port}`, trace: 'off' },
+  use: { baseURL: `http://localhost:${port}`, trace: 'off', launchOptions },
   projects: [
     { name: 'setup', use: { ...devices['Desktop Chrome'] }, testMatch: /setup\.spec\.ts/ },
     { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: screenSessionFile }, testIgnore: /(?:phone|setup)\.spec\.ts/ },
@@ -27,8 +39,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // 前の回の状態（コントロールステータスなど）が残らないように、E2E 用の DB を消してから起こす
-      command: `node -e "require('fs').rmSync('${database}', { recursive: true, force: true })" && dotnet run --no-launch-profile`,
+      // 前の回の状態（コントロールステータスなど）が残らないように、E2E 用の DB を消してから起こす。ログのフォルダーは、なければ作る
+      // ログは、ファイルに書き出す（Windows の cmd でも、> と 2>&1 で同じに書ける）
+      command: `node -e "const fs = require('fs'); fs.rmSync('${database}', { recursive: true, force: true }); fs.mkdirSync('${apiLogDirectory}', { recursive: true })" && dotnet run --no-launch-profile > ${apiLogFile} 2>&1`,
       cwd: '../src/FlowHub.Api',
       url: `${api}/system/status`,
       timeout: 180_000,
@@ -39,6 +52,8 @@ export default defineConfig({
         ASPNETCORE_URLS: api,
         Database__SqliteDirectory: database,
         Identity__SetupPassword: 'e2e-only-setup-password',
+        // ワークの仮の相手が、すぐ入庫するようにする（works.spec.ts。ローダーの置ける数の 2 個まで）
+        Simulator__WorkEntryInterval: '00:00:02',
       },
     },
     {

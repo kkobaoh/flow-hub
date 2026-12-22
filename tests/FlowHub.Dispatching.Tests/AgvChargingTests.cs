@@ -16,7 +16,7 @@ public class AgvChargingTests
     private static readonly AgvSituation BusyElsewhere = new(OnChargingPinPanel: false, HasActiveTransport: true);
     private static readonly AgvSituation OnPin = new(OnChargingPinPanel: true, HasActiveTransport: false);
 
-    private static AgvCharging NewCharging() => new(new AgvId("AGV-1"), Policy);
+    private static AgvCharging NewCharging() => new(new AgvSerialNumber("AG0001"), Policy);
 
     [Fact]
     public void 充電の値を変えたら次の充電残量の知らせから新しい値で判断する()
@@ -27,6 +27,22 @@ public class AgvChargingTests
         charging.ChangePolicy(new ChargingPolicy(GoChargeBelowPercent: 60, ResumeAtPercent: 90));
 
         Assert.Equal(ChargingDecision.FindPort, charging.OnBatteryChanged(50, IdleElsewhere));
+    }
+
+    [Fact]
+    public void 充電ポートを探しているか待っているあいだだけ充電ポートを探す状態とする()
+    {
+        var charging = NewCharging();
+        Assert.False(charging.IsLookingForPort);
+
+        charging.OnBatteryChanged(10, IdleElsewhere);
+        Assert.True(charging.IsLookingForPort); // 探している
+
+        charging.WaitForPort();
+        Assert.True(charging.IsLookingForPort); // 待っている
+
+        charging.GoTo(Port);
+        Assert.False(charging.IsLookingForPort); // 向かっている
     }
 
     [Fact]

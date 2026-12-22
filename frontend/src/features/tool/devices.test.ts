@@ -14,15 +14,15 @@ function device(id: string, stockers: readonly Stocker[] = [slots('ストッカ�
 }
 
 describe('chooseDevice（出す装置）', () => {
-  const devices = [device('DEV-10'), device('DEV-2'), device('DEV-1')];
+  const devices = [device('AB0001'), device('BB0001'), device('AA0001')];
 
   it('指定した装置があれば、それを出す', () => {
-    expect(chooseDevice(devices, 'DEV-2')?.id).toBe('DEV-2');
+    expect(chooseDevice(devices, 'BB0001')?.id).toBe('BB0001');
   });
 
   it('指定がないときや、ない装置のときは、番号がいちばん小さい装置', () => {
-    expect(chooseDevice(devices, null)?.id).toBe('DEV-1');
-    expect(chooseDevice(devices, 'DEV-99')?.id).toBe('DEV-1');
+    expect(chooseDevice(devices, null)?.id).toBe('AA0001');
+    expect(chooseDevice(devices, 'ZZ0001')?.id).toBe('AA0001');
   });
 
   it('装置がなければ null', () => {
@@ -32,11 +32,11 @@ describe('chooseDevice（出す装置）', () => {
 
 describe('slotCapacity（スロットの数）', () => {
   it('すべてのストッカーのスロットを足す', () => {
-    expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), slots('ストッカー2', 3)]))).toBe(6);
+    expect(slotCapacity(device('AA0001', [slots('ストッカー1', 3), slots('ストッカー2', 3)]))).toBe(6);
   });
 
   it('プレートの置き場所は数えない', () => {
-    expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), { name: 'ストッカー（プレートの置き場所 2枚）', layout: 'plate', places: [] }]))).toBe(3);
+    expect(slotCapacity(device('AA0001', [slots('ストッカー1', 3), { name: 'ストッカー（プレートの置き場所 2枚）', layout: 'plate', places: [] }]))).toBe(3);
   });
 });
 
@@ -99,24 +99,24 @@ describe('toSaved（保存する設定）', () => {
 
 describe('置き場所ごとの設定の下書き', () => {
   const places: PlaceSettingRow[] = [
-    { number: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' },
+    { number: 1, counts: [{ variety: 'DB-1', count: 2 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' },
     { number: 2, counts: [], priority: null, state: '空き', tone: 'quiet' },
   ];
 
   it('いまの設定から下書きを作り、個数と優先度は入力のままの文字にする', () => {
     expect(placeDraftOf(places)).toEqual([
-      { number: 1, lines: [{ variety: 'CT-1', count: '2' }], priority: '1' },
+      { number: 1, lines: [{ variety: 'DB-1', count: '2' }], priority: '1' },
       { number: 2, lines: [], priority: '' },
     ]);
   });
 
   it('個数は 1 以上の整数、優先度は空か 1 以上の整数でないと保存できない', () => {
-    expect(placeProblem([{ number: 1, lines: [{ variety: 'CT-1', count: '0' }], priority: '' }])).toBe('置き場所1 の CT-1 の個数を、1 以上の整数で入れてください。');
-    expect(placeProblem([{ number: 2, lines: [{ variety: 'CT-1', count: '1' }], priority: '0' }])).toBe('置き場所2 の優先度は、空か 1 以上の整数で入れてください。');
+    expect(placeProblem([{ number: 1, lines: [{ variety: 'DB-1', count: '0' }], priority: '' }])).toBe('置き場所1 の DB-1 の個数を、1 以上の整数で入れてください。');
+    expect(placeProblem([{ number: 2, lines: [{ variety: 'DB-1', count: '1' }], priority: '0' }])).toBe('置き場所2 の優先度は、空か 1 以上の整数で入れてください。');
     expect(placeProblem(placeDraftOf(places))).toBeNull();
   });
 
   it('保存するのは、品種のある置き場所だけ（品種のない置き場所は、設定を外す）', () => {
-    expect(toSavedPlaces([...placeDraftOf(places), { number: 3, lines: [], priority: '2' }])).toEqual([{ place: 1, priority: 1, counts: [{ variety: 'CT-1', count: 2 }] }]);
+    expect(toSavedPlaces([...placeDraftOf(places), { number: 3, lines: [], priority: '2' }])).toEqual([{ place: 1, priority: 1, counts: [{ variety: 'DB-1', count: 2 }] }]);
   });
 });

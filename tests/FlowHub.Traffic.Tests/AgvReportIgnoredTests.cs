@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -17,47 +15,32 @@ namespace FlowHub.Traffic.Tests;
 /// <remarks>一直線：A →(0度) B →(0度) C。AGV は A で 0度を向いていて、C へ向かう。</remarks>
 public class AgvReportIgnoredTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["A", "B", "C"];
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     private static PanelId P(string id) => new(id);
 
-    private static async Task<(TrafficService Service, RecordingPublisher Events, MotionCommand Motion)> MovingToCAsync()
+    private static async Task<(TrafficService Service, RecordingPublisher Events)> StandingAtAAsync()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             Panels.Select(id => new Panel(P(id), PanelType.Normal, false)),
             [
                 new Connection(P("A"), P("B"), 800, new Heading(0), OneWay: false),
                 new Connection(P("B"), P("C"), 800, new Heading(0), OneWay: false),
-            ]).Snapshot!);
+            ]);
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("A", 0), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+        var service = TrafficFactory.Create(store, events, TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, new Pose("A", 0));
+        return (service, events);
+    }
+
+    private static async Task<(TrafficService Service, RecordingPublisher Events, MotionCommand Motion)> MovingToCAsync()
+    {
+        var (service, events) = await StandingAtAAsync();
         await service.MoveAgvAsync(Agv, P("C"), MoveDeadline.None, "transport-1", None);
         var motion = (await service.HandleCommandRequestAsync(Agv, 1, None)).OfType<MotionCommand>().Single();
-        events.Published.Clear();
+        events.Clear();
         return (service, events, motion);
     }
 
@@ -119,5 +102,67 @@ public class AgvReportIgnoredTests
         await service.HandleMoveCompletedAsync(Agv, motion.Number, MoveDirection.Forward, P("B"), None);
 
         Assert.Empty(events.Published.OfType<AgvReportIgnored>());
+    }
+
+    // ---- 切り離し中の AGV（マップの上にいない。2026-12-21） ----
+
+    private static async Task<(TrafficService Service, RecordingPublisher Events)> DetachedAsync()
+    {
+        var (service, events) = await StandingAtAAsync();
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Locked, PositionReset.None, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Detached, PositionReset.None, None);
+        events.Clear();
+        return (service, events);
+    }
+
+    [Fact]
+    public async Task 切り離し中のAGVからのエラーは状態を変えず無視したと知らせる()
+    {
+        var (service, events) = await DetachedAsync();
+        var before = service.GetAgv(Agv);
+
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, AgvReportSequence.Of(7), None);
+
+        var ignored = Ignored(events);
+        Assert.Equal((AgvReportKind.Error, 7L, IgnoredReportReason.Detached), (ignored.Report, ignored.Number, ignored.Reason));
+        Assert.Equal(before.State, service.GetAgv(Agv).State);
+        Assert.Empty(events.Published.OfType<AgvFaulted>());
+    }
+
+    [Fact]
+    public async Task 切り離し中のAGVからの連番のないエラーは番号0で知らせる()
+    {
+        var (service, events) = await DetachedAsync();
+
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, None);
+
+        var ignored = Ignored(events);
+        Assert.Equal((AgvReportKind.Error, 0L, IgnoredReportReason.Detached), (ignored.Report, ignored.Number, ignored.Reason));
+        Assert.Empty(events.Published.OfType<AgvFaulted>());
+    }
+
+    [Fact]
+    public async Task 切り離し中のAGVからの充電残量は残量だけ覚える()
+    {
+        var (service, events) = await DetachedAsync();
+        var before = service.GetAgv(Agv);
+
+        await service.HandleBatteryChangedAsync(Agv, 42, AgvChargingReport.NotReported, AgvReportSequence.Of(3), None);
+
+        Assert.Equal(BatteryLevel.Of(42), service.GetAgv(Agv).Battery);
+        Assert.Equal(before.State, service.GetAgv(Agv).State);
+        Assert.Empty(events.Published.OfType<AgvReportIgnored>());
+    }
+
+    [Fact]
+    public async Task 切り離しから戻す位置リセットを待っている途中のエラーは今までどおり異常にする()
+    {
+        var (service, events) = await DetachedAsync();
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(P("B"), new Heading(0)), None);
+
+        await service.HandleAgvErrorAsync(Agv, AgvReportedError.CrossMissed, None);
+
+        Assert.Empty(events.Published.OfType<AgvReportIgnored>());
+        Assert.Single(events.Published.OfType<AgvFaulted>());
     }
 }

@@ -23,12 +23,13 @@ internal interface IAgvServer
     Task<AgvPosition?> GetPositionAsync(CancellationToken cancellationToken);
 
     /// <summary>通知を送る。</summary>
-    Task<NotifyResult> NotifyAsync(AgvNotification notification, CancellationToken cancellationToken);
+    /// <param name="sequence">通知の連番（1 から1つずつ増える。送り直すときは、同じ連番。docs/agv-protocol.md「通知の連番」）。</param>
+    Task<NotifyResult> NotifyAsync(AgvNotification notification, long sequence, CancellationToken cancellationToken);
 }
 
 /// <summary>HTTP でシステムとやり取りする。</summary>
 /// <param name="http">BaseAddress にシステムの URL を入れたもの。時間切れは、ここではなく <paramref name="timeouts"/> で決める。</param>
-internal sealed class HttpAgvServer(HttpClient http, string agvId, HttpAgvServer.Timeouts timeouts) : IAgvServer
+internal sealed class HttpAgvServer(HttpClient http, string agvSerialNumber, HttpAgvServer.Timeouts timeouts) : IAgvServer
 {
     /// <summary>応答を待つ時間。コマンドを取りに行くときは、システムが待つ時間（既定 25秒）より長くする。</summary>
     public sealed record Timeouts(TimeSpan Poll, TimeSpan Other)
@@ -36,7 +37,7 @@ internal sealed class HttpAgvServer(HttpClient http, string agvId, HttpAgvServer
         public static readonly Timeouts Default = new(Poll: TimeSpan.FromSeconds(40), Other: TimeSpan.FromSeconds(10));
     }
 
-    private string Base => $"agv/{Uri.EscapeDataString(agvId)}";
+    private string Base => $"agv/{Uri.EscapeDataString(agvSerialNumber)}";
 
     public async Task<CommandBatch> GetCommandsAsync(long lastReceived, CancellationToken cancellationToken)
     {
@@ -54,9 +55,9 @@ internal sealed class HttpAgvServer(HttpClient http, string agvId, HttpAgvServer
             : AgvWire.ReadPosition(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
     }
 
-    public async Task<NotifyResult> NotifyAsync(AgvNotification notification, CancellationToken cancellationToken)
+    public async Task<NotifyResult> NotifyAsync(AgvNotification notification, long sequence, CancellationToken cancellationToken)
     {
-        using var content = new StringContent(AgvWire.Write(notification), Encoding.UTF8, "application/json");
+        using var content = new StringContent(AgvWire.Write(notification, sequence), Encoding.UTF8, "application/json");
         using var response = await SendAsync(HttpMethod.Post, $"{Base}/notifications", content, timeouts.Other, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
         {

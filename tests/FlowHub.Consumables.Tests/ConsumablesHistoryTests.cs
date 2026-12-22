@@ -2,6 +2,8 @@ using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -10,8 +12,8 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesHistoryTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly VarietyId VarietyB = new("B");
@@ -19,13 +21,6 @@ public class ConsumablesHistoryTests
     private static readonly OperatorName Alice = new("alice");
     private static readonly DateTimeOffset Start = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
-
-    private sealed class SettableTimeProvider : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = Start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     /// <summary>メモリーに残す。読むときは新しい順。</summary>
     private sealed class MemoryHistory : IConsumableHistoryStore
@@ -43,50 +38,7 @@ public class ConsumablesHistoryTests
         public void DeleteOlderThan(DateTimeOffset cutoff) => Entries.RemoveAll(e => e.At < cutoff);
     }
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-    }
-
-    private sealed class NoStations : IStationGateway
-    {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed record Fixture(ConsumablesService Service, MemoryHistory History, SettableTimeProvider Clock)
+    private sealed record Fixture(ConsumablesService Service, MemoryHistory History, FakeTimeProvider Clock)
     {
         public HistoryChange[] Changes() => [.. History.Entries.Select(e => e.Change)];
     }
@@ -95,14 +47,14 @@ public class ConsumablesHistoryTests
     private static Fixture Setup()
     {
         var history = new MemoryHistory();
-        var clock = new SettableTimeProvider();
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), clock, history: history);
+        var clock = new FakeTimeProvider(Start);
+        var service = ConsumablesFixture.Create(time: clock, history: history);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
         return new Fixture(service, history, clock);
     }
 
@@ -125,7 +77,7 @@ public class ConsumablesHistoryTests
     public async Task 加工部に取り込んだら所在と新品中古品の変化を残す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)));
         f.History.Entries.Clear();
 
         await f.Service.ReportTakenIntoProcessingAsync(Device, C1, None);
@@ -176,10 +128,23 @@ public class ConsumablesHistoryTests
     }
 
     [Fact]
+    public async Task 出庫を2回頼まれても断った2回めはこれまでの動きに残さない()
+    {
+        var f = Setup();
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        f.History.Entries.Clear();
+
+        await f.Service.RequestShipmentAsync(C1, Alice, None);
+        await f.Service.RequestShipmentAsync(C1, Alice, None);
+
+        Assert.Equal<HistoryChange>([new ShipmentRequested(Alice)], f.Changes());
+    }
+
+    [Fact]
     public void 指名と指名の取り消しは装置と操作した利用者を残し取り消す指名がなければ残さない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         f.History.Entries.Clear();
 
         f.Service.Designate(Device, C1, Alice);
@@ -193,10 +158,10 @@ public class ConsumablesHistoryTests
     public void 読むときは新しい順で残す期間より古い記録は消す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        f.Clock.Now = Start.AddDays(10);
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        f.Clock.SetUtcNow(Start.AddDays(10));
         f.Service.Designate(Device, C1, Alice);
-        f.Clock.Now = Start.AddDays(400);
+        f.Clock.SetUtcNow(Start.AddDays(400));
 
         var before = f.Service.ReadHistory(C1, skip: 0, take: 1);
         f.Service.PurgeHistory(TimeSpan.FromDays(395));

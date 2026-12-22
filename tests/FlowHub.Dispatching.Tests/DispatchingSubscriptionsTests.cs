@@ -1,88 +1,38 @@
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Application;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
-using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
-using FlowHub.Dispatching.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Dispatching.Tests;
 
 public class DispatchingSubscriptionsTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = FakeTraffic.SingleAgv;
     private static readonly PanelId A = new("A");
     private static readonly PanelId S = new("S");
     private static readonly PanelId D = new("D");
+    private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class FakeTraffic : ITrafficService
-    {
-        public List<string> Calls { get; } = [];
-
-        public AgvView GetAgv(AgvId id) => new(id, AgvPosition.At(new PanelId("A"), new Heading(0)), AgvState.Idle, true, 0);
-
-        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(1));
-
-        public bool IsReservedByOther(PanelId panel, AgvId self) => false;
-
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
-        {
-            Calls.Add($"move {destination}");
-            return Task.FromResult(MoveResult.Started);
-        }
-
-        public Task LowerCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
-        {
-            Calls.Add("lower");
-            return Task.CompletedTask;
-        }
-
-        public Task RaiseCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
-        {
-            Calls.Add("raise");
-            return Task.CompletedTask;
-        }
-
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
-            ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
-
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
-        {
-            checkPermission(GetAgv(id).Control);
-            return Task.FromResult(true);
-        }
-
-        public void SetEvacuationEnabled(bool enabled)
-        {
-        }
-
-        public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
+    private static EventMetadata Meta() => TestSetup.Meta(Now);
 
     [Fact]
     public async Task 交通整理のイベントを購読して搬送を進める()
     {
-        var map = InMemoryMap.Create();
-        map.Publish(MapSnapshot.Create(
+        var map = TestSetup.PublishedMap(
             [new Panel(A, PanelType.Normal, false), new Panel(S, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false)],
-            [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)]).Snapshot!);
+            [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)]);
         var traffic = new FakeTraffic();
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
-        using var service = new DispatchingService(traffic, map, bus, new FixedTimeProvider());
+        traffic.SetAgv(A);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
+        using var service = new DispatchingService(traffic, map, bus, new FakeTimeProvider(Now));
         DispatchingSubscriptions.Register(subscriptions, service);
         service.RegisterAgv(Agv, new CarrierTypeId("X"), 20, 80);
-        await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None); // 充電残量がわかっている AGV にする
+        await TestSetup.ReportFullBatteryAsync(service, Agv, Now); // 充電残量がわかっている AGV にする
         await service.RequestTransportAsync(
             new TransportOrder("ToolPlanning", ["C-1"], S, "station-1", D, "device-1", new CarrierTypeId("X"), TransportPriority.Unranked, DateTimeOffset.MaxValue),
             CancellationToken.None);
@@ -96,8 +46,9 @@ public class DispatchingSubscriptionsTests
     [Fact]
     public void 交通整理のすべてのイベントを購読する()
     {
-        var subscriptions = new EventSubscriptions();
-        using var service = new DispatchingService(new FakeTraffic(), InMemoryMap.Create(), new InProcessEventBus(subscriptions), new FixedTimeProvider());
+        var events = new InProcessEvents();
+        var subscriptions = events.Subscriptions;
+        using var service = new DispatchingService(new FakeTraffic(), InMemoryMap.Create(), events, new FakeTimeProvider(Now));
 
         DispatchingSubscriptions.Register(subscriptions, service);
 
@@ -105,8 +56,8 @@ public class DispatchingSubscriptionsTests
             [
                 typeof(AgvArrived), typeof(CarrierLowered), typeof(CarrierRaised), typeof(AgvStopped),
                 typeof(AgvResumed), typeof(AgvFaulted), typeof(AgvPositionResetCompleted), typeof(AgvBatteryChanged),
-                typeof(ChargingPortReleased),
+                typeof(AgvContactRestored), typeof(ChargingPortReleased),
             ],
-            subscriptions.SubscribedEventTypes);
+            events.SubscribedEventTypes);
     }
 }

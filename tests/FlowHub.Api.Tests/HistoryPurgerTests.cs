@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;
@@ -8,6 +9,8 @@ using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Api.Tests;
 
@@ -41,47 +44,41 @@ public class HistoryPurgerTests
         public bool Broken { get; set; }
     }
 
-    private sealed class Unused : IDispatchingService, IDeviceGateway, IStationGateway, IUpstreamGateway, IEventPublisher
+    private sealed class Unused : IDispatchingService, ITransferDesk, IStationGateway, IUpstreamGateway, IEventPublisher
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 
         public bool IsRunning => true;
 
         public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<TransportCancelResult> CancelAsync(TransportId id, TransportCancelScope scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AgvTransportRequestResult> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
             where TEvent : IIntegrationEvent => throw new NotSupportedException();
@@ -92,7 +89,7 @@ public class HistoryPurgerTests
     [Fact]
     public void 起動したときに消しそのあと1日ごとに残す期間より古い記録を消す()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var history = new MemoryHistory();
         history.Append([At(Start.AddDays(-5)), At(Start.AddHours(-36)), At(Start)]);
         var unused = new Unused();
@@ -111,9 +108,9 @@ public class HistoryPurgerTests
     }
 
     [Fact]
-    public async Task 古い記録を消せなかったら管理者に画面で知らせて次の回にまた試す()
+    public async Task 古い記録を消せなかったら消耗品の閲覧の人に画面で知らせて次の回にまた試す()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var history = new MemoryHistory();
         var unused = new Unused();
         using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
@@ -126,7 +123,7 @@ public class HistoryPurgerTests
 
         var notice = Assert.Single(notices.Recent);
         Assert.Equal("古い記録を消せませんでした", notice.Title);
-        Assert.Equal(NoticeAudience.Administrators, notice.Audience);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewConsumables), notice.Audience); // 消耗品のこれまでの動きなので、消耗品の閲覧の人へ（2026-12-16）
         Assert.Equal(1, afterWork); // 画面へ送る
     }
 }

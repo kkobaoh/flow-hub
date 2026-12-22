@@ -40,7 +40,7 @@ function setup(overrides: Partial<MapEditPageProps> = {}) {
       draftVersion={4}
       savedAt={new Date('2026-11-21T10:12:00')}
       publishedVersion={3}
-      equipment={[{ id: 'DEV-1', panel: 'D1' }]}
+      equipment={[{ id: 'AA0001', panel: 'D1' }]}
       heights={{ D1: { heightMm: 320, source: 'measured', at: new Date('2026-11-20T09:00:00') } }}
       running={false}
       travelingAgvs={[]}
@@ -128,7 +128,7 @@ describe('MapEditPage（マップの編集）', () => {
     const { container, onSaveHeight, onDirtyChange } = setup();
 
     click(target(container, 'D1'));
-    expect(side(container).textContent).toContain('DEV-1');
+    expect(side(container).textContent).toContain('AA0001');
     expect(side(container).textContent).toContain('AGV が測った値');
     change(side(container).querySelector<HTMLInputElement>('input[aria-label="キャリアの高さ"]')!, '350');
     click(byText(side(container), '高さを保存する'));
@@ -243,6 +243,42 @@ describe('MapEditPage（マップの編集）', () => {
 
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('距離が入っていません');
     expect(byText(container, '版4を公開する').disabled).toBe(true);
+  });
+
+  it('公開の確かめる画面を開いたあとに、AGV が走り出すかつながりが切れたら、押せなくし、理由を出す', async () => {
+    const { container, rerender, onPublish, onSaveDraft, onReload, onValidate, onSaveHeight, onDirtyChange } = setup();
+    const rest = { onSaveDraft, onReload, onValidate, onSaveHeight, onDirtyChange };
+    click(byText(container, '確かめる（検証）'));
+    await flush();
+    click(byText(container, '版4を公開する'));
+    const dialog = () => container.querySelector('[role="alertdialog"]')!;
+    const page = (o: Partial<MapEditPageProps>) => (
+      <MapEditPage saved={saved} draftVersion={4} savedAt={new Date('2026-11-21T10:12:00')} publishedVersion={3} equipment={[{ id: 'AA0001', panel: 'D1' }]} heights={{}} running={false} travelingAgvs={[]} permissions={initialRoles.管理者} offline={false} onPublish={onPublish} {...rest} {...o} />
+    );
+
+    rerender(page({ travelingAgvs: ['AG0001'] }));
+    expect(byText(dialog(), '版4を公開する').disabled).toBe(true);
+    expect(dialog().textContent).toContain('AG0001 が走っているので、止まるまで公開できません。');
+
+    rerender(page({ offline: true }));
+    expect(byText(dialog(), '版4を公開する').disabled).toBe(true);
+    expect(dialog().textContent).toContain('サーバーとつながっていない');
+    click(byText(dialog(), '版4を公開する'));
+    expect(onPublish).not.toHaveBeenCalled();
+
+    rerender(page({}));
+    click(byText(dialog(), '版4を公開する'));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+  });
+
+  it('AGV の様子が届いていないときは、走っている AGV が0台とみなさず、確かめられないので公開できないと出す', async () => {
+    const { container } = setup({ travelingAgvs: null });
+
+    click(byText(container, '確かめる（検証）'));
+    await flush();
+
+    expect(byText(container, '版4を公開する').disabled).toBe(true);
+    expect(container.textContent).toContain('AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。');
   });
 
   it('運転中は公開できず、理由を出す', async () => {

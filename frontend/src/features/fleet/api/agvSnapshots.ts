@@ -1,7 +1,7 @@
 import type { AgvDetail, AgvTransport } from '../AgvCard';
 import type { AgvOperation, ControlStatus } from '../controlStatus';
 import type { ManualActivity } from '../manual';
-import { agvId, type Activity, type AgvPosition } from '../agv';
+import { agvId, type Activity, type AgvPosition, type Charging } from '../agv';
 import { heading, panelId, type MapLayout, type PanelId } from '../../routing/model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
@@ -46,6 +46,8 @@ export interface TransportWire {
   readonly to: string;
   readonly stage: TransportStageWire;
   readonly paused: boolean;
+  /** ワークの搬送なら、運んでいるワークの ID（ワークの搬送でなければ、項目を置かない）。 */
+  readonly work?: string;
 }
 
 /** サーバーから届く、走る途中で待っているわけ（サーバーの AgvWaitingSnapshot と同じ形）。 */
@@ -72,13 +74,22 @@ export interface AgvWire {
   readonly reservedPanels: readonly string[];
   /** 走る予定の経路（今のパネルから行き先まで）。走る予定がなければ空。 */
   readonly route: readonly string[];
-  /** 割り当て済みの搬送。なければ null。 */
+  /** 割り当て済みの搬送。なければ null（隠したときも null）。 */
   readonly transport: TransportWire | null;
+  /** 搬送の閲覧の権限がなくて、サーバーが搬送を隠したか（隠した印。隠していなければ、項目を置かない）。 */
+  readonly transportHidden?: true;
   /** マニュアルで、今走らせているもの（行き先へ、1つずつの動作、走らせていない）。 */
   readonly manual: ManualActivity;
   /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
   readonly waiting?: AgvWaitingWire;
+  /** 充電しているか（届いていなければ、わからない。docs/screens.md「AGV の様子」）。 */
+  readonly charging?: AgvChargingWire;
+  /** 通信が切れているおそれがあるか（届いていなければ、おそれはない）。 */
+  readonly contactMaybeLost?: boolean;
 }
+
+/** 充電しているか。充電している、充電できていない、わからない（充電していないときも）。 */
+export type AgvChargingWire = 'charging' | 'failed' | 'unknown';
 
 /** サーバーから届く、すべての AGV の様子。変わるたびに番号が進む。 */
 export interface AgvsSnapshot extends Versioned {
@@ -89,6 +100,7 @@ const STATES: ReadonlySet<string> = new Set<AgvServerState>(['unregistered', 're
 const STAGES: ReadonlySet<string> = new Set(Object.keys(STAGE_LABELS));
 const CONTROLS: ReadonlySet<string> = new Set<ControlStatus>(['auto', 'assignmentPaused', 'manual', 'locked', 'detached']);
 const MANUALS: ReadonlySet<string> = new Set<ManualActivity>(['none', 'destination', 'steps']);
+const CHARGINGS: ReadonlySet<string> = new Set<AgvChargingWire>(['charging', 'failed', 'unknown']);
 
 /** サーバーから届いた値を検証して、AGV の様子にする。形が正しくなければ例外にする。 */
 export function parseAgvs(value: unknown): AgvsSnapshot {
@@ -107,10 +119,10 @@ function parseAgv(value: unknown): AgvWire {
     throw new TypeError('AGV の形が正しくありません。');
   }
   const v = value as Record<string, unknown>;
-  if (typeof v.id !== 'string') {
-    throw new TypeError('AGV の ID がありません。');
+  if (typeof v.serialNumber !== 'string') {
+    throw new TypeError('AGV のシリアルナンバーがありません。');
   }
-  const id = agvId(v.id);
+  const id = agvId(v.serialNumber);
   if (typeof v.state !== 'string' || !STATES.has(v.state)) {
     throw new TypeError(`${id} の状態がわかりません（${String(v.state)}）。`);
   }
@@ -130,6 +142,21 @@ function parseAgv(value: unknown): AgvWire {
   if (located && (typeof v.panel !== 'string' || typeof v.heading !== 'number')) {
     throw new TypeError(`${id} の位置の形が正しくありません。`);
   }
+  const charging = v.charging ?? 'unknown';
+  if (typeof charging !== 'string' || !CHARGINGS.has(charging)) {
+    throw new TypeError(`${id} の充電の様子がわかりません（${String(charging)}）。`);
+  }
+  const hidden = v.transportHidden ?? false;
+  if (typeof hidden !== 'boolean') {
+    throw new TypeError(`${id} の搬送を隠した印が正しくありません（${String(hidden)}）。`);
+  }
+  if (hidden && v.transport !== null && v.transport !== undefined) {
+    throw new TypeError(`${id} の搬送は、隠した印があるのに、中身があります。`);
+  }
+  const contactMaybeLost = v.contactMaybeLost ?? false;
+  if (typeof contactMaybeLost !== 'boolean') {
+    throw new TypeError(`${id} の通信の様子がわかりません（${String(contactMaybeLost)}）。`);
+  }
   const battery = v.batteryPercent ?? null;
   if (battery !== null && (typeof battery !== 'number' || !Number.isInteger(battery) || battery < 0 || battery > 100)) {
     throw new TypeError(`${id} の充電残量が正しくありません（${String(battery)}）。`);
@@ -139,6 +166,7 @@ function parseAgv(value: unknown): AgvWire {
     reservedPanels: parsePanels(v.reservedPanels, `${id} の予約しているパネル`),
     route: parsePanels(v.route, `${id} の経路`),
     transport: parseTransport(v.transport ?? null, id),
+    ...(hidden ? { transportHidden: true as const } : {}),
     panel: located ? panelId(v.panel as string) : null,
     heading: located ? heading(v.heading as number) : null,
     state: v.state as AgvServerState,
@@ -147,6 +175,8 @@ function parseAgv(value: unknown): AgvWire {
     batteryPercent: battery,
     manual: v.manual as ManualActivity,
     waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
+    charging: charging as AgvChargingWire,
+    ...(contactMaybeLost ? { contactMaybeLost } : {}),
   };
 }
 
@@ -160,10 +190,10 @@ function parseWaiting(value: unknown, id: string): AgvWaitingWire {
     case 'blocked':
       return { kind: w.kind, agv: null, panel: null };
     case 'turn':
-      if (typeof w.agv !== 'string' || w.agv === '' || typeof w.panel !== 'string') {
+      if (typeof w.agvSerialNumber !== 'string' || w.agvSerialNumber === '' || typeof w.panel !== 'string') {
         throw new TypeError(`${id} の順番待ちに、待っている相手かパネルがありません。`);
       }
-      return { kind: 'turn', agv: agvId(w.agv), panel: panelId(w.panel) };
+      return { kind: 'turn', agv: agvId(w.agvSerialNumber), panel: panelId(w.panel) };
     default:
       throw new TypeError(`${id} の待っているわけがわかりません（${String(w.kind)}）。`);
   }
@@ -215,7 +245,10 @@ function parseTransport(value: unknown, id: string): TransportWire | null {
   if (typeof t.paused !== 'boolean') {
     throw new TypeError(`${id} の搬送が、一時停止しているかがわかりません。`);
   }
-  return { id: t.id, from: t.from, to: t.to, stage: t.stage as TransportStageWire, paused: t.paused };
+  if (t.work !== undefined && t.work !== null && (typeof t.work !== 'string' || t.work.trim() === '')) {
+    throw new TypeError(`${id} の搬送のワークが正しくありません。`);
+  }
+  return { id: t.id, from: t.from, to: t.to, stage: t.stage as TransportStageWire, paused: t.paused, ...(typeof t.work === 'string' ? { work: t.work } : {}) };
 }
 
 function transportOf(t: TransportWire | null): AgvTransport | null {
@@ -223,7 +256,8 @@ function transportOf(t: TransportWire | null): AgvTransport | null {
     return null;
   }
   const step = STAGE_LABELS[t.stage];
-  return { label: `#${t.id} ${t.from} から ${t.to} へ`, step: t.paused ? `${step}（一時停止中）` : step };
+  const label = t.work === undefined ? `#${t.id} ${t.from} から ${t.to} へ` : `#${t.id} ワーク ${t.work} を ${t.from} から ${t.to} へ`;
+  return { label, step: t.paused ? `${step}（一時停止中）` : step };
 }
 
 /** サーバーの状態を、画面の動き（標示灯）と状態の言葉にする（docs/screens.md「画面とサーバーの通信」）。 */
@@ -259,9 +293,12 @@ function positionOf(agv: AgvWire, layout: MapLayout): AgvPosition {
  * サーバーから届いた AGV の様子を、カードと一覧とマップで使う形にする。
  * - 印の名前は、ID そのまま。
  * - 描いているマップにないパネルにいれば、マップの外（offMap）にする。
- * - 充電しているかは、AGV から知らせがないので、わからないにする。
- * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST-1 から DEV-1 へ」）と、今の段階にする。
+ * - 充電しているかは、サーバーが決めたもの（充電できていないは、標示灯の紫）。
+ * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST0001 から AA0001 へ」）と、今の段階にする。
+ * - 搬送を隠した印は、そのまま渡す（カードは「（閲覧の権限がありません）」と出し、搬送で決まる操作を押せなくする）。
  */
+const CHARGING_OF: Readonly<Record<AgvChargingWire, Charging>> = { charging: 'charging', failed: 'notCharging', unknown: 'unknown' };
+
 export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDetail[] {
   return agvs.map((agv) => {
     const { activity, operation } = operationOf(agv.state);
@@ -269,13 +306,15 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       id: agvId(agv.id),
       label: agv.id,
       position: positionOf(agv, layout),
-      status: { activity, charging: 'unknown', carrierMoving: agv.carrierMoving },
+      status: { activity, charging: CHARGING_OF[agv.charging ?? 'unknown'], carrierMoving: agv.carrierMoving },
       control: agv.control,
       operation,
       transport: transportOf(agv.transport),
+      ...(agv.transportHidden ? { transportHidden: true as const } : {}),
       batteryPercent: agv.batteryPercent,
       manualActivity: agv.manual,
       waiting: waitingText(agv.waiting ?? NOT_WAITING),
+      contactMaybeLost: agv.contactMaybeLost ?? false,
     };
   });
 }

@@ -3,12 +3,12 @@ import type { PanelId } from '../routing/model';
 
 declare const equipmentIdBrand: unique symbol;
 
-/** 装置かステーションの ID。空でない文字列。 */
+/** 装置かステーションのシリアルナンバー。空でない文字列。 */
 export type EquipmentId = string & { readonly [equipmentIdBrand]: true };
 
 export function equipmentId(value: string): EquipmentId {
   if (value.trim() === '') {
-    throw new RangeError('装置かステーションの ID が空です。');
+    throw new RangeError('装置かステーションのシリアルナンバーが空です。');
   }
   return value as EquipmentId;
 }
@@ -31,6 +31,11 @@ export interface EquipmentOnMap {
   /** 外形（mm。マップと同じ座標）。 */
   readonly outlineMm: Rect;
   readonly attentions: readonly Attention[];
+  /**
+   * 装置の様子の短い札（「加工中」「取り待ち 1」など。ワークのコネクテッドの見える化）。気をつけることの札とは、見た目を分けて出す。
+   * 様子のない装置（コネクテッドでない、ワークを扱わない）とステーションには、ない。
+   */
+  readonly conditionTags?: readonly string[];
 }
 
 /** マップに出す短い札の文字。 */

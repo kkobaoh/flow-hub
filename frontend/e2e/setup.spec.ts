@@ -76,7 +76,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await manual.check();
     const saved = page.waitForResponse(response => response.url().endsWith('/identity/user/roles/permissions'));
     await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
-    expect((await saved).status()).toBe(204);
+    expect(await (await saved).json()).toEqual({ result: 'saved' }); // 成功も断りも 200 と result（2026-12-21）
     await page.reload();
     await page.getByRole('tab', { name: 'ロール' }).click();
     await expect(manual).toBeChecked();
@@ -90,7 +90,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
       headers: { 'X-FlowHub-CSRF': (await token.json()).requestToken },
       data: { roleId: roleList.find(role => role.name === '夜間運用')!.id },
     });
-    expect(removed.status()).toBe(204);
+    expect(await removed.json()).toEqual({ result: 'deleted' });
     await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
     await expect(page.getByRole('alert')).toContainText('対象のロールが削除された');
     await expect(manual).toHaveCount(0);
@@ -220,13 +220,13 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
         const response = await tab.request.post('/identity/user/users/role', {
           data: { userId, roleId: 'operator' }, headers: { 'X-FlowHub-CSRF': requestToken },
         });
-        return response.status();
+        return ((await response.json()) as { result: string }).result;
       }));
-    expect([...attempts].sort()).toEqual([204, 409]);
+    expect([...attempts].sort()).toEqual(['changed', 'lastAdministrator']);
     const directory = await second.request.get('/identity/user/users');
     const accounts: { role: string }[] = await directory.json();
     expect(accounts.filter(user => user.role === 'admin')).toHaveLength(1);
-    const adminContext = attempts[0] === 409 ? page.context() : other;
+    const adminContext = attempts[0] === 'lastAdministrator' ? page.context() : other;
     await adminContext.storageState({ path: screenSessionFile });
   } finally {
     await other.close();

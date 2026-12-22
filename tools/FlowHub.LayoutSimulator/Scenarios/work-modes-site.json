@@ -1,0 +1,105 @@
+{
+  "map": {
+    "panelSizeMm": 2000,
+    "panels": [
+      { "id": "T1", "type": "Normal", "column": 1, "row": 1 },
+      { "id": "T2", "type": "Normal", "column": 2, "row": 1 },
+      { "id": "T3", "type": "Normal", "column": 3, "row": 1 },
+      { "id": "T4", "type": "Normal", "column": 4, "row": 1 },
+      { "id": "T5", "type": "Normal", "column": 5, "row": 1 },
+      { "id": "T6", "type": "Normal", "column": 6, "row": 1 },
+      { "id": "T7", "type": "Normal", "column": 7, "row": 1 },
+      { "id": "T8", "type": "Normal", "column": 8, "row": 1 },
+      { "id": "U1", "type": "Normal", "column": 1, "row": 2 },
+      { "id": "U2", "type": "Normal", "column": 2, "row": 2 },
+      { "id": "U3", "type": "Normal", "column": 3, "row": 2 },
+      { "id": "U4", "type": "Normal", "column": 4, "row": 2 },
+      { "id": "U5", "type": "Normal", "column": 5, "row": 2 },
+      { "id": "U6", "type": "Normal", "column": 6, "row": 2 },
+      { "id": "U7", "type": "Normal", "column": 7, "row": 2 },
+      { "id": "U8", "type": "Normal", "column": 8, "row": 2 },
+      { "id": "A1", "type": "Transfer", "column": 2, "row": 0 },
+      { "id": "A2", "type": "Transfer", "column": 4, "row": 0 },
+      { "id": "B1", "type": "Transfer", "column": 6, "row": 0 },
+      { "id": "B2", "type": "Transfer", "column": 8, "row": 0 },
+      { "id": "LD", "type": "Transfer", "column": 1, "row": 3 },
+      { "id": "S1", "type": "Standby", "chargingPin": true, "column": 3, "row": 3 },
+      { "id": "S2", "type": "Standby", "chargingPin": true, "column": 4, "row": 3 },
+      { "id": "S3", "type": "Standby", "chargingPin": true, "column": 6, "row": 3 },
+      { "id": "S4", "type": "Standby", "chargingPin": true, "column": 7, "row": 3 }
+    ],
+    "connections": [
+      { "from": "T1", "to": "T2", "distanceMm": 2000, "heading": 90 },
+      { "from": "T2", "to": "T3", "distanceMm": 2000, "heading": 90 },
+      { "from": "T3", "to": "T4", "distanceMm": 2000, "heading": 90 },
+      { "from": "T4", "to": "T5", "distanceMm": 2000, "heading": 90 },
+      { "from": "T5", "to": "T6", "distanceMm": 2000, "heading": 90 },
+      { "from": "T6", "to": "T7", "distanceMm": 2000, "heading": 90 },
+      { "from": "T7", "to": "T8", "distanceMm": 2000, "heading": 90 },
+      { "from": "U1", "to": "U2", "distanceMm": 2000, "heading": 90 },
+      { "from": "U2", "to": "U3", "distanceMm": 2000, "heading": 90 },
+      { "from": "U3", "to": "U4", "distanceMm": 2000, "heading": 90 },
+      { "from": "U4", "to": "U5", "distanceMm": 2000, "heading": 90 },
+      { "from": "U5", "to": "U6", "distanceMm": 2000, "heading": 90 },
+      { "from": "U6", "to": "U7", "distanceMm": 2000, "heading": 90 },
+      { "from": "U7", "to": "U8", "distanceMm": 2000, "heading": 90 },
+      { "from": "T1", "to": "U1", "distanceMm": 2000, "heading": 180 },
+      { "from": "T5", "to": "U5", "distanceMm": 2000, "heading": 180 },
+      { "from": "T8", "to": "U8", "distanceMm": 2000, "heading": 180 },
+      { "from": "T2", "to": "A1", "distanceMm": 2000, "heading": 0 },
+      { "from": "T4", "to": "A2", "distanceMm": 2000, "heading": 0 },
+      { "from": "T6", "to": "B1", "distanceMm": 2000, "heading": 0 },
+      { "from": "T8", "to": "B2", "distanceMm": 2000, "heading": 0 },
+      { "from": "U1", "to": "LD", "distanceMm": 2000, "heading": 180 },
+      { "from": "U3", "to": "S1", "distanceMm": 2000, "heading": 180 },
+      { "from": "U4", "to": "S2", "distanceMm": 2000, "heading": 180 },
+      { "from": "U6", "to": "S3", "distanceMm": 2000, "heading": 180 },
+      { "from": "U7", "to": "S4", "distanceMm": 2000, "heading": 180 }
+    ]
+  },
+  "agvTypes": [
+    {
+      "id": "standard",
+      "name": "標準の AGV",
+      "forwardSpeedMmPerSecond": 500,
+      "backwardSpeedMmPerSecond": 250,
+      "rotationSpeedDegreesPerSecond": 90
+    }
+  ],
+  "agvs": [
+    { "serialNumber": "AG0001", "type": "standard", "carrier": "work-carrier" },
+    { "serialNumber": "AG0002", "type": "standard", "carrier": "work-carrier" },
+    { "serialNumber": "AG0003", "type": "standard", "carrier": "work-carrier" }
+  ],
+  "works": {
+    "sizes": ["12インチ"],
+    "frameTypes": ["標準フレーム"],
+    "devices": [
+      { "deviceSerialNumber": "AA0001", "input": "Bare", "output": "Framed", "capacity": 1 },
+      { "deviceSerialNumber": "AA0002", "input": "Bare", "output": "Framed", "capacity": 1 },
+      { "deviceSerialNumber": "BB0001", "input": "Framed", "output": "Framed", "capacity": 1 },
+      { "deviceSerialNumber": "BB0002", "input": "Framed", "output": "Framed", "capacity": 1 }
+    ],
+    "loaders": [
+      { "serialNumber": "LD0001", "transferPanel": "LD", "input": "Bare", "output": "Framed", "capacity": 4 }
+    ],
+    "recipes": [
+      {
+        "id": "R-2",
+        "steps": [
+          [{ "device": "AA0001", "data": "AA-STD" }, { "device": "AA0002", "data": "AA-STD" }],
+          [{ "device": "BB0001", "data": "BB-STD" }, { "device": "BB0002", "data": "BB-STD" }]
+        ]
+      }
+    ],
+    "carriers": { "Bare": "work-carrier", "Framed": "work-carrier" }
+  },
+  "consumables": {
+    "devices": [
+      { "serialNumber": "AA0001", "transferPanel": "A1", "slotsPerStocker": [] },
+      { "serialNumber": "AA0002", "transferPanel": "A2", "slotsPerStocker": [] },
+      { "serialNumber": "BB0001", "transferPanel": "B1", "slotsPerStocker": [] },
+      { "serialNumber": "BB0002", "transferPanel": "B2", "slotsPerStocker": [] }
+    ]
+  }
+}

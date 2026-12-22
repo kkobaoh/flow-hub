@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Infrastructure;
 using System.Text.Json.Nodes;
 using FlowHub.Gateway.Agv;
 using FlowHub.Api.Composition;
@@ -16,6 +17,10 @@ using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
+using static FlowHub.Api.Tests.TestWait;
 
 namespace FlowHub.Api.Tests;
 
@@ -99,23 +104,57 @@ public sealed class InitialDataTests : IDisposable
     {
         var system = await StartAsync(BundledFile);
 
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-1")).Control); // 新しく登録した AGV は切り離しから
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-2")).Control);
-        Assert.Equal([new DeviceId("DEV-1"), new DeviceId("DEV-2")], system.Consumables.Devices);
-        Assert.Equal([new StationId("ST-1"), new StationId("ST-2")], system.Consumables.Stations);
-        Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0001")).Control); // 新しく登録した AGV は切り離しから
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0002")).Control);
+        Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], system.Consumables.Devices);
+        Assert.Equal([new StationSerialNumber("ST0001"), new StationSerialNumber("ST0002")], system.Consumables.Stations);
+        Assert.Equal(15, (await OpenMapAsync())!.Panels.Count);
         Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
     }
 
     [Fact]
-    public async Task 初期データにはプレートで運ぶカッターとプレートを運ぶキャリアの種類も入れる()
+    public async Task 初期データにはワークの例も入れる()
+    {
+        var system = await StartAsync(BundledFile);
+        var works = system.WorkSettings;
+        var aa = new DeviceSerialNumber("AA0001");
+        var bb = new DeviceSerialNumber("BB0001");
+
+        // ローダー LD0001 にそのままで入庫し、AA0001（そのまま → フレーム）、BB0001（フレーム → フレーム）と加工して、フレームで出庫する
+        var loader = Assert.Single(works.Loaders());
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("LD")), loader.Registration);
+        var loaderSetting = Assert.IsType<LoaderConfigured>(loader.Setting).Setting;
+        Assert.Equal((WorkForm.Bare, WorkForm.Framed, 2), (loaderSetting.Input, loaderSetting.Output, loaderSetting.Capacity));
+        Assert.Equal(
+            [(aa, WorkForm.Bare, WorkForm.Framed, 1), (bb, WorkForm.Framed, WorkForm.Framed, 1)],
+            works.DeviceSettings().OrderBy(d => d.Device.Value, StringComparer.Ordinal).Select(d => (d.Device, d.Input, d.Output, d.Capacity)));
+        var recipe = Assert.Single(works.Recipes());
+        Assert.Equal("R-STD", recipe.Id.Value);
+        Assert.Equal([aa, bb], recipe.Steps.Select(s => Assert.Single(s.Devices).Device));
+
+        // ワークは、消耗品と同じ AGV（tool-carrier）で運ぶ
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("tool-carrier")), works.CarrierFor(WorkForm.Bare));
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("tool-carrier")), works.CarrierFor(WorkForm.Framed));
+        Assert.Equal(15, (await OpenMapAsync())!.Panels.Count); // ローダーの受け渡しパネル LD を足した
+    }
+
+    [Fact]
+    public async Task 初期データのワークの装置が消耗品の装置にないと何も入れずに起動しない()
+    {
+        var path = WriteModified(json => json["works"]!["devices"]![0]!["deviceSerialNumber"] = "ZZ9999");
+
+        await Assert.ThrowsAsync<InitialDataException>(() => StartAsync(path));
+    }
+
+    [Fact]
+    public async Task 初期データにはプレートで運ぶダイシングブレードとプレートを運ぶキャリアの種類も入れる()
     {
         var system = await StartAsync(BundledFile);
 
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("tool-carrier")), system.Consumables.PlateCarrier);
-        var need = Assert.Single(system.Consumables.PlateNeeds()); // DEV-2 の置き場所1にプレートが要る
-        Assert.Equal((new DeviceId("DEV-2"), 1), (need.Device, need.Place));
-        Assert.Equal([new StationId("ST-2")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
+        var need = Assert.Single(system.Consumables.PlateNeeds()); // BB0001 の置き場所1にプレートが要る
+        Assert.Equal((new DeviceSerialNumber("BB0001"), 1), (need.Device, need.Place));
+        Assert.Equal([new StationSerialNumber("ST0002")], system.Consumables.StationsHandling(ConsumableKind.DicingBlade));
     }
 
     [Fact]
@@ -144,7 +183,7 @@ public sealed class InitialDataTests : IDisposable
 
         var panel = (await OpenMapAsync())!.Panels.Single(p => p.Id == new PanelId("X"));
         Assert.Equal((PanelType.SpecialTransfer, LoweringHeading.At(new Heading(45))), (panel.Type, panel.CarrierLoweringHeading));
-        Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceId("DEV-1")).Panel);
+        Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceSerialNumber("AA0001")).Panel);
     }
 
     [Fact]
@@ -166,8 +205,8 @@ public sealed class InitialDataTests : IDisposable
 
         var system = await StartAsync(path);
 
-        Assert.False(system.Traffic.GetAgv(new AgvId("AGV-1")).CanTravelSpecialTransfer);
-        Assert.True(system.Traffic.GetAgv(new AgvId("AGV-2")).CanTravelSpecialTransfer);
+        Assert.False(system.Traffic.GetAgv(new AgvSerialNumber("AG0001")).CanTravelSpecialTransfer);
+        Assert.True(system.Traffic.GetAgv(new AgvSerialNumber("AG0002")).CanTravelSpecialTransfer);
     }
 
     [Fact]
@@ -193,7 +232,7 @@ public sealed class InitialDataTests : IDisposable
         _systems.Clear();
         var restarted = await StartAsync(BundledFile);
 
-        Assert.Equal([new DeviceId("DEV-1"), new DeviceId("DEV-2")], restarted.Consumables.Devices); // 二重に入れると、登録が重なって失敗する
+        Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], restarted.Consumables.Devices); // 二重に入れると、登録が重なって失敗する
     }
 
     [Fact]
@@ -209,9 +248,22 @@ public sealed class InitialDataTests : IDisposable
 
         var system = await StartAsync(BundledFile);
 
-        Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(new AgvId("AGV-1"))); // AGV は入れていない
+        Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(new AgvSerialNumber("AG0001"))); // AGV は入れていない
         Assert.Empty(system.Consumables.Devices);
         Assert.Equal(new PanelId("X"), Assert.Single((await OpenMapAsync())!.Panels).Id);
+    }
+
+    [Fact]
+    public async Task ローダーだけが登録してあっても初期データを入れない()
+    {
+        var options = Database;
+        var equipment = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        await equipment.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("L1")), new HashSet<PanelId> { new("L1") }, Token);
+
+        var system = await StartAsync(BundledFile);
+
+        Assert.Empty(system.Consumables.Devices);
+        Assert.Null(await OpenMapAsync());
     }
 
     [Fact]
@@ -246,9 +298,9 @@ public sealed class InitialDataTests : IDisposable
         { "品種の加工の種類がない", "consumables.varieties.0.processType=unknown" },
         { "品種の優先度が 1 より小さい", "consumables.varieties.0.rank=0" },
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
-        { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=DEV-9" },
+        { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=JJ0001" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },
-        { "AGV の ID が重なる", "agvs.1.id=AGV-1" },
+        { "AGV の ID が重なる", "agvs.1.id=AG0001" },
         { "JSON として読めない", "!" },
     };
 
@@ -304,7 +356,7 @@ public sealed class InitialDataTests : IDisposable
     [Fact]
     public async Task 起動しただけでは不足を判断せず補充も頼まない()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var system = await StartAsync(BundledFile, clock);
 
         clock.Advance(TimeSpan.FromSeconds(60));
@@ -316,7 +368,7 @@ public sealed class InitialDataTests : IDisposable
     [Fact]
     public async Task スタートしたら不足の判断を1回行い足りない品種の補充を頼む()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var system = await StartAsync(BundledFile, clock, startOnLaunch: true);
 
         clock.Advance(TimeSpan.FromSeconds(60)); // シミュレーターの補充の待ち時間
@@ -325,6 +377,10 @@ public sealed class InitialDataTests : IDisposable
         Assert.True(arrived);
         Assert.Equal(new VarietyId("DR-8"), TryGet(system, "SIM-DR-8-1")!.Variety);
         Assert.NotNull(TryGet(system, "SIM-DR-5-1"));
+
+        // 同じ待ち時間で、画面の空のプレートの不足の知らせを見た人（仮のステーション）が空のプレートを足す。その続きの処理を終えてから閉じる
+        await system.WhenSimulatorIdleAsync();
+        await system.AfterWorkAsync(Token);
     }
 
     private static ConsumableView? TryGet(FlowHubSystem system, string id)
@@ -337,22 +393,6 @@ public sealed class InitialDataTests : IDisposable
         {
             return null;
         }
-    }
-
-    /// <summary>別のスレッドで進む処理（シミュレーターの通知）を、しばらく待つ。</summary>
-    private static async Task<bool> EventuallyAsync(Func<bool> condition, int attempts = 100)
-    {
-        for (var i = 0; i < attempts; i++)
-        {
-            if (condition())
-            {
-                return true;
-            }
-
-            await Task.Delay(50, Token);
-        }
-
-        return condition();
     }
 
     [Fact]

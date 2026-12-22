@@ -1,20 +1,21 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
 /// <summary>
-/// 不足と回収が始まった時刻の覚え（docs/domain.md「必要時刻」）。最初に見つけた時刻を必要時刻にし、続いているあいだは変えない。
+/// 不足と回収が始まった時刻の覚え（docs/domain/consumables.md「必要時刻」）。最初に見つけた時刻を必要時刻にし、続いているあいだは変えない。
 /// 続かなくなったもの（判断に出てこなかったもの）は忘れる。
 /// </summary>
 internal sealed class NeedClock
 {
-    private readonly Dictionary<(DeviceId Device, VarietyId Variety), DateTimeOffset> _shortageSince = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, VarietyId Variety), DateTimeOffset> _shortageSince = [];
     private readonly Dictionary<ConsumableId, DateTimeOffset> _recoverySince = [];
 
     /// <summary>その装置で、今不足している品種。出てこなかった品種の時刻は忘れる（ほかの装置のものは変えない）。</summary>
-    public void KeepShortages(DeviceId device, IEnumerable<VarietyId> varieties)
+    public void KeepShortages(DeviceSerialNumber device, IEnumerable<VarietyId> varieties)
     {
         var keep = varieties.ToHashSet();
         foreach (var key in _shortageSince.Keys.Where(key => key.Device == device && !keep.Contains(key.Variety)).ToArray())
@@ -24,7 +25,7 @@ internal sealed class NeedClock
     }
 
     /// <summary>その不足を最初に見つけた時刻（初めてなら、今の時刻を覚える）。</summary>
-    public DateTimeOffset ShortageSince(DeviceId device, VarietyId variety, DateTimeOffset now)
+    public DateTimeOffset ShortageSince(DeviceSerialNumber device, VarietyId variety, DateTimeOffset now)
     {
         _shortageSince.TryAdd((device, variety), now);
         return _shortageSince[(device, variety)];
@@ -48,7 +49,7 @@ internal sealed class NeedClock
     }
 }
 
-/// <summary>搬送の優先度の決め方（docs/domain.md「搬送の優先度」）。</summary>
+/// <summary>搬送の優先度の決め方（docs/domain/dispatching.md「搬送の優先度」）。</summary>
 internal static class TransportPriorities
 {
     /// <summary>装置ごとの優先度を、配車に渡す搬送の優先度にする。</summary>
@@ -80,7 +81,7 @@ internal static class TransportPriorities
 internal static class Carriages
 {
     /// <summary>
-    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（カッター、砥石）は、プレートごと届ける。
+    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（ダイシングブレード、プリカットボード）は、プレートごと届ける。
     /// </summary>
     public static bool IsCarriedByAgv(ConsumableKindSettings settings)
     {
@@ -134,7 +135,7 @@ internal static class CargoCounts
     }
 }
 
-/// <summary>プレートを頼む順（docs/domain.md「搬送の優先度」）。</summary>
+/// <summary>プレートを頼む順（docs/domain/dispatching.md「搬送の優先度」）。</summary>
 internal static class PlateRequestOrder
 {
     /// <summary>プレートの要る置き場所を、優先度の順（同じなら必要時刻、装置の ID、置き場所の番号の順）に並べる。</summary>
@@ -146,7 +147,7 @@ internal static class PlateRequestOrder
             .ThenBy(n => n.Place)];
 }
 
-/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain.md「配車」）。</summary>
+/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain/dispatching.md「搬送の流れ」）。</summary>
 internal static class PlateDestinationOrder
 {
     /// <summary>届け先にできる置き場所を、プレートを頼む順と同じ順（優先度、要るようになった時刻、装置の ID、置き場所の番号）に並べる。</summary>
@@ -172,11 +173,11 @@ internal abstract record CarriedDecision
     /// <param name="Picks">届けるもの。</param>
     /// <param name="NeededBy">必要時刻（届ける品種の不足のうち、一番早い時刻）。</param>
     /// <param name="CargoRemains">届けたあとも、まだ積んだままのものがあるか。</param>
-    public sealed record DeliverTo(DeviceId Device, IReadOnlyList<ConsumableId> Picks, DateTimeOffset NeededBy, bool CargoRemains) : CarriedDecision;
+    public sealed record DeliverTo(DeviceSerialNumber Device, IReadOnlyList<ConsumableId> Picks, DateTimeOffset NeededBy, bool CargoRemains) : CarriedDecision;
 }
 
 /// <summary>
-/// 積んだまま止まっている AGV のものの行き先の決め方（docs/domain.md「配車」）。副作用のない計算。
+/// 積んだまま止まっている AGV のものの行き先の決め方（docs/domain/dispatching.md「搬送の流れ」）。副作用のない計算。
 /// </summary>
 internal static class CarriedPlanner
 {
@@ -185,7 +186,7 @@ internal static class CarriedPlanner
     /// （残りがあれば、届けたあとに返す）。必要な装置がなければ、全部を返す。
     /// </summary>
     /// <param name="carried">積んでいるもののうち、届ける予約をしていないもの。</param>
-    public static CarriedDecision Decide(IReadOnlyList<CarriedConsumable> carried, IReadOnlyList<Shortage> shortages, IReadOnlyDictionary<DeviceId, int> freeSlots)
+    public static CarriedDecision Decide(IReadOnlyList<CarriedConsumable> carried, IReadOnlyList<Shortage> shortages, IReadOnlyDictionary<DeviceSerialNumber, int> freeSlots)
     {
         ArgumentNullException.ThrowIfNull(carried);
         ArgumentNullException.ThrowIfNull(shortages);
@@ -221,5 +222,27 @@ internal static class CarriedPlanner
         }
 
         return new CarriedDecision.DeliverTo(target.Device, picks, since, CargoRemains: picks.Count < carried.Count);
+    }
+}
+
+/// <summary>ステーションに出す ID を頼んでいる途中の往復の数え方（同じ不足に、二重に頼まないため）。</summary>
+internal static class PendingPicks
+{
+    /// <summary>
+    /// その装置の不足（品種ごとの数）から、頼んでいる途中の往復でその装置へ届けるぶんを引いた残り。残りが 0 以下の品種は外す。並びは不足の並びのまま。
+    /// </summary>
+    public static IReadOnlyList<KeyValuePair<VarietyId, int>> Remaining(
+        DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> shortages, IEnumerable<Trip> picking)
+    {
+        ArgumentNullException.ThrowIfNull(shortages);
+        ArgumentNullException.ThrowIfNull(picking);
+        var inFlight = picking
+            .Where(trip => trip.Device == device)
+            .SelectMany(trip => trip.PickCounts)
+            .GroupBy(count => count.Variety)
+            .ToDictionary(group => group.Key, group => group.Sum(count => count.Count));
+        return [.. shortages
+            .Select(pair => KeyValuePair.Create(pair.Key, pair.Value - inFlight.GetValueOrDefault(pair.Key)))
+            .Where(pair => pair.Value > 0)];
     }
 }

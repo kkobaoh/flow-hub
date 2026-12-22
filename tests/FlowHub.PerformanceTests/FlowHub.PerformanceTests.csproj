@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <UseSharedEventPublishers>true</UseSharedEventPublishers>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <!-- 重いので、ふだんの dotnet test には含めない（流し方は README.md を参照） -->
     <IsTestProject Condition="'$(RunPerformanceTests)' != 'true'">false</IsTestProject>
     <IsTestingPlatformApplication Condition="'$(RunPerformanceTests)' != 'true'">false</IsTestingPlatformApplication>

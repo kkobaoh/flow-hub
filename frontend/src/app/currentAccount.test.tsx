@@ -36,7 +36,7 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   expect(buttons()).toEqual([false, false]);
   fail = true;
   await act(async () => {
-    window.location.hash = '#/map/AGV-1';
+    window.location.hash = '#/map/AG0001';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
   expect(container.querySelector('svg[aria-label="マップ"]')).not.toBeNull();

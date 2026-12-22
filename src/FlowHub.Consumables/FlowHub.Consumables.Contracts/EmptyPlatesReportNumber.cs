@@ -1,7 +1,9 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
-/// ステーションが「空のプレートの枚数」の知らせに付ける番号（docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+/// ステーションが「空のプレートの枚数」の知らせに付ける番号（docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
 /// ふだんは 1 以上の連番（1ずつ増える）。ステーションが番号を振り直すときは、振り直しの印（通信では -1）を付ける。
 /// </summary>
 public abstract record EmptyPlatesReportNumber
@@ -52,4 +54,4 @@ public enum EmptyPlatesReportResult
 }
 
 /// <summary>ステーションから最後に受け入れた「空のプレートの枚数」の知らせの番号（再起動しても残す）。</summary>
-public sealed record EmptyPlatesReportNumberConfiguration(StationId Station, long Last);
+public sealed record EmptyPlatesReportNumberConfiguration(StationSerialNumber Station, long Last);

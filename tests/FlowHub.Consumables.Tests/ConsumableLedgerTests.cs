@@ -1,22 +1,23 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>消耗品の台帳（記録、予約、指名、入庫した順、出したステーション）のテスト。</summary>
 public class ConsumableLedgerTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId Other = new("D2");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber Other = new("D2");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
     private static ConsumableItem AtStation(ConsumableId id, ConsumableCondition condition = ConsumableCondition.New, NeedsCheckReason check = NeedsCheckReason.NotNeeded) =>
-        new(id, DrillA, ConsumableKind.Peeler, condition, new AtStation(Station), check);
+        new(id, DrillA, ConsumableKind.GrinderWheel, condition, new AtStation(Station), check);
 
     /// <summary>ステーションに A-1 と A-2 が、この順で入庫した台帳。</summary>
     private static ConsumableLedger Stocked()
@@ -76,8 +77,8 @@ public class ConsumableLedgerTests
 
         Assert.Equal(A1, dropped!.Id);
         Assert.Null(ledger.Drop(A1));
-        ledger.Put(new ConsumableItem(A1, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1))));
-        ledger.Put(new ConsumableItem(A2, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2))));
+        ledger.Put(new ConsumableItem(A1, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1))));
+        ledger.Put(new ConsumableItem(A2, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2))));
         Assert.Null(ledger.OriginOf(A1));
         Assert.Equal(Station, ledger.OriginOf(A2));
     }
@@ -236,7 +237,7 @@ public class ConsumableLedgerTests
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
         Assert.False(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.ReturnStationUnreachable)); // わけが違えば、別に知らせる
-        Assert.False(ledger.NoteWaiting(new ConsumableId("X-9"), TransportWaitReason.CarrierUnknown)); // 記録にない
+        Assert.False(ledger.NoteWaiting(new ConsumableId("X-9"), TransportWaitReason.ReturnStationUnreachable)); // 記録にない
 
         ledger.ReserveForDelivery(A1, Device);
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));

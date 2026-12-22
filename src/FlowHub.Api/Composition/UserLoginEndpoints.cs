@@ -1,10 +1,12 @@
 using System.Security.Claims;
+using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -139,7 +141,7 @@ internal static class UserLoginEndpoints
         });
     }
 
-    internal static void Map(WebApplication app, TimeProvider clock)
+    internal static void Map(WebApplication app, TimeProvider clock, INoticeBoard notices, ILogger logger)
     {
         var limit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
         var duration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));
@@ -152,6 +154,11 @@ internal static class UserLoginEndpoints
                 await context.AuthenticateAsync(Scheme).ConfigureAwait(false);
             await next(context).ConfigureAwait(false);
         });
+
+        // 保存したロールを持つ利用者の画面とのつながりを切る（保存したあとに呼ぶ）。切れなくても、保存は済んでいるので「保存した」を返す
+        Task DisconnectRolesAsync(IUserLogins store, ScreenConnections screens, IReadOnlyCollection<string> roleIds, CancellationToken token) =>
+            RoleScreenDisconnection.DisconnectRolesAsync(t => store.ListAsync(clock.GetUtcNow(), t), screens, roleIds, notices, logger, token);
+
         var group = app.MapGroup("/identity/user");
         group.MapGet("/form", (HttpContext context, IAntiforgery csrf) =>
             Results.Ok(new { requestToken = csrf.GetAndStoreTokens(context).RequestToken }));
@@ -185,12 +192,17 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のパスワード変更結果です。"),
             };
         }).RequireAuthorization(SignedIn);
-        group.MapPost("/password", async (OwnPassword input, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/password", async (OwnPassword input, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (input.CurrentPassword is null || input.Password is null || !await csrf.IsRequestValidAsync(context).ConfigureAwait(false))
                 return Results.BadRequest();
-            var result = await store.ChangeOwnPasswordAsync(ReadTicket(context.User)!, input.CurrentPassword, input.Password,
+            var session = ReadTicket(context.User)!;
+            var result = await store.ChangeOwnPasswordAsync(session, input.CurrentPassword, input.Password,
                 minimum, clock.GetUtcNow(), limit, duration, token).ConfigureAwait(false);
+
+            // 前のパスワードのログインの画面は、もう使えない。切って、つなぎ直させる（画面は、覚えた利用者の情報を読み直さないため。R17）
+            if (result is PasswordChangeResult.Changed)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { session.UserId });
             return result switch
             {
                 PasswordChangeResult.Changed changed => await SignInAsync(context, changed.Session, store, clock, token).ConfigureAwait(false),
@@ -207,7 +219,7 @@ internal static class UserLoginEndpoints
             var account = await store.GetCurrentAccountAsync(ReadTicket(user)!, token).ConfigureAwait(false);
             return account is null ? Results.Unauthorized() : Results.Ok(account);
         }).RequireAuthorization(Ready);
-        var directoryPages = group.MapGroup("").RequirePage("viewUsers");
+        var directoryPages = group.MapGroup("").RequirePage(PermissionName.ViewUsers);
         directoryPages.MapGet("/roles", (IRoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
             .RequireAuthorization(Ready);
         directoryPages.MapGet("/users", async (IUserLogins store, CancellationToken token) =>
@@ -219,39 +231,45 @@ internal static class UserLoginEndpoints
             var result = await store.AddAsync(ReadTicket(context.User)!, request.UserId, token).ConfigureAwait(false);
             return result switch
             {
-                AddUserResult.Created created => Results.Ok(new { created.TemporaryPassword }),
-                AddUserResult.Duplicate => Results.Conflict(),
+                AddUserResult.Created created => Results.Json(new { result = "created", created.TemporaryPassword }),
+                AddUserResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 AddUserResult.InvalidId => Results.BadRequest(),
                 AddUserResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 _ => throw new InvalidOperationException("未対応のユーザー追加結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/users/temporary-password", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/users/temporary-password", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.ResetPasswordAsync(ReadTicket(context.User)!, request.UserId, token).ConfigureAwait(false);
+
+            // その人のログインは、もう使えない（仮パスワードを変えるまで）。画面を切る（画面は、覚えた利用者の情報を読み直さないため。R17）
+            if (result is PasswordResetResult.Issued)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { request.UserId });
             return result switch
             {
-                PasswordResetResult.Issued issued => Results.Ok(new { issued.TemporaryPassword }),
+                PasswordResetResult.Issued issued => Results.Json(new { result = "issued", issued.TemporaryPassword }),
                 PasswordResetResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                PasswordResetResult.NotFound => Results.NotFound(),
+                PasswordResetResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応の仮パスワード再発行結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/roles/permissions", async ([Microsoft.AspNetCore.Mvc.FromBody] PermissionChange[] changes, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/roles/permissions", async ([Microsoft.AspNetCore.Mvc.FromBody] PermissionChange[] changes, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.SavePermissionsAsync(ReadTicket(context.User)!, changes, token).ConfigureAwait(false);
+            if (result == SavePermissionsResult.Saved)
+                await DisconnectRolesAsync(store, screens, [.. changes.Select(c => c.RoleId)], token).ConfigureAwait(false);
             return result switch
             {
-                SavePermissionsResult.Saved => Results.NoContent(),
+                SavePermissionsResult.Saved => Results.Json(new { result = "saved" }),
                 SavePermissionsResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 SavePermissionsResult.Invalid => Results.BadRequest(),
-                SavePermissionsResult.NotFound => Results.NotFound(),
+                SavePermissionsResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のパーミッション保存結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.SaveRoleAsync(
@@ -262,15 +280,18 @@ internal static class UserLoginEndpoints
                 request.Permissions is { } permissions ? PermissionSelection.Of(permissions) : PermissionSelection.NotGiven,
                 clock.GetUtcNow(),
                 token).ConfigureAwait(false);
+            // 新しいロールには、まだだれもいない
+            if (result == SaveRoleResult.Saved && request.RoleId is { } saved)
+                await DisconnectRolesAsync(store, screens, [saved], token).ConfigureAwait(false);
             return result switch
             {
-                SaveRoleResult.Saved => Results.NoContent(),
+                SaveRoleResult.Saved => Results.Json(new { result = "saved" }),
                 SaveRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 SaveRoleResult.InvalidPermissions => Results.BadRequest("選択したパーミッションを確認してください。"),
                 SaveRoleResult.InvalidName => Results.BadRequest("ロールの名前を確認してください。"),
                 SaveRoleResult.InvalidTimeout => Results.BadRequest("無操作期限を認証で扱える範囲の正の整数で入力してください。"),
-                SaveRoleResult.NotFound => Results.NotFound(),
-                SaveRoleResult.Duplicate => Results.Conflict(),
+                SaveRoleResult.NotFound => Results.Json(new { result = "notFound" }),
+                SaveRoleResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 _ => throw new InvalidOperationException("未対応のロール保存結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -280,9 +301,9 @@ internal static class UserLoginEndpoints
             var result = await store.DeleteRoleAsync(ReadTicket(context.User)!, request.RoleId, token).ConfigureAwait(false);
             return result switch
             {
-                DeleteRoleResult.Deleted or DeleteRoleResult.NotFound => Results.NoContent(),
+                DeleteRoleResult.Deleted or DeleteRoleResult.NotFound => Results.Json(new { result = "deleted" }),
                 DeleteRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                DeleteRoleResult.Protected => Results.Conflict(),
+                DeleteRoleResult.Protected => Results.Json(new { result = "protected" }),
                 _ => throw new InvalidOperationException("未対応のロール削除結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -292,23 +313,25 @@ internal static class UserLoginEndpoints
             var result = await store.SetDefaultRoleAsync(ReadTicket(context.User)!, request.RoleId, token).ConfigureAwait(false);
             return result switch
             {
-                DefaultRoleResult.Changed => Results.NoContent(),
+                DefaultRoleResult.Changed => Results.Json(new { result = "changed" }),
                 DefaultRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
                 DefaultRoleResult.Administrator => Results.BadRequest(),
-                DefaultRoleResult.NotFound => Results.NotFound(),
+                DefaultRoleResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のデフォルトロール変更結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/users/role", async (RoleChange request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/users/role", async (RoleChange request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.ChangeRoleAsync(ReadTicket(context.User)!, request.UserId, request.RoleId, token).ConfigureAwait(false);
+            if (result == RoleChangeResult.Changed)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { request.UserId });
             return result switch
             {
-                RoleChangeResult.Changed => Results.NoContent(),
+                RoleChangeResult.Changed => Results.Json(new { result = "changed" }),
                 RoleChangeResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                RoleChangeResult.NotFound => Results.NotFound(),
-                RoleChangeResult.LastAdministrator => Results.Conflict(),
+                RoleChangeResult.NotFound => Results.Json(new { result = "notFound" }),
+                RoleChangeResult.LastAdministrator => Results.Json(new { result = "lastAdministrator" }),
                 _ => throw new InvalidOperationException("未対応のロール変更結果です。"),
             };
         }).RequireAuthorization(Ready);
@@ -318,10 +341,10 @@ internal static class UserLoginEndpoints
             var result = await store.UnlockAsync(ReadTicket(context.User)!, request.UserId, request.LockToken, clock.GetUtcNow(), token).ConfigureAwait(false);
             return result switch
             {
-                UnlockResult.Unlocked => Results.NoContent(),
-                UnlockResult.LockChanged => Results.Conflict(),
+                UnlockResult.Unlocked => Results.Json(new { result = "unlocked" }),
+                UnlockResult.LockChanged => Results.Json(new { result = "lockChanged" }),
                 UnlockResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                UnlockResult.NotFound => Results.NotFound(),
+                UnlockResult.NotFound => Results.Json(new { result = "notFound" }),
                 _ => throw new InvalidOperationException("未対応のロック解除結果です。"),
             };
         }).RequireAuthorization(Ready);

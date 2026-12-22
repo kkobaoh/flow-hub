@@ -98,25 +98,43 @@ internal static class AgvMessages
 
     private static AgvReport? ParseNotification(JsonElement json)
     {
+        // 連番は、どの通知にも添えられる（添えていなければ、連番なし。添えてあって読めなければ、通知ごと読めない）
+        if (SequenceOf(json) is not { } sequence)
+        {
+            return null;
+        }
+
         var type = String(json, "type");
-        return type switch
+        AgvReport? report = type switch
         {
             "error" => String(json, "kind") is { } kind && ErrorKinds.TryGetValue(kind, out var errorKind) ? new AgvErrorReport(errorKind) : null,
-            "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 ? new AgvBatteryReport(percent) : null,
+            "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 && ChargingOf(json) is { } charging ? new AgvBatteryReport(percent) { Charging = charging } : null,
             _ => Long(json, "number") is { } number ? ParseCompletion(json, type, number) : null,
         };
+        return report is null ? null : report with { Sequence = sequence };
+    }
+
+    /// <summary>通知の連番（<c>sequence</c>。1 以上の整数）。なければ連番なし、添えてあって読めなければ null。</summary>
+    private static AgvReportSequence? SequenceOf(JsonElement json)
+    {
+        if (!json.TryGetProperty("sequence", out var value))
+        {
+            return AgvReportSequence.NotNumbered;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number >= 1 ? AgvReportSequence.Of(number) : null;
     }
 
     private static AgvReport? ParseCompletion(JsonElement json, string? type, long number) => type switch
     {
         "motionReceived" => new AgvMotionReceivedReport(number),
-        "moved" => Direction(String(json, "direction")) is { } direction && String(json, "panel") is { Length: > 0 } panel
+        "moved" => Direction(String(json, "direction")) is { } direction && String(json, "panel") is { } panel && !string.IsNullOrWhiteSpace(panel)
             ? new AgvMovedReport(number, direction, new PanelId(panel))
             : null,
         "rotated" => Int(json, "heading") is { } heading && heading is >= 0 and < 360 ? new AgvRotatedReport(number, new Heading(heading)) : null,
         "carrierLowered" => new AgvCarrierLoweredReport(number),
         "carrierRaised" => new AgvCarrierRaisedReport(number),
-        "carrierHeightMeasured" => Int(json, "heightMm") is { } height ? new AgvCarrierHeightMeasuredReport(number, height) : null,
+        "carrierHeightMeasured" => Int(json, "heightMm") is { } height && height > 0 ? new AgvCarrierHeightMeasuredReport(number, height) : null,
         "alarmCleared" => new AgvAlarmClearedReport(number),
         "positionResetCompleted" => new AgvPositionResetCompletedReport(number),
         _ => null,
@@ -137,4 +155,14 @@ internal static class AgvMessages
 
     private static int? Int(JsonElement json, string name) =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+
+    /// <summary>充電残量の通知に添えた、充電しているか（省略できる。真偽でなければ読めない＝null）。</summary>
+    private static AgvChargingReport? ChargingOf(JsonElement json) =>
+        !json.TryGetProperty("charging", out var value) ? AgvChargingReport.NotReported
+        : value.ValueKind switch
+        {
+            JsonValueKind.True => AgvChargingReport.Charging,
+            JsonValueKind.False => AgvChargingReport.NotCharging,
+            _ => null,
+        };
 }

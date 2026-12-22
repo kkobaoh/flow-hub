@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialRoles } from '../auth/permissions';
-import { cancelBlockedReason, initialTransportTab, permissionNote, retryBlockedReason, transportsOf, type Transport } from './transports';
+import { cancelBlockedReason, heldCancelBlockedReason, initialTransportTab, permissionNote, retryBlockedReason, transportsOf, type Transport } from './transports';
 
 const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 
@@ -10,8 +10,8 @@ function transport(number: number, overrides: Partial<Transport> = {}): Transpor
     status: { stage: 'queued' },
     kind: '届ける',
     method: 'カンバン',
-    from: 'ST-1',
-    to: 'DEV-1',
+    from: 'ST0001',
+    to: 'AA0001',
     cargo: '[品種A] 1個',
     neededBy: at('10:00'),
     agv: null,
@@ -81,6 +81,20 @@ describe('押せない理由', () => {
 
     expect(retryBlockedReason(t, initialRoles.運用, false)).toContain('やり直せません');
     expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
+  });
+
+  it('中断した上位の頼みの搬送は、やり直せず、取りやめだけ押せる', () => {
+    const t = transport(1, { status: { ...suspended, retry: 'hostRequested' } });
+
+    expect(retryBlockedReason(t, initialRoles.運用, false)).toBe('上位システムの頼みなので、やり直せません（取りやめだけ）。');
+    expect(retryBlockedReason(t, initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
+    expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
+  });
+
+  it('待たせている上位の頼みの取りやめは、搬送の取りやめと同じパーミッションで、つながっているときだけ押せる', () => {
+    expect(heldCancelBlockedReason(initialRoles.運用, false)).toBeNull();
+    expect(heldCancelBlockedReason(initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
+    expect(heldCancelBlockedReason(initialRoles.運用, true)).toContain('サーバーとつながっていない');
   });
 
   it('サーバーとつながっていなければ、取りやめられない', () => {

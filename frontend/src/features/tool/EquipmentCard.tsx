@@ -1,6 +1,8 @@
 import { attentionNote, type AttentionKind, type EquipmentId, type EquipmentOnMap } from './equipment';
 import { CardHeader } from '../../shared/components/CardHeader';
 import type { Permissions } from '../auth/permissions';
+import type { Preposition, WatchedDevice } from '../work/api/workWatch';
+import { DeviceWatchSummary } from '../work/DeviceWatch';
 
 interface EquipmentBase extends Omit<EquipmentOnMap, 'kind'> {
   /** 気をつけることの中身（種類ごとに、サーバーが知らせる文）。 */
@@ -29,6 +31,8 @@ export type EquipmentDetail =
       readonly kind: 'device';
       readonly stocker: readonly StockerRow[];
       readonly slots: { readonly total: number; readonly free: number; readonly delivering: number };
+      /** 装置の様子と、先回りで寄せている AGV（ワークのコネクテッドの見える化）。様子のない装置には、ない。 */
+      readonly work?: { readonly device: WatchedDevice; readonly preposition: Preposition | null };
     })
   | (EquipmentBase & { readonly kind: 'station'; readonly stock: readonly StockRow[] });
 
@@ -85,6 +89,13 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
             <path d="m5 12 5 5 9-10" />
           </svg>
           気をつけることはありません
+        </div>
+      )}
+
+      {e.kind === 'device' && e.work && (
+        <div data-work-watch="" className="flex flex-col gap-2 border-b border-line px-5 py-4">
+          <h3 className="m-0 text-sm font-bold">装置の様子（ワーク）</h3>
+          <DeviceWatchSummary device={e.work.device} preposition={e.work.preposition} />
         </div>
       )}
 

@@ -12,7 +12,7 @@ namespace FlowHub.Dispatching.Tests;
 /// </summary>
 public sealed class DispatchingRegistryTests : IDisposable
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CarrierTypeId Carrier = new("X");
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
@@ -24,8 +24,8 @@ public sealed class DispatchingRegistryTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<IDispatchingRegistry> OpenAsync() =>
-        DispatchingDatabase.OpenAsync(
+    private async Task<IDispatchingRegistry> OpenAsync() =>
+        await DispatchingDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
@@ -137,13 +137,13 @@ public sealed class DispatchingRegistryTests : IDisposable
         await store.AddAgvTypeAsync("old", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         await store.SetChargingDefaultsAsync(goChargeBelowPercent: 15, resumeAtPercent: 70, Token);
         await store.AddAgvTypeAsync("new", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
-        await store.AddAgvAsync(new AgvId("AGV-OLD"), "old", Carrier, Token);
-        await store.AddAgvAsync(new AgvId("AGV-NEW"), "new", Carrier, Token);
+        await store.AddAgvAsync(new AgvSerialNumber("AGV-OLD"), "old", Carrier, Token);
+        await store.AddAgvAsync(new AgvSerialNumber("AGV-NEW"), "new", Carrier, Token);
 
         var agvs = await (await OpenAsync()).LoadAgvsAsync(Token);
 
         Assert.Equal(
-            [new DispatchingAgvConfiguration(new AgvId("AGV-NEW"), Carrier, 15, 70), new DispatchingAgvConfiguration(new AgvId("AGV-OLD"), Carrier, 25, 85)],
+            [new DispatchingAgvConfiguration(new AgvSerialNumber("AGV-NEW"), Carrier, 15, 70), new DispatchingAgvConfiguration(new AgvSerialNumber("AGV-OLD"), Carrier, 25, 85)],
             agvs);
     }
 

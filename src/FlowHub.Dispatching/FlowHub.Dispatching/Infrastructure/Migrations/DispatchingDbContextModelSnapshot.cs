@@ -78,6 +78,19 @@ namespace FlowHub.Dispatching.Infrastructure.Migrations
                     b.ToTable("agv_types", "dispatching");
                 });
 
+            modelBuilder.Entity("FlowHub.Dispatching.Infrastructure.TransportNumberRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("NextNumber")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("transport_numbers", "dispatching");
+                });
+
             modelBuilder.Entity("FlowHub.Dispatching.Infrastructure.DispatchingAgvRow", b =>
                 {
                     b.HasOne("FlowHub.Dispatching.Infrastructure.DispatchingAgvTypeRow", null)

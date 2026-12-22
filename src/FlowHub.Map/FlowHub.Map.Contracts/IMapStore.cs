@@ -14,15 +14,22 @@ public interface IMapStore
     /// <summary>今の版の番号（公開した順に 1 から）。まだ公開していなければ 0。</summary>
     int CurrentVersion { get; }
 
+    /// <summary>
+    /// 今の版が、今の検証の決まりに合わないところ（起動のときに読み直した版が、あとから足した決まりに合わないとき）。
+    /// 空でなければ、直して公開し直すまで、運転をスタートさせない（docs/domain/traffic.md「パネルとマップ」）。公開した版は、いつも空。
+    /// </summary>
+    IReadOnlyList<MapValidationError> CurrentProblems { get; }
+
     /// <summary>受け渡しパネルのキャリアを下げる高さの設定（高さ、出どころ、日時。設定されていないこともある）。</summary>
     CarrierHeightState CarrierHeightOf(PanelId panel);
 
     /// <summary>
-    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う。
+    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う（古ければ <see cref="CarrierHeightSaveResult.Superseded"/>）。
+    /// マップを公開する前なら <see cref="CarrierHeightSaveResult.NoMap"/>、受け渡しパネル（特殊消耗品受け渡しパネルを含む）でなければ
+    /// <see cref="CarrierHeightSaveResult.NotTransferPanel"/> を返し、保存しない。
     /// </summary>
-    /// <exception cref="InvalidOperationException">マップを公開する前のとき。</exception>
-    /// <exception cref="ArgumentException">受け渡しパネル（特殊消耗品受け渡しパネルを含む）でないとき。</exception>
-    void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+    /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
+    CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
 }
 
@@ -40,7 +47,7 @@ public interface IMapEditor : IMapStore
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
     CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
-    /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。</summary>
+    /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。空にした時刻を残し、それより古い AGV の測定は捨てる。</summary>
     CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt);
 
     /// <summary>今の下書き。</summary>

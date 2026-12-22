@@ -1,20 +1,39 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Notifications.Infrastructure;
 
 /// <summary>残している知らせ。</summary>
+[Table("notices")]
 internal sealed class NoticeRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public long Sequence { get; set; }
 
     /// <summary>知らせた時刻（UTC）。</summary>
     public DateTimeOffset At { get; set; }
 
+    [MaxLength(Notice.MaxTitleLength)]
     public string Title { get; set; } = string.Empty;
 
     public string? RequiredPermission { get; set; }
+    [MaxLength(Notice.MaxDetailLength)]
     public string Detail { get; set; } = string.Empty;
+}
+
+/// <summary>見る人ごとの、どこまで見たか。</summary>
+[Table("seen_marks")]
+internal sealed class SeenMarkRow
+{
+    /// <summary>見る人（利用者の ID）。</summary>
+    [Key]
+    public string Reader { get; set; } = string.Empty;
+
+    /// <summary>どこまで見たか（メッセージの番号）。</summary>
+    public long UpTo { get; set; }
 }
 
 /// <summary>
@@ -24,17 +43,10 @@ internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbCon
 {
     public DbSet<NoticeRow> Notices => Set<NoticeRow>();
 
+    public DbSet<SeenMarkRow> SeenMarks => Set<SeenMarkRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(NotificationsDatabase.Schema);
-
-        modelBuilder.Entity<NoticeRow>(entity =>
-        {
-            entity.ToTable("notices");
-            entity.HasKey(n => n.Sequence);
-            entity.Property(n => n.Sequence).ValueGeneratedNever();
-            entity.Property(n => n.Title).HasMaxLength(200);
-            entity.Property(n => n.Detail).HasMaxLength(1000);
-        });
     }
 }

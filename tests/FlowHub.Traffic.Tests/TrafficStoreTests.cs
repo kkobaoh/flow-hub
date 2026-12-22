@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -18,8 +16,8 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public sealed class TrafficStoreTests : IDisposable
 {
-    private static readonly AgvId Agv = new("AGV-1");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvSerialNumber Agv = new("AG0001");
+    private static readonly AgvMotion Motion = new(500, 250, 90);
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
@@ -29,17 +27,6 @@ public sealed class TrafficStoreTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
     private Task<ITrafficStore> OpenAsync() =>
         TrafficDatabase.OpenAsync(
@@ -47,23 +34,19 @@ public sealed class TrafficStoreTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
 
-    private static IMapEditor Map()
-    {
-        var map = InMemoryMap.Create();
-        map.Publish(MapSnapshot.Create([new Panel(new PanelId("A"), PanelType.Normal, false)], []).Snapshot!);
-        return map;
-    }
+    private static IMapEditor Map() =>
+        TrafficFactory.MapOf([new Panel(new PanelId("A"), PanelType.Normal, false)], []);
 
     private static TrafficService Service(ICommandNumberStore numbers)
     {
-        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), numbers);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
 
     // ---- AGV の種類 ----
 
-    private static AgvTypeSettings TypeOf(string id, string name, double forward = 500, bool special = false) => new(id, name, new MotionProfile(forward, 250, 90), special);
+    private static AgvTypeSettings TypeOf(string id, string name, double forward = 500, bool special = false) => new(id, name, new AgvMotion(forward, 250, 90), special);
 
     [Fact]
     public async Task 種類をIDと名前で加えて読み同じIDや同じ名前は断る()
@@ -112,10 +95,10 @@ public sealed class TrafficStoreTests : IDisposable
         var service = Service(await OpenAsync());
         var before = service.GetAgv(Agv);
 
-        service.UpdateAgvMotion(Agv, new MotionProfile(1000, 500, 180), canTravelSpecialTransfer: true);
+        service.UpdateAgvMotion(Agv, new AgvMotion(1000, 500, 180), canTravelSpecialTransfer: true);
 
         Assert.Equal(before with { CanTravelSpecialTransfer = true }, service.GetAgv(Agv)); // 位置や状態は変えない
-        Assert.Equal(new MotionProfile(1000, 500, 180), service.MotionOf(Agv));
+        Assert.Equal(new AgvMotion(1000, 500, 180).ToMotionProfile(), service.MotionOf(Agv));
     }
 
     [Fact]
@@ -123,10 +106,10 @@ public sealed class TrafficStoreTests : IDisposable
     {
         var store = await OpenAsync();
         await store.AddAgvTypeAsync("small", Motion, Token);
-        await store.AddAgvAsync(new AgvId("AGV-2"), "small", Token);
+        await store.AddAgvAsync(new AgvSerialNumber("AG0002"), "small", Token);
         await store.AddAgvAsync(Agv, "small", Token);
 
-        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Of("small")), new TrafficAgvRegistration(new AgvId("AGV-2"), AgvTypeChoice.Of("small"))], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Of("small")), new TrafficAgvRegistration(new AgvSerialNumber("AG0002"), AgvTypeChoice.Of("small"))], await store.LoadAgvRegistrationsAsync(Token));
     }
 
     [Fact]
@@ -152,15 +135,15 @@ public sealed class TrafficStoreTests : IDisposable
     public void 切り離しのAGVだけを動かすAGVから外せる()
     {
         var statuses = new InMemoryControlStatusStore();
-        statuses.Save(new AgvId("AGV-2"), ControlStatus.Detached);
-        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
+        statuses.Save(new AgvSerialNumber("AG0002"), ControlStatus.Detached);
+        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), controlStatuses: statuses);
         service.RegisterAgv(Agv, Motion); // 保存していなければオート
-        service.RegisterAgv(new AgvId("AGV-2"), Motion);
+        service.RegisterAgv(new AgvSerialNumber("AG0002"), Motion);
 
         Assert.Equal(AgvUnregisterResult.NotDetached, service.UnregisterAgv(Agv));
-        Assert.Equal(AgvUnregisterResult.Unregistered, service.UnregisterAgv(new AgvId("AGV-2")));
-        Assert.Equal(AgvUnregisterResult.NotFound, service.UnregisterAgv(new AgvId("AGV-2")));
-        Assert.DoesNotContain(service.ListAgvs(), a => a.Id == new AgvId("AGV-2"));
+        Assert.Equal(AgvUnregisterResult.Unregistered, service.UnregisterAgv(new AgvSerialNumber("AG0002")));
+        Assert.Equal(AgvUnregisterResult.NotFound, service.UnregisterAgv(new AgvSerialNumber("AG0002")));
+        Assert.DoesNotContain(service.ListAgvs(), a => a.Id == new AgvSerialNumber("AG0002"));
     }
 
     // ---- コマンドの番号 ----
@@ -171,12 +154,12 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenAsync();
         using (var first = Service(store))
         {
-            await first.ResetPositionAsync(Agv, new Pose("A", 0), Token);
+            await first.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(0)), Token);
             Assert.Equal(1, Assert.Single(await first.HandleCommandRequestAsync(Agv, -1, Token)).Number);
         }
 
         using var second = Service(await OpenAsync());
-        await second.ResetPositionAsync(Agv, new Pose("A", 0), Token);
+        await second.ResetPositionAsync(Agv, new KnownAgvPosition(new PanelId("A"), new Heading(0)), Token);
 
         Assert.Equal(2, Assert.Single(await second.HandleCommandRequestAsync(Agv, -1, Token)).Number);
     }
@@ -187,6 +170,18 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenAsync();
 
         Assert.Equal(1, store.NextNumberOf(Agv));
+    }
+
+    [Fact]
+    public async Task AGVの登録を消してもコマンドの番号は消さず登録し直したら続きから数える()
+    {
+        var store = await OpenWithAgvAsync();
+        store.Save(Agv, 42);
+
+        await store.RemoveAgvAsync(Agv, Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+
+        Assert.Equal(42, (await OpenAsync()).NextNumberOf(Agv));
     }
 
     [Fact]
@@ -219,13 +214,13 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenAsync();
         await store.AddAgvTypeAsync("special", Motion, canTravelSpecialTransfer: true, Token);
         await store.AddAgvTypeAsync("small", Motion, Token);
-        await store.AddAgvAsync(new AgvId("AGV-S"), "special", Token);
+        await store.AddAgvAsync(new AgvSerialNumber("AGV-S"), "special", Token);
         await store.AddAgvAsync(Agv, "small", Token);
 
         var agvs = await (await OpenAsync()).LoadAgvsAsync(Token);
 
         Assert.Equal(
-            [new AgvConfiguration(Agv, Motion), new AgvConfiguration(new AgvId("AGV-S"), Motion, CanTravelSpecialTransfer: true)],
+            [new AgvConfiguration(Agv, Motion), new AgvConfiguration(new AgvSerialNumber("AGV-S"), Motion, CanTravelSpecialTransfer: true)],
             agvs);
     }
 
@@ -248,7 +243,7 @@ public sealed class TrafficStoreTests : IDisposable
 
     // ---- コントロールステータス ----
 
-    /// <summary>AGV-1 を DB に登録して、保存場所を開く。</summary>
+    /// <summary>AG0001 を DB に登録して、保存場所を開く。</summary>
     private async Task<ITrafficStore> OpenWithAgvAsync()
     {
         var store = await OpenAsync();
@@ -260,7 +255,7 @@ public sealed class TrafficStoreTests : IDisposable
     /// <summary>コマンドの番号とコントロールステータスを DB に保存する交通整理（起動したときと同じ）。</summary>
     private static TrafficService ServiceWithStatuses(ITrafficStore store)
     {
-        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), store, controlStatuses: store);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
@@ -332,5 +327,53 @@ public sealed class TrafficStoreTests : IDisposable
 
         Assert.Equal(ControlStatus.Locked, statuses.StatusOf(Agv));
         Assert.Equal(ControlStatus.Auto, new InMemoryControlStatusStore().StatusOf(Agv));
+    }
+
+    // ---- 走行（位置、予約、渡した区間） ----
+
+    [Fact]
+    public async Task 走行はまとめて残し再起動しても読める()
+    {
+        var store = await OpenAsync();
+        var other = new AgvSerialNumber("AG0002");
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"a\":1}", [other] = "{\"b\":2}" });
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"a\":3}" });
+
+        var reopened = await OpenAsync();
+
+        var travels = reopened.LoadTravels();
+        Assert.Equal(2, travels.Count);
+        Assert.Equal("{\"a\":3}", travels[Agv]);
+        Assert.Equal("{\"b\":2}", travels[other]);
+    }
+
+    [Fact]
+    public async Task AGVの登録を消すと走行も消す()
+    {
+        var store = await OpenWithAgvAsync();
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{}" });
+
+        await store.RemoveAgvAsync(Agv, Token);
+
+        Assert.Empty((await OpenAsync()).LoadTravels());
+    }
+
+    [Fact]
+    public async Task DBに残した走行を再起動のあとに戻す()
+    {
+        var store = await OpenWithAgvAsync();
+        using (var first = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), store, controlStatuses: store, travels: store))
+        {
+            first.RegisterAgv(Agv, Motion);
+            await AttachAsync(first);
+        }
+
+        var reopened = await OpenAsync();
+        using var second = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), reopened, controlStatuses: reopened, travels: reopened);
+        second.RegisterAgv(Agv, Motion);
+
+        var view = second.GetAgv(Agv);
+        Assert.Equal(AgvPosition.At(new PanelId("A"), new Heading(0)), view.Position);
+        Assert.Equal([new PanelId("A")], view.ReservedPanels);
     }
 }

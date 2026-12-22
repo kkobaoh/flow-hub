@@ -1,0 +1,463 @@
+import type { ServerTarget } from '../../../shared/api/serverTarget';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+
+/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
+export type WorkForm = 'framed' | 'bare';
+
+/** 指定が済んだワークの、レシピ・サイズ・優先度と進み具合。 */
+export interface WorkDesignation {
+  readonly recipe: string;
+  readonly size: string;
+  /** 優先度の順位（1 が一番先）。順位なしは null。 */
+  readonly priority: number | null;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+}
+
+/** ワークの所在（ローダーの上か、装置の上。装置の上では、加工中か加工が終わったか）。 */
+export type WorkLocation =
+  | { readonly kind: 'loader'; readonly loader: string }
+  | { readonly kind: 'device'; readonly device: string; readonly phase: DevicePhase }
+  | { readonly kind: 'agv'; readonly transport: number }
+  | { readonly kind: 'unknown'; readonly reason: WorkLostReason };
+
+/**
+ * 装置の上のワークの段階（加工中、加工が終わった、要確認）。
+ * notTracked は、加工の段階を見ていない（ワークの搬送が上位と連携しているとき。中身は上位が持ち、扱うのは ID と場所だけ。
+ * docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2）。場所だけを出す。要確認は、上位と連携していても届く。
+ */
+export type DevicePhase = 'processing' | 'finished' | 'needsCheck' | 'notTracked';
+
+/** 段階の言葉（場所だけのときは、付けない）。 */
+const DEVICE_PHASES: Readonly<Record<DevicePhase, string | null>> = { processing: '加工中', finished: '加工が終わった', needsCheck: '要確認', notTracked: null };
+
+function deviceText(device: string, phase: DevicePhase): string {
+  const label = DEVICE_PHASES[phase];
+  return label === null ? `装置 ${device}` : `装置 ${device}（${label}）`;
+}
+
+/** 所在がわからなくなったわけ。 */
+export type WorkLostReason = 'idMismatch' | 'transferInterrupted' | 'restartedOnAgv';
+
+const LOST_REASONS: Readonly<Record<WorkLostReason, string>> = {
+  idMismatch: '受け渡しで違う ID が届いた',
+  transferInterrupted: '受け渡しの途中で取りやめた',
+  restartedOnAgv: 'AGV の中のまま再起動した',
+};
+
+/** 画面に出す、所在の文。 */
+export function locationText(location: WorkLocation): string {
+  switch (location.kind) {
+    case 'loader':
+      return `ローダー ${location.loader}`;
+    case 'device':
+      return deviceText(location.device, location.phase);
+    case 'agv':
+      return `AGV の中（搬送 #${location.transport}）`;
+    case 'unknown':
+      return `所在不明（${LOST_REASONS[location.reason]}）`;
+    default:
+      throw new Error(`知らない所在です: ${JSON.stringify(location satisfies never)}`);
+  }
+}
+
+/** 画面に出す、進み具合の文（指定を待っている、次の工程、すべての工程が終わった）。 */
+export function progressText(designation: WorkDesignation | null): string {
+  if (designation === null) {
+    return '指定を待っている';
+  }
+  return designation.completedSteps >= designation.totalSteps
+    ? `全 ${designation.totalSteps} 工程が終わった`
+    : `工程 ${designation.completedSteps + 1} / 全 ${designation.totalSteps}`;
+}
+
+/** ワークの入庫のもと：入庫したローダーか、上位が「その上にある」と知らせた装置。 */
+export interface WorkEntrySource {
+  readonly kind: 'loader' | 'device';
+  readonly serialNumber: string;
+}
+
+/** 画面に出す、入庫のもとの文。 */
+export function entrySourceText(source: WorkEntrySource): string {
+  switch (source.kind) {
+    case 'loader':
+      return `ローダー ${source.serialNumber}`;
+    case 'device':
+      return `装置 ${source.serialNumber}（上位の知らせ）`;
+    default:
+      throw new Error(`知らない入庫のもとです: ${JSON.stringify(source.kind satisfies never)}`);
+  }
+}
+
+/**
+ * ワーク1個。designation が null なら、指定がない：指定を待っているか、ワークの中身を上位が持っている
+ * （どちらかは、一覧の contentsHeldByHost で決まる。1つの一覧に、両方は混ざらない）。
+ */
+export interface WorkView {
+  readonly id: string;
+  /** 仮の ID か（本当の ID に直せる）。 */
+  readonly temporary: boolean;
+  readonly location: WorkLocation;
+  readonly form: WorkForm;
+  readonly entrySource: WorkEntrySource;
+  readonly designation: WorkDesignation | null;
+  readonly enteredAt: Date;
+  readonly waitingSince: Date;
+}
+
+/** サーバーから届く、ワークの一覧（「ワーク」の画面）。変わるたびに番号が進む。 */
+export interface WorksSnapshot extends Versioned {
+  /** ワーク（ID の順）。 */
+  readonly works: readonly WorkView[];
+  /** 指定に使えるレシピの名前。 */
+  readonly recipes: readonly string[];
+  /** 指定に使えるサイズ。 */
+  readonly sizes: readonly string[];
+  /** 所在を直すときに選べるローダー（設定のあるもの）。 */
+  readonly loaders: readonly string[];
+  /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
+  readonly devices: readonly string[];
+  /** 入庫したワークに指定するのはだれか（設定。heldByHost は、ワークの中身を上位が持つので、指定そのものがない）。画面で指定できるかは、screenDesignation で決める。 */
+  readonly designationSource: WorkDesignationSource;
+  /** 画面からの入庫の指定を、どう扱うか。「指定する」を出すかは、これで決める（designationSource では決めない）。 */
+  readonly screenDesignation: ScreenDesignation;
+  /**
+   * ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を上位が持っていて、サーバーが送っていないか
+   * （ワークの搬送が上位と連携しているとき）。true なら、どのワークも指定がなく、レシピとサイズの一覧は空で届く。
+   */
+  readonly contentsHeldByHost: boolean;
+}
+
+/** ワークの一覧に付いてくる、入庫の指定をするもと（サーバーの言葉）。 */
+export type WorkDesignationSource = 'screen' | 'upstream' | 'heldByHost';
+
+/**
+ * 画面からの入庫の指定の扱い（サーバーの言葉。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+ * - onScreen：画面で指定する。
+ * - byHost：上位システムが指定するので、画面からは指定しない（ワークの中身を上位が持つときも）。
+ * - standingIn：上位システムが指定する現場だが、上位の代わりに画面で指定できる（上位との通信が切れているあいだ、または、上位とつないでいない設定のとき）。
+ */
+export type ScreenDesignation = 'onScreen' | 'byHost' | 'standingIn';
+
+/** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
+export function isAbnormal(work: WorkView): boolean {
+  return work.location.kind === 'unknown' || work.location.kind === 'agv' || (work.location.kind === 'device' && work.location.phase === 'needsCheck');
+}
+
+/** 所在を直すときの所在（ローダーの上か、装置の上で加工中・加工が終わった）。 */
+export type CorrectedPlace =
+  | { readonly kind: 'loader'; readonly loader: string }
+  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' };
+
+/**
+ * ワークの搬送が上位と連携しているときに、所在を直すときの所在（ローダーの上か、装置の上）。
+ * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain/host-link.md「上位と連携するときの画面」の「所在の手直し」）。
+ */
+export interface CorrectedPlaceOnly {
+  readonly kind: 'loader' | 'device';
+  readonly serialNumber: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function text(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new TypeError(`${what}がありません。`);
+  }
+  return value;
+}
+
+function texts(value: unknown, what: string): readonly string[] {
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${what}の並びが正しくありません。`);
+  }
+  return value.map((v: unknown) => text(v, what));
+}
+
+function count(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new TypeError(`${what}が正しくありません。`);
+  }
+  return value;
+}
+
+function time(value: unknown, what: string): Date {
+  const parsed = new Date(text(value, what));
+  if (Number.isNaN(parsed.getTime())) {
+    throw new TypeError(`${what}が読めません。`);
+  }
+  return parsed;
+}
+
+function form(value: unknown, what: string): WorkForm {
+  if (value !== 'framed' && value !== 'bare') {
+    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+function locationOf(value: unknown, id: string): WorkLocation {
+  if (isRecord(value) && value.kind === 'loader') {
+    return { kind: 'loader', loader: text(value.loader, `ワーク ${id} の所在のローダー`) };
+  }
+  if (isRecord(value) && value.kind === 'device' && typeof value.phase === 'string' && value.phase in DEVICE_PHASES) {
+    return { kind: 'device', device: text(value.device, `ワーク ${id} の所在の装置`), phase: value.phase as DevicePhase };
+  }
+  if (isRecord(value) && value.kind === 'agv' && typeof value.transport === 'number' && Number.isInteger(value.transport) && value.transport >= 1) {
+    return { kind: 'agv', transport: value.transport };
+  }
+  if (isRecord(value) && value.kind === 'unknown' && typeof value.reason === 'string' && value.reason in LOST_REASONS) {
+    return { kind: 'unknown', reason: value.reason as WorkLostReason };
+  }
+  throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
+}
+
+function entrySourceOf(value: unknown, id: string): WorkEntrySource {
+  if (isRecord(value) && (value.kind === 'loader' || value.kind === 'device')) {
+    return { kind: value.kind, serialNumber: text(value.serialNumber, `ワーク ${id} の入庫のもとのシリアルナンバー`) };
+  }
+  throw new TypeError(`ワーク ${id} の入庫のもとが正しくありません。`);
+}
+
+/**
+ * ワーク1個を読む。contentsHeldByHost（一覧の印）が true なら、どのワークも段階は heldByHost（中身を送らない）、
+ * false なら awaiting か designated でなければならない（食い違っていれば、読めない様子として例外にする）。
+ */
+function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
+  if (!isRecord(value)) {
+    throw new TypeError('ワークの形が正しくありません。');
+  }
+  const id = text(value.id, 'ワークの ID');
+  const location = locationOf(value.location, id);
+  if (typeof value.temporary !== 'boolean') {
+    throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
+  }
+  const stage = value.stage;
+  if (stage !== 'awaiting' && stage !== 'designated' && stage !== 'heldByHost') {
+    throw new TypeError(`ワーク ${id} の進み具合が正しくありません（${String(stage)}）。`);
+  }
+  if ((stage === 'heldByHost') !== contentsHeldByHost) {
+    throw new TypeError(`ワーク ${id} の進み具合（${stage}）が、ワークの中身を上位が持つかの印と合いません。`);
+  }
+  const priority = value.priority;
+  if (priority !== null && priority !== undefined && (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1)) {
+    throw new TypeError(`ワーク ${id} の優先度が正しくありません。`);
+  }
+  return {
+    id,
+    temporary: value.temporary,
+    location,
+    form: form(value.form, `ワーク ${id} の形`),
+    entrySource: entrySourceOf(value.entrySource, id),
+    designation:
+      stage !== 'designated'
+        ? null
+        : {
+            recipe: text(value.recipe, `ワーク ${id} のレシピ`),
+            size: text(value.size, `ワーク ${id} のサイズ`),
+            priority: typeof priority === 'number' ? priority : null,
+            completedSteps: count(value.completedSteps, `ワーク ${id} の終わった工程の数`),
+            totalSteps: count(value.totalSteps, `ワーク ${id} の工程の数`),
+          },
+    enteredAt: time(value.enteredAt, `ワーク ${id} を入庫した時刻`),
+    waitingSince: time(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
+  };
+}
+
+/** サーバーから届いた値を検証して、ワークの一覧にする。形が正しくなければ例外にする。 */
+export function parseWorks(value: unknown): WorksSnapshot {
+  if (!isRecord(value) || !Array.isArray(value.works)) {
+    throw new TypeError('ワークの一覧の形が正しくありません。');
+  }
+  const contentsHeldByHost = contentsFlag(value.contentsHeldByHost);
+  const designationSource = designationSourceOf(value.designationSource);
+  if ((designationSource === 'heldByHost') !== contentsHeldByHost) {
+    throw new TypeError(`入庫の指定をするもと（${designationSource}）が、ワークの中身を上位が持つかの印と合いません。`);
+  }
+  return {
+    version: parseVersion(value.version, 'ワークの一覧'),
+    works: value.works.map((w: unknown) => workOf(w, contentsHeldByHost)),
+    recipes: texts(value.recipes, 'レシピ'),
+    sizes: texts(value.sizes, 'サイズ'),
+    loaders: texts(value.loaders, 'ローダー'),
+    devices: texts(value.devices, '装置'),
+    designationSource,
+    screenDesignation: screenDesignationOf(value.screenDesignation, designationSource),
+    contentsHeldByHost,
+  };
+}
+
+/**
+ * 画面からの入庫の指定の扱いを読む。項目がなければ（項目を足す前のサーバー）、入庫の指定をするもとから、今までどおりに決める
+ * （画面なら画面で指定する、ほかは指定しない。「上位の代わりに指定できる」とは、推測で決めない）。
+ * 入庫の指定をするもとと食い違う値（画面の現場なのに指定しない、上位の現場・中身を上位が持つのに画面で指定する、など）は、読めない様子として例外にする。
+ */
+function screenDesignationOf(value: unknown, source: WorkDesignationSource): ScreenDesignation {
+  if (value === undefined) {
+    return source === 'screen' ? 'onScreen' : 'byHost';
+  }
+  if (value !== 'onScreen' && value !== 'byHost' && value !== 'standingIn') {
+    throw new TypeError(`画面からの入庫の指定の扱いが正しくありません（${String(value)}）。`);
+  }
+  const fits = source === 'screen' ? value === 'onScreen' : source === 'upstream' ? value !== 'onScreen' : value === 'byHost';
+  if (!fits) {
+    throw new TypeError(`画面からの入庫の指定の扱い（${value}）が、入庫の指定をするもと（${source}）と合いません。`);
+  }
+  return value;
+}
+
+/** ワークの中身を上位が持つかの印。項目がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす。 */
+function contentsFlag(value: unknown): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`ワークの中身を上位が持つかの印が正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+function designationSourceOf(value: unknown): WorkDesignationSource {
+  if (value !== 'screen' && value !== 'upstream' && value !== 'heldByHost') {
+    throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+/** 画面から送る、ワークの操作。優先度は順位（1 以上）か、順位なしの null。 */
+export type WorkCommand =
+  | { readonly kind: 'designate'; readonly work: string; readonly recipe: string; readonly size: string; readonly priority: number | null }
+  | { readonly kind: 'priority'; readonly work: string; readonly priority: number | null }
+  | { readonly kind: 'rename'; readonly work: string; readonly id: string }
+  | { readonly kind: 'remove'; readonly work: string }
+  | { readonly kind: 'location'; readonly work: string; readonly place: CorrectedPlace; readonly completedSteps: number }
+  | { readonly kind: 'place'; readonly work: string; readonly place: CorrectedPlaceOnly }
+  | { readonly kind: 'retryProcessing'; readonly work: string };
+
+const SERVER_RESULTS = [
+  'designated',
+  'saved',
+  'notFound',
+  'alreadyDesignated',
+  'recipeNotFound',
+  'sizeNotFound',
+  'inputFormMismatch',
+  'outputFormMismatch',
+  'notDesignated',
+  'notTemporary',
+  'alreadyRegistered',
+  'corrected',
+  'notAbnormal',
+  'placeNotConfigured',
+  'stepsOutOfRange',
+  'doesNotFitRecipe',
+  'accepted',
+  'refused',
+  'noReply',
+  'notNeedsCheck',
+  'entrySourceNotLoader',
+  'hostRole',
+] as const;
+
+/** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden・notFound・invalid は断られた（403・404・400）、failed は応答がない。 */
+export type WorkResult = (typeof SERVER_RESULTS)[number] | Rejection | 'failed';
+
+const segment = encodeURIComponent;
+
+export function workRequest(command: WorkCommand): { readonly path: string; readonly body: Record<string, unknown> } {
+  const priority = (p: number | null) => (p === null ? {} : { priority: p });
+  switch (command.kind) {
+    case 'designate':
+      return { path: `/works/${segment(command.work)}/designate`, body: { recipe: command.recipe, size: command.size, ...priority(command.priority) } };
+    case 'priority':
+      return { path: `/works/${segment(command.work)}/priority`, body: priority(command.priority) };
+    case 'rename':
+      return { path: `/works/${segment(command.work)}/rename`, body: { id: command.id } };
+    case 'remove':
+      return { path: `/works/${segment(command.work)}/remove`, body: {} };
+    case 'location':
+      return {
+        path: `/works/${segment(command.work)}/location`,
+        body:
+          command.place.kind === 'loader'
+            ? { kind: 'loader', serialNumber: command.place.loader, completedSteps: command.completedSteps }
+            : { kind: 'device', serialNumber: command.place.device, phase: command.place.phase, completedSteps: command.completedSteps },
+      };
+    case 'place':
+      // 上位と連携しているときは、所在だけを送る（加工の段階や終わった工程の数を添えると、サーバーが 400 で断る）
+      return { path: `/works/${segment(command.work)}/location`, body: { kind: command.place.kind, serialNumber: command.place.serialNumber } };
+    case 'retryProcessing':
+      return { path: `/works/${segment(command.work)}/retry-processing`, body: {} };
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+  }
+}
+
+/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
+export async function sendWorkCommand(baseUrl: ServerTarget, command: WorkCommand, timeoutMs: number): Promise<WorkResult> {
+  const { path, body } = workRequest(command);
+  return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
+}
+
+/**
+ * 画面に出す、操作の結果の知らせ（受け付けたときは null）。
+ * 加工のリクエストの出し直しは、装置が受けたことも出す（結果を出す決まり。docs/screens.md「10 ワーク」）。
+ */
+export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): string | null {
+  switch (result) {
+    case 'accepted':
+      return kind === 'retryProcessing' ? '装置が、加工のリクエストを受けました。加工が始まるのを待ちます。' : null;
+    case 'designated':
+    case 'saved':
+    case 'corrected':
+      return null;
+    case 'notAbnormal':
+      return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+    case 'placeNotConfigured':
+      return 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+    case 'stepsOutOfRange':
+      return '終わった工程の数が、0 からレシピの工程の数までにないので、所在を直せませんでした（何も変えていません）。0 からレシピの工程の数までで入れてください。';
+    case 'doesNotFitRecipe':
+      return '所在と終わった工程の数が、レシピと合わないので、直せませんでした（何も変えていません）。加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったときの数で入れてください。';
+    case 'refused':
+      return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
+    case 'noReply':
+      return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
+    case 'hostRole':
+      // 上位の役割の操作を断った。指定は、上位が指定する現場で、上位とつながり直した直後に入れ違いに送ったときにも届く
+      return kind === 'designate'
+        ? 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。'
+        : 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
+    case 'notNeedsCheck':
+      return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした（何も変えていません）。表示を確かめてください。';
+    case 'notFound':
+      return notFoundText('そのワーク');
+    case 'alreadyDesignated':
+      return 'そのワークは、もう指定してあります（何も変えていません）。表示を確かめてください。';
+    case 'recipeNotFound':
+      return 'そのレシピが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
+    case 'sizeNotFound':
+      return 'そのサイズが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
+    case 'inputFormMismatch':
+      return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
+    case 'outputFormMismatch':
+      return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない（出庫は入庫したローダーへ戻します）ので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
+    case 'entrySourceNotLoader':
+      return 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした（何も変えていません）。表示を確かめてください。';
+    case 'notDesignated':
+      return 'そのワークは、まだ指定を待っているので、優先度を変えられませんでした（何も変えていません）。先に指定してください。';
+    case 'notTemporary':
+      return '仮の ID のワークではないので、ID を直せませんでした（何も変えていません）。表示を確かめてください。';
+    case 'alreadyRegistered':
+      return 'その ID のワークが、もうあります（何も変えていません）。ほかの ID を入れてください。';
+    case 'forbidden':
+      return forbiddenText('ワークを操作する');
+    case 'invalid':
+      return invalidText();
+    case 'failed':
+      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+    default:
+      throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
+  }
+}

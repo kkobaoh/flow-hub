@@ -7,8 +7,8 @@ namespace FlowHub.Traffic.Tests;
 
 public class PanelReservationsTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
 
     private static PanelId[] Panels(params string[] ids) => ids.Select(id => new PanelId(id)).ToArray();
 

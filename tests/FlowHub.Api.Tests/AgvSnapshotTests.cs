@@ -16,7 +16,7 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public class AgvSnapshotTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
 
     private static AgvView View() =>
         new(Agv1, AgvPosition.At(new PanelId("P3"), new Heading(90)), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
@@ -31,9 +31,9 @@ public class AgvSnapshotTests
         var assignment = new AgvAssignment(
             Agv1,
             new TransportId(12),
-            new SourceTransferPoint(new PanelId("ST"), "station:ST-1"),
+            new SourceTransferPoint(new PanelId("ST"), "station:ST0001"),
             new PanelId("D1"),
-            "device:DEV-1",
+            "device:AA0001",
             AssignedTransportStage.MovingToDestination,
             Paused: true);
 
@@ -41,23 +41,48 @@ public class AgvSnapshotTests
 
         Assert.Equal(["P3", "P4"], snapshot.ReservedPanels);
         Assert.Equal(["P3", "P4", "D1"], snapshot.Route);
-        Assert.Equal(new AgvTransportSnapshot(12, "ST-1", "DEV-1", "movingToDestination", Paused: true), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(12, "ST0001", "AA0001", "movingToDestination", Paused: true), snapshot.Transport);
     }
 
     [Fact]
     public void ものを積んだまま止まっていたAGVが搬送元ならAGVの名前を搬送元にする()
     {
-        var assignment = new AgvAssignment(Agv1, new TransportId(13), new SourceAgv(Agv1), new PanelId("D1"), "device:DEV-1", AssignedTransportStage.Interrupted, Paused: false);
+        var assignment = new AgvAssignment(Agv1, new TransportId(13), new SourceAgv(Agv1), new PanelId("D1"), "device:AA0001", AssignedTransportStage.Interrupted, Paused: false);
 
         var snapshot = AgvSnapshot.From(View(), assignment, TransferEndpointNames.DisplayName);
 
-        Assert.Equal(new AgvTransportSnapshot(13, "AGV-1", "DEV-1", "interrupted", Paused: false), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(13, "AG0001", "AA0001", "interrupted", Paused: false), snapshot.Transport);
     }
 
     [Fact]
     public void 割り当て済みの搬送がなければ搬送はない()
     {
         Assert.Null(AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName).Transport);
+    }
+
+    [Theory]
+    [InlineData(AgvChargingStatus.Charging, "charging")]
+    [InlineData(AgvChargingStatus.Failed, "failed")]
+    [InlineData(AgvChargingStatus.NotCharging, "unknown")] // 画面では、充電していないのと、わからないのを分けない（どちらも黄）
+    [InlineData(AgvChargingStatus.Unknown, "unknown")]
+    public void 充電しているかを入れ変わったら違う様子とみなす(AgvChargingStatus charging, string expected)
+    {
+        var snapshot = AgvSnapshot.From(View() with { Charging = charging }, assignment: null, TransferEndpointNames.DisplayName);
+        var other = AgvSnapshot.From(View() with { Charging = charging == AgvChargingStatus.Failed ? AgvChargingStatus.Charging : AgvChargingStatus.Failed }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(expected, snapshot.Charging);
+        Assert.NotEqual(snapshot, other);
+    }
+
+    [Fact]
+    public void 通信が切れているおそれを入れ変わったら違う様子とみなす()
+    {
+        var lost = AgvSnapshot.From(View() with { ContactMaybeLost = true }, assignment: null, TransferEndpointNames.DisplayName);
+        var reachable = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.True(lost.ContactMaybeLost);
+        Assert.False(reachable.ContactMaybeLost);
+        Assert.NotEqual(lost, reachable);
     }
 
     [Theory]
@@ -78,11 +103,11 @@ public class AgvSnapshotTests
     {
         var none = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
         var blocked = AgvSnapshot.From(View() with { Waiting = AgvWaiting.Blocked }, assignment: null, TransferEndpointNames.DisplayName);
-        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
+        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvSerialNumber("AG0002"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
 
         Assert.Equal(new AgvWaitingSnapshot("none", null, null), none.Waiting);
         Assert.Equal(new AgvWaitingSnapshot("blocked", null, null), blocked.Waiting);
-        Assert.Equal(new AgvWaitingSnapshot("turn", "AGV-2", "P5"), turn.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("turn", "AG0002", "P5"), turn.Waiting);
         Assert.NotEqual(none, blocked);
         Assert.NotEqual(blocked, turn);
     }

@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.BuildingBlocks.Tests;
 
@@ -19,15 +20,10 @@ public class InProcessEventBusTests
         }
     }
 
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
     private static EventMetadata Metadata(string correlationId = "transport-1") =>
-        EventMetadata.Start(correlationId, new FixedTimeProvider(Now));
+        EventMetadata.CreateRoot(correlationId, new FakeTimeProvider(Now));
 
     [Fact]
     public async Task 公開したイベントはFlushするまで届けない()
@@ -112,7 +108,7 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.Equal(["B"], log);
     }
@@ -127,7 +123,7 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        var error = await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.IsType<TaskCanceledException>(Assert.Single(error.InnerExceptions));
         Assert.Equal(["B"], log);
@@ -141,9 +137,46 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        var error = await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.IsType<InvalidOperationException>(Assert.Single(error.InnerExceptions));
+    }
+
+    [Fact]
+    public async Task 失敗したイベントとハンドラーと流れのIDを一緒に返す()
+    {
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
+
+        var failure = Assert.Single(error.Failures);
+        Assert.Equal((nameof(SomethingHappened), nameof(Failing), Metadata().CorrelationId), (failure.EventName, failure.HandlerName, failure.CorrelationId));
+        Assert.IsType<InvalidOperationException>(failure.Exception);
+    }
+
+    [Fact]
+    public async Task 購読者を作れなかったら失敗として集め残りの購読者とあとのイベントにも届けてからまとめて返す()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        subscriptions.Subscribe<SomethingHappened>(() => throw new InvalidOperationException("作れない"));
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "A"));
+        subscriptions.Subscribe(() => new Recorder<OtherHappened>(log, "other"));
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
+        await bus.PublishAsync(new OtherHappened(Metadata("transport-2")), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
+
+        Assert.Equal(["A", "other"], log);
+        Assert.Equal(
+            [(nameof(SomethingHappened), nameof(Failing)), (nameof(SomethingHappened), "IEventSubscriber<SomethingHappened>")],
+            error.Failures.Select(failure => (failure.EventName, failure.HandlerName)));
+        Assert.Equal("作れない", error.Failures[1].Exception.Message);
     }
 
     private sealed class Canceling : IEventSubscriber<SomethingHappened>
@@ -156,6 +189,92 @@ public class InProcessEventBusTests
     {
         public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("失敗");
+    }
+
+    /// <summary>受け取ったイベントを記録し、名前が "1" のイベントなら、届けている途中に次のイベントを公開するハンドラー。</summary>
+    private sealed class Republishing(List<string> log, IEventPublisher publisher) : IEventSubscriber<SomethingHappened>
+    {
+        public async Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add(integrationEvent.Name);
+            if (integrationEvent.Name == "1")
+            {
+                await publisher.PublishAsync(new SomethingHappened(Metadata(), "2"), cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>受け取ったイベントの名前を記録し、名前が "1" のイベントなら、届けている途中に、購読を1つ足すハンドラー（ほかのスレッドが、届けている途中に購読を足すのと同じ）。</summary>
+    private sealed class Subscribing(List<string> log, EventSubscriptions subscriptions) : IEventSubscriber<SomethingHappened>
+    {
+        public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add($"A{integrationEvent.Name}");
+            if (integrationEvent.Name == "1")
+            {
+                subscriptions.Subscribe(() => new Named(log, "B"));
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>受け取ったイベントの名前に、自分の名前を付けて記録するハンドラー。</summary>
+    private sealed class Named(List<string> log, string name) : IEventSubscriber<SomethingHappened>
+    {
+        public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add($"{name}{integrationEvent.Name}");
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 届けている途中に購読を足しても届けている途中のイベントは足す前の購読者に届け足した購読者には次のイベントから届ける()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        subscriptions.Subscribe(() => new Subscribing(log, subscriptions));
+        subscriptions.Subscribe(() => new Named(log, "C"));
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "2"), TestContext.Current.CancellationToken);
+
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["A1", "C1", "A2", "C2", "B2"], log);
+    }
+
+    [Fact]
+    public async Task ハンドラーが届けている途中に公開したイベントも同じFlushで届ける()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        subscriptions.Subscribe(() => new Republishing(log, bus));
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1", "2"], log);
+    }
+
+    [Fact]
+    public async Task 失敗が複数のイベントにまたがっても全部を集めて返す()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "B"));
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata("transport-1"), "x"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new SomethingHappened(Metadata("transport-2"), "y"), TestContext.Current.CancellationToken);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(["transport-1", "transport-2"], error.Failures.Select(failure => failure.CorrelationId));
+        Assert.Equal(2, error.InnerExceptions.Count);
+        Assert.Equal(["B", "B"], log);
     }
 
     [Fact]
@@ -229,6 +348,32 @@ public class InProcessEventBusTests
     }
 
     [Fact]
+    public async Task 届けている途中かたまっているイベントがあるあいだは手が空いていない()
+    {
+        // 届けている途中に呼ばれた Flush はすぐ戻るので、戻ったあとに読むテストは、手が空くまで待つ（tests/FlowHub.Api.Tests の SettleAsync）
+        var log = new List<string>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe(() => new Blocking(log, started, release.Task));
+        var bus = new InProcessEventBus(subscriptions);
+        Assert.True(bus.IsIdle);
+
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+        Assert.False(bus.IsIdle); // たまっている
+        var first = bus.FlushAsync(TestContext.Current.CancellationToken);
+        await started.Task;
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "2"), TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken); // 1 を届けている途中なので、すぐ戻る
+        Assert.False(bus.IsIdle); // まだ届けている途中（2 は届いていない）
+        Assert.DoesNotContain("2 終了", log);
+
+        release.SetResult();
+        await first;
+        Assert.True(bus.IsIdle);
+    }
+
+    [Fact]
     public async Task 複数のスレッドから同時に公開しても全部届ける()
     {
         var count = 0;
@@ -266,9 +411,48 @@ public class InProcessEventBusTests
     // ---- メタデータ ----
 
     [Fact]
+    public void 固めたあとは購読を足せない()
+    {
+        var subscriptions = new EventSubscriptions();
+        var log = new List<string>();
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "first"));
+
+        subscriptions.Freeze(); // 起動を終えた（登録は起動のときだけ。R13。2026-12-21）
+
+        Assert.True(subscriptions.IsFrozen);
+        Assert.Throws<InvalidOperationException>(() => subscriptions.Subscribe(() => new Recorder<OtherHappened>(log, "late")));
+        Assert.Equal([typeof(SomethingHappened)], subscriptions.SubscribedEventTypes);
+    }
+
+    [Fact]
+    public async Task 届ける側の口からためたイベントを届ける()
+    {
+        var subscriptions = new EventSubscriptions();
+        var log = new List<string>();
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "a"));
+        var bus = new InProcessEventBus(subscriptions);
+
+        await bus.PublishAsync(new SomethingHappened(EventMetadata.CreateRoot("x", new FakeTimeProvider(Now)), "one"), CancellationToken.None);
+        var idleBefore = await DeliverAsync(bus); // 組み立ては、届ける側の口だけを知る（アウトボックスに替えられるように）
+
+        Assert.False(idleBefore);
+        Assert.True(bus.IsIdle);
+        Assert.Single(log);
+    }
+
+    /// <summary>届ける側の口だけで届ける。届ける前に手が空いていたかを返す。</summary>
+    private static async Task<bool> DeliverAsync<TDelivery>(TDelivery delivery)
+        where TDelivery : IEventDelivery
+    {
+        var idle = delivery.IsIdle;
+        await delivery.FlushAsync(CancellationToken.None);
+        return idle;
+    }
+
+    [Fact]
     public void 流れの始まりのイベントはきっかけを持たない()
     {
-        var metadata = EventMetadata.Start("transport-1", new FixedTimeProvider(Now));
+        var metadata = EventMetadata.CreateRoot("transport-1", new FakeTimeProvider(Now));
 
         Assert.NotEqual(Guid.Empty, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -279,9 +463,9 @@ public class InProcessEventBusTests
     [Fact]
     public void きっかけのあるイベントは同じ流れのIDときっかけのIDを持つ()
     {
-        var cause = EventMetadata.Start("transport-1", new FixedTimeProvider(Now));
+        var cause = EventMetadata.CreateRoot("transport-1", new FakeTimeProvider(Now));
 
-        var metadata = EventMetadata.CausedBy(cause, new FixedTimeProvider(Now.AddSeconds(1)));
+        var metadata = EventMetadata.CreateFrom(cause, new FakeTimeProvider(Now.AddSeconds(1)));
 
         Assert.NotEqual(cause.EventId, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -292,6 +476,6 @@ public class InProcessEventBusTests
     [Fact]
     public void 流れのIDは空にできない()
     {
-        Assert.Throws<ArgumentException>(() => EventMetadata.Start(" ", new FixedTimeProvider(Now)));
+        Assert.Throws<ArgumentException>(() => EventMetadata.CreateRoot(" ", new FakeTimeProvider(Now)));
     }
 }

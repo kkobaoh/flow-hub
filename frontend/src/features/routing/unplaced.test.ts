@@ -47,7 +47,7 @@ describe('agvLabelFontRatio（印に書く名前の字の大きさ）', () => {
   });
 
   it('長い名前は、印の円に収まるように小さくする', () => {
-    expect(agvLabelFontRatio('AGV-12')).toBeLessThan(0.22);
-    expect(agvLabelFontRatio('AGV-12') * 6 * 0.6).toBeLessThanOrEqual(0.48 + 1e-9);
+    expect(agvLabelFontRatio('AG0012')).toBeLessThan(0.22);
+    expect(agvLabelFontRatio('AG0012') * 6 * 0.6).toBeLessThanOrEqual(0.48 + 1e-9);
   });
 });

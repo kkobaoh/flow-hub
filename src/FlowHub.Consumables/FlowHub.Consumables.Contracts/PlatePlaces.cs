@@ -1,10 +1,11 @@
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
 /// プレートの置き場所1つの、ストッカーの設定（載せる品種と個数、装置ごとの優先度）。
-/// 置き場所は消耗品の種類を持たず、設定した品種から決まる（docs/domain.md「装置のストッカー」）。
+/// 置き場所は消耗品の種類を持たず、設定した品種から決まる（docs/domain/consumables.md「装置のストッカー」）。
 /// </summary>
 public sealed record PlatePlaceSetting
 {
@@ -56,8 +57,11 @@ public sealed record PlatePlaceLine(int Place, IReadOnlyList<PlaceCount> Counts)
     /// <summary>置き場所のプレート（ない、頼んでいる、置いてある）。</summary>
     public PlacePlate Plate { get; init; } = PlacePlate.None;
 
+    /// <summary>「確かめてください」か（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
+    public bool NeedsCheck { get; init; }
+
     public bool Equals(PlatePlaceLine? other) =>
-        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate;
+        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate && NeedsCheck == other.NeedsCheck;
 
     public override int GetHashCode() => HashCode.Combine(Place, Priority, Counts.Count);
 }
@@ -96,7 +100,7 @@ public sealed record PlateCarrierSet : PlateCarrier
 }
 
 /// <summary>ステーションにある、あるプレートの種類の空のプレートの枚数。</summary>
-public sealed record EmptyPlateCount(StationId Station, int Count);
+public sealed record EmptyPlateCount(StationSerialNumber Station, int Count);
 
 /// <summary>置き場所のプレートの様子。</summary>
 public abstract record PlacePlate
@@ -118,7 +122,7 @@ public sealed record NoPlacePlate : PlacePlate
 }
 
 /// <summary>ステーションにプレートを頼んでいる（届けている途中も）。</summary>
-public sealed record RequestedPlacePlate(PlateRequestId Request, StationId Station, PlateRequestStage Stage) : PlacePlate;
+public sealed record RequestedPlacePlate(PlateRequestId Request, StationSerialNumber Station, PlateRequestStage Stage) : PlacePlate;
 
 /// <summary>プレートが置いてあり、載っている消耗品（ID の順）。</summary>
 public sealed record PlacedPlacePlate(PlateTypeId PlateType, IReadOnlyList<HeldConsumable> Consumables) : PlacePlate
@@ -165,7 +169,7 @@ public sealed record PlateTypeCount(PlateTypeId PlateType, int Count);
 /// <param name="Unanswered">応答もできた知らせもないまま、決まった時間がたったか。</param>
 public sealed record StationPlateRequest(
     PlateRequestId Request,
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Place,
     IReadOnlyList<PlaceCount> Contents,
     PlateRequestStage Stage,

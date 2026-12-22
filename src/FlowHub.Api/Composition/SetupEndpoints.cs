@@ -77,14 +77,14 @@ internal static class SetupEndpoints
             var result = await store.CheckLoginAsync(matches, clock.GetUtcNow(), failureLimit, lockDuration, token).ConfigureAwait(false);
             switch (result)
             {
-                case SetupLoginResult.Completed: return Results.Conflict();
+                case SetupLoginResult.Completed: return Results.Json(new { result = "completed" }); // 業務の断りは 200 と result（2026-12-21）
                 case SetupLoginResult.Locked: return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 case SetupLoginResult.Denied: return Results.Unauthorized();
                 case SetupLoginResult.Allowed:
                     var principal = new ClaimsPrincipal(new ClaimsIdentity(
                         [new Claim(ClaimTypes.NameIdentifier, "setup"), new Claim("purpose", "initial-setup")], Scheme));
                     await context.SignInAsync(Scheme, principal).ConfigureAwait(false);
-                    return Results.NoContent();
+                    return Results.Json(new { result = "allowed" });
                 default: throw new InvalidOperationException("未対応の初期設定のログイン結果です。");
             }
         });
@@ -94,10 +94,10 @@ internal static class SetupEndpoints
             context.Response.Headers.CacheControl = "no-store";
             if (await store.IsSetupCompleteAsync(token).ConfigureAwait(false))
             {
-                return Results.Conflict();
+                return Results.Json(new { result = "completed" });
             }
 
-            return Results.Ok(new { requestToken = antiforgery.GetAndStoreTokens(context).RequestToken });
+            return Results.Json(new { result = "ready", requestToken = antiforgery.GetAndStoreTokens(context).RequestToken });
         });
         group.MapPost("/administrator", async (CreateRequest request, HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
         {
@@ -107,21 +107,17 @@ internal static class SetupEndpoints
                 return Results.BadRequest();
             }
 
-            FirstAdministratorResult result;
-            try
+            var result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
+            if (result is FirstAdministratorResult.InvalidId)
             {
-                result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
-            }
-            catch (ArgumentException ex) when (ex.ParamName == "input")
-            {
-                return Results.BadRequest();
+                return Results.BadRequest(); // 入力の誤り（空か、初期設定専用の setup）
             }
 
             await context.SignOutAsync(Scheme).ConfigureAwait(false);
             return result switch
             {
-                FirstAdministratorResult.Created created => Results.Ok(new { created.TemporaryPassword }),
-                FirstAdministratorResult.AlreadyCompleted => Results.Conflict(),
+                FirstAdministratorResult.Created created => Results.Json(new { result = "created", created.TemporaryPassword }),
+                FirstAdministratorResult.AlreadyCompleted => Results.Json(new { result = "completed" }),
                 _ => throw new InvalidOperationException("未対応の初期設定結果です。"),
             };
         });

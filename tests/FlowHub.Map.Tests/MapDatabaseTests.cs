@@ -1,37 +1,18 @@
-using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Tests;
 
 /// <summary>
-/// マップを DB に保存する置き場のテスト。メモリ上の SQLite を使う（同じ接続を開いている間だけ中身が残る）。
+/// マップを DB に保存する置き場のテスト。メモリ上の SQLite を使う（準備は <see cref="SqliteMapTests"/>）。
 /// </summary>
-public sealed class MapDatabaseTests : IDisposable
+public sealed class MapDatabaseTests : SqliteMapTests
 {
     private static readonly PanelId A = new("A");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
     private static readonly DateTimeOffset T0 = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public MapDatabaseTests() => _connection.Open();
-
-    public void Dispose() => _connection.Dispose();
-
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>
-    /// マップ置き場を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。
-    /// </summary>
-    private Task<MapService> OpenAsync() =>
-        MapDatabase.OpenServiceAsync(
-            builder => builder.UseSqlite(_connection),
-            (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            Token);
 
     /// <summary>受け渡しパネルの下にあるものの外形（見本）。</summary>
     private static readonly Outline UnderT = new(1500, -800, 2000, 1600);
@@ -66,6 +47,28 @@ public sealed class MapDatabaseTests : IDisposable
             [new Connection(A, B, 900, new Heading(0), OneWay: false)]).Snapshot!;
 
     // ---- マップの版 ----
+
+    [Fact]
+    public async Task 公開済みの版が今の検証の決まりに合わなくても読み込み合わないところを覚え公開し直すと消える()
+    {
+        (await OpenAsync()).Publish(ThreePanels());
+        Assert.Empty((await OpenAsync()).CurrentProblems);
+
+        // あとから検証の決まりが足されたのと同じ形を作る：通路のパネル B（つながり2本）を、行き止まりでなければならない待機パネルにする
+        await using (var context = NewContext())
+        {
+            await context.Panels.Where(p => p.PanelId == "B").ExecuteUpdateAsync(update => update.SetProperty(p => p.Type, nameof(PanelType.Standby)), Token);
+        }
+
+        var store = await OpenAsync(); // 起動はできる
+        var published = Assert.IsType<PublishedMap>(store.Current);
+        Assert.Equal(PanelType.Standby, published.Snapshot.Panels.Single(p => p.Id == B).Type);
+        Assert.NotEmpty(store.CurrentProblems);
+
+        store.Publish(ThreePanels()); // 直して公開し直した
+        Assert.Empty(store.CurrentProblems);
+        Assert.Empty((await OpenAsync()).CurrentProblems);
+    }
 
     [Fact]
     public async Task まだ公開していなければ今の版はない()
@@ -198,6 +201,52 @@ public sealed class MapDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task 手入力で空にした時刻より古いAGVの測定は捨てる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetManualCarrierHeight(T, 150, T0);
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1)); // 空にする前に測って、遅れて届いた
+
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
+        store.SetCarrierHeight(T, 131, T0.AddMinutes(2)); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
+        Assert.Equal(131, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
+    public async Task 空にした時刻は次に開いたときも覚えていて古い測定を捨てる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+
+        var reopened = await OpenAsync();
+        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
+        reopened.SetCarrierHeight(T, 132, T0.AddMinutes(3));
+        Assert.Equal(132, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
+    public async Task 受け渡しパネルでなくなったら空にした時刻も忘れる()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
+        store.Publish(TwoPanels()); // T がなくなった版
+        store.Publish(ThreePanels()); // 同じ ID の受け渡しパネルを置き直した
+
+        store.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
+        var reopened = await OpenAsync();
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+    }
+
+    [Fact]
     public async Task 受け渡しパネルでないパネルとマップを公開する前は手入力の高さを断る()
     {
         var store = await OpenAsync();
@@ -240,7 +289,7 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         store.Publish(ThreePanels());
 
-        Assert.Throws<ArgumentException>(() => store.SetCarrierHeight(A, 120, T0));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
@@ -287,10 +336,10 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         store.Publish(ThreePanels());
         store.SetCarrierHeight(T, 120, T0);
-        await using (var command = _connection.CreateCommand())
+        await using (var context = NewContext())
         {
-            command.CommandText = "INSERT INTO carrier_heights (PanelId, HeightMm, Source, SetAt) VALUES ('A', 90, 'Manual', '2026-11-18 09:00:00+00:00')";
-            await command.ExecuteNonQueryAsync(Token);
+            context.CarrierHeights.Add(new CarrierHeightRow { PanelId = A.Value, HeightMm = 90, Source = nameof(CarrierHeightSource.Manual), SetAt = T0 });
+            await context.SaveChangesAsync(Token);
         }
 
         var reopened = await OpenAsync();
@@ -299,8 +348,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
         Assert.Equal(CarrierHeightState.None, again.CarrierHeightOf(A));
-        await using var count = _connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM carrier_heights WHERE PanelId = 'A'";
-        Assert.Equal(0L, await count.ExecuteScalarAsync(Token));
+        await using var rows = NewContext();
+        Assert.Equal(0, await rows.CarrierHeights.CountAsync(h => h.PanelId == A.Value, Token));
     }
 }

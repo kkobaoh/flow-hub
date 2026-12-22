@@ -1,6 +1,7 @@
 import type { Permissions } from '../auth/permissions';
+import type { ManualActivity } from './manual';
 
-/** コントロールステータス（docs/domain.md「コントロールステータス」）。 */
+/** コントロールステータス（docs/domain/traffic.md「コントロールステータス」）。 */
 export type ControlStatus = 'auto' | 'assignmentPaused' | 'manual' | 'locked' | 'detached';
 
 /** AGV の動きの状態。positionUnknown は、位置がわからない（位置リセットの前など。サーバーの「未登録」）。 */
@@ -21,7 +22,10 @@ const ADVANCED: ReadonlySet<ControlStatus> = new Set(['manual', 'locked', 'detac
 export interface ControlInput {
   readonly current: ControlStatus;
   readonly operation: AgvOperation;
-  readonly hasAssignedTransport: boolean;
+  /** 割り当て済みの搬送があるか。搬送の閲覧の権限がなくて隠されていれば、わからない（'unknown'）。 */
+  readonly hasAssignedTransport: boolean | 'unknown';
+  /** マニュアルで、今走らせているもの（なければ 'none'）。走っている途中は、オートと割り当て停止へ切り替えない。 */
+  readonly manualActivity: ManualActivity;
   readonly permissions: Permissions;
 }
 
@@ -51,6 +55,14 @@ function denialReason(target: ControlStatus, input: ControlInput): string | null
   if (input.current === 'detached') {
     return null; // 戻すときは、位置を指定してもらう
   }
+  if ((target === 'auto' || target === 'assignmentPaused') && input.current === 'manual' && input.manualActivity !== 'none') {
+    // 渡した区間とシステムの計画が食い違うので、走り終えるまで断る（docs/domain/traffic.md「コントロールステータス」。緊急停止中で続きが残っているときも）
+    return 'マニュアルで走っている途中なので、走り終えてから切り替えてください。';
+  }
+  if (ADVANCED.has(target) && input.hasAssignedTransport === 'unknown') {
+    // わからないものは、ないとみなさない（基本の原則2）
+    return '搬送の閲覧の権限がないので、割り当て済みの搬送があるかわかりません。';
+  }
   if (ADVANCED.has(target) && input.hasAssignedTransport) {
     return '割り当て済みの搬送があります。先に割り当て停止で搬送を終えるか、搬送を取りやめてください。';
   }
@@ -65,7 +77,7 @@ function denialReason(target: ControlStatus, input: ControlInput): string | null
 
 /**
  * コントロールステータスの、それぞれに切り替えられるかと、できない理由を返す。
- * 切り替えの条件は docs/domain.md、ロールごとの操作は docs/screens.md のとおり。
+ * 切り替えの条件は docs/domain/traffic.md「コントロールステータス」、ロールごとの操作は docs/screens.md のとおり。
  */
 export function controlOptions(input: ControlInput): ControlOption[] {
   return ORDER.map((status) => {

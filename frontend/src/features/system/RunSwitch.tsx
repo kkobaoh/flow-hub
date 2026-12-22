@@ -38,12 +38,21 @@ const side = 'min-h-11 rounded-md px-4 disabled:cursor-not-allowed disabled:opac
 export function RunSwitch({ run, disabled, canStart = true, canStop = true, onStart, onStop }: RunSwitchProps) {
   const [asking, setAsking] = useState<Asking>(null);
   const locked = disabled || run === 'unknown';
-  // 確かめている途中で押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
-  if (asking !== null && (locked || (asking === 'start' ? !canStart : !canStop))) {
+  // 確かめている途中で押せなくなったら（つながりが切れた、パーミッションを失った、ほかの人が先に切り替えた）、確かめる画面も閉じる
+  if (asking !== null && (locked || (asking === 'start' ? !canStart || run !== 'stopped' : !canStop || run !== 'running'))) {
     setAsking(null);
   }
   const texts = asking ? confirmTexts[asking] : null;
   const running = run === 'running';
+  // パーミッションがなくて押せないときは、そのわけを切り替えのそばに出す
+  const permissionNote =
+    !canStart && !canStop
+      ? '運転の切り替えには、操作権限が必要です。'
+      : !canStart
+        ? 'スタートには、操作権限が必要です。'
+        : !canStop
+          ? '停止には、操作権限が必要です。'
+          : null;
 
   return (
     <>
@@ -68,6 +77,7 @@ export function RunSwitch({ run, disabled, canStart = true, canStop = true, onSt
           停止
         </button>
       </div>
+      {permissionNote !== null && <p className="m-0 mt-1 max-w-60 rounded-md bg-paper/90 px-2 py-1 text-right text-xs text-graphite">{permissionNote}</p>}
       {asking && texts && (
         <ConfirmDialog
           title={texts.title}

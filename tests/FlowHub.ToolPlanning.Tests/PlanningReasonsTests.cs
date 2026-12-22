@@ -1,27 +1,28 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
-/// <summary>搬送計画が選んだわけ（ステーションの選び方、往復のまとめ方）の文のテスト（backlog #27）。</summary>
+/// <summary>搬送計画が選んだわけ（ステーションの選び方、往復のまとめ方）の文のテスト（もとのやることリストの #27）。</summary>
 public class PlanningReasonsTests
 {
-    private static readonly DeviceId D1 = new("D1");
-    private static readonly StationId S1 = new("S1");
-    private static readonly StationId S2 = new("S2");
+    private static readonly DeviceSerialNumber D1 = new("D1");
+    private static readonly StationSerialNumber S1 = new("S1");
+    private static readonly StationSerialNumber S2 = new("S2");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
-    private static readonly CarrierLoad Load = new(ConsumableKind.Peeler, new CarrierCarriage(new CarrierTypeId("CT"), 2));
+    private static readonly CarrierLoad Load = new(ConsumableKind.GrinderWheel, new CarrierCarriage(new CarrierTypeId("CT"), 2));
 
-    private static StationStock Stock(string id, StationId station) => new(new ConsumableId(id), station);
+    private static StationStock Stock(string id, StationSerialNumber station) => new(new ConsumableId(id), station);
 
     [Fact]
     public void 届ける往復には品種ごとに選んだステーションのわけと往復のまとめ方を付ける()
     {
         var plan = TripPlanner.PlanDeliveries(
             [new Shortage(D1, DrillA, 3, T0, Load)],
-            new Dictionary<DeviceId, int> { [D1] = 5 },
+            new Dictionary<DeviceSerialNumber, int> { [D1] = 5 },
             _ => [Stock("A-1", S2), Stock("A-2", S2), Stock("A-3", S2), Stock("A-9", S1)],
             (_, _) => [],
             StationSelectionRule.Nearest,
@@ -40,7 +41,7 @@ public class PlanningReasonsTests
     {
         var plan = TripPlanner.PlanDeliveries(
             [new Shortage(D1, DrillA, 2, T0, Load)],
-            new Dictionary<DeviceId, int> { [D1] = 5 },
+            new Dictionary<DeviceSerialNumber, int> { [D1] = 5 },
             _ => [Stock("A-1", S2)],
             (_, _) => [Stock("A-7", S1)],
             StationSelectionRule.Oldest,
@@ -58,7 +59,7 @@ public class PlanningReasonsTests
     [Fact]
     public void 返す先は出したステーションかそうでなければ一番近いところとそのわけ()
     {
-        int? Distance(StationId station) => station == S1 ? 300 : station == S2 ? 800 : null;
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
 
         Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm）"), StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2], Distance));
         Assert.Equal(
@@ -69,8 +70,69 @@ public class PlanningReasonsTests
             StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1], Distance));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（その種類を扱うステーションで一番近い。300mm。出したステーション S3 へは行けない）"),
-            StationChooser.ReturnTo(ConsumableOrigin.From(new StationId("S3")), [S1, new StationId("S3")], Distance));
-        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationId("S3")], Distance));
+            StationChooser.ReturnTo(ConsumableOrigin.From(new StationSerialNumber("S3")), [S1, new StationSerialNumber("S3")], Distance));
+        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationSerialNumber("S3")], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものは候補のうち積んでいるものをいちばん多く出したステーションへ返す()
+    {
+        // S1 のほうが近いが、3個のうち 2個を出した S2 へ返す（FX-9。推奨で決定。2026-12-10）
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S2, "S2 へ（積んでいる 3個のうち 2個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.From(S2)], [S1, S2], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものを出した数が同じならAGVから近いステーションへ返す()
+    {
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。同じ数のステーションのうち AGV から一番近い。300mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.Unknown], [S1, S2], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものは候補にない出したステーションを数えない()
+    {
+        // いちばん多く出した S3 には行けないので、候補のうち出したことのある S2 へ返す（S1 のほうが近くても）
+        var s3 = new StationSerialNumber("S3");
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S2, "S2 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(s3), ConsumableOrigin.From(S2)], [S1, S2, s3], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものを出したステーションがどれも候補にないかわからなければAGVから一番近い候補へ返し行けなければ返さない()
+    {
+        var s3 = new StationSerialNumber("S3");
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーションはわからない）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.Unknown, ConsumableOrigin.Unknown], [S2, S1], Distance));
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーション S2、S3 は、積んでいる種類をすべて扱わないか、行けない）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(S2), ConsumableOrigin.From(s3)], [S1, s3], Distance));
+        Assert.Null(StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3)], [s3], Distance));
+    }
+
+    [Fact]
+    public void 返す先の候補は渡した種類をすべて扱うステーションだけで種類がわからなければどこも候補にする()
+    {
+        var s3 = new StationSerialNumber("S3");
+        StationSerialNumber[] all = [S1, S2, s3];
+        IReadOnlyCollection<StationSerialNumber> Handling(ConsumableKind kind) => kind == ConsumableKind.GrinderWheel ? [S1, s3] : [S2, s3];
+
+        Assert.Equal([s3], StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.DicingBlade], all, Handling));
+        Assert.Equal([S1, s3], StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.GrinderWheel], all, Handling));
+        Assert.Equal(all, StationChooser.HandlingAll([], all, Handling));
+        Assert.Empty(StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.DicingBlade], all, kind => kind == ConsumableKind.GrinderWheel ? [S1] : [S2]));
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.PathPlanning\FlowHub.PathPlanning\FlowHub.PathPlanning.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
   </ItemGroup>
 
 </Project>

@@ -5,9 +5,10 @@ import { act } from 'react';
 import { click, render } from '../../testing/render';
 import { AgvCard, type AgvCardProps, type AgvDetail } from './AgvCard';
 import { initialRoles } from '../auth/permissions';
+import { ClockContext } from '../../shared/utils/clock';
 
 const agv: AgvDetail = {
-  id: agvId('AGV-1'),
+  id: agvId('AG0001'),
   label: '1',
   position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
   status: { activity: 'idle', charging: 'notCharging', carrierMoving: false },
@@ -60,20 +61,20 @@ describe('AgvCard', () => {
     const onClose = vi.fn();
     const { container } = render(<AgvCard {...props({ onClose })} />);
 
-    expect(container.querySelector('h2')?.textContent).toBe('AGV-1');
+    expect(container.querySelector('h2')?.textContent).toBe('AG0001');
     click(container.querySelector('button[aria-label="閉じる"]')!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('状態、コントロールステータス、位置、搬送、充電残量を出す', () => {
-    const { container } = render(<AgvCard {...props({ agv: { ...agv, transport: { label: '#12 ST-1 から DEV-1 へ', step: '搬送先へ移動' } } })} />);
+    const { container } = render(<AgvCard {...props({ agv: { ...agv, transport: { label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' } } })} />);
     const text = container.textContent ?? '';
 
     expect(text).toContain('待機中');
     expect(text).toContain('オート');
     expect(text).toContain('P3');
     expect(text).toContain('90°（東）');
-    expect(text).toContain('#12 ST-1 から DEV-1 へ');
+    expect(text).toContain('#12 ST0001 から AA0001 へ');
     expect(text).toContain('搬送先へ移動');
     expect(text).toContain('72%');
   });
@@ -85,12 +86,31 @@ describe('AgvCard', () => {
     expect(container.textContent).toContain('なし');
   });
 
+  it('搬送を隠した印があれば、搬送は「（閲覧の権限がありません）」と出し、搬送で決まるマニュアル・ロックの切り替えを押せず、わけを出す', () => {
+    const { container } = render(<AgvCard {...props({ agv: { ...agv, transportHidden: true } })} />);
+    const transport = [...container.querySelectorAll('dt')].find((dt) => dt.textContent === '搬送')?.nextElementSibling;
+
+    expect(transport?.textContent).toBe('（閲覧の権限がありません）');
+    expect(byText(container, 'マニュアル').disabled).toBe(true);
+    expect(byText(container, 'ロック').disabled).toBe(true);
+    expect(byText(container, '割り当て停止').disabled).toBe(false);
+    expect(container.textContent).toContain('搬送の閲覧の権限がないので、割り当て済みの搬送があるかわかりません。');
+  });
+
   it('走る途中で待っていれば、待っているわけを出す。待っていなければ欄を出さない', () => {
-    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AGV-2 が P5 を通るのを待っています）' } })} />);
-    expect(container.textContent).toContain('順番待ち（AGV-2 が P5 を通るのを待っています）');
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AG0002 が P5 を通るのを待っています）' } })} />);
+    expect(container.textContent).toContain('順番待ち（AG0002 が P5 を通るのを待っています）');
 
     rerender(<AgvCard {...props({ agv: { ...agv, waiting: null } })} />);
     expect(container.textContent).not.toContain('待ち');
+  });
+
+  it('通信が切れているおそれがあれば、そのことと割り当てないことを出す。なければ欄を出さない', () => {
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, contactMaybeLost: true } })} />);
+    expect(container.textContent).toContain('通信が切れているおそれ（新しい搬送を割り当てません）');
+
+    rerender(<AgvCard {...props({ agv: { ...agv, contactMaybeLost: false } })} />);
+    expect(container.textContent).not.toContain('通信が切れているおそれ');
   });
 
   it('充電パネルで充電しているときは、状態を「充電中」と出す', () => {
@@ -107,7 +127,7 @@ describe('AgvCard', () => {
 
     click(byText(container, '緊急停止'));
 
-    expect(onEmergencyStop).toHaveBeenCalledWith('AGV-1');
+    expect(onEmergencyStop).toHaveBeenCalledWith('AG0001');
   });
 
   it('切り離し中は、どのコマンドも送らない', () => {
@@ -128,7 +148,7 @@ describe('AgvCard', () => {
     expect(container.textContent).toContain('走っているあいだは切り替えられません。');
 
     click(byText(container, '割り当て停止'));
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'assignmentPaused', null); // オートと割り当て停止の間は、確かめずに送る
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'assignmentPaused', null); // オートと割り当て停止の間は、確かめずに送る
     expect(dialog(container)).toBeNull();
   });
 
@@ -138,10 +158,10 @@ describe('AgvCard', () => {
 
     click(byText(container, 'マニュアル'));
     expect(onChangeControl).not.toHaveBeenCalled();
-    expect(dialog(container)?.textContent).toContain('AGV-1 を「マニュアル」に切り替えますか');
+    expect(dialog(container)?.textContent).toContain('AG0001 を「マニュアル」に切り替えますか');
 
     click(byText(dialog(container)!, 'マニュアルに切り替える'));
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'manual', null);
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'manual', null);
     expect(dialog(container)).toBeNull();
   });
 
@@ -151,13 +171,13 @@ describe('AgvCard', () => {
 
     click(byText(container, 'オート'));
     const d = dialog(container)!;
-    expect(d.textContent).toContain('AGV-1 を「オート」に戻しますか');
+    expect(d.textContent).toContain('AG0001 を「オート」に戻しますか');
     choose(d.querySelector<HTMLSelectElement>('select[aria-label="パネル"]')!, 'SB');
     expect(byText(d, 'オートに戻す').disabled).toBe(true); // 位置がわからないので、向きも選ぶまで戻せない
     choose(d.querySelector<HTMLSelectElement>('select[aria-label="向き"]')!, '90');
     click(byText(d, 'オートに戻す'));
 
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'auto', { panel: 'SB', heading: 90 });
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'auto', { panel: 'SB', heading: 90 });
   });
 
   it('アラームクリアは確かめてから送り、位置リセットは位置を選んでから送る（今の位置を最初から選んでおく）', () => {
@@ -168,11 +188,47 @@ describe('AgvCard', () => {
     click(byText(container, 'アラームクリア'));
     expect(dialog(container)?.textContent).toContain('続きを走り出します');
     click(byText(dialog(container)!, 'アラームクリアする'));
-    expect(onAlarmClear).toHaveBeenCalledWith('AGV-1');
+    expect(onAlarmClear).toHaveBeenCalledWith('AG0001');
 
     click(byText(container, '位置リセット'));
     click(byText(dialog(container)!, '位置リセットする'));
-    expect(onPositionReset).toHaveBeenCalledWith('AGV-1', { panel: 'P3', heading: 90 });
+    expect(onPositionReset).toHaveBeenCalledWith('AG0001', { panel: 'P3', heading: 90 });
+  });
+
+  it('確かめる画面を開いたあとに、その切り替えのパーミッションを失うか、切り替えられない様子になったら、確かめる画面を閉じる', () => {
+    const onChangeControl = vi.fn();
+    const { container, rerender } = render(<AgvCard {...props({ onChangeControl })} />);
+    click(byText(container, 'マニュアル'));
+
+    rerender(<AgvCard {...props({ onChangeControl, permissions: initialRoles.運用 })} />);
+    expect(dialog(container)).toBeNull();
+
+    rerender(<AgvCard {...props({ onChangeControl })} />);
+    click(byText(container, 'ロック'));
+    rerender(<AgvCard {...props({ onChangeControl, agv: { ...agv, operation: 'traveling' } })} />); // 走り出した
+    expect(dialog(container)).toBeNull();
+    expect(onChangeControl).not.toHaveBeenCalled();
+  });
+
+  it('アラームクリアを確かめているあいだにロックか切り離しになったら、確かめる画面を閉じる', () => {
+    const onAlarmClear = vi.fn();
+    const { container, rerender } = render(<AgvCard {...props({ onAlarmClear })} />);
+    click(byText(container, 'アラームクリア'));
+
+    rerender(<AgvCard {...props({ onAlarmClear, agv: { ...agv, control: 'locked' } })} />);
+
+    expect(dialog(container)).toBeNull();
+    expect(onAlarmClear).not.toHaveBeenCalled();
+  });
+
+  it('切り離しから戻す位置を選んでいるあいだに、ほかの画面で戻されたら、選ぶ画面を閉じる', () => {
+    const detached = { ...agv, control: 'detached', position: { kind: 'unknown' }, operation: 'positionUnknown' } as const;
+    const { container, rerender } = render(<AgvCard {...props({ agv: detached })} />);
+    click(byText(container, 'オート'));
+
+    rerender(<AgvCard {...props({ agv: { ...agv, control: 'auto' } })} />);
+
+    expect(dialog(container)).toBeNull();
   });
 
   it('送っている途中は、緊急停止のほかの操作を押せない。緊急停止は押せる', () => {
@@ -236,6 +292,38 @@ describe('AgvCard', () => {
 
     const operator = render(<AgvCard {...props({ manual, permissions: initialRoles.運用, agv: { ...agv, control: 'manual' } })} />);
     expect(operator.container.querySelector('[data-testid="manual"]')).toBeNull();
+  });
+
+  describe('先回り（ワークのコネクテッド）', () => {
+    const at = (minute: number) => new Date(2026, 11, 15, 10, minute);
+    const renderAt = (detail: AgvDetail) =>
+      render(
+        <ClockContext.Provider value={() => at(27)}>
+          <AgvCard {...props({ agv: detail })} />
+        </ClockContext.Provider>,
+      );
+
+    it('見積もりで寄せている AGV は、どの装置のためかと、加工が終わる見込みを出す', () => {
+      const { container } = renderAt({ ...agv, preposition: { deviceSerialNumber: 'AA0001', agv: 'AG0001', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(30) } } });
+
+      const row = container.querySelector('[data-agv-preposition]')!;
+      expect(row.textContent).toBe('装置 AA0001 の近くへ寄せていますW-0201 の加工が終わるのを待っています。あと 3 分（10:30 の見込み）');
+    });
+
+    it('加工が終わった知らせで寄せている AGV は、積む頼みを待っていることを出す（見込みは出さない）', () => {
+      const { container } = renderAt({ ...agv, preposition: { deviceSerialNumber: 'AA0001', agv: 'AG0001', workId: 'W-0201', basis: { kind: 'finished', finishedAt: at(20) } } });
+
+      const row = container.querySelector('[data-agv-preposition]')!;
+      expect(row.textContent).toBe('装置 AA0001 の近くへ寄せていますW-0201 の加工は終わっています。上位システムからの、積む頼みを待っています。');
+      expect(row.querySelector('[data-forecast]')).toBeNull();
+    });
+
+    it('先回りでなければ、その行を出さない', () => {
+      const { container } = renderAt(agv);
+
+      expect(container.querySelector('[data-agv-preposition]')).toBeNull();
+      expect(container.textContent).not.toContain('先回り');
+    });
   });
 
   it('閲覧のみのロールは、緊急停止を押せない', () => {

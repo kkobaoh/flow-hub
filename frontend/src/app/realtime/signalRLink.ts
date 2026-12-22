@@ -2,47 +2,17 @@ import { DefaultHttpClient, HttpError, type HttpRequest, HttpTransportType, HubC
 import { observeScreenStatus } from '../../shared/api/screenSession';
 import { postCommand } from '../../shared/api/postCommand';
 import { COMMAND_TIMEOUT_MS, retryDelayMs, type ServerHandlers, type ServerLink } from './link';
+import { deliverSnapshot, snapshotKinds } from './snapshotKinds';
 import { sendAgvCommand } from '../../features/fleet/api/agvCommands';
-import { parseAgvs } from '../../features/fleet/api/agvSnapshots';
-import { parseMap } from '../../features/routing/api/mapSnapshot';
-import { parseEquipmentStatus } from '../../features/tool/api/equipmentStatus';
-import { parseTransports } from '../../features/dispatch/api/transportsSnapshot';
-import { parseConsumables } from '../../features/tool/api/consumablesSnapshot';
-import { parseConfiguration, sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
+import { sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
+import { sendWorkCommand } from '../../features/work/api/worksSnapshot';
+import { sendContainerCommand } from '../../features/tool/api/containers';
 import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validateMapDraft } from '../../features/routing/api/mapDraft';
-import { parseFleet, sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
-import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
+import { sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
+import { sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
 import { sendConsumableCommand } from '../../features/tool/api/consumableCommands';
 import { loadConsumableHistory } from '../../features/tool/api/consumableHistory';
-import { parseMessages } from '../../features/alarm/api/messages';
-import { parseSystemStatus } from '../../features/system/systemStatus';
-
-/** 運転状態の様子を受け取る名前（サーバーの ScreenFeed.SystemStatusMethod と同じ）。 */
-const SYSTEM_STATUS = 'systemStatus';
-
-/** AGV の様子を受け取る名前（サーバーの ScreenFeed.AgvsMethod と同じ）。 */
-const AGVS = 'agvs';
-
-/** メッセージの様子を受け取る名前（サーバーの ScreenFeed.MessagesMethod と同じ）。 */
-const MESSAGES = 'messages';
-
-/** マップの様子を受け取る名前（サーバーの ScreenFeed.MapMethod と同じ）。 */
-const MAP = 'map';
-
-/** 装置とステーションの様子を受け取る名前（サーバーの ScreenFeed.EquipmentMethod と同じ）。 */
-const EQUIPMENT = 'equipment';
-
-/** 搬送の一覧を受け取る名前（サーバーの ScreenFeed.TransportsMethod と同じ）。 */
-const TRANSPORTS = 'transports';
-
-/** 消耗品ごとの記録を受け取る名前（サーバーの ScreenFeed.ConsumablesMethod と同じ）。 */
-const CONSUMABLES = 'consumables';
-
-/** AGV と AGV の種類の登録を受け取る名前（サーバーの ScreenFeed.FleetMethod と同じ）。 */
-const FLEET = 'fleet';
-
-/** 消耗品の構成を受け取る名前（サーバーの ScreenFeed.ConfigurationMethod と同じ）。 */
-const CONFIGURATION = 'configuration';
+import { loadSeenMessages, markMessagesSeen } from '../../features/alarm/api/seenMessages';
 
 /**
  * 本物のつながり。SignalR のハブ（/hubs/screen）で様子を受け取り、操作は HTTP の窓口へ送る。
@@ -59,16 +29,21 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     cancelTransport: (number) => sendCancelTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
     retryTransport: (number) => sendRetryTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
     cancelInterruptedTransport: (number) => sendCancelInterruptedTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
+    cancelHeldRequest: (commandId) => sendCancelHeldRequest(baseUrl, commandId, COMMAND_TIMEOUT_MS),
     retryTransferPermission: (number) => sendRetryTransferPermission(baseUrl, number, COMMAND_TIMEOUT_MS),
-    operateAgvTypes: (command) => sendAgvTypeCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
-    operateAgvRegistrations: (command) => sendAgvRegistrationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
-    operateConfiguration: (command) => sendConfigurationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
+    operateAgvTypes: (command, revision) => sendAgvTypeCommand(baseUrl, command, revision, COMMAND_TIMEOUT_MS),
+    operateAgvRegistrations: (command, revision) => sendAgvRegistrationCommand(baseUrl, command, revision, COMMAND_TIMEOUT_MS),
+    operateConfiguration: (command, revision) => sendConfigurationCommand(baseUrl, command, revision, COMMAND_TIMEOUT_MS),
+    operateWorks: (command) => sendWorkCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
+    operateContainers: (command) => sendContainerCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     loadMapDraft: () => loadMapDraft(baseUrl, COMMAND_TIMEOUT_MS),
     saveMapDraft: (revision, draft) => saveMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     validateMapDraft: (draft) => validateMapDraft(baseUrl, draft, COMMAND_TIMEOUT_MS),
     publishMapDraft: (revision, draft) => publishMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     saveCarrierHeight: (panel, heightMm) => saveCarrierHeight(baseUrl, panel, heightMm, COMMAND_TIMEOUT_MS),
     loadConsumableHistory: (id, skip) => loadConsumableHistory(baseUrl, id, skip, COMMAND_TIMEOUT_MS),
+    loadSeenMessages: () => loadSeenMessages(baseUrl, COMMAND_TIMEOUT_MS),
+    markMessagesSeen: (upTo) => markMessagesSeen(baseUrl, upTo, COMMAND_TIMEOUT_MS),
   };
 }
 
@@ -110,87 +85,10 @@ function connect(baseUrl: string, handlers: ServerHandlers): () => void {
     );
   };
 
-  connection.on(SYSTEM_STATUS, (value: unknown) => {
-    try {
-      handlers.onSystemStatus(parseSystemStatus(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた運転状態の様子を使えませんでした。', error);
-      handlers.onUnreadable('systemStatus');
-    }
-  });
-  connection.on(AGVS, (value: unknown) => {
-    try {
-      handlers.onAgvs(parseAgvs(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた AGV の様子を使えませんでした。', error);
-      handlers.onUnreadable('agvs');
-    }
-  });
-  connection.on(MESSAGES, (value: unknown) => {
-    try {
-      handlers.onMessages(parseMessages(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いたメッセージの様子を使えませんでした。', error);
-      handlers.onUnreadable('messages');
-    }
-  });
-  connection.on(MAP, (value: unknown) => {
-    try {
-      handlers.onMap(parseMap(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いたマップの様子を使えませんでした。', error);
-      handlers.onUnreadable('map');
-    }
-  });
-  connection.on(EQUIPMENT, (value: unknown) => {
-    try {
-      handlers.onEquipment(parseEquipmentStatus(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた装置とステーションの様子を使えませんでした。', error);
-      handlers.onUnreadable('equipment');
-    }
-  });
-  connection.on(TRANSPORTS, (value: unknown) => {
-    try {
-      handlers.onTransports(parseTransports(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた搬送の一覧を使えませんでした。', error);
-      handlers.onUnreadable('transports');
-    }
-  });
-  connection.on(CONSUMABLES, (value: unknown) => {
-    try {
-      handlers.onConsumables(parseConsumables(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた消耗品の記録を使えませんでした。', error);
-      handlers.onUnreadable('consumables');
-    }
-  });
-  connection.on(FLEET, (value: unknown) => {
-    try {
-      handlers.onFleet(parseFleet(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた AGV と AGV の種類の登録を使えませんでした。', error);
-      handlers.onUnreadable('fleet');
-    }
-  });
-  connection.on(CONFIGURATION, (value: unknown) => {
-    try {
-      handlers.onConfiguration(parseConfiguration(value));
-    } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
-      console.error('サーバーから届いた消耗品の構成を使えませんでした。', error);
-      handlers.onUnreadable('configuration');
-    }
-  });
+  // 種類の名前で受け取る（サーバーの ScreenFeed の …Method と同じ名前）。形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
+  for (const kind of snapshotKinds) {
+    connection.on(kind, (value: unknown) => deliverSnapshot(handlers, kind, value));
+  }
   connection.onreconnecting(() => handlers.onConnection('reconnecting'));
   connection.onreconnected(() => handlers.onConnection('connected'));
   connection.onclose(() => {

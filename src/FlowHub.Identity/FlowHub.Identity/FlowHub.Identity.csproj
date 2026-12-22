@@ -7,6 +7,5 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <InternalsVisibleTo Include="FlowHub.Identity.Tests" />
   </ItemGroup>
 </Project>

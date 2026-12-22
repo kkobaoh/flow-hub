@@ -2,14 +2,15 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>装置のストッカーのスロットの決め方のテスト（docs/domain.md「装置のストッカー」）。</summary>
+/// <summary>装置のストッカーのスロットの決め方のテスト（docs/domain/consumables.md「装置のストッカー」）。</summary>
 public class SlotPlannerTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId Other = new("D2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber Other = new("D2");
     private static readonly DeviceLayout Layout = new(Device, new PanelId("D"), [3]);
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
@@ -20,9 +21,9 @@ public class SlotPlannerTests
     private static SlotRef Slot(int slot) => new(1, slot);
 
     private static ConsumableItem Item(ConsumableId id, ConsumableLocation location) =>
-        new(id, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, location);
+        new(id, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, location);
 
-    private static PendingTransfer Unloading(DeviceId device, ConsumableId id, SlotRef slot) =>
+    private static PendingTransfer Unloading(DeviceSerialNumber device, ConsumableId id, SlotRef slot) =>
         new(new TransferEnd.Stocker(device, new Dictionary<ConsumableId, SlotRef> { [id] = slot }), TransferSide.Unload, [id]);
 
     [Fact]
@@ -109,13 +110,13 @@ public class SlotPlannerTests
     public void 受け渡しのあとの所在は積んだらAGVの中で降ろしたら相手で決まる()
     {
         var atDevice = Unloading(Device, A1, Slot(2));
-        var atStation = new PendingTransfer(new TransferEnd.Station(new StationId("S1")), TransferSide.Unload, [A1]);
+        var atStation = new PendingTransfer(new TransferEnd.Station(new StationSerialNumber("S1")), TransferSide.Unload, [A1]);
         var plate = new PendingTransfer(new TransferEnd.PlatePlace(Device, 2), TransferSide.Unload, [A1]) { Plate = new PlateRequestId(1) };
 
         Assert.Equal(new OnAgv(Transport), (atDevice with { Side = TransferSide.Load }).LocationAfter(Transport, A1));
         Assert.Equal(new AtTransferUnit(Device, SlotHint.At(Slot(2))), atDevice.LocationAfter(Transport, A1));
         Assert.Equal(new AtTransferUnit(Device, SlotHint.None), atDevice.LocationAfter(Transport, A2)); // 入れ先を決めていないもの
-        Assert.Equal(new AtStation(new StationId("S1")), atStation.LocationAfter(Transport, A1));
+        Assert.Equal(new AtStation(new StationSerialNumber("S1")), atStation.LocationAfter(Transport, A1));
         Assert.Equal(new OnPlate(Device, 2), plate.LocationAfter(Transport, A1));
     }
 }

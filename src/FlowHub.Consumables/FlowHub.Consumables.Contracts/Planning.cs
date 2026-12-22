@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -43,13 +44,23 @@ public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, 
 {
     /// <summary>
     /// ストッカーが詰まっているか：不足があるのに空きがなく、空きを作る回収（頼んだもの、頼む予定のもの）もない
-    /// （廃棄リクエストを待っている。docs/domain.md「装置のストッカー」の責務の範囲外。知らせるだけ）。
+    /// （廃棄リクエストを待っている。docs/domain/consumables.md「装置のストッカー」の責務の範囲外。知らせるだけ）。
     /// </summary>
     public bool StockerJammed { get; init; }
 }
 
+/// <summary>
+/// 出した要求が、まだ要るかを判断するための様子（1回で写したもの）。
+/// </summary>
+/// <param name="Needs">その要求で運ぶもののぶんの、届ける・回収する予約を外して判断した、装置の不足と回収。</param>
+/// <param name="Cargo">その要求で運ぶものの、今の所在と品種（渡した順）。</param>
+public sealed record RequestNeeds(DeviceNeeds Needs, IReadOnlyList<RequestCargoState> Cargo);
+
+/// <summary>要求で運ぶ消耗品の、今の所在と品種。</summary>
+public sealed record RequestCargoState(ConsumableId Id, ConsumableLocation Location, ConsumableVariety Variety);
+
 /// <summary>ストッカーが詰まって、届けられない装置と、届けられない品種と個数（品種の ID の順）。</summary>
-public sealed record StockerJam(DeviceId Device, IReadOnlyList<LackingVariety> Lacking);
+public sealed record StockerJam(DeviceSerialNumber Device, IReadOnlyList<LackingVariety> Lacking);
 
 /// <summary>届けられない品種と個数。</summary>
 public sealed record LackingVariety(VarietyId Variety, int Count);
@@ -57,10 +68,10 @@ public sealed record LackingVariety(VarietyId Variety, int Count);
 /// <summary>
 /// ステーションにある、届けられる消耗品。
 /// </summary>
-public sealed record StationStock(ConsumableId Consumable, StationId Station);
+public sealed record StationStock(ConsumableId Consumable, StationSerialNumber Station);
 
 /// <summary>
-/// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain.md「ステーション」）。
+/// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain/consumables.md「ステーション」）。
 /// </summary>
 public enum StationSelectionRule
 {
@@ -81,19 +92,19 @@ public abstract record ConsumableOrigin
     /// <summary>わからない。</summary>
     public static ConsumableOrigin Unknown { get; } = new UnknownOrigin();
 
-    public static ConsumableOrigin From(StationId station) => new KnownOrigin(station);
+    public static ConsumableOrigin From(StationSerialNumber station) => new KnownOrigin(station);
 }
 
 /// <summary>そのステーションから出した。</summary>
 public sealed record KnownOrigin : ConsumableOrigin
 {
-    internal KnownOrigin(StationId station)
+    internal KnownOrigin(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
         Station = station;
     }
 
-    public StationId Station { get; }
+    public StationSerialNumber Station { get; }
 }
 
 /// <summary>わからない。</summary>

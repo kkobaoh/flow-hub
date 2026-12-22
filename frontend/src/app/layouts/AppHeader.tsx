@@ -3,6 +3,7 @@ import type { RunIndicator } from '../../features/system/systemStatus';
 import { screens, pagePermission, type ScreenKey } from '../screens';
 import type { SnapshotKind } from '../realtime/link';
 import { StaleNotice } from './StaleNotice';
+import { hostLinkModeText, hostLinkWorkText, showsHostLink, stoppedByText, workHostLinked, type HostLinkIndicator } from '../../features/system/hostLink';
 
 export interface SignedInUser {
   readonly visible?: import('../../features/auth/permissions').Permissions;
@@ -24,7 +25,22 @@ export interface AppHeaderProps {
   readonly onLogout: () => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類（帯のすぐ下に知らせる）。 */
   readonly unreadable?: readonly SnapshotKind[];
+  /** 上位システムとの連携（今のモードと、上位との通信の様子）。サーバーから届くまでは、わからない。 */
+  readonly hostLink?: HostLinkIndicator;
 }
+
+const HOST_LINK_UNKNOWN: HostLinkIndicator = { kind: 'unknown' };
+
+/** 上位との通信が切れているあいだ、帯のすぐ下に出す知らせ（docs/domain/host-link.md「上位と連携するときの画面」）。 */
+const HOST_DISCONNECTED =
+  '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。';
+
+/**
+ * 上位とつなぐインテグレーテッドで、上位との通信が切れているあいだに出す知らせ（搬送の頼みは受けないモードなので、ワークの指定と報告のことを言う。
+ * docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+ */
+const CELL_HOST_DISCONNECTED =
+  '上位システムとの通信が切れています。指定の済んだワークは最後まで加工して運び、報告はためておいて、つながったら送ります。入庫の指定を上位システムがする現場では、つながるまで、画面で指定できます。';
 
 /** 帯に出す運転状態の言葉。 */
 const runLabels: Record<RunIndicator, string> = { running: '運転中', stopped: '停止中', unknown: '運転状態を確かめています' };
@@ -35,10 +51,11 @@ const smallButton =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[13px] font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 /** どの画面にも出す上の帯。左に名前と運転状態、右にユーザーとメニュー。名前を押すと、マップの画面へ移る。 */
-export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, unreadable = [] }: AppHeaderProps) {
+export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, unreadable = [], hostLink = HOST_LINK_UNKNOWN }: AppHeaderProps) {
   const [open, setOpen] = useState(false);
   const allowed = screens.filter(s => !user.visible || user.visible.has(pagePermission[s.key]));
   const menuRef = useRef<HTMLDivElement>(null);
+  const stopped = stoppedByText(hostLink, run);
 
   useEffect(() => {
     if (!open) {
@@ -94,6 +111,27 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
         {runLabels[run]}
       </div>
+      {/* だれが運転を止めたか（上位とつなぐインテグレーテッドで、停止中のときだけ） */}
+      {stopped !== null && (
+        <span data-stopped-by="" className="text-[13px] font-bold text-white">
+          {stopped}
+        </span>
+      )}
+      {/* 今のモード（ワークと消耗品それぞれ）。どちらも、上位とつながないインテグレーテッドのときは、何も出さない */}
+      {hostLink.kind === 'known' && showsHostLink(hostLink) && (
+        <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
+          {(
+            [
+              ['ワーク', hostLinkWorkText(hostLink), hostLink.workLinked || hostLink.workCellLinked],
+              ['消耗品', hostLinkModeText(hostLink.consumable), hostLink.consumableLinked],
+            ] as const
+          ).map(([what, text, withHost]) => (
+            <span key={what} className={`rounded-full border px-2.5 py-1 ${withHost ? 'border-white text-white' : 'border-header-border text-header-muted'}`}>
+              {what}：{text}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex-1" />
       <span className="hidden text-sm text-header-muted sm:inline">
         {user.name}（{user.role}）
@@ -147,6 +185,11 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         )}
       </div>
     </header>
+    {hostLink.kind === 'known' && hostLink.connection === 'disconnected' && (
+      <p role="alert" data-host-disconnected="" className="m-0 bg-estop px-3 py-2 text-center text-sm font-bold text-balance text-white sm:px-24">
+        {workHostLinked(hostLink) ? CELL_HOST_DISCONNECTED : HOST_DISCONNECTED}
+      </p>
+    )}
     <StaleNotice kinds={unreadable} />
     </>
   );

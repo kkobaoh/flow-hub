@@ -11,5 +11,5 @@ public sealed class NoAgvAutoRegistrationStore : IAgvAutoRegistrationStore
     {
     }
 
-    public Task AddUnconfiguredAgvAsync(AgvId id, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken) => Task.CompletedTask;
 }

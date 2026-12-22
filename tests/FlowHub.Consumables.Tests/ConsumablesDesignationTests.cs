@@ -6,6 +6,8 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -14,84 +16,36 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesDesignationTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId OtherDevice = new("D2");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber OtherDevice = new("D2");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-    }
-
-    private sealed class NoStations : IStationGateway
-    {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
 
     /// <summary>
     /// 装置 D1 と D2、ステーション S1。A-1、A-2 はステーションにある品種 A の新品。
     /// </summary>
     private static ConsumablesService Setup()
     {
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
+        var service = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterConsumable(A1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(A2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterConsumable(A1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(A2, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         return service;
     }
 
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     [Fact]
     public void 指名した消耗品はその装置の指名として返りほかの装置の候補から外れる()
@@ -110,9 +64,9 @@ public class ConsumablesDesignationTests
     {
         using var service = Setup();
         var used = new ConsumableId("U-1");
-        service.RegisterConsumable(used, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(used, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new AtStation(Station));
         var inStocker = new ConsumableId("S-1");
-        service.RegisterConsumable(inStocker, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterConsumable(inStocker, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
         Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, used, new OperatorName("tester")));
         Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, inStocker, new OperatorName("tester")));

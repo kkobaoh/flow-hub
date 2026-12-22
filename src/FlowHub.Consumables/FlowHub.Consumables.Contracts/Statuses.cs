@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -20,7 +21,7 @@ public sealed record ConsumablesStatuses(IReadOnlyList<DeviceStatus> Devices, IR
 /// <param name="Handover">受け渡し部にある消耗品（ID の順）。</param>
 /// <param name="TransferPanel">装置の受け渡しパネル。</param>
 public sealed record DeviceStatus(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Shortage,
     int CollectWaiting,
     IReadOnlyList<SlotRef> MismatchedSlots,
@@ -75,7 +76,7 @@ public sealed record SlotSummary(int Total, int Free, int Delivering);
 /// <param name="Stock">品種ごとの数（登録してあるすべての品種。ID の順）。</param>
 /// <param name="Items">ステーションにある消耗品（ID の順）。</param>
 /// <param name="TransferPanel">ステーションの受け渡しパネル。</param>
-public sealed record StationStatus(StationId Station, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLine> Stock, IReadOnlyList<StationItem> Items, PanelId TransferPanel)
+public sealed record StationStatus(StationSerialNumber Station, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLine> Stock, IReadOnlyList<StationItem> Items, PanelId TransferPanel)
 {
     /// <summary>プレートの種類ごとの空のプレートの枚数（知らせのあったもの。プレートの種類の ID の順）。</summary>
     public IReadOnlyList<PlateTypeCount> EmptyPlates { get; init; } = [];
@@ -150,10 +151,10 @@ public abstract record StationItemState;
 public sealed record Deliverable : StationItemState;
 
 /// <summary>届ける予約が付いている。</summary>
-public sealed record ReservedForDelivery(DeviceId Device) : StationItemState;
+public sealed record ReservedForDelivery(DeviceSerialNumber Device) : StationItemState;
 
 /// <summary>指名されている。</summary>
-public sealed record DesignatedFor(DeviceId Device) : StationItemState;
+public sealed record DesignatedFor(DeviceSerialNumber Device) : StationItemState;
 
 /// <summary>要確認。</summary>
 public sealed record CheckNeeded(NeedsCheckReason Reason) : StationItemState;
@@ -215,6 +216,9 @@ public enum ShipmentResult
 
     /// <summary>AGV を割り当て済みの、届ける搬送に入っている（頼んでいない）。</summary>
     InAssignedTransport,
+
+    /// <summary>もう出庫を頼んで、まだ出ていない（2回は頼まない。基本の原則3）。</summary>
+    AlreadyRequested,
 }
 
 /// <summary>
@@ -244,7 +248,7 @@ public abstract record ConsumableReservation;
 public sealed record NoReservation : ConsumableReservation;
 
 /// <summary>装置へ届ける予約。</summary>
-public sealed record DeliveryReservation(DeviceId Device) : ConsumableReservation;
+public sealed record DeliveryReservation(DeviceSerialNumber Device) : ConsumableReservation;
 
 /// <summary>装置から回収する予約。</summary>
 public sealed record RecoveryReservation : ConsumableReservation;
@@ -265,6 +269,24 @@ public enum DesignationCancelResult
 
     /// <summary>AGV を割り当て済みの、届ける搬送に入っている（取り消していない）。</summary>
     InAssignedTransport,
+}
+
+/// <summary>補充を頼んでまだ入庫されていない数を、0 に戻した結果。</summary>
+public enum ReplenishmentResetResult
+{
+    Reset,
+
+    /// <summary>その品種の補充を待っていない（もう 0。ほかの人が戻した、全部入庫したなど。何も変えていない）。</summary>
+    NotWaiting,
+}
+
+/// <summary>プレートの置き場所の「確かめてください」を解いた結果。</summary>
+public enum PlaceCheckResult
+{
+    Resolved,
+
+    /// <summary>その置き場所は「確かめてください」ではない（ほかの人が解いたなど。何も変えていない）。</summary>
+    NotNeedingCheck,
 }
 
 /// <summary>要確認の消耗品を直した結果。</summary>

@@ -1,7 +1,5 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 
 namespace FlowHub.Traffic.Contracts;
 
@@ -11,37 +9,55 @@ namespace FlowHub.Traffic.Contracts;
 public interface ITrafficService
 {
     /// <summary>AGV の今の様子。</summary>
-    AgvView GetAgv(AgvId id);
+    AgvView GetAgv(AgvSerialNumber id);
 
     /// <summary>AGV の今の位置から、パネルまでの移動コスト（所要時間）。経路が見つからなければ null。予約は考えない。</summary>
-    MoveEstimate EstimateMoveCost(AgvId id, PanelId destination);
+    MoveEstimate EstimateMoveCost(AgvSerialNumber id, PanelId destination);
 
     /// <summary>ほかの AGV がそのパネルを予約しているか。</summary>
-    bool IsReservedByOther(PanelId panel, AgvId self);
+    bool IsReservedByOther(PanelId panel, AgvSerialNumber self);
 
     /// <summary>
     /// AGV をパネルへ動かす。全台の経路を計画し直し、パネルごとの通る順番を守らせて走らせる。着いたら <see cref="AgvArrived"/> で知らせる。
     /// </summary>
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う。早いほど先）。搬送のない移動（充電に向かうなど）は null で、搬送のあとにする。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
-    Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
+    Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 搬送を割り当てた AGV を、搬送があることを覚えてから、パネルへ動かす（<see cref="SetHasTransportAsync"/> で <c>true</c> を知らせてから
+    /// <see cref="MoveAgvAsync"/> で動かすのと同じ。全台の経路の計画は1回で済ませる）。もう行き先にいて動かさないときは、搬送があることで
+    /// どかしてよいかが変わるので、全台の経路を計画し直す。
+    /// </summary>
+    /// <param name="neededBy">搬送の必要時刻（計画の順番に使う。早いほど先）。</param>
+    /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
+    Task<MoveResult> MoveAgvForTransportAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>
     /// AGV を止める（搬送の取りやめなど）。行き先とまだ渡していないコマンドを取り下げ、AGV が受け取ったコマンドを終えたところで止まる。
     /// 止まったパネル以外の予約を外す。着いたことは知らせない。
     /// </summary>
-    Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken);
+    Task StopAgvAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>キャリアを下げる。下がったら <see cref="CarrierLowered"/> で知らせる。</summary>
-    Task LowerCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken);
+    Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>キャリアを上げる。上がったら <see cref="CarrierRaised"/> で知らせる。</summary>
-    Task RaiseCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken);
+    Task RaiseCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか（システムの運転状態が停止の間は止める）。切り替えたら、全台の経路を計画し直す。
+    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか（システムの運転状態が停止の間は止める）。切り替えたら、全台の経路を計画し直し、
+    /// ほかの入り口と同じ後始末（起きたことを知らせる、区間を渡す、待っているコマンドの要求を起こす、など）を通す。
     /// </summary>
-    void SetEvacuationEnabled(bool enabled);
+    Task SetEvacuationEnabledAsync(bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// AGV に搬送があるかを知らせる（配車が、割り当てたときと、搬送を終えたときに呼ぶ）。搬送のある AGV は、行き先がなく待機中でも、
+    /// 通り道を塞いでいる AGV として待機パネルへどかさない（搬送元や搬送先に着いてから、キャリアを下げるまでの間など）。
+    /// 変わったら、全台の経路を計画し直し、ほかの入り口と同じ後始末を通す。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
+    Task SetHasTransportAsync(AgvSerialNumber id, bool hasTransport, CancellationToken cancellationToken);
 
     /// <summary>
     /// コントロールステータスを切り替える。切り替えたら、全台の経路を計画し直す。
@@ -52,10 +68,10 @@ public interface ITrafficService
     /// <returns>切り替えを受け付けたか。位置のパネルをほかの AGV が予約していたら false。</returns>
     /// <exception cref="InvalidOperationException">切り替えの条件を満たさないとき。</exception>
     /// <exception cref="ArgumentException">切り離しから切り替えるのに、位置を指定していないとき。</exception>
-    Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken);
+    Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken);
 
     /// <summary>コントロールステータスを切り替える（今のステータスによる確かめはしない）。</summary>
-    Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken);
+    Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken);
 }
 
 /// <summary>パネルまでの移動コスト（所要時間）の見積もり。</summary>

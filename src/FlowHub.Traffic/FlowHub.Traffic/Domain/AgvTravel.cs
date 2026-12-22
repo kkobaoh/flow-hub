@@ -5,35 +5,34 @@ using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Domain;
 
-/// <summary>
-/// AGV の走行の状態。
-/// </summary>
-internal enum AgvTravelStatus
-{
-    /// <summary>位置がわからない（まだ位置リセットしていない）。</summary>
-    Unregistered,
-
-    /// <summary>位置リセットの完了の通知を待っている。</summary>
-    ResettingPosition,
-
-    /// <summary>待機中。走る経路を持っていない。</summary>
-    Idle,
-
-    /// <summary>走行中。</summary>
-    Moving,
-
-    /// <summary>緊急停止中（緊急停止、または位置はずれていない種類のエラー）。アラームクリアで続きを走れる。</summary>
-    EmergencyStopped,
-
-    /// <summary>異常（通知の食い違い、位置がずれた可能性のあるエラー、AGV の再起動）。位置リセットが必要。予約は保つ。</summary>
-    Error,
-}
-
 /// <summary>位置リセットの結果。</summary>
 internal sealed record PositionResetResult(ReservationResult Reservation)
 {
     public bool Succeeded => Reservation.Succeeded;
 }
+
+/// <summary>AGV がコマンドを取りに来た（GET）ときの結果。</summary>
+/// <param name="Commands">渡すコマンド。なければ空。</param>
+/// <param name="Recount">番号を数え直したか。</param>
+internal sealed record CommandRequest(IReadOnlyList<AgvCommand> Commands, NumberRecount Recount);
+
+/// <summary>GET の「前回受け取った番号」を見て、コマンドの番号を数え直したか。</summary>
+internal abstract record NumberRecount
+{
+    /// <summary>数え直していない。</summary>
+    public static readonly NumberRecount None = new NoNumberRecount();
+}
+
+/// <summary>数え直していない。</summary>
+internal sealed record NoNumberRecount : NumberRecount;
+
+/// <summary>
+/// GET の「前回受け取った番号」が、まだ渡していない番号（今の番号より大きい）だったので、その次から数え直した
+/// （docs/domain/traffic.md「コマンドの番号」。DB を戻したときなど）。
+/// </summary>
+/// <param name="LastIssued">数え直す前の今の番号（最後に付けた番号。まだ付けていなければ 0）。</param>
+/// <param name="LastReceived">AGV が知らせてきた、前回受け取った番号。</param>
+internal sealed record NumbersRecounted(long LastIssued, long LastReceived) : NumberRecount;
 
 /// <summary>
 /// 1台の AGV の走行。コマンドの番号付けと受け渡し、位置の追跡、パネルの予約と解放、通知の照合を受け持つ。
@@ -44,15 +43,27 @@ internal sealed record PositionResetResult(ReservationResult Reservation)
 /// </remarks>
 /// <param name="firstNumber">最初に付けるコマンドの番号（再起動したら、保存しておいた続きの番号）。</param>
 /// <param name="turnGate">区間を渡す前に、その区間のパネルが自分の番かを確かめる（全台の計画の通る順番）。省略したら、いつも自分の番とする。</param>
-internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null)
+/// <param name="motionNumbersKept">区間の番号（動作コマンドの番号）を、直近から何個覚えるか（既定 1000。1 以上）。</param>
+internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null, int motionNumbersKept = AgvTravel.DefaultMotionNumbersKept)
 {
+    /// <summary>区間の番号を、直近から覚える数の既定（docs/domain/traffic.md「動作コマンドの受信の確認」。2026-12-11 に決定）。</summary>
+    public const int DefaultMotionNumbersKept = 1000;
+
     private readonly ITurnGate _turnGate = turnGate ?? AlwaysMyTurn.Instance;
 
     private const long NoneReceived = -1;
 
     private readonly List<Outgoing> _outbox = [];
     private readonly List<TravelSection> _remainingSections = [];
-    private readonly HashSet<long> _motionNumbers = [];
+
+    /// <summary>覚えている区間の番号（直近の <see cref="MotionNumbersKept"/> 個。番号は付けた順に大きくなる）。</summary>
+    private readonly SortedSet<long> _motionNumbers = [];
+
+    /// <summary>忘れた区間の番号のうち、一番大きいもの（まだ忘れていなければ 0）。これ以下で覚えていない番号の通知は、古い通知として捨てる。</summary>
+    private long _forgottenUpTo;
+
+    /// <summary>区間の番号を、直近から何個覚えるか。</summary>
+    public int MotionNumbersKept { get; } = motionNumbersKept >= 1 ? motionNumbersKept : throw new ArgumentOutOfRangeException(nameof(motionNumbersKept));
 
     private long _nextNumber = firstNumber >= 1 ? firstNumber : throw new ArgumentOutOfRangeException(nameof(firstNumber));
     private ActiveMotion? _active;
@@ -74,7 +85,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// <summary>緊急停止やエラーで取り下げた、アラームクリアのあとに渡し直すキャリアのコマンド。なければ null。</summary>
     private AgvCommand? _carrierToReissue;
 
-    public AgvId Id { get; } = id;
+    public AgvSerialNumber Id { get; } = id;
 
     /// <summary>次に付けるコマンドの番号。</summary>
     public long NextNumber => _nextNumber;
@@ -91,13 +102,104 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// <summary>今の姿勢（最後に完了した動作のあとのパネルと向き）。位置がわからなければ null。</summary>
     public Pose? Position { get; private set; }
 
-    public AgvTravelStatus Status =>
-        Position is null ? AgvTravelStatus.Unregistered
-        : _error ? AgvTravelStatus.Error
-        : _stopped ? AgvTravelStatus.EmergencyStopped
-        : _awaitingPositionReset is not null ? AgvTravelStatus.ResettingPosition
-        : _active is not null || _remainingSections.Count > 0 ? AgvTravelStatus.Moving
-        : AgvTravelStatus.Idle;
+    public AgvState Status =>
+        Position is null ? AgvState.Unregistered
+        : _error ? AgvState.Error
+        : _stopped ? AgvState.EmergencyStopped
+        : _awaitingPositionReset is not null ? AgvState.ResettingPosition
+        : _active is not null || _remainingSections.Count > 0 ? AgvState.Moving
+        : AgvState.Idle;
+
+    // ---- 再起動しても戻す写し ----
+
+    /// <summary>
+    /// サーバーを再起動しても戻す写し（位置、予約、渡した区間と、その完了の通知を見分けるのに要る覚え、状態の段階、キャリア、待っているコマンド）。
+    /// 位置がわからなければ空。
+    /// </summary>
+    public AgvTravelState Snapshot() =>
+        Position is null
+            ? AgvTravelState.Empty
+            : new AgvTravelState(
+                Position,
+                [.. reservations.ReservedBy(Id).OrderBy(panel => panel.Value, StringComparer.Ordinal)],
+                _active is { } active ? new ActiveSectionState(active.Number, active.Section, [.. active.Remaining]) : null,
+                _staleBelow,
+                _lastAccepted is { } last ? new CompletedStep(last.Number, last.Direction, last.Arrived) : null,
+                new TravelStageState(
+                    _error ? TravelHalt.Error : _stopped ? TravelHalt.EmergencyStopped : TravelHalt.None, _awaitingAlarmClear, _awaitingPositionReset),
+                new CarrierMemory(Carrier, _carrierInFlight, _carrierToReissue),
+                [.. _outbox.Select(item => new PendingCommand(item.Command, item.HandedOut, item.WithdrawIfNotReceived, item.ReissueOnWithdraw, item.ReleaseOnWithdraw))]);
+
+    /// <summary>
+    /// 起動したときに、残しておいた写しを戻す（作った直後に1回だけ）。渡した区間は走り切ってよい。
+    /// 状態の段階（緊急停止中、異常、位置リセット待ち）、キャリア、待っているコマンドは、残したとおりに戻す（待っているコマンドは、次に取りに来たときに渡す）。
+    /// 予約は、ほかの AGV がもう予約しているパネルのほかを戻す（DB が食い違っていたときに、先に戻した AGV のままにする）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">もう位置がわかっているか、コマンドを用意したあとのとき。</exception>
+    public void Restore(AgvTravelState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (Position is not null || _outbox.Count > 0)
+        {
+            throw new InvalidOperationException($"{Id} はもう動き始めているため、残しておいた走行を戻せません。");
+        }
+
+        if (state.Position is null)
+        {
+            return;
+        }
+
+        Position = state.Position;
+        foreach (var panel in state.Reserved.Prepend(new PanelId(state.Position.NodeId)).Distinct())
+        {
+            reservations.TryReserve(Id, [panel]);
+        }
+
+        _staleBelow = state.StaleBelow;
+        if (state.LastAccepted is { } last)
+        {
+            _lastAccepted = new StepCompletion(last.Number, last.Direction, last.Arrived);
+            RememberMotion(last.Number);
+            _nextNumber = Math.Max(_nextNumber, last.Number + 1);
+        }
+
+        if (state.Active is { } active)
+        {
+            RememberMotion(active.Number);
+            _nextNumber = Math.Max(_nextNumber, active.Number + 1);
+            _active = new ActiveMotion(active.Number, active.Section, [.. active.Remaining]);
+        }
+
+        _error = state.Stage.Halt == TravelHalt.Error;
+        _stopped = state.Stage.Halt == TravelHalt.EmergencyStopped;
+        _awaitingAlarmClear = state.Stage.AwaitingAlarmClear;
+        _awaitingPositionReset = state.Stage.AwaitingPositionReset;
+        Carrier = state.Carrier.State;
+        _carrierInFlight = state.Carrier.InFlight;
+        _carrierToReissue = state.Carrier.ToReissue;
+        foreach (var pending in state.Pending)
+        {
+            _outbox.Add(new Outgoing(pending.Command)
+            {
+                HandedOut = pending.HandedOut,
+                WithdrawIfNotReceived = pending.WithdrawIfNotReceived,
+                ReissueOnWithdraw = pending.ReissueOnWithdraw,
+                ReleaseOnWithdraw = pending.ReleaseOnWithdraw,
+            });
+            if (pending.Command is MotionCommand)
+            {
+                RememberMotion(pending.Command.Number);
+            }
+        }
+
+        // 番号は、残した覚えのどれとも重ならないように、続きから付ける（番号の保存が遅れていても、同じ番号を2回付けない）
+        long?[] numbers = [.. state.Pending.Select(p => (long?)p.Command.Number), state.Stage.AwaitingAlarmClear, state.Stage.AwaitingPositionReset,
+            state.Carrier.InFlight?.Number, state.Carrier.ToReissue?.Number];
+        foreach (var number in numbers.OfType<long>())
+        {
+            _nextNumber = Math.Max(_nextNumber, number + 1);
+        }
+    }
 
     // ---- システムからの操作 ----
 
@@ -153,8 +255,8 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// 経路は、渡した区間を終えた姿勢（<see cref="PlanningStart"/>）から始める。空なら、これ以上は走らない。
     /// 区間は、自分の番で、その区間のパネルを予約できたときに、1つずつ渡す。
     /// </summary>
-    /// <param name="dispatchNow">入れ替えたあと、すぐに次の区間を渡せるか試すか（全台の経路を入れ替えるときは、全台を入れ替えてから試すので false）。</param>
-    public void SetRoute(IReadOnlyList<TravelSection> sections, bool dispatchNow = true)
+    /// <remarks>入れ替えるだけで、次の区間は渡さない（全台の経路を入れ替えてから、<see cref="TryDispatchNext"/> で渡すため）。</remarks>
+    public void SetRoute(IReadOnlyList<TravelSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);
         if (Position is null || _awaitingPositionReset is not null)
@@ -174,10 +276,6 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
 
         _remainingSections.Clear();
         _remainingSections.AddRange(sections);
-        if (dispatchNow)
-        {
-            TryDispatchNext();
-        }
     }
 
     /// <summary>
@@ -338,7 +436,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     public void LowerCarrier(Panel currentPanel, int? heightMm)
     {
         ArgumentNullException.ThrowIfNull(currentPanel);
-        if (Status != AgvTravelStatus.Idle || Carrier != CarrierState.Raised)
+        if (Status != AgvState.Idle || Carrier != CarrierState.Raised)
         {
             throw new InvalidOperationException($"{Id} は待機中でキャリアが上がっているときでないと、キャリアを下げられません（今の状態：{Status}、キャリア：{Carrier}）。");
         }
@@ -367,7 +465,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// </summary>
     public void RaiseCarrier()
     {
-        if (Status != AgvTravelStatus.Idle || Carrier != CarrierState.Lowered)
+        if (Status != AgvState.Idle || Carrier != CarrierState.Lowered)
         {
             throw new InvalidOperationException($"{Id} は待機中でキャリアが下がっているときでないと、キャリアを上げられません（今の状態：{Status}、キャリア：{Carrier}）。");
         }
@@ -380,7 +478,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// </summary>
     public void EmergencyStop()
     {
-        if (Status == AgvTravelStatus.Unregistered)
+        if (Status == AgvState.Unregistered)
         {
             throw new InvalidOperationException($"{Id} は位置がわからないため、緊急停止を送れません。");
         }
@@ -391,6 +489,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             _stopped = true; // 異常のときは、異常のまま
         }
 
+        _awaitingAlarmClear = null; // 前のアラームクリアの完了が、あとから届いても、この緊急停止を解かない（予期しない通知として無視する）
         Enqueue(number => new EmergencyStopCommand(number));
     }
 
@@ -399,7 +498,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// </summary>
     public void ClearAlarm()
     {
-        if (Status != AgvTravelStatus.EmergencyStopped)
+        if (Status != AgvState.EmergencyStopped)
         {
             throw new InvalidOperationException($"{Id} は緊急停止中でないため、アラームクリアできません（今の状態：{Status}）。");
         }
@@ -410,10 +509,54 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     // ---- AGV からのリクエストと通知 ----
 
     /// <summary>
-    /// AGV がコマンドを取りに来た（GET）。渡すコマンドを返す。なければ空。
+    /// AGV がコマンドを取りに来た（GET）。渡すコマンドと、番号を数え直したかを返す。
     /// </summary>
     /// <param name="lastReceived">AGV が前回受信したコマンドの番号。再起動や初めて動かすときは -1。</param>
-    public IReadOnlyList<AgvCommand> OnCommandRequest(long lastReceived)
+    public CommandRequest HandleCommandRequest(long lastReceived)
+    {
+        // まだ渡していない番号（今の番号より大きい）が載ってきたら、その次から数え直す。数え直さないと、
+        // まだ渡していないコマンドを「受け取った」とみなして捨て続け、だまって止まるため
+        var recount = lastReceived >= _nextNumber ? RecountFrom(lastReceived) : NumberRecount.None;
+        return new CommandRequest(TakeCommands(lastReceived), recount);
+    }
+
+    /// <summary>
+    /// 番号を、AGV が前回受け取った番号の次から数え直す。用意したがまだ一度も渡していないコマンドには、数え直した番号を順に付け直す。
+    /// 一度でも渡したコマンドは、番号を変えずに、受け取ったとみなす（同じコマンドを2回渡さない。基本の原則3）。
+    /// </summary>
+    private NumbersRecounted RecountFrom(long lastReceived)
+    {
+        var recounted = new NumbersRecounted(LastIssued: _nextNumber - 1, LastReceived: lastReceived);
+        _nextNumber = lastReceived + 1;
+        foreach (var item in _outbox.Where(item => !item.HandedOut))
+        {
+            var before = item.Command.Number;
+            var after = _nextNumber++;
+            item.Renumber(after);
+            if (_motionNumbers.Remove(before))
+            {
+                _motionNumbers.Add(after);
+            }
+
+            if (_active is not null && _active.Number == before)
+            {
+                _active = _active with { Number = after };
+            }
+
+            if (_carrierInFlight is not null && _carrierInFlight.Number == before)
+            {
+                _carrierInFlight = item.Command;
+            }
+
+            _awaitingAlarmClear = _awaitingAlarmClear == before ? after : _awaitingAlarmClear;
+            _awaitingPositionReset = _awaitingPositionReset == before ? after : _awaitingPositionReset;
+            _staleBelow = _staleBelow == before ? after : _staleBelow;
+        }
+
+        return recounted;
+    }
+
+    private List<AgvCommand> TakeCommands(long lastReceived)
     {
         if (lastReceived == NoneReceived)
         {
@@ -459,20 +602,6 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// 再起動した AGV からの、位置を取得するリクエスト。最後に把握していた位置をそのまま返す。
     /// </summary>
     public Pose? OnPositionRequest() => Position;
-
-    /// <summary>
-    /// 動作コマンドの受信の完了の通知。ログに残すだけ（受信は GET の番号で判断する）。
-    /// </summary>
-    public NotificationOutcome OnMotionReceived(long number)
-    {
-        LastReceiptAcknowledged = number; // 状態は変えず、画面などで見られるように覚えておくだけ
-        return NotificationOutcome.Logged;
-    }
-
-    /// <summary>
-    /// 最後に受信の完了の通知が届いたコマンドの番号（ログや画面のため。受信の判断には使わない）。まだなければ null。
-    /// </summary>
-    public long? LastReceiptAcknowledged { get; private set; }
 
     /// <summary>
     /// 前進・後退の完了の通知（十字の検出、または行き止まりのパネルへの到着）。
@@ -531,7 +660,8 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             IssueCarrierCommand(n => carrier switch
             {
                 LowerCarrierCommand lower => new LowerCarrierCommand(n, lower.HeightMm),
-                _ => new RaiseCarrierCommand(n),
+                RaiseCarrierCommand => new RaiseCarrierCommand(n),
+                _ => throw new InvalidOperationException($"キャリアのコマンドではありません：{carrier}"),
             });
         }
         else if (_active is null && _remainingSections.Count > 0 && !_error)
@@ -545,6 +675,9 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// <summary>
     /// 位置リセットの完了の通知。
     /// </summary>
+    /// <summary>その番号の位置リセットの完了を待っているか（受け付ける前に、ほかに残すものを残すため。状態は変えない）。</summary>
+    public bool AwaitsPositionReset(long number) => _awaitingPositionReset == number;
+
     public NotificationOutcome OnPositionResetCompleted(long number)
     {
         if (_awaitingPositionReset != number)
@@ -560,7 +693,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// AGV からのエラーの通知。エラーを出した AGV は止まっている。
     /// 位置がずれた可能性があれば「異常」、なければ「緊急停止中」にし、まだ渡していないコマンドを取り下げる。
     /// </summary>
-    public NotificationOutcome OnAgvError(AgvErrorKind kind)
+    public NotificationOutcome OnAgvError(AgvReportedError kind)
     {
         if (Position is null)
         {
@@ -579,6 +712,8 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             {
                 _stopped = true;
             }
+
+            _awaitingAlarmClear = null; // 緊急停止と同じく、前のアラームクリアの完了が、あとから届いても、この停止を解かない
         }
 
         return NotificationOutcome.Accepted;
@@ -589,9 +724,16 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     private NotificationOutcome OnStepCompleted(StepCompletion completion)
     {
         var number = completion.Number;
-        if (number <= 0 || number >= _nextNumber || !_motionNumbers.Contains(number))
+        if (number <= 0 || number >= _nextNumber)
         {
-            return NotificationOutcome.Rejected; // 送っていない番号、または動作コマンドでない番号
+            return NotificationOutcome.Rejected; // 送っていない番号
+        }
+
+        if (!_motionNumbers.Contains(number))
+        {
+            // 覚えている範囲より古い番号は、もう動作コマンドだったかわからないので、古い通知として捨てる（ログだけ）。
+            // 覚えている範囲の中なら、動作コマンドでない番号として受け付けない
+            return number <= _forgottenUpTo ? NotificationOutcome.IgnoredStale : NotificationOutcome.Rejected;
         }
 
         if (number < _staleBelow)
@@ -643,12 +785,14 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             RotateCommand rotate => new Pose(Position.NodeId, rotate.Heading),
             FreeRotateCommand free => new Pose(Position.NodeId, free.Heading),
             RotateSpecialCommand special => new Pose(Position.NodeId, special.Heading),
-            _ => new Pose(completion.Arrived!.Value, Position.Heading),
+            ForwardCommand or BackwardCommand => new Pose(completion.Arrived!.Value, Position.Heading),
+            _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
         };
 
-        // 異常のときは予約を保つ
+        // 異常のときは予約を保つ。渡した指示（取り消せない）の残りでもう一度通るパネルも保つ。
+        // まだ渡していない区間で通るパネルは手放し、その区間を渡すときに予約し直す（寄り道した AGV が、通路を塞ぎ続けないように）
         var current = new PanelId(Position.NodeId);
-        if (!_error && left != current && !RemainingPanels().Contains(left))
+        if (!_error && left != current && !PanelsOf(remaining).Contains(left))
         {
             reservations.Release(Id, left);
         }
@@ -732,15 +876,27 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
         var section = _remainingSections[0];
         _remainingSections.RemoveAt(0);
 
-        var command = (MotionCommand)Enqueue(number => new MotionCommand(number, section.Commands), section);
-        _motionNumbers.Add(command.Number);
+        var command = (MotionCommand)Enqueue(number => new MotionCommand(number, section.Commands));
+        RememberMotion(command.Number);
         _active = new ActiveMotion(command.Number, section, [.. section.Commands]);
     }
 
-    private AgvCommand Enqueue(Func<long, AgvCommand> create, TravelSection? section = null)
+    /// <summary>区間の番号を覚える。覚える数を超えたら、一番古い番号を忘れる。</summary>
+    private void RememberMotion(long number)
+    {
+        _motionNumbers.Add(number);
+        while (_motionNumbers.Count > MotionNumbersKept)
+        {
+            var oldest = _motionNumbers.Min;
+            _motionNumbers.Remove(oldest);
+            _forgottenUpTo = Math.Max(_forgottenUpTo, oldest);
+        }
+    }
+
+    private AgvCommand Enqueue(Func<long, AgvCommand> create)
     {
         var command = create(_nextNumber++);
-        _outbox.Add(new Outgoing(command, section));
+        _outbox.Add(new Outgoing(command));
         return command;
     }
 
@@ -818,8 +974,16 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// </summary>
     private HashSet<PanelId> RemainingPanels()
     {
-        var panels = new HashSet<PanelId>(_remainingSections.SelectMany(s => s.Panels));
-        foreach (var step in _active?.Remaining ?? [])
+        var panels = PanelsOf(_active?.Remaining ?? []);
+        panels.UnionWith(_remainingSections.SelectMany(s => s.Panels));
+        return panels;
+    }
+
+    /// <summary>動作の並びが、これから入るパネル。</summary>
+    private static HashSet<PanelId> PanelsOf(IEnumerable<TravelCommand> steps)
+    {
+        var panels = new HashSet<PanelId>();
+        foreach (var step in steps)
         {
             if (step is ForwardCommand forward)
             {
@@ -841,7 +1005,8 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     {
         ForwardCommand forward => forward.DistanceMm,
         BackwardCommand backward => backward.DistanceMm,
-        _ => 0,
+        RotateCommand or FreeRotateCommand or RotateSpecialCommand => 0,
+        _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
     };
 
     private void ReleaseAllExcept(PanelId keep)
@@ -855,12 +1020,12 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// <summary>
     /// 渡すために用意したコマンド。
     /// </summary>
-    private sealed class Outgoing(AgvCommand command, TravelSection? section)
+    private sealed class Outgoing(AgvCommand command)
     {
-        public AgvCommand Command { get; } = command;
+        public AgvCommand Command { get; private set; } = command;
 
-        /// <summary>動作コマンドなら、その区間。</summary>
-        public TravelSection? Section { get; } = section;
+        /// <summary>番号を付け直す（番号を数え直したとき。まだ一度も渡していないコマンドだけ）。</summary>
+        public void Renumber(long number) => Command = Command with { Number = number };
 
         /// <summary>レスポンスで AGV に渡したか（受け取ったかどうかは、次の GET でわかる）。</summary>
         public bool HandedOut { get; set; }
@@ -890,7 +1055,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             ForwardCommand forward => Direction == MoveDirection.Forward && Arrived == forward.To,
             BackwardCommand backward => Direction == MoveDirection.Backward && Arrived == backward.To,
             RotateCommand or FreeRotateCommand or RotateSpecialCommand => Direction is null,
-            _ => false,
+            _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
         };
     }
 }
@@ -900,13 +1065,13 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
 /// </summary>
 internal interface ITurnGate
 {
-    bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels);
+    bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels);
 }
 
 /// <summary>自分の番かの判断を、関数で決める。</summary>
-internal sealed class DelegateTurnGate(Func<AgvId, IReadOnlyList<PanelId>, bool> isMyTurn) : ITurnGate
+internal sealed class DelegateTurnGate(Func<AgvSerialNumber, IReadOnlyList<PanelId>, bool> isMyTurn) : ITurnGate
 {
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => isMyTurn(agv, panels);
+    public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels) => isMyTurn(agv, panels);
 }
 
 /// <summary>いつも自分の番とする（全台の計画を使わないとき）。</summary>
@@ -914,5 +1079,5 @@ internal sealed class AlwaysMyTurn : ITurnGate
 {
     public static readonly AlwaysMyTurn Instance = new();
 
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => true;
+    public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels) => true;
 }

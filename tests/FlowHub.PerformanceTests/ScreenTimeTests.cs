@@ -24,11 +24,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Infrastructure;
 
 namespace FlowHub.PerformanceTests;
 
 /// <summary>
-/// 画面の応答時間（docs/domain.md「応答時間」：状態が変わってから画面に出るまで、画面の操作の結果が返るまで、どちらも1秒以内。plan.md PF-3）。
+/// 画面の応答時間（docs/domain/system.md「応答時間」：状態が変わってから画面に出るまで、画面の操作の結果が返るまで、どちらも1秒以内。plan.md PF-3）。
 /// AGV・装置・ステーション100台と、ステーションの在庫1000個で動かし、イベントを届けて画面へ送る形（JSON）にするまでを測る。
 /// HTTP の通信そのものは含めない（画面の操作は、窓口が呼ぶのと同じサービスを呼んで測る。窓口は、続きの処理を待たずに結果を返す）。
 /// </summary>
@@ -54,9 +56,9 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
     /// <summary>格子の index 枚めのパネルに、斜め（45度）に付けた受け渡しパネル（行き止まり）。</summary>
     private static PanelId Transfer(int index) => new($"T{index:D3}");
 
-    private static DeviceId Device(int index) => new($"DEV-{index + 1:D3}");
+    private static DeviceSerialNumber Device(int index) => new($"DEV-{index + 1:D3}");
 
-    private static StationId Station(int index) => new($"ST-{index + 1:D3}");
+    private static StationSerialNumber Station(int index) => new($"ST-{index + 1:D3}");
 
     /// <summary>画面へ送るものを、本物と同じく JSON にする（送り先はない）。</summary>
     private sealed class SerializingBroadcast : IScreenBroadcast
@@ -92,23 +94,26 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             drawing: Drawing()).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await traffic.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         for (var i = 0; i < Count; i++)
         {
-            await traffic.AddAgvAsync(new AgvId($"AGV-{i + 1:D3}"), "small", Token);
-            await dispatching.AddAgvAsync(new AgvId($"AGV-{i + 1:D3}"), "small", Carrier, Token);
+            await traffic.AddAgvAsync(new AgvSerialNumber($"AGV-{i + 1:D3}"), "small", Token);
+            await dispatching.AddAgvAsync(new AgvSerialNumber($"AGV-{i + 1:D3}"), "small", Carrier, Token);
         }
 
-        var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var devices = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
         await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
-        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(Carrier, 1)), Token);
-        await consumables.AddVarietyAsync(Variety, ConsumableKind.Peeler, Token);
+        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(Carrier, 1)), Token);
+        await consumables.AddVarietyAsync(Variety, ConsumableKind.GrinderWheel, Token);
         for (var i = 0; i < Count; i++)
         {
+            await devices.AddAsync(new DeviceRegistration(Device(i), Transfer(i), new DeviceKind("D")), new HashSet<PanelId> { Transfer(i) }, Token);
             await consumables.AddDeviceAsync(new DeviceLayout(Device(i), Transfer(i), [10]), Token);
-            await consumables.AddStationAsync(new StationLayout(Station(i), Transfer(Count + i), [ConsumableKind.Peeler]), Token);
+            await devices.AddAsync(new StationRegistration(Station(i), Transfer(Count + i)), new HashSet<PanelId> { Transfer(Count + i) }, Token);
+            await consumables.AddStationAsync(new StationLayout(Station(i), Transfer(Count + i), [ConsumableKind.GrinderWheel]), Token);
         }
 
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
@@ -116,7 +121,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         for (var i = 0; i < Count; i++)
         {
             // オートにして位置リセットを終え、充電残量を知らせる（搬送を割り当てられる AGV にする）
-            var agv = new AgvId($"AGV-{i + 1:D3}");
+            var agv = new AgvSerialNumber($"AGV-{i + 1:D3}");
             await _system.Dispatching.ChangeControlStatusAsync(agv, ControlStatus.Auto, PositionReset.To(Panel(Count * 3 + i), new Heading(90)), Token);
             var link = new AgvLink(_system.Traffic);
             var reset = Assert.Single(await link.TakeCommandsAsync(agv, -1, Token));
@@ -124,7 +129,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             await link.ReportAsync(agv, new AgvBatteryReport(100), Token);
             for (var n = 0; n < StockPerStation; n++)
             {
-                _system.Consumables.RegisterConsumable(new ConsumableId($"C-{i:D3}-{n:D2}"), Variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station(i)));
+                _system.Consumables.RegisterConsumable(new ConsumableId($"C-{i:D3}-{n:D2}"), Variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station(i)));
             }
         }
 
@@ -145,8 +150,28 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         }
 
         _system?.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_directory, recursive: true);
+        await DeleteDirectoryAsync(_directory);
+    }
+
+    /// <summary>
+    /// 測り終えたあとの後片づけ。続きの処理（実時間のタイマーで動くもの）が、止めたあとも少しのあいだ DB のファイルを開いていることがあるので、
+    /// 消せるまで少し待って、やり直す（重い機械で、後片づけだけが落ちて、測った結果が読めなくなっていた）。
+    /// </summary>
+    private static async Task DeleteDirectoryAsync(string directory)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 100)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+            }
+        }
     }
 
     private async Task<TimeSpan> MeasureAsync(Func<Task> work)
@@ -169,7 +194,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             var id = new ConsumableId($"N-{i:D2}");
             times.Add(await MeasureAsync(() =>
             {
-                system.Consumables.RegisterConsumable(id, Variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station(i)));
+                system.Consumables.RegisterConsumable(id, Variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station(i)));
                 return Task.CompletedTask;
             }));
         }
@@ -195,7 +220,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         var measuring = false;
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == InProcessEventBus.ActivitySource.Name,
+            ShouldListenTo = source => source.Name == InProcessEvents.ActivitySourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = activity =>
             {

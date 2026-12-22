@@ -4,7 +4,7 @@ using FlowHub.Consumables.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// 補充の頼みと、入庫の予定の台帳（docs/domain.md「ステーション」）。品種ごとの「頼んで、まだ入庫されていない数」、
+/// 補充の頼みと、入庫の予定の台帳（docs/domain/consumables.md「ステーション」）。品種ごとの「頼んで、まだ入庫されていない数」、
 /// 前もって登録した「入庫する ID と品種の対応」、品種の対応なしに入庫した ID を持つ。
 /// </summary>
 internal sealed class ReplenishmentBook
@@ -22,10 +22,13 @@ internal sealed class ReplenishmentBook
     private readonly HashSet<VarietyId> _changedVarieties = [];
     private readonly HashSet<ConsumableId> _changedConsumables = [];
 
-    /// <summary>まだ入庫されていない数が変わった品種と、その数を取り出す（取り出したら忘れる）。</summary>
-    public IReadOnlyList<OutstandingReplenishment> TakeChangedOutstanding()
+    /// <summary>
+    /// まだ入庫されていない数が変わった品種と、その数を取り出す（取り出したら忘れる）。待ちはじめた時刻には <paramref name="now"/> を入れる
+    /// （0 から増えた品種なら、それが待ちはじめ。もう待っていた品種の時刻は、残す側と見張る側が、前の時刻のまま使う）。
+    /// </summary>
+    public IReadOnlyList<OutstandingReplenishment> TakeChangedOutstanding(DateTimeOffset now)
     {
-        OutstandingReplenishment[] changed = [.. _changedVarieties.Select(v => new OutstandingReplenishment(v, Outstanding(v)))];
+        OutstandingReplenishment[] changed = [.. _changedVarieties.Select(v => new OutstandingReplenishment(v, Outstanding(v), now))];
         _changedVarieties.Clear();
         return changed;
     }
@@ -87,6 +90,21 @@ internal sealed class ReplenishmentBook
         }
 
         _changedVarieties.Add(variety);
+    }
+
+    /// <summary>
+    /// その品種の、まだ入庫されていない数を 0 に戻す（画面から。頼みが失われたとき。次の判断で、足りない数をまた頼む）。
+    /// </summary>
+    /// <returns>戻したか（もう 0 なら、何もしない）。</returns>
+    public bool ResetOutstanding(VarietyId variety)
+    {
+        if (!_outstanding.Remove(variety))
+        {
+            return false;
+        }
+
+        _changedVarieties.Add(variety);
+        return true;
     }
 
     /// <summary>その品種の、頼んでまだ入庫されていない数。</summary>
@@ -153,4 +171,22 @@ internal sealed class ReplenishmentBook
 
         return forgot;
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var outstanding = new Dictionary<VarietyId, int>(_outstanding, _outstanding.Comparer);
+        var expected = new Dictionary<ConsumableId, VarietyId>(_expected, _expected.Comparer);
+        var arrivedUnregistered = new HashSet<ConsumableId>(_arrivedUnregistered, _arrivedUnregistered.Comparer);
+        var changedVarieties = new HashSet<VarietyId>(_changedVarieties, _changedVarieties.Comparer);
+        var changedConsumables = new HashSet<ConsumableId>(_changedConsumables, _changedConsumables.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_outstanding, outstanding);
+            StateCopies.Refill(_expected, expected);
+            StateCopies.Refill(_arrivedUnregistered, arrivedUnregistered);
+            StateCopies.Refill(_changedVarieties, changedVarieties);
+            StateCopies.Refill(_changedConsumables, changedConsumables);
+        };
+    }
+
 }

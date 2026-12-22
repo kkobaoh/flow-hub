@@ -4,6 +4,7 @@ import { render } from '../../testing/render';
 import { createFakeLink } from '../../testing/fakeLink';
 import { useServer, type ServerView } from './useServer';
 import type { ServerLink } from './link';
+import { configurationRevisions, equipmentRevisions } from '../../testing/revisions';
 
 function Probe({ link, onView }: { readonly link: ServerLink; readonly onView: (view: ServerView) => void }) {
   onView(useServer(link));
@@ -22,7 +23,7 @@ describe('useServer', () => {
     const { latest } = watch(link);
 
     expect(link.connected).toBe(true);
-    expect(latest()).toEqual({ connection: 'connecting', status: { kind: 'waiting' }, agvs: { kind: 'waiting' }, messages: { kind: 'waiting' }, map: { kind: 'waiting' }, equipment: { kind: 'waiting' }, transports: { kind: 'waiting' }, consumables: { kind: 'waiting' }, fleet: { kind: 'waiting' }, configuration: { kind: 'waiting' }, unreadable: [] });
+    expect(latest()).toEqual({ connection: 'connecting', status: { kind: 'waiting' }, hostLink: { kind: 'waiting' }, agvs: { kind: 'waiting' }, messages: { kind: 'waiting' }, map: { kind: 'waiting' }, equipment: { kind: 'waiting' }, transports: { kind: 'waiting' }, consumables: { kind: 'waiting' }, fleet: { kind: 'waiting' }, configuration: { kind: 'waiting' }, works: { kind: 'waiting' }, workWatch: { kind: 'waiting' }, containers: { kind: 'waiting' }, unreadable: [] });
   });
 
   it('届いた運転状態の様子と、つながりの様子を持つ', () => {
@@ -70,7 +71,7 @@ describe('useServer', () => {
   it('AGV の様子も、番号の古いものは捨て、切れたら古いものにする', () => {
     const link = createFakeLink();
     const { latest } = watch(link);
-    const agv = { id: 'AGV-1', panel: 'P3', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 50, reservedPanels: [], route: [], transport: null, manual: 'none' } as const;
+    const agv = { id: 'AG0001', panel: 'P3', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 50, reservedPanels: [], route: [], transport: null, manual: 'none' } as const;
 
     act(() => {
       link.emitAgvs({ version: 2, agvs: [agv] });
@@ -115,7 +116,7 @@ describe('useServer', () => {
   it('装置とステーションの様子も、番号の古いものは捨て、切れたら古いものにする', () => {
     const link = createFakeLink();
     const { latest } = watch(link);
-    const equipment = { version: 2, devices: [], stations: [{ id: 'ST-1', panel: 'ST', needsCheck: 1, replenishWaiting: 0, stock: [], items: [], emptyPlates: [], plateRequests: [] }], varieties: [] };
+    const equipment = { version: 2, revisions: equipmentRevisions, devices: [], stations: [{ id: 'ST0001', panel: 'ST', needsCheck: 1, replenishWaiting: 0, stock: [], items: [], emptyPlates: [], plateRequests: [] }], varieties: [] };
 
     act(() => {
       link.emitEquipment(equipment);
@@ -160,11 +161,11 @@ describe('useServer', () => {
   it('消耗品の構成も、番号の古いものは捨て、切れたら古いものにする', () => {
     const link = createFakeLink();
     const { latest } = watch(link);
-    const configuration = { version: 2, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest' as const, plateCarrier: null };
+    const configuration = { version: 2, revisions: configurationRevisions, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest' as const, plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [], workCarriers: { framed: null, bare: null }, workDesignationSource: 'screen' as const, upstreamDesignation: 'selectable' as const };
 
     act(() => {
       link.emitConfiguration(configuration);
-      link.emitConfiguration({ version: 1, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest', plateCarrier: null });
+      link.emitConfiguration({ revisions: configurationRevisions, version: 1, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest', plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [], workCarriers: { framed: null, bare: null }, workDesignationSource: 'screen' as const, upstreamDesignation: 'selectable' as const });
     });
     expect(latest().configuration).toEqual({ kind: 'live', snapshot: configuration });
 

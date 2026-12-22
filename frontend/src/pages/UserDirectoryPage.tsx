@@ -44,7 +44,7 @@ export function UserDirectoryPage({ load: loadOverride, canManage = true }: { re
     case 'login': return <p>一覧を見るには通常ログインが必要です。<a className="underline" href="/login">ログイン画面へ</a></p>;
     case 'failed': return <div role="alert"><p>ユーザーとロールを読み込めませんでした。</p>
       <button className={plainButton} onClick={() => { setView({ kind: 'loading' }); setAttempt(n => n + 1); }}>読み直す</button></div>;
-    case 'ready': return <>{errorMessage && <p role="alert">{errorMessage}</p>}<UsersPage readOnly {...view.data}
+    case 'ready': return <>{errorMessage && <p role="alert">{errorMessage}</p>}<UsersPage {...view.data}
       onSaveRole={editable ? async (id, role) => {
         await saveRole(id, role);
         setAttempt(n => n + 1);

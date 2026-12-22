@@ -1,4 +1,5 @@
-import { screenFetch } from '../../../shared/api/screenSession';
+import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
+import { fullDateTimeOf } from '../../../shared/utils/dateTime';
 
 /** これまでの動きの種類（画面で、種類ごとに出す・出さないを選ぶ）。 */
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
@@ -94,14 +95,14 @@ function parsePlace(value: unknown): HistoryPlace {
     case 'unknown':
       return { kind };
     case 'station':
-      return { kind, station: text(value.station, 'ステーション') };
+      return { kind, station: text(value.stationSerialNumber, 'ステーション') };
     case 'slot':
-      return { kind, device: text(value.device, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
+      return { kind, device: text(value.deviceSerialNumber, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
     case 'plate':
-      return { kind, device: text(value.device, '装置'), place: positive(value.place, '置き場所の番号') };
+      return { kind, device: text(value.deviceSerialNumber, '装置'), place: positive(value.place, '置き場所の番号') };
     case 'processing':
     case 'handover':
-      return { kind, device: text(value.device, '装置') };
+      return { kind, device: text(value.deviceSerialNumber, '装置') };
     case 'agv':
       return { kind, transport: positive(value.transport, '搬送の番号') };
   }
@@ -119,7 +120,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
     case 'conditionChanged':
       return { kind, from: oneOf(v.fromCondition, CONDITIONS, '変わる前の新品・中古品'), to: oneOf(v.condition, CONDITIONS, '新品・中古品') };
     case 'slotPlanned':
-      return { kind, device: text(v.device, '装置'), stocker: positive(v.stocker, 'ストッカーの番号'), slot: positive(v.slot, 'スロットの番号') };
+      return { kind, device: text(v.deviceSerialNumber, '装置'), stocker: positive(v.stocker, 'ストッカーの番号'), slot: positive(v.slot, 'スロットの番号') };
     case 'checkRaised':
       return { kind, reason: oneOf(v.reason, REASONS, '要確認のわけ') };
     case 'checkResolved':
@@ -140,7 +141,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
       return { kind, operator: text(v.operator, '操作した利用者'), variety: text(v.variety, '品種'), condition: oneOf(v.condition, CONDITIONS, '新品・中古品') };
     case 'designated':
     case 'designationCanceled':
-      return { kind, operator: text(v.operator, '操作した利用者'), device: text(v.device, '装置') };
+      return { kind, operator: text(v.operator, '操作した利用者'), device: text(v.deviceSerialNumber, '装置') };
   }
 }
 
@@ -165,9 +166,9 @@ export function parseHistoryPage(value: unknown): HistoryPage {
 }
 
 /** これまでの動きを、新しいほうから skip 件読み飛ばして読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadConsumableHistory(baseUrl: string, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
+export async function loadConsumableHistory(baseUrl: ServerTarget, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
   try {
-    const response = await screenFetch(`${baseUrl}/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const response = await getFrom(baseUrl, `/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       console.warn(`これまでの動きを読めませんでした（${response.status}）。`);
       return 'failed';
@@ -261,9 +262,7 @@ export function writeHistoryCategories(storage: Storage | null, categories: read
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** これまでの動きの日時：「2026/11/18 09:05」（このブラウザーの時刻で）。 */
 export function historyTime(at: Date): string {
-  return `${at.getFullYear()}/${pad(at.getMonth() + 1)}/${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return fullDateTimeOf(at);
 }

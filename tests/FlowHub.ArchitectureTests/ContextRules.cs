@@ -5,7 +5,7 @@ namespace FlowHub.ArchitectureTests;
 /// <summary>プロジェクトの役割。</summary>
 internal enum ProjectRole
 {
-    /// <summary>コンテキスト（AGENTS.md の「コンテキスト」）。</summary>
+    /// <summary>コンテキスト（docs/architecture.md の「コンテキスト」）。</summary>
     Context,
 
     /// <summary>コンテキストの間のやり取りの部品（BuildingBlocks）。</summary>
@@ -56,29 +56,45 @@ internal static class ContextRules
         Rule("Notifications", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Identity", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map"),
-        Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Routing", "Map"),
-        Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
-        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map"),
+        // ルーティングの型（速さ、姿勢）は、交通整理の公開の形とマップの型で受け取る（2026-12-17 に決定。backlog #14）
+        Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Map"),
+        // 受け渡す相手（装置、ステーション、ローダー）の登録と、受け渡しのやり取り。消耗品の管理とワークの管理が参照する（2026-12-07）
+        Rule("Equipment", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
+        Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
+        // ワークの管理（ワーク、レシピ、装置とローダーのワークの設定）。消耗品の管理と同じ向き（2026-12-07 に置き場所を決定）
+        Rule("Works", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
+        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Equipment", "Dispatching", "Map"),
+        // ワークの搬送計画（運ぶ先と運ぶワークを選び、配車に頼む）。消耗品の搬送計画と同じ向き（2026-12-09）
+        Rule("WorkPlanning", ProjectRole.Context, BuildingBlocks, "Works", "Equipment", "Dispatching", "Map"),
+        // 上位との連携（上位からの搬送の頼みの受け付けと、上位への報告）。搬送計画と同じ「頼み手」の層（2026-12-14 に決定）
+        // 交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）と、AGV の一覧の問い合わせのために参照する（2026-12-14 に決定）
+        Rule("HostLink", ProjectRole.Context, BuildingBlocks, "Works", "Consumables", "Equipment", "Dispatching", "Traffic", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）
-        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching"),
+        // 仮の上位（上位へ報告を送るポートの仮の実装と、頼みを出す入り口）のために、上位との連携と、頼みの中の値の型を持つワークの管理も参照する（2026-12-14。M2b）
+        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Equipment", "Dispatching", "HostLink", "Works"),
 
         // 外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信。通信の形は clients/ の FlowHub.Client の DTO
-        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client"),
+        // 上位システムとの通信（搬送の頼みと報告。docs/host-protocol.md）は、上位との連携の公開の形に写す（2026-12-14 に決定。M0-5「通信の形は Gateway に足す」）。
+        // 頼みと報告の中の値の型（ワークの ID、装置とローダーのシリアルナンバー）のために、ワークの管理と受け渡す相手も参照する
+        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "HostLink", "Works", "Equipment", "Client"),
 
         // 組み立てとエントリーポイント
         Rule("Api", ProjectRole.Host),
     ];
 
     /// <summary>
-    /// <c>tools/</c> の開発の道具。どれも <c>src/</c> のプロジェクトを参照しない（AGV のシミュレーターは、通信の仕様だけを知る）。
+    /// <c>tools/</c> の開発の道具と、参照してよいプロジェクト（csproj のファイル名）。<c>src/</c> のプロジェクトは、どこからも参照されない。
     /// </summary>
-    public static readonly IReadOnlyList<string> Tools =
-    [
-        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ
-        Name("AgvSimulator"),
-    ];
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Tools = new Dictionary<string, IReadOnlyList<string>>
+    {
+        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ。通信の仕様だけを知り、src/ を参照しない
+        [Name("AgvSimulator")] = [],
+
+        // 構成を比べるシミュレーション：本物と同じシステムを早送りで動かすので、組み立てを参照する。AGV の動きは、AGV のシミュレーターのものを使う
+        [Name("LayoutSimulator")] = [Name("Api"), Name("AgvSimulator")],
+    };
 
     /// <summary>コンテキストごとに、参照してよい相手（イベントの購読の決まりにも使う）。</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedReferences { get; } =

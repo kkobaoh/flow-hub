@@ -3,8 +3,8 @@ import { consumableCommandRequest, consumableNotice, sendConsumableCommand } fro
 
 describe('consumableCommandRequest（消耗品の操作を、サーバーの窓口へ送る形にする）', () => {
   it('ストッカーの設定は、品種ごとの個数と装置ごとの優先度を送る', () => {
-    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
-      path: '/devices/DEV-1/stocker-setting',
+    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 2, priority: 1 }], revision: 'b-1' })).toEqual({
+      path: '/devices/AA0001/stocker-setting',
       body: { counts: [{ variety: 'DR-5', count: 2, priority: 1 }] },
     });
   });
@@ -13,31 +13,32 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
     expect(
       consumableCommandRequest({
         kind: 'stockerSetting',
-        device: 'DEV-2',
+        device: 'BB0001',
         counts: [],
-        places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }],
+        places: [{ place: 1, priority: null, counts: [{ variety: 'DB-1', count: 2 }] }],
+        revision: 'b-1',
       }),
     ).toEqual({
-      path: '/devices/DEV-2/stocker-setting',
-      body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }] },
+      path: '/devices/BB0001/stocker-setting',
+      body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'DB-1', count: 2 }] }] },
     });
   });
 
   it('指名と、指名の取り消し', () => {
-    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'DEV-1' })).toEqual({ path: '/consumables/T-1/designate', body: { device: 'DEV-1' } });
+    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'AA0001' })).toEqual({ path: '/consumables/T-1/designate', body: { deviceSerialNumber: 'AA0001' } });
     expect(consumableCommandRequest({ kind: 'cancelDesignation', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/cancel-designation', body: {} });
   });
 
   it('在庫の手入力（登録・直す・消す）', () => {
-    const record = { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 } } as const;
+    const record = { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } } as const;
 
     expect(consumableCommandRequest({ kind: 'register', record })).toEqual({
       path: '/consumables',
-      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 } },
+      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', deviceSerialNumber: 'AA0001', stocker: 1, slot: 2 } },
     });
-    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST-1' } } })).toEqual({
+    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST0001' } } })).toEqual({
       path: '/consumables/T-1/edit',
-      body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', station: 'ST-1' } },
+      body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', stationSerialNumber: 'ST0001' } },
     });
     expect(consumableCommandRequest({ kind: 'delete', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/delete', body: {} });
   });
@@ -52,6 +53,10 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
       path: '/consumables/X-1/correct',
       body: { variety: 'DR-5', condition: 'used' },
     });
+  });
+
+  it('補充の待ちを 0 に戻すのは、品種を URL に入れて送る', () => {
+    expect(consumableCommandRequest({ kind: 'resetReplenishment', variety: 'DR 5/x' })).toEqual({ path: '/consumables/replenishments/DR%205%2Fx/reset', body: {} });
   });
 
   it('ID は URL に使えるように直す', () => {
@@ -77,22 +82,45 @@ describe('sendConsumableCommand', () => {
   it('在庫の削除を拒否されたら手入力の権限不足を表示する', async () => {
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'delete', consumable: 'T-1' }, 10_000);
-    expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません。');
+    expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+  it('もう出庫を頼んであるという断りを、そのまま返す', async () => {
+    respond(200, { result: 'alreadyRequested' });
+
+    await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('alreadyRequested');
   });
   it('出庫を拒否されたら権限不足を表示する', async () => {
     respond(403);
     const result = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
-    expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません。');
+    expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません（何も変えていません）。表示を確かめてください。');
   });
-  it('ストッカー設定は CSRF トークンを付け、権限不足を画面に伝える', async () => {
+  it('補充の待ちを 0 に戻すのは、サーバーの結果を返し、拒否されたら権限不足を表示する', async () => {
+    respond(200, { result: 'notWaiting' });
+    await expect(sendConsumableCommand('', { kind: 'resetReplenishment', variety: 'DR-5' }, 10_000)).resolves.toBe('notWaiting');
+
+    respond(403);
+    const result = await sendConsumableCommand('', { kind: 'resetReplenishment', variety: 'DR-5' }, 10_000);
+    expect(consumableNotice('resetReplenishment', result)).toBe('補充の待ちを 0 に戻す権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+
+  it('ストッカー設定は CSRF トークンと読んだときの版を付け、権限不足を画面に伝える', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'DEV-1', counts: [] }, 10_000);
-    expect(fetch).toHaveBeenLastCalledWith('/devices/DEV-1/stocker-setting', expect.objectContaining({
-      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [], revision: 'b-1' }, 10_000);
+    expect(fetch).toHaveBeenLastCalledWith('/devices/AA0001/stocker-setting', expect.objectContaining({
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf', 'X-FlowHub-Revision': 'b-1' }),
     }));
-    expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません。');
+    expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+
+  it('ストッカーの設定は、ほかの人が先に保存していたら stale を返す。ほかの操作には版を付けない', async () => {
+    respond(200, { result: 'stale' });
+    await expect(sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [], revision: 'b-1' }, 10_000)).resolves.toBe('stale');
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'requested' }));
+    vi.stubGlobal('fetch', fetch);
+    await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
+    expect(fetch.mock.lastCall?.[1].headers).not.toHaveProperty('X-FlowHub-Revision');
   });
 
   it('知らない結果、断られた、応答がないときは failed（やり直さない）', async () => {
@@ -100,8 +128,19 @@ describe('sendConsumableCommand', () => {
     respond(200, { result: 'surprise' });
     await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('failed');
 
-    respond(400, { result: 'invalid' });
+    respond(500, { result: 'invalid' });
     await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('failed');
+  });
+
+  it('入力の誤り（400）と知らない相手（404）は、届いたかわからないとせず、それぞれの文にする', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(400, { result: 'invalid' });
+    const invalid = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
+    expect(consumableNotice('ship', invalid)).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
+
+    respond(404);
+    const unknown = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0009', counts: [], revision: 'b-1' }, 10_000);
+    expect(consumableNotice('stockerSetting', unknown)).toBe('その装置が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
 
@@ -112,26 +151,51 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['correct', 'corrected', null],
     ['designate', 'designated', null],
     ['cancelDesignation', 'canceled', null],
-    ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした。'],
-    ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。'],
-    ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。'],
-    ['stockerSetting', 'mixedKinds', '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。'],
-    ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。'],
-    ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした。表示を確かめてください。'],
-    ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした。'],
-    ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした。'],
-    ['correct', 'notNeedingCheck', 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。'],
-    ['designate', 'notDesignatable', '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。'],
+    ['stockerSetting', 'stale', '読んだあとに、ほかの人がストッカーの設定を変えたので、保存しませんでした（何も変えていません）。表示は新しくなっています。確かめてから、もう一度直してください。'],
+    ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。'],
+    ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できるので、保存できませんでした（何も変えていません）。品種を選び直してください。'],
+    ['stockerSetting', 'mixedKinds', '1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。'],
+    ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした（何も変えていません）。プレート1枚に載る個数までで入れてください。'],
+    ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。'],
+    ['ship', 'alreadyRequested', 'もう出庫を頼んであるので、もう一度は頼みませんでした（何も変えていません）。ほかの人が頼んだかもしれません。表示を確かめてください。'],
+    ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした（何も変えていません）。表示を確かめてください。'],
+    ['correct', 'notNeedingCheck', 'もう要確認ではないので、直しませんでした（何も変えていません）。ほかの人が直したか、出庫したかもしれません。表示を確かめてください。'],
+    ['designate', 'notDesignatable', '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。'],
     ['register', 'saved', null],
-    ['register', 'alreadyRegistered', 'その ID は、もう登録してあります。'],
-    ['edit', 'notFound', '記録にないので、直せませんでした（ほかの人が消したか、出庫したなど）。表示を確かめてください。'],
-    ['delete', 'notFound', '記録にないので、消せませんでした（ほかの人が消したか、出庫したなど）。表示を確かめてください。'],
-    ['edit', 'notEditable', 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。'],
-    ['edit', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'],
-    ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'],
-    ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。'],
+    ['register', 'alreadyRegistered', 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。'],
+    ['edit', 'notFound', '記録にないので、直せませんでした（何も変えていません）。ほかの人が消したか、出庫したかもしれません。表示を確かめてください。'],
+    ['delete', 'notFound', '記録にないので、消せませんでした（何も変えていません）。ほかの人が消したか、出庫したかもしれません。表示を確かめてください。'],
+    ['edit', 'notEditable', 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。'],
+    ['edit', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
+    ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
+    ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。'],
     ['ship', 'failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
+    ['resetReplenishment', 'reset', null],
+    ['resetReplenishment', 'notWaiting', 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。'],
   ] as const)('%s の %s', (kind, result, notice) => {
     expect(consumableNotice(kind, result)).toBe(notice);
+  });
+});
+
+describe('置き場所の確かめてくださいを解く', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('装置と置き場所の番号を URL に入れて送る', () => {
+    expect(consumableCommandRequest({ kind: 'resolvePlaceCheck', device: 'BB 1/x', place: 2 })).toEqual({ path: '/devices/BB%201%2Fx/plate-places/2/resolve-check', body: {} });
+  });
+
+  it('サーバーの結果を返し、断られたわけを文にする', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'resolved' })));
+    await expect(sendConsumableCommand('', { kind: 'resolvePlaceCheck', device: 'BB0001', place: 1 }, 10_000)).resolves.toBe('resolved');
+
+    expect(consumableNotice('resolvePlaceCheck', 'resolved')).toBeNull();
+    expect(consumableNotice('resolvePlaceCheck', 'notNeedingCheck')).toBe('その置き場所は、もう「確かめてください」ではありません（何も変えていません）。ほかの人が確かめたかもしれません。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'forbidden')).toBe('置き場所を確かめたことにする権限がありません（何も変えていません）。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'notFound')).toBe('その装置が見つかりませんでした（何も変えていません）。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });

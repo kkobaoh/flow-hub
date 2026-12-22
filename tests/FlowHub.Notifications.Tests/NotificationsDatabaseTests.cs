@@ -1,6 +1,7 @@
 using FlowHub.Notifications.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Notifications.Tests;
@@ -25,7 +26,7 @@ public sealed class NotificationsDatabaseTests : IDisposable
         NotificationsDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            new SettableTimeProvider(T0),
+            new FakeTimeProvider(T0),
             capacity,
             Token);
 
@@ -34,10 +35,10 @@ public sealed class NotificationsDatabaseTests : IDisposable
     {
         var board = await OpenAsync(capacity: 10);
         await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.WithPermission("viewTransports"), Token);
-        await board.PostAsync("行ける充電ポートがありません", "AGV-2", NoticeAudience.Administrators, Token);
+        await board.PostAsync("行ける充電ポートがありません", "AG0002", NoticeAudience.Administrators, Token);
 
         var reopened = await OpenAsync(capacity: 10);
-        var third = await reopened.PostAsync("予約が取れずに止まっています", "AGV-1", NoticeAudience.Administrators, Token);
+        var third = await reopened.PostAsync("予約が取れずに止まっています", "AG0001", NoticeAudience.Administrators, Token);
 
         Assert.Equal(3, third.Sequence);
         Assert.Equal(["予約が取れずに止まっています", "行ける充電ポートがありません", "搬送を中断しました"], reopened.Recent.Select(n => n.Title));

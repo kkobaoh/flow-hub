@@ -1,11 +1,16 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Infrastructure;
 
 /// <summary>公開したマップの版。</summary>
+[Table("versions")]
 internal sealed class MapVersionRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Version { get; set; }
 
     /// <summary>パネルの一辺の長さ（mm）。</summary>
@@ -13,6 +18,8 @@ internal sealed class MapVersionRow
 }
 
 /// <summary>版ごとのパネル。</summary>
+[Table("panels")]
+[PrimaryKey(nameof(Version), nameof(PanelId))]
 internal sealed class PanelRow
 {
     public int Version { get; set; }
@@ -20,8 +27,10 @@ internal sealed class PanelRow
     /// <summary>版の中での並び順。</summary>
     public int Order { get; set; }
 
+    [MaxLength(100)]
     public string PanelId { get; set; } = string.Empty;
 
+    [MaxLength(20)]
     public string Type { get; set; } = string.Empty;
 
     public bool HasChargingPin { get; set; }
@@ -52,6 +61,8 @@ internal sealed class PanelRow
 }
 
 /// <summary>版ごとのつながり。</summary>
+[Table("connections")]
+[PrimaryKey(nameof(Version), nameof(Order))]
 internal sealed class ConnectionRow
 {
     public int Version { get; set; }
@@ -59,8 +70,10 @@ internal sealed class ConnectionRow
     /// <summary>版の中での並び順。</summary>
     public int Order { get; set; }
 
+    [MaxLength(100)]
     public string FromPanelId { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string ToPanelId { get; set; } = string.Empty;
 
     public int DistanceMm { get; set; }
@@ -71,24 +84,37 @@ internal sealed class ConnectionRow
 }
 
 /// <summary>受け渡しパネルごとのキャリアを下げる高さ（版とは別に持つ）。</summary>
+[Table("carrier_heights")]
 internal sealed class CarrierHeightRow
 {
+    /// <summary>
+    /// 人が手入力の高さを空にした行の出どころ。高さは持たず（0）、<see cref="SetAt"/> に空にした時刻を持つ
+    /// （それより古い AGV の測定を捨てるため。2026-12-21）。
+    /// </summary>
+    public const string ClearedSource = "Cleared";
+
+    [Key]
+    [MaxLength(100)]
     public string PanelId { get; set; } = string.Empty;
 
     public int HeightMm { get; set; }
 
-    /// <summary>出どころ（<see cref="CarrierHeightSource"/> の名前）。前からある行は、AGV が測ったものとする。</summary>
+    /// <summary>出どころ（<see cref="CarrierHeightSource"/> の名前か、<see cref="ClearedSource"/>）。前からある行は、AGV が測ったものとする。</summary>
+    [MaxLength(20)]
     public string Source { get; set; } = nameof(CarrierHeightSource.Measured);
 
-    /// <summary>設定した時刻（UTC）。</summary>
+    /// <summary>設定した時刻（UTC。<see cref="ClearedSource"/> なら空にした時刻）。</summary>
     public DateTimeOffset SetAt { get; set; }
 }
 
 /// <summary>マップの下書き（1行だけ。Id はいつも 1）。中身は検証しないので、JSON のまま持つ。</summary>
+[Table("drafts")]
 internal sealed class MapDraftRow
 {
     public const int SingleId = 1;
 
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
 
     /// <summary>下書きの番号。保存するたびと消すたびに進む。</summary>
@@ -120,42 +146,9 @@ internal sealed class MapDbContext(DbContextOptions<MapDbContext> options) : DbC
     {
         modelBuilder.HasDefaultSchema(MapDatabase.Schema);
 
-        modelBuilder.Entity<MapVersionRow>(entity =>
-        {
-            entity.ToTable("versions");
-            entity.HasKey(v => v.Version);
-            entity.Property(v => v.Version).ValueGeneratedNever();
-        });
-
-        modelBuilder.Entity<PanelRow>(entity =>
-        {
-            entity.ToTable("panels");
-            entity.HasKey(p => new { p.Version, p.PanelId });
-            entity.Property(p => p.PanelId).HasMaxLength(100);
-            entity.Property(p => p.Type).HasMaxLength(20);
-        });
-
-        modelBuilder.Entity<ConnectionRow>(entity =>
-        {
-            entity.ToTable("connections");
-            entity.HasKey(c => new { c.Version, c.Order });
-            entity.Property(c => c.FromPanelId).HasMaxLength(100);
-            entity.Property(c => c.ToPanelId).HasMaxLength(100);
-        });
-
         modelBuilder.Entity<CarrierHeightRow>(entity =>
         {
-            entity.ToTable("carrier_heights");
-            entity.HasKey(h => h.PanelId);
-            entity.Property(h => h.PanelId).HasMaxLength(100);
-            entity.Property(h => h.Source).HasMaxLength(20).HasDefaultValue(nameof(CarrierHeightSource.Measured));
-        });
-
-        modelBuilder.Entity<MapDraftRow>(entity =>
-        {
-            entity.ToTable("drafts");
-            entity.HasKey(d => d.Id);
-            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(h => h.Source).HasDefaultValue(nameof(CarrierHeightSource.Measured));
         });
     }
 }

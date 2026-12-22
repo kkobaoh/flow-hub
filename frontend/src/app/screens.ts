@@ -5,6 +5,7 @@ export type ScreenKey =
   | 'devices'
   | 'station'
   | 'consumables'
+  | 'works'
   | 'mapEdit'
   | 'agvs'
   | 'consumableConfig'
@@ -23,6 +24,7 @@ export const screens: readonly ScreenEntry[] = [
   { key: 'devices', title: '装置とストッカー', setting: false },
   { key: 'station', title: 'ステーションの在庫', setting: false },
   { key: 'consumables', title: '消耗品の検索と手入力', setting: false },
+  { key: 'works', title: 'ワーク', setting: false },
   { key: 'mapEdit', title: 'マップの編集', setting: true },
   { key: 'agvs', title: 'AGV と AGV の種類の登録', setting: true },
   { key: 'consumableConfig', title: '消耗品の構成', setting: true },
@@ -35,6 +37,7 @@ export const pagePermission = {
   devices: 'viewDevices',
   station: 'viewStation',
   consumables: 'viewConsumables',
+  works: 'viewWorks',
   mapEdit: 'viewMapEdit',
   agvs: 'viewAgvs',
   consumableConfig: 'viewConsumableConfig',

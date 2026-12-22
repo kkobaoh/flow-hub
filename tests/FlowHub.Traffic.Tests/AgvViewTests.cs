@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -14,20 +12,9 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class AgvViewTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["N", "M", "S"];
-
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
 
     /// <summary>
     /// N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。
@@ -36,18 +23,14 @@ public class AgvViewTests
     /// <param name="startType">N の種類。</param>
     private static async Task<TrafficService> ReadyAsync(PanelType startType = PanelType.Normal)
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             Panels.Select(id => new Panel(new PanelId(id), id == "N" ? startType : PanelType.Normal, false)),
             [
                 new Connection(new PanelId("N"), new PanelId("M"), 800, new Heading(180), OneWay: false),
                 new Connection(new PanelId("M"), new PanelId("S"), 800, new Heading(180), OneWay: false),
-            ]).Snapshot!);
-        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+            ]);
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180));
         return service;
     }
 
@@ -77,10 +60,24 @@ public class AgvViewTests
         var service = await ReadyAsync();
         Assert.Equal(BatteryLevel.NotReported, service.GetAgv(Agv).Battery);
 
-        await service.HandleBatteryChangedAsync(Agv, 57, None);
-        await service.HandleBatteryChangedAsync(Agv, 55, None);
+        await service.HandleBatteryChangedAsync(Agv, 57, AgvChargingReport.NotReported, None);
+        await service.HandleBatteryChangedAsync(Agv, 55, AgvChargingReport.NotReported, None);
 
         Assert.Equal(BatteryLevel.Of(55), service.GetAgv(Agv).Battery);
+    }
+
+    [Fact]
+    public async Task 充電しているかは届いた通知のものを持ち添えていなければわからない()
+    {
+        var service = await ReadyAsync();
+        Assert.Equal(AgvChargingReport.NotReported, service.GetAgv(Agv).ChargingReport);
+
+        await service.HandleBatteryChangedAsync(Agv, 57, AgvChargingReport.Charging, None);
+        Assert.Equal(AgvChargingReport.Charging, service.GetAgv(Agv).ChargingReport);
+
+        // 添えていない通知が来たら、前の値は使わない（docs/agv-protocol.md「充電残量の通知」）
+        await service.HandleBatteryChangedAsync(Agv, 58, AgvChargingReport.NotReported, None);
+        Assert.Equal(AgvChargingReport.NotReported, service.GetAgv(Agv).ChargingReport);
     }
 
     [Fact]
@@ -100,11 +97,11 @@ public class AgvViewTests
     public async Task 登録したすべてのAGVの様子をIDの順に返す()
     {
         var service = await ReadyAsync();
-        service.RegisterAgv(new AgvId("AGV-0"), new MotionProfile(500, 250, 90));
+        service.RegisterAgv(new AgvSerialNumber("AG0000"), new AgvMotion(500, 250, 90));
 
         var all = service.ListAgvs();
 
-        Assert.Equal(["AGV-0", "AGV-1"], all.Select(a => a.Id.Value));
+        Assert.Equal(["AG0000", "AG0001"], all.Select(a => a.Id.Value));
         Assert.Equal(AgvPosition.Unknown, all[0].Position); // 位置がわからない
         Assert.Equal(AgvState.Unregistered, all[0].State);
         Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), all[1].Position);

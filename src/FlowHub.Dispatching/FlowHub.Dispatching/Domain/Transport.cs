@@ -45,6 +45,35 @@ internal sealed record InterruptedTransportOutcome(InterruptedTransportResult Re
 /// <param name="Actions">続けて頼むことや知らせること。</param>
 internal sealed record TransportEventResult(bool Accepted, IReadOnlyList<TransportAction> Actions);
 
+/// <summary>積み荷の位置（搬送元にある、AGV に積んだ、搬送先に降ろした）。</summary>
+internal enum CargoPosition
+{
+    /// <summary>まだ積んでいない（搬送元にある）。</summary>
+    AtSource,
+
+    /// <summary>搬送元で積み込んだ（AGV 自身が搬送元のときは、はじめから積んでいる）。</summary>
+    OnAgv,
+
+    /// <summary>搬送先で降ろした。</summary>
+    Delivered,
+}
+
+/// <summary>中断の種類。</summary>
+internal enum InterruptionKind
+{
+    /// <summary>やり直せる（受け渡しの途中ではない）。</summary>
+    Retryable,
+
+    /// <summary>
+    /// 受け渡しの途中（許可を頼んで完了の通知がまだ、またはキャリアの上げ下げのコマンドを出したあと）に中断した。積んだか降ろしたかわからないので、やり直せない。
+    /// あとから完了が届いたら、やり直せるに変わる。
+    /// </summary>
+    DuringTransfer,
+}
+
+/// <summary>中断したときの段階と、中断の種類（中断しているあいだだけ持つ）。</summary>
+internal sealed record Interruption(TransportStage At, InterruptionKind Kind);
+
 /// <summary>
 /// 搬送を一時停止する理由。理由が1つでも残っていれば、次のコマンドを出さない。
 /// </summary>
@@ -64,6 +93,15 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 {
     private static readonly TransportEventResult Ignored = new(false, []);
 
+    /// <summary>停止で動かした止める先に着いた（段階は変えず、何も頼まない）。</summary>
+    private static readonly TransportEventResult Parked = new(true, []);
+
+    /// <summary>中断しているあいだに届いた受け渡しの完了を記録した（段階と合う知らせ。中断したままなので、何も頼まない）。</summary>
+    private static readonly TransportEventResult RecordedWhileInterrupted = new(true, []);
+
+    /// <summary>運転状態の停止で、AGV を動かした止める先。動かしていなければ null。</summary>
+    private PanelId? _parkedAt;
+
     private readonly HashSet<PauseReason> _pauses = [];
 
     /// <summary>一時停止中に、今の段階のコマンドを出さずにおいたか。</summary>
@@ -72,14 +110,14 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>割り当てたあとに取りやめを頼まれた（受け渡しの途中なので、キャリアを上げたところで止まる）。</summary>
     private bool _cancelRequested;
 
-    /// <summary>搬送元で受け渡しを終えた（積み込んだ）。</summary>
-    private bool _loaded;
+    /// <summary>積み荷の位置。</summary>
+    private CargoPosition _cargo = CargoPosition.AtSource;
 
-    /// <summary>搬送先で受け渡しを終えた（降ろした）。</summary>
-    private bool _unloaded;
+    /// <summary>中断したときの段階と種類。中断していなければ null（段階が <see cref="TransportStage.Interrupted"/> のときだけ持つ）。</summary>
+    private Interruption? _interruption;
 
-    /// <summary>受け渡しの途中（許可を頼んで、完了の通知がまだ）に中断した。やり直せない。</summary>
-    private bool _interruptedDuringTransfer;
+    /// <summary>急ぎの搬送のために、AGV を外されたことがある（もう外さない）。</summary>
+    private bool _released;
 
     public TransportId Id { get; } = id;
 
@@ -87,18 +125,21 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
     public TransportStage Stage { get; private set; } = TransportStage.Waiting;
 
-    public AgvId? AssignedAgv { get; private set; }
+    public AgvSerialNumber? AssignedAgv { get; private set; }
 
     /// <summary>受け渡しの途中で中断していて、やり直せない（取りやめるだけ）。</summary>
-    public bool InterruptedDuringTransfer => Stage == TransportStage.Interrupted && _interruptedDuringTransfer && !_unloaded;
+    public bool InterruptedDuringTransfer => _interruption is { Kind: InterruptionKind.DuringTransfer } && _cargo != CargoPosition.Delivered;
 
     /// <summary>中断したときの段階。中断していなければ null。</summary>
-    public TransportStage? InterruptedAt { get; private set; }
+    public TransportStage? InterruptedAt => _interruption?.At;
+
+    /// <summary>搬送元で積み込んだか（搬送先で降ろしたあとも true）。</summary>
+    private bool Loaded => _cargo != CargoPosition.AtSource;
 
     /// <summary>
     /// AGV を割り当てる。AGV を搬送元へ動かす。
     /// </summary>
-    public IReadOnlyList<TransportAction> Assign(AgvId agv)
+    public IReadOnlyList<TransportAction> Assign(AgvSerialNumber agv)
     {
         if (Stage != TransportStage.Waiting)
         {
@@ -108,20 +149,70 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         AssignedAgv = agv;
         if (Request.FromAgv is not null)
         {
-            _loaded = true; // AGV 自身が搬送元：積み込みを飛ばして、搬送先へ向かう
+            _cargo = CargoPosition.OnAgv; // AGV 自身が搬送元：積み込みを飛ばして、搬送先へ向かう
             return MoveTo(TransportStage.MovingToDestination).Actions;
         }
 
         return MoveTo(TransportStage.MovingToSource).Actions;
     }
 
-    /// <summary>AGV がパネルに着いた（交通整理から）。</summary>
-    public TransportEventResult OnArrived(PanelId panel) => Stage switch
+    /// <summary>
+    /// 急ぎの搬送のために、AGV を外してよいか（docs/domain/dispatching.md「急ぎの搬送への付け替え」）：搬送元へ移動の段階で、一時停止中でなく、
+    /// AGV 自身が搬送元でなく、取りやめを頼まれておらず、まだ一度も外されていない。
+    /// </summary>
+    public bool CanBeReleased =>
+        Stage == TransportStage.MovingToSource && !IsPaused && Request.FromAgv is null && !_cancelRequested && !_released;
+
+    /// <summary>
+    /// 急ぎの搬送のために AGV を外し、割り当て待ちに戻す（AGV には何も頼まない。AGV は、急ぎの搬送の割り当てで行き先が変わる）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">外してよい状態でないとき。</exception>
+    public void Release()
     {
-        TransportStage.MovingToSource when panel == Request.Source.Panel => MoveTo(TransportStage.LoweringAtSource),
-        TransportStage.MovingToDestination when panel == Request.Destination.Panel => MoveTo(TransportStage.LoweringAtDestination),
-        _ => Ignored,
-    };
+        if (!CanBeReleased)
+        {
+            throw new InvalidOperationException($"搬送 {Id} は、AGV を外せる状態ではありません（今の段階：{Stage}）。");
+        }
+
+        Stage = TransportStage.Waiting;
+        AssignedAgv = null;
+        _commandDeferred = false;
+        _released = true;
+    }
+
+    /// <summary>
+    /// AGV がパネルに着いた（交通整理から）。運転状態の停止で止める先へ動かしたなら、そこに着いたのは段階と合う知らせとして、何もしない。
+    /// </summary>
+    public TransportEventResult OnArrived(PanelId panel)
+    {
+        switch (Stage)
+        {
+            case TransportStage.MovingToSource when panel == Request.Source.Panel:
+                _parkedAt = null;
+                return MoveTo(TransportStage.LoweringAtSource);
+            case TransportStage.MovingToDestination when panel == Request.Destination.Panel:
+                _parkedAt = null;
+                return MoveTo(TransportStage.LoweringAtDestination);
+            case TransportStage.MovingToSource or TransportStage.MovingToDestination when panel == _parkedAt:
+                _parkedAt = null;
+                return Parked;
+            default:
+                return Ignored;
+        }
+    }
+
+    /// <summary>
+    /// 運転状態の停止で、AGV を止める先（待機パネルなど）へ動かした。そこに着いた知らせは、段階と合わないとしない。
+    /// 移動の段階でなければ、何もしない（キャリアの上げ下げや受け渡しの途中の AGV は、止める先へ動かさない）。
+    /// </summary>
+    public void ParkAt(PanelId panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (TransportStages.Of(Stage).IsMoving)
+        {
+            _parkedAt = panel;
+        }
+    }
 
     /// <summary>キャリアが下がった（交通整理から）。取りやめを頼まれていれば、受け渡しをせずにキャリアを上げる。</summary>
     public TransportEventResult OnCarrierLowered() => Stage switch
@@ -131,17 +222,25 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         _ => Ignored,
     };
 
-    /// <summary>受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。</summary>
+    /// <summary>
+    /// 受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。受け渡しの途中で中断していたら、完了を正として受け渡しは済んだと記録し、
+    /// 「受け渡しの途中で中断した」を解く（中断したまま。やり直せて、取りやめても所在不明にしない。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
+    /// </summary>
     public TransportEventResult OnTransferCompleted()
     {
         switch (Stage)
         {
             case TransportStage.TransferringAtSource:
-                _loaded = true;
+                _cargo = CargoPosition.OnAgv;
                 return MoveTo(TransportStage.RaisingAtSource);
             case TransportStage.TransferringAtDestination:
-                _unloaded = true;
+                _cargo = CargoPosition.Delivered;
                 return MoveTo(TransportStage.RaisingAtDestination);
+            // 許可を頼んで完了を待っていたところで中断した。上げ下げの途中で中断したもの（OnCarrierCommandDiscarded）は、完了を待っていないので段階と合わない
+            case TransportStage.Interrupted when _interruption is { Kind: InterruptionKind.DuringTransfer, At: TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination } interruption:
+                _cargo = interruption.At == TransportStage.TransferringAtSource ? CargoPosition.OnAgv : CargoPosition.Delivered;
+                _interruption = interruption with { Kind = InterruptionKind.Retryable };
+                return RecordedWhileInterrupted;
             default:
                 return Ignored;
         }
@@ -150,11 +249,11 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>キャリアが上がった（交通整理から）。取りやめを頼まれていれば、そこで止まって取りやめる（搬送先で降ろしたあとなら完了）。</summary>
     public TransportEventResult OnCarrierRaised() => Stage switch
     {
-        TransportStage.RaisingAtSource when _cancelRequested => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, _loaded)),
+        TransportStage.RaisingAtSource when _cancelRequested => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, Loaded)),
         TransportStage.RaisingAtSource => MoveTo(TransportStage.MovingToDestination),
-        TransportStage.RaisingAtDestination when _cancelRequested && !_unloaded => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, Loaded: true)),
+        TransportStage.RaisingAtDestination when _cancelRequested && _cargo != CargoPosition.Delivered => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, Loaded: true)),
         TransportStage.RaisingAtDestination => MoveTo(TransportStage.Completed, new NotifyCompleted(Id)),
-        TransportStage.RaisingForRetry => MoveTo(_loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource),
+        TransportStage.RaisingForRetry => MoveTo(Loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource),
         _ => Ignored,
     };
 
@@ -229,6 +328,11 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     public IReadOnlyList<TransportAction> Resume(PauseReason reason)
     {
         _pauses.Remove(reason);
+        if (_pauses.Count == 0)
+        {
+            _parkedAt = null; // 動き出すので、止める先には向かわない
+        }
+
         if (_pauses.Count > 0 || !_commandDeferred)
         {
             return [];
@@ -241,19 +345,46 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>一時停止中か（理由が1つでも残っている）。</summary>
     public bool IsPaused => _pauses.Count > 0;
 
+    /// <summary>その理由で一時停止しているか。</summary>
+    public bool IsPausedBy(PauseReason reason) => _pauses.Contains(reason);
+
     /// <summary>
     /// 移動の段階なら、その移動（運転状態を停止にして待機パネルへ動かしたあと、もう一度向かわせるのに使う）。移動の段階でなければ null。
     /// </summary>
     public MoveAgv? CurrentMove() =>
-        Stage is TransportStage.MovingToSource or TransportStage.MovingToDestination ? (MoveAgv)CommandFor(Stage)! : null;
+        TransportStages.Of(Stage).IsMoving ? (MoveAgv)CommandFor(Stage)! : null;
 
     /// <summary>
-    /// AGV が異常になった。搬送を中断して知らせる。
+    /// AGV が異常になった。搬送を中断して知らせる。すでに中断していれば、何もしない（中断したときの段階と、受け渡しの途中で中断した覚えを残す）。
+    /// 受け渡しの許可を頼んだあとか、キャリアの上げ下げのコマンドを出したあとなら、積んだか降ろしたかわからないので
+    /// 「受け渡しの途中で中断した」にする（やり直せない。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
     /// </summary>
     public IReadOnlyList<TransportAction> Interrupt()
     {
-        InterruptedAt = Stage;
-        _interruptedDuringTransfer = Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination && !_commandDeferred;
+        if (Stage == TransportStage.Interrupted)
+        {
+            return [];
+        }
+
+        var duringTransfer = !_commandDeferred && (TransportStages.Of(Stage).IsTransferring || IsCarrierStage(Stage));
+        return InterruptAt(duringTransfer);
+    }
+
+    /// <summary>
+    /// 位置リセットで、交通整理が渡したキャリアの上げ下げを捨てた（緊急停止したかどうかによらず、位置リセットの完了で呼ぶ）。
+    /// 上げ下げの段階で、そのコマンドを出していたら、積んだか降ろしたかわからないので「受け渡しの途中で中断した」にして知らせる
+    /// （やり直せない。人が現物を確かめて取りやめる。docs/domain/system.md「外部とのやり取りと、再起動の決まり」）。
+    /// 上げ下げの段階でないか、コマンドを出さずにおいたなら、何もしない（一時停止を外せば、出さずにおいたコマンドを出す）。
+    /// </summary>
+    public IReadOnlyList<TransportAction> OnCarrierCommandDiscarded() =>
+        _commandDeferred || !IsCarrierStage(Stage) ? [] : InterruptAt(duringTransfer: true);
+
+    /// <summary>キャリアの上げ下げの段階か（やり直しのための上げと、搬送元でまだ何も積んでいない下げも含めて5つ）。</summary>
+    private static bool IsCarrierStage(TransportStage stage) => TransportStages.Of(stage).IsCarrier;
+
+    private IReadOnlyList<TransportAction> InterruptAt(bool duringTransfer)
+    {
+        _interruption = new Interruption(Stage, duringTransfer ? InterruptionKind.DuringTransfer : InterruptionKind.Retryable);
         Stage = TransportStage.Interrupted;
         return [new NotifyInterrupted(Id)];
     }
@@ -270,22 +401,22 @@ internal sealed class Transport(TransportId id, TransportRequest request)
             return new(InterruptedTransportResult.NotInterrupted, []);
         }
 
-        if (!_unloaded && _interruptedDuringTransfer)
+        if (InterruptedDuringTransfer)
         {
             return new(InterruptedTransportResult.CannotRetryDuringTransfer, []);
         }
 
-        InterruptedAt = null;
+        _interruption = null;
         _commandDeferred = false;
         _cancelRequested = false;
-        if (_unloaded)
+        if (_cargo == CargoPosition.Delivered)
         {
             return carrierRaised
                 ? new(InterruptedTransportResult.Completed, MoveTo(TransportStage.Completed, new NotifyCompleted(Id)).Actions)
                 : new(InterruptedTransportResult.Resumed, MoveTo(TransportStage.RaisingAtDestination).Actions); // 上がったら完了
         }
 
-        var next = !carrierRaised ? TransportStage.RaisingForRetry : _loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource;
+        var next = !carrierRaised ? TransportStage.RaisingForRetry : Loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource;
         return new(InterruptedTransportResult.Resumed, MoveTo(next).Actions);
     }
 
@@ -300,16 +431,17 @@ internal sealed class Transport(TransportId id, TransportRequest request)
             return new(InterruptedTransportResult.NotInterrupted, []);
         }
 
-        InterruptedAt = null;
-        if (_unloaded)
+        var duringTransfer = _interruption is { Kind: InterruptionKind.DuringTransfer };
+        _interruption = null;
+        if (_cargo == CargoPosition.Delivered)
         {
             Stage = TransportStage.Completed;
             return new(InterruptedTransportResult.Completed, [new NotifyCompleted(Id)]);
         }
 
         Stage = TransportStage.Canceled;
-        var loaded = _loaded && !_interruptedDuringTransfer;
-        return new(InterruptedTransportResult.Canceled, [new NotifyCanceled(Id, AssignedAgv!, loaded, CargoLost: _interruptedDuringTransfer)]);
+        var loaded = Loaded && !duringTransfer;
+        return new(InterruptedTransportResult.Canceled, [new NotifyCanceled(Id, AssignedAgv!, loaded, CargoLost: duringTransfer)]);
     }
 
     /// <summary>

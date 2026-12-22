@@ -139,6 +139,9 @@ public abstract class FirstAdministratorResult
     }
 
     public sealed class AlreadyCompleted : FirstAdministratorResult;
+
+    /// <summary>ID が空か、初期設定専用の setup なので、作らない。</summary>
+    public sealed class InvalidId : FirstAdministratorResult;
 }
 
 public sealed record RoleDetails(string Id, string Name, bool Fixed, bool IsDefault, TimeSpan IdleTimeout, IReadOnlyList<string> Permissions)

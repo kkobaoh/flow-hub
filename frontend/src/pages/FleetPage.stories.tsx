@@ -19,6 +19,7 @@ const meta = {
     onDeleteAgv: () => Promise.resolve(null),
     onSaveType: () => Promise.resolve(null),
     onDeleteType: () => Promise.resolve(null),
+    revisions: { agv: 'r', agvType: 'r' },
   },
   decorators: [
     (Story) => (
@@ -33,7 +34,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** AGV-4 は、走行の側にだけ登録されている（登録をそろえる）。 */
+/** AG0004 は、走行の側にだけ登録されている（登録をそろえる）。 */
 export const Default: Story = {};
 
 /** 管理者でないロール。見るだけ。 */

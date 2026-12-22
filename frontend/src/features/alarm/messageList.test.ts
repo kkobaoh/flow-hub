@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerMessage } from './api/messages';
-import { formatMessageTime, latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from './messageList';
+import { formatMessageTime, latestSequence, railMessages, type LocalMessage } from './messageList';
 
 const at = (iso: string) => new Date(iso);
 const server = (sequence: number, iso: string): ServerMessage => ({ sequence, at: at(iso), title: `知らせ${sequence}`, detail: `中身${sequence}` });
@@ -39,40 +39,5 @@ describe('latestSequence', () => {
   it('いちばん新しい番号（なければ 0）', () => {
     expect(latestSequence([server(2, '2026-11-24T09:00:00'), server(5, '2026-11-24T10:00:00')])).toBe(5);
     expect(latestSequence([])).toBe(0);
-  });
-});
-
-describe('どこまで見たかを、ブラウザーに覚える', () => {
-  const memory = (): Storage => {
-    const data = new Map<string, string>();
-    return {
-      get length() {
-        return data.size;
-      },
-      clear: () => data.clear(),
-      getItem: (k) => data.get(k) ?? null,
-      key: (i) => [...data.keys()][i] ?? null,
-      removeItem: (k) => void data.delete(k),
-      setItem: (k, v) => void data.set(k, v),
-    };
-  };
-
-  it('書いた番号を読み直せる。覚えていなければ 0', () => {
-    const storage = memory();
-    expect(readSeenUpTo(storage)).toBe(0);
-
-    writeSeenUpTo(storage, 7);
-
-    expect(readSeenUpTo(storage)).toBe(7);
-  });
-
-  it('読めない値や、使えないブラウザーの置き場では 0（画面は止めない）', () => {
-    const storage = memory();
-    storage.setItem('flowhub.messages.seenUpTo', 'abc');
-    expect(readSeenUpTo(storage)).toBe(0);
-
-    const broken = { ...memory(), getItem: () => { throw new Error('使えない'); }, setItem: () => { throw new Error('使えない'); } } as Storage;
-    expect(readSeenUpTo(broken)).toBe(0);
-    expect(() => writeSeenUpTo(broken, 3)).not.toThrow();
   });
 });

@@ -3,8 +3,27 @@ import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapsh
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
 
-/** 消耗品の搬送の目的（頼んだ側から聞いたもの）。 */
-export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv';
+/** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work、消耗品の入れ物の搬送（消耗品のスタンダード）は container。 */
+export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work' | 'container';
+
+/** 搬送で運んでいる、消耗品の入れ物（消耗品のスタンダード。種類は、記録から外した入れ物ならわからない）。 */
+export interface TransportContainer {
+  readonly id: string;
+  readonly kind: string | null;
+}
+
+/** 搬送で運んでいるワーク（レシピは、指定を待っているワークなら null）。 */
+export interface TransportWork {
+  readonly id: string;
+  readonly recipe: string | null;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+  /**
+   * ワークの中身（レシピ、工程の数）を上位が持っていて、サーバーが送っていないか（ワークの搬送が上位と連携しているとき）。
+   * true なら、ID だけを出す（レシピを指定していないワークとは、この印で見分ける）。
+   */
+  readonly contentsHeldByHost: boolean;
+}
 
 /** 消耗品の搬送の方式（カンバン、1回きりのカンバン、異常の復旧）。 */
 export type TransportMethodWire = 'kanban' | 'oneTimeKanban' | 'abnormalRecovery';
@@ -71,8 +90,17 @@ export interface TransportData {
   readonly notReady: SuspensionNotReady;
   /** プレートごと運ぶなら、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。プレートで運ばなければ null。 */
   readonly plate: TransportPlate | null;
+  /**
+   * 上位の頼みの搬送か（要求元が上位との連携）。中断しても、やり直さず、取りやめだけにする
+   * （docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。
+   */
+  readonly hostRequested: boolean;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */
   readonly refusal?: TransferRefusal | null;
+  /** ワークの搬送なら、運んでいるワーク（ワークの搬送でなければ、項目を置かない）。 */
+  readonly work?: TransportWork;
+  /** 消耗品の入れ物の搬送なら、運んでいる入れ物（でなければ、項目を置かない）。 */
+  readonly container?: TransportContainer;
 }
 
 /** プレートごと運ぶ搬送のプレート。 */
@@ -87,7 +115,7 @@ export interface TransportsSnapshot extends Versioned {
   readonly transports: readonly TransportData[];
 }
 
-const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv'];
+const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work', 'container'];
 const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
 const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
 
@@ -127,7 +155,7 @@ function parseTransport(value: unknown): TransportData {
     throw new TypeError(`${what}段階がわかりません（${String(value.stage)}）。`);
   }
   const stage = value.stage as TransportListStage;
-  const agv = value.agv === null ? null : text(value.agv, `${what}AGV`);
+  const agv = value.agvSerialNumber === null ? null : text(value.agvSerialNumber, `${what}AGV`);
   if ((stage === 'waiting') !== (agv === null)) {
     throw new TypeError(`${what}AGV と段階が合いません。`);
   }
@@ -152,12 +180,30 @@ function parseTransport(value: unknown): TransportData {
     paused: value.paused,
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
+    hostRequested: parseHostRequested(value.hostRequested, what),
+    ...workOf(parseWork(value.work, what)),
+    ...containerOf(parseContainer(value.container, what)),
     // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
     ...refusalOf(parseRefusal(value.refusal, what)),
   };
 }
 
 const refusalOf = (refusal: TransferRefusal | null) => (refusal === null ? {} : { refusal });
+
+const workOf = (work: TransportWork | null) => (work === null ? {} : { work });
+
+const containerOf = (container: TransportContainer | null) => (container === null ? {} : { container });
+
+/** 入れ物の項目がなければ（消耗品のスタンダードでない。項目を足す前のサーバー）、入れ物の搬送でないものとみなす。 */
+function parseContainer(value: unknown, what: string): TransportContainer | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}入れ物の形が正しくありません。`);
+  }
+  return { id: text(value.id, `${what}入れ物`), kind: value.kind === null || value.kind === undefined ? null : text(value.kind, `${what}入れ物の種類`) };
+}
 
 /** 断ったわけの項目がなければ（頼み直しを扱う前のサーバー）、断っていないものとみなす。 */
 function parseRefusal(value: unknown, what: string): TransferRefusal | null {
@@ -175,6 +221,39 @@ function parseRefusal(value: unknown, what: string): TransferRefusal | null {
   return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)), retry: retry as PermissionRetryReadiness };
 }
 
+/** 上位の頼みの搬送かの項目がなければ（項目を足す前のサーバー）、上位の頼みでないものとみなす（やり直しは、押せばサーバーが判断する）。 */
+function parseHostRequested(value: unknown, what: string): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`${what}上位の頼みの搬送かが正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+/** ワークの項目がなければ（ワークを扱う前のサーバー）、ワークの搬送でないものとみなす。 */
+function parseWork(value: unknown, what: string): TransportWork | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value) || typeof value.completedSteps !== 'number' || typeof value.totalSteps !== 'number') {
+    throw new TypeError(`${what}ワークの形が正しくありません。`);
+  }
+  // 中身を上位が持つかの印がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす
+  const contentsHeldByHost = value.contentsHeldByHost ?? false;
+  if (typeof contentsHeldByHost !== 'boolean') {
+    throw new TypeError(`${what}ワークの中身を上位が持つかの印が正しくありません（${String(contentsHeldByHost)}）。`);
+  }
+  return {
+    id: text(value.id, `${what}ワーク`),
+    recipe: value.recipe === null ? null : text(value.recipe, `${what}ワークのレシピ`),
+    completedSteps: value.completedSteps,
+    totalSteps: value.totalSteps,
+    contentsHeldByHost,
+  };
+}
+
 /** プレートの項目がなければ（プレートを扱う前のサーバー）、プレートで運ばないものとみなす。 */
 function parsePlate(value: unknown, what: string): TransportPlate | null {
   if (value === undefined || value === null) {
@@ -183,7 +262,7 @@ function parsePlate(value: unknown, what: string): TransportPlate | null {
   if (!isRecord(value)) {
     throw new TypeError(`${what}プレートの形が正しくありません。`);
   }
-  return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.device, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
+  return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.deviceSerialNumber, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
 }
 
 /** サーバーから届いた値を検証して、搬送の一覧にする。形が正しくなければ例外にする。 */
@@ -199,6 +278,8 @@ const KIND_LABELS: Record<TransportPurpose, string> = {
   recovery: '回収する',
   deliveryFromAgv: '届ける（AGV から）',
   returnFromAgv: '返す（AGV から）',
+  work: 'ワーク',
+  container: '入れ物',
 };
 
 const METHOD_LABELS: Record<TransportMethodWire, string> = {
@@ -207,14 +288,15 @@ const METHOD_LABELS: Record<TransportMethodWire, string> = {
   abnormalRecovery: '異常の復旧',
 };
 
-function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): TransportStatus {
+function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostRequested: boolean): TransportStatus {
   switch (stage) {
     case 'waiting':
       return { stage: 'queued' };
+    // 上位の頼みの搬送は、受け渡しの途中で中断したかによらず、やり直さない（取りやめて、上位の次の頼みを待つ）
     case 'interrupted':
-      return { stage: 'suspended', retry: 'allowed', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'hostRequested' : 'allowed', notReady };
     case 'interruptedDuringTransfer':
-      return { stage: 'suspended', retry: 'duringTransfer', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'hostRequested' : 'duringTransfer', notReady };
     default:
       return { stage: 'running' };
   }
@@ -222,6 +304,20 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): Tran
 
 /** 運ぶものの文。目的がわからない（頼んだ側から聞けなかった）ものは、数だけ。 */
 function cargoText(t: TransportData): string {
+  // 入れ物は、ID と種類だけ（載っている消耗品は、このシステムは知らない）
+  if (t.container !== undefined) {
+    return t.container.kind === null ? `入れ物 ${t.container.id}` : `入れ物 ${t.container.id}（${t.container.kind}）`;
+  }
+  if (t.work !== undefined) {
+    const w = t.work;
+    // 中身を上位が持つワークは、ID だけ（レシピや工程にあたる言葉を出さない）。レシピを指定していないワークも、ID だけ
+    if (w.contentsHeldByHost || w.recipe === null) {
+      return `ワーク ${w.id}`;
+    }
+    return w.completedSteps >= w.totalSteps
+      ? `ワーク ${w.id}（レシピ ${w.recipe}、全 ${w.totalSteps} 工程が終わった）`
+      : `ワーク ${w.id}（レシピ ${w.recipe}、工程 ${w.completedSteps + 1}/${w.totalSteps}）`;
+  }
   if (t.purpose === null) {
     return `${t.cargo.reduce((sum, c) => sum + c.count, 0)}個`;
   }
@@ -238,7 +334,7 @@ function cargoText(t: TransportData): string {
 export function toTransports(transports: readonly TransportData[]): Transport[] {
   return transports.map((t) => ({
     number: t.id,
-    status: statusOf(t.stage, t.notReady),
+    status: statusOf(t.stage, t.notReady, t.hostRequested),
     kind: t.purpose === null ? '－' : KIND_LABELS[t.purpose],
     method: t.method === null ? null : METHOD_LABELS[t.method],
     from: t.source,

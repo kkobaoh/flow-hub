@@ -12,9 +12,11 @@ const meta = {
     varieties: demoVarieties,
     permissions: initialRoles.運用,
     offline: false,
+    stockerRevision: 'r',
     onSelect: () => {},
     onSaveSetting: () => Promise.resolve(null),
     onSavePlaces: () => Promise.resolve(null),
+    onResolvePlaceCheck: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (
@@ -34,7 +36,7 @@ export const Default: Story = {};
 
 /** プレートに載せたまま置く装置（スロットがない）。 */
 export const Plate: Story = {
-  args: { selected: 'DEV-3' },
+  args: { selected: 'CC0001' },
 };
 
 /** 閲覧のみのロール。設定は変えられない。 */

@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { demoRoles, demoUsers } from '../app/demo/demo';
-import { initialRoles } from '../features/auth/permissions';
 import { UsersPage, type UsersPageProps } from './UsersPage';
 
 const meta = {
@@ -9,7 +8,6 @@ const meta = {
   args: {
     users: demoUsers,
     roles: demoRoles,
-    permissions: initialRoles.管理者,
     onChangeRole: () => {},
     onUnlock: () => {},
     onResetPassword: () => Promise.resolve('Kp7mWq2xRt9z'),
@@ -17,7 +15,7 @@ const meta = {
     onSaveRole: () => {},
     onDeleteRole: () => {},
     onMakeDefault: () => {},
-    onSavePermissions: () => {},
+    onSavePermissionChanges: () => {},
   },
   decorators: [
     (Story) => (
@@ -37,5 +35,5 @@ export const Default: Story = {};
 
 /** 管理者でないロール。見るだけ。 */
 export const Maintainer: Story = {
-  args: { permissions: initialRoles.保守 },
+  render: () => <UsersPage users={demoUsers} roles={demoRoles} />,
 };

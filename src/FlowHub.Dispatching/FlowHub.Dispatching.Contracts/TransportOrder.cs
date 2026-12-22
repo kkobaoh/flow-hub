@@ -63,3 +63,27 @@ public sealed record AgvTransportOrder(
     /// <summary>降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。積んだままなら、続けて AGV 自身を搬送元にした搬送を頼める。</summary>
     public bool CargoRemains { get; init; }
 }
+
+/// <summary>AGV 自身を搬送元にした搬送の頼みの結果（受け付けたか、業務上の断りか）。</summary>
+public abstract record AgvTransportRequestResult
+{
+    private AgvTransportRequestResult()
+    {
+    }
+
+    /// <summary>受け付けた（待ち行列に入れた）。</summary>
+    public sealed record Requested(TransportId Transport) : AgvTransportRequestResult;
+
+    /// <summary>断った（何も変えていない）。わけを添える。</summary>
+    public sealed record Refused(AgvTransportRefusal Reason) : AgvTransportRequestResult;
+}
+
+/// <summary>AGV 自身を搬送元にした搬送の頼みを、断ったわけ。</summary>
+public enum AgvTransportRefusal
+{
+    /// <summary>
+    /// 積んだまま止まっている AGV が、どこで止まるか（今いる、または走っていて最初に止まれる位置）がわからない。
+    /// 搬送元を推測で決めないので、断る（位置がわかってから、頼み直す。基本の原則2。2026-12-17）。
+    /// </summary>
+    StopPositionUnknown,
+}

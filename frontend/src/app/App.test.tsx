@@ -7,6 +7,7 @@ import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+import { configurationRevisions, equipmentRevisions, fleetRevisions } from '../testing/revisions';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -18,6 +19,8 @@ vi.mock('./lazyPages', async () => ({
   StationPage: (await import('../pages/StationPage')).StationPage,
   DispatchPage: (await import('../pages/DispatchPage')).DispatchPage,
   UserDirectoryPage: (await import('../pages/UserDirectoryPage')).UserDirectoryPage,
+  WorksPage: (await import('../pages/WorksPage')).WorksPage,
+  ContainersPage: (await import('../pages/ContainersPage')).ContainersPage,
 }));
 
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
@@ -49,16 +52,17 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
 /** サーバーから届いたことにする装置とステーションの様子。 */
 const equipmentStatus: EquipmentStatusSnapshot = {
   version: 1,
-  devices: [deviceStatus('DEV-1'), deviceStatus('DEV-2', { panel: 'D2' })],
+  revisions: equipmentRevisions,
+  devices: [deviceStatus('AA0001'), deviceStatus('BB0001', { panel: 'D2' })],
   stations: [
     {
-      id: 'ST-1',
+      id: 'ST0001',
       panel: 'ST',
       needsCheck: 1,
       replenishWaiting: 0,
       stock: [{ variety: 'DR-5', available: 0, reserved: 1, replenishWaiting: 0 }],
       items: [
-        { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'DEV-1' } },
+        { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
         { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
       ],
       emptyPlates: [],
@@ -128,14 +132,15 @@ describe('App', () => {
         transports: [
           {
             id: 12,
-            source: 'ST-1',
-            destination: 'DEV-1',
+            source: 'ST0001',
+            destination: 'AA0001',
             neededBy: new Date('2026-11-25T10:00:00Z'),
             purpose: 'delivery',
             method: 'kanban',
             cargo: [{ variety: 'DR-5', count: 2 }],
             stage: 'movingToSource',
-            agv: 'AGV-1',
+            agv: 'AG0001',
+            hostRequested: false,
             paused: false,
             notReady: null,
             plate: null,
@@ -144,11 +149,11 @@ describe('App', () => {
       }),
     );
     const row = container.querySelector('tbody tr')!;
-    expect(row.textContent).toContain('ST-1 から DEV-1');
+    expect(row.textContent).toContain('ST0001 から AA0001');
     expect(row.textContent).toContain('DR-5 2個');
     expect(row.textContent).toContain('搬送元へ移動');
 
-    link.respondToCancel('canceling');
+    link.respondToCancel('stoppingAfterTransfer');
     click(buttonByText(row, '取りやめる'));
     await act(async () => {
       click(buttonByText(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
@@ -176,7 +181,7 @@ describe('App', () => {
             variety: 'DR-5',
             processType: 'drill',
             condition: 'new',
-            location: { kind: 'station', station: 'ST-1' },
+            location: { kind: 'station', station: 'ST0001' },
             checkReason: null,
             reservation: null,
             designation: null,
@@ -186,12 +191,12 @@ describe('App', () => {
       });
     });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
-    expect(item.textContent).toContain('ST-1');
+    expect(item.textContent).toContain('ST0001');
     expect(buttonByText(container, '手入力で登録する').disabled).toBe(false);
 
     const select = item.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!;
     act(() => {
-      select.value = 'DEV-2';
+      select.value = 'BB0001';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await act(async () => {
@@ -199,7 +204,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'designate', consumable: 'T-5', device: 'DEV-2' }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'designate', consumable: 'T-5', device: 'BB0001' }]);
     window.location.hash = '';
   });
 
@@ -212,7 +217,7 @@ describe('App', () => {
       link.emitConsumables({
         version: 1,
         consumables: [
-          { id: 'T-5', variety: 'DR-5', processType: 'drill', condition: 'new', location: { kind: 'station', station: 'ST-1' }, checkReason: null, reservation: null, designation: null, shipping: false },
+          { id: 'T-5', variety: 'DR-5', processType: 'drill', condition: 'new', location: { kind: 'station', station: 'ST0001' }, checkReason: null, reservation: null, designation: null, shipping: false },
         ],
       });
     });
@@ -238,6 +243,7 @@ describe('App', () => {
     act(() =>
       link.emitFleet({
         version: 1,
+        revisions: fleetRevisions,
         types: [{ id: 'small', name: '小さい AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
         entries: [],
         defaults: { chargeAt: 20, resumeAt: 80 },
@@ -255,7 +261,8 @@ describe('App', () => {
     });
 
     expect(link.agvTypeCommands).toEqual([{ kind: 'delete', id: 'small' }]);
-    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした。');
+    expect(link.settingRevisions).toEqual([fleetRevisions.agvType]);
+    expect(container.querySelector('[aria-labelledby="type-title"] [role="alert"]')?.textContent).toBe('その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 
@@ -266,6 +273,7 @@ describe('App', () => {
     act(() =>
       link.emitFleet({
         version: 1,
+        revisions: fleetRevisions,
         types: [{ id: 'small', name: '小さい AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
         entries: [],
         defaults: { chargeAt: 20, resumeAt: 80 },
@@ -275,7 +283,7 @@ describe('App', () => {
 
     click(buttonByText(container, 'AGV を加える'));
     const d = container.querySelector('[role="dialog"]')!;
-    change(d.querySelector<HTMLInputElement>('input[aria-label="AGV の番号"]')!, 'AGV-5');
+    change(d.querySelector<HTMLInputElement>('input[aria-label="AGV の番号"]')!, 'AG0005');
     change(d.querySelector<HTMLSelectElement>('select[aria-label="AGV の種類"]')!, 'small');
     change(d.querySelector<HTMLSelectElement>('select[aria-label="キャリアの種類"]')!, 'X');
     await act(async () => {
@@ -283,25 +291,26 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.agvRegistrationCommands).toEqual([{ kind: 'add', id: 'AGV-5', type: 'small', carrier: 'X' }]);
+    expect(link.agvRegistrationCommands).toEqual([{ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' }]);
+    expect(link.settingRevisions).toEqual([fleetRevisions.agv]);
     window.location.hash = '';
   });
 
   it('URL で指定した装置を、装置とストッカーの画面で開く', () => {
-    window.location.hash = '#/devices/DEV-2';
+    window.location.hash = '#/devices/BB0001';
     const link = connected();
     const { container } = render(<App link={link} />);
     expect(container.textContent).toContain('装置とステーションの様子を読み込んでいます。');
 
     act(() => link.emitEquipment(equipmentStatus));
 
-    expect(container.querySelector<HTMLSelectElement>('select[aria-label="装置"]')?.value).toBe('DEV-2');
-    expect(container.textContent).toContain('DEV-2（受け渡しパネル D2）');
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="装置"]')?.value).toBe('BB0001');
+    expect(container.textContent).toContain('BB0001（受け渡しパネル D2）');
     window.location.hash = '';
   });
 
   it('装置とストッカーの画面で、届いた装置の中を出し、設定の保存をサーバーへ送って、断られたら理由を出す', async () => {
-    window.location.hash = '#/devices/DEV-1';
+    window.location.hash = '#/devices/AA0001';
     const link = connected();
     const { container } = render(<App link={link} />);
     act(() => link.emitEquipment(equipmentStatus));
@@ -314,8 +323,8 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
+    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }], revision: 'r-stocker' }]);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。');
     window.location.hash = '';
   });
 
@@ -324,7 +333,7 @@ describe('App', () => {
     const link = connected();
     const { container } = render(<App link={link} />);
     act(() => link.emitEquipment(equipmentStatus));
-    expect(container.textContent).toContain('届ける予約あり（DEV-1 へ）');
+    expect(container.textContent).toContain('届ける予約あり（AA0001 へ）');
 
     link.respondToConsumables('inAssignedTransport');
     const row = [...container.querySelectorAll('[aria-labelledby="items-title"] tbody tr')].find((r) => r.textContent?.includes('T-5'))!;
@@ -335,7 +344,7 @@ describe('App', () => {
     });
 
     expect(link.consumableCommands).toEqual([{ kind: 'ship', consumable: 'T-5' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 
@@ -421,7 +430,8 @@ describe('App', () => {
 
   it('マップの編集で、検証のあとに公開を送り、公開したら公開した版から始め直す', async () => {
     window.location.hash = '#/mapEdit';
-    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] } });
+    // 走っている AGV がないことを確かめられるよう、AGV の様子（0台）も届いている形にする（RX-5）
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] }, agvs: { version: 1, agvs: [] } });
     link.respondToMapDraftLoad({ revision: 3, savedAt: null, publishedVersion: 1, draft: { layout: serverMap.layout, outlines: {} }, heights: {} });
     const { container } = render(<App link={link} />);
     await act(() => Promise.resolve());
@@ -442,6 +452,22 @@ describe('App', () => {
     window.location.hash = '';
   });
 
+  it('マップの編集で、AGV の様子が届いていなければ、走っている AGV がないとみなさず、公開を押せない', async () => {
+    window.location.hash = '#/mapEdit';
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] } });
+    link.respondToMapDraftLoad({ revision: 3, savedAt: null, publishedVersion: 1, draft: { layout: serverMap.layout, outlines: {} }, heights: {} });
+    const { container } = render(<App link={link} />);
+    await act(() => Promise.resolve());
+    await act(async () => {
+      click(buttonByText(container, '確かめる（検証）'));
+      await Promise.resolve();
+    });
+
+    expect(buttonByText(container, '版2を公開する').disabled).toBe(true);
+    expect(container.textContent).toContain('走っている AGV がないかを確かめられません');
+    window.location.hash = '';
+  });
+
 
   it('消耗品の構成は、届くまで読み込み中を出し、届いた加工の種類と品種を出して、操作をサーバーへ送る', async () => {
     window.location.hash = '#/consumableConfig';
@@ -452,14 +478,23 @@ describe('App', () => {
     act(() =>
       link.emitConfiguration({
         version: 1,
+        revisions: configurationRevisions,
         processKinds: [{ name: 'drill' }, { name: 'mill' }],
         kinds: [],
         plateTypes: [],
-        varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], inUse: false}],
+        varieties: [{ name: 'DR-5', kind: 'grinderWheel', ids: [], stockedIds: [], inUse: false}],
         devices: [],
         stations: [],
         stationSelection: 'nearest',
         plateCarrier: null,
+        workSizes: [],
+        frameTypes: [],
+        deviceWorkSettings: [],
+        loaders: [],
+        recipes: [],
+        workCarriers: { framed: null, bare: null },
+        workDesignationSource: 'screen',
+        upstreamDesignation: 'selectable',
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');
@@ -471,7 +506,8 @@ describe('App', () => {
     });
 
     expect(link.configurationCommands).toEqual([{ kind: 'deleteProcessKind', name: 'mill' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
+    expect(link.settingRevisions).toEqual([configurationRevisions.process]);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした（何も変えていません）。表示を確かめてください。');
     window.location.hash = '';
   });
 
@@ -479,15 +515,16 @@ describe('App', () => {
     window.location.hash = '';
     const link = connected();
     const { container } = render(<App link={link} />);
-    const dev1 = () => container.querySelector('[data-equipment="DEV-1"]');
-    expect(dev1()?.getAttribute('aria-label')).toBe('DEV-1'); // 様子が届くまでは、札がない
+    const dev1 = () => container.querySelector('[data-equipment="AA0001"]');
+    expect(dev1()?.getAttribute('aria-label')).toBe('AA0001'); // 様子が届くまでは、札がない
 
     act(() =>
       link.emitEquipment({
         version: 1,
+        revisions: equipmentRevisions,
         devices: [
           {
-            id: 'DEV-1',
+            id: 'AA0001',
             panel: 'D1',
             shortage: 2,
             collectWaiting: 0,
@@ -506,7 +543,7 @@ describe('App', () => {
       }),
     );
 
-    expect(dev1()?.getAttribute('aria-label')).toBe('DEV-1（不足 2）');
+    expect(dev1()?.getAttribute('aria-label')).toBe('AA0001（不足 2）');
     click(dev1()!);
     const card = container.querySelector('[data-agv-card]');
     expect(card?.textContent).toContain('まだ 2個足りません');
@@ -547,24 +584,24 @@ describe('App', () => {
       link.emitAgvs({
         version: 1,
         agvs: [
-          { id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual: 'none' },
-          { id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
+          { id: 'AG0001', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual: 'none' },
+          { id: 'AG0002', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
         ],
       }),
     );
-    const agv1 = container.querySelector('[data-agv="AGV-1"]');
+    const agv1 = container.querySelector('[data-agv="AG0001"]');
     expect(agv1?.hasAttribute('data-unplaced')).toBe(false);
-    expect(agv1?.textContent).toBe('AGV-1'); // 印の名前は ID そのまま
-    expect(container.querySelector('[data-agv="AGV-2"]')?.hasAttribute('data-unplaced')).toBe(true);
+    expect(agv1?.textContent).toBe('AG0001'); // 印の名前は ID そのまま
+    expect(container.querySelector('[data-agv="AG0002"]')?.hasAttribute('data-unplaced')).toBe(true);
 
     act(() =>
       link.emitAgvs({
         version: 2,
-        agvs: [{ id: 'AGV-1', panel: 'P4', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 71, reservedPanels: [], route: [], transport: null, manual: 'none' }],
+        agvs: [{ id: 'AG0001', panel: 'P4', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 71, reservedPanels: [], route: [], transport: null, manual: 'none' }],
       }),
     );
-    expect(container.querySelector('[data-agv="AGV-1"]')?.getAttribute('transform')).toContain('translate(4500 1500)'); // P4 の十字
-    expect(container.querySelector('[data-agv="AGV-2"]')).toBeNull();
+    expect(container.querySelector('[data-agv="AG0001"]')?.getAttribute('transform')).toContain('translate(4500 1500)'); // P4 の十字
+    expect(container.querySelector('[data-agv="AG0002"]')).toBeNull();
   });
 
   it('予約しているパネルと走る予定の経路、割り当て済みの搬送を、サーバーから届いた様子で出す', () => {
@@ -576,9 +613,9 @@ describe('App', () => {
         version: 1,
         agvs: [
           {
-            id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
+            id: 'AG0001', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
             reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5'],
-            transport: { id: 12, from: 'ST-1', to: 'DEV-1', stage: 'movingToDestination', paused: false },
+            transport: { id: 12, from: 'ST0001', to: 'AA0001', stage: 'movingToDestination', paused: false },
             manual: 'none',
           },
         ],
@@ -588,9 +625,9 @@ describe('App', () => {
 
     expect(container.querySelectorAll('[data-reserved]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-route]')).toHaveLength(2); // P3→P4、P4→P5
-    click(container.querySelector('[data-agv="AGV-1"]')!);
+    click(container.querySelector('[data-agv="AG0001"]')!);
     const card = container.querySelector('[data-agv-card]');
-    expect(card?.textContent).toContain('#12 ST-1 から DEV-1 へ');
+    expect(card?.textContent).toContain('#12 ST0001 から AA0001 へ');
     expect(card?.textContent).toContain('搬送先へ移動');
   });
 
@@ -599,11 +636,11 @@ describe('App', () => {
       connection: 'connected',
       map: serverMap,
       status: { version: 1, state: 'started' },
-      agvs: { version: 1, agvs: [{ id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' }] },
+      agvs: { version: 1, agvs: [{ id: 'AG0002', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' }] },
     });
     const { container } = render(<App link={link} />);
 
-    click(container.querySelector('[data-agv="AGV-2"]')!);
+    click(container.querySelector('[data-agv="AG0002"]')!);
 
     const card = container.querySelector('[data-agv-card]');
     expect(card?.textContent).toContain('位置がわからない');
@@ -685,6 +722,29 @@ describe('App', () => {
     expect(link.sent).toEqual(['start']);
   });
 
+  it('マップが今の決まりに合わずスタートを断られたら直して公開し直すよう案内する', async () => {
+    const link = connected();
+    const { container } = render(<App link={link} />);
+    act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
+    link.respondWith('mapNeedsRepublish');
+    click(buttonByText(runSwitch(container), 'スタート'));
+    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    expect(container.textContent).toContain('公開中のマップが、今の決まりに合いません。');
+    expect(container.textContent).toContain('マップの編集で直して、公開し直してからスタートしてください。');
+  });
+
+  it('マップを公開する前でスタートを断られたらマップを公開するよう案内する', async () => {
+    const link = connected();
+    const { container } = render(<App link={link} />);
+    act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
+    link.respondWith('mapNotPublished');
+    click(buttonByText(runSwitch(container), 'スタート'));
+    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    expect(container.textContent).toContain('マップを公開してください。');
+    expect(container.textContent).toContain('マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。');
+    expect(link.sent).toEqual(['start']);
+  });
+
   it('送れなかったら（応答がない・断られた）、メッセージで知らせる', async () => {
     const link = connected();
     link.respondWith('failed');
@@ -696,32 +756,48 @@ describe('App', () => {
     expect(link.sent).toEqual(['stop']); // やり直さない
   });
 
-  it('サーバーから届いたメッセージを出し、まだ見ていない件数をタブに出す。見たことにすると、ブラウザーに覚える', () => {
+  it('権限がなくて断られたら（403）、届いたかわからないとせず、権限がないことを知らせる', async () => {
+    const link = connected();
+    link.respondWith('forbidden');
+    const { container } = render(<App link={link} />);
+
+    await stopFromSwitch(container);
+
+    expect(container.textContent).toContain('運転を停止する権限がありません');
+    expect(container.textContent).not.toContain('停止できたかわかりません');
+  });
+
+  it('サーバーから届いたメッセージを出し、まだ見ていない件数をタブに出す。見たことにすると、サーバーに残す', async () => {
     window.localStorage.clear();
     window.location.hash = '#/transports';
     const link = connected();
     const { container, rerender } = render(<App link={link} />);
+    await act(async () => {}); // どこまで見たかを、サーバーから読み終える
     const tab = () => container.querySelector('button[aria-controls="message-rail"]')!;
 
     act(() =>
       link.emitMessages({
         version: 1,
         messages: [
-          { sequence: 2, at: new Date(), title: '行ける充電ポートがありません', detail: 'AGV-2 は、充電ポートが空いたら向かいます。' },
+          { sequence: 2, at: new Date(), title: '行ける充電ポートがありません', detail: 'AG0002 は、充電ポートが空いたら向かいます。' },
           { sequence: 1, at: new Date(), title: '搬送を中断しました', detail: '搬送 #11' },
         ],
       }),
     );
-    expect(tab().textContent).toContain('2'); // 初めて開いたブラウザーでは、すべて「まだ見ていない」
+    expect(tab().textContent).toContain('2'); // まだサーバーに残していなければ、すべて「まだ見ていない」
 
     click(tab());
     expect(container.querySelector('#message-rail')?.textContent).toContain('行ける充電ポートがありません');
     click(buttonByText(container.querySelector('#message-rail')!, 'すべて見たことにする'));
+    await act(async () => {});
     click(tab());
     expect(tab().getAttribute('aria-label')).toContain('0件');
+    expect(link.seenMarks).toEqual([2]);
+    expect(window.localStorage.length).toBe(0); // ブラウザーには覚えない
 
-    // 開き直しても、見たところを覚えている。新しく届いたものだけ「まだ見ていない」
+    // 開き直しても（ほかの端末でも）、サーバーに残した見たところを読む。新しく届いたものだけ「まだ見ていない」
     rerender(<App key="again" link={link} />);
+    await act(async () => {});
     act(() =>
       link.emitMessages({
         version: 2,
@@ -729,6 +805,29 @@ describe('App', () => {
       }),
     );
     expect(container.querySelector('button[aria-controls="message-rail"]')!.getAttribute('aria-label')).toContain('1件');
+    window.location.hash = '';
+  });
+
+  it('ほかの端末で見たところをサーバーから読み、つなぎ直したときも読み直す', async () => {
+    window.location.hash = '#/transports';
+    const link = connected();
+    link.respondToSeen(1);
+    const { container } = render(<App link={link} />);
+    await act(async () => {});
+    const label = () => container.querySelector('button[aria-controls="message-rail"]')!.getAttribute('aria-label');
+    act(() =>
+      link.emitMessages({
+        version: 1,
+        messages: [{ sequence: 2, at: new Date(), title: '知らせ2', detail: '' }, { sequence: 1, at: new Date(), title: '知らせ1', detail: '' }],
+      }),
+    );
+    expect(label()).toContain('1件');
+
+    link.respondToSeen(2); // ほかの端末で、すべて見たことにした
+    act(() => link.emitConnection('reconnecting'));
+    act(() => link.emitConnection('connected'));
+    await act(async () => {});
+    expect(label()).toContain('0件');
     window.location.hash = '';
   });
 
@@ -743,16 +842,16 @@ describe('App', () => {
 
   // ---- AGV への操作 ----
 
-  /** AGV-1 が P3 にいて、AGV-1 のカードを開いた形。 */
+  /** AG0001 が P3 にいて、AG0001 のカードを開いた形。 */
   function openAgv1(control: 'auto' | 'manual' = 'auto', manual: 'none' | 'destination' | 'steps' = 'none') {
     const link = createFakeLink({
       connection: 'connected',
       map: serverMap,
       status: { version: 1, state: 'started' },
-      agvs: { version: 1, agvs: [{ id: 'AGV-1', panel: 'P3', heading: 90, state: 'idle', control, carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual }] },
+      agvs: { version: 1, agvs: [{ id: 'AG0001', panel: 'P3', heading: 90, state: 'idle', control, carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual }] },
     });
     const rendered = render(<App link={link} />);
-    click(rendered.container.querySelector('[data-agv="AGV-1"]')!);
+    click(rendered.container.querySelector('[data-agv="AG0001"]')!);
     const card = () => rendered.container.querySelector<HTMLElement>('[data-agv-card]')!;
     return { link, card, ...rendered };
   }
@@ -765,7 +864,7 @@ describe('App', () => {
     click(buttonByText(card(), '緊急停止'));
     await flush();
 
-    expect(link.agvCommands).toEqual([{ id: 'AGV-1', command: { kind: 'emergencyStop' } }]);
+    expect(link.agvCommands).toEqual([{ id: 'AG0001', command: { kind: 'emergencyStop' } }]);
   });
 
   it('アラームクリアは、確かめてから送る', async () => {
@@ -776,7 +875,7 @@ describe('App', () => {
     click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'アラームクリアする'));
     await flush();
 
-    expect(link.agvCommands).toEqual([{ id: 'AGV-1', command: { kind: 'alarmClear' } }]);
+    expect(link.agvCommands).toEqual([{ id: 'AG0001', command: { kind: 'alarmClear' } }]);
   });
 
   it('受け付けられなかったときは、カードの中に理由を出す', async () => {
@@ -822,7 +921,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.agvCommands).toEqual([{ id: 'AGV-1', command: { kind: 'manualMove', destination: 'D1', arrival: null } }]); // ID の順で最初のパネル
+    expect(link.agvCommands).toEqual([{ id: 'AG0001', command: { kind: 'manualMove', destination: 'D1', arrival: null } }]); // ID の順で最初のパネル
   });
 
   it('マニュアルで行き先へ走っている途中は、サーバーから届いた様子で、ほかの指示を押せなくする', () => {

@@ -1,5 +1,3 @@
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.PathPlanning;
 using FlowHub.PathPlanning.Contracts;
@@ -7,6 +5,7 @@ using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -16,123 +15,21 @@ namespace FlowHub.Traffic.Tests;
 /// <remarks>
 /// 全台の計画が正しければ輪はできないので、計画の部品を「輪になる計画を返す」代わりに差し替える。
 /// 一本道 P1 →(0度) P2 →(0度) P3 で、P2 の南（90度）に待機パネル S がある。
-/// AGV-1 は P1 から P3 へ、AGV-2 は P3 から P1 へ向かい、それぞれ相手が予約している今いるパネルを待つ。
+/// AG0001 は P1 から P3 へ、AG0002 は P3 から P1 へ向かい、それぞれ相手が予約している今いるパネルを待つ。
 /// </remarks>
 public class WaitCycleWatchTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly DateTimeOffset Start = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(10);
 
     private static PanelId P(string id) => new(id);
 
-    /// <summary>時刻を手で進められ、タイマーも、進めた時刻に合わせて動く。</summary>
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private readonly List<ManualTimer> _timers = [];
-
-        public DateTimeOffset Now { get; private set; } = Start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state);
-            timer.Change(dueTime, period);
-            _timers.Add(timer);
-            return timer;
-        }
-
-        public void Advance(TimeSpan by)
-        {
-            Now += by;
-            foreach (var timer in _timers.ToArray())
-            {
-                timer.FireIfDue();
-            }
-        }
-
-        private sealed class ManualTimer(ManualTimeProvider clock, TimerCallback callback, object? state) : ITimer
-        {
-            private DateTimeOffset? _due;
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                _due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.Now + dueTime;
-                return true;
-            }
-
-            public void FireIfDue()
-            {
-                if (_due is { } due && clock.Now >= due)
-                {
-                    _due = null;
-                    callback(state);
-                }
-            }
-
-            public void Dispose() => _due = null;
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>
-    /// 輪になる計画を返す代わり。AGV-1 が P1、AGV-2 が P3 にいるあいだは、AGV-1 は P1→P2→P3、AGV-2 は P3→P2→P1 へ、
-    /// それぞれ1つの区間で進む計画にする。どちらかが動いたら（逃がしたあとなど）、本物の計画に任せる。
-    /// </summary>
-    private sealed class CrossingPlanner : IPathPlanner
-    {
-        private readonly PrioritizedPlanner _real = new(TimeProvider.System);
-
-        public int Calls { get; private set; }
-
-        public PlanningResult Plan(PlanningRequest request)
-        {
-            Calls++;
-            var crossing = request.Agents.Any(a => a.Id == Agv1.Value && a.Pose.NodeId == "P1")
-                && request.Agents.Any(a => a.Id == Agv2.Value && a.Pose.NodeId == "P3");
-            if (!crossing)
-            {
-                return _real.Plan(request);
-            }
-
-            var plans = request.Agents.Select(agent => agent.Goal is NoGoal
-                ? new AgentPlan(agent.Id, PlanStatus.Stays, [])
-                : new AgentPlan(agent.Id, PlanStatus.Planned, agent.Id == Agv1.Value
-                    ? [Move("P1", "P2"), Move("P2", "P3")]
-                    : [Move("P3", "P2"), Move("P2", "P1")]))
-                .ToArray();
-            return new PlanningResult(plans, new Dictionary<string, IReadOnlyList<string>>());
-        }
-
-        private static TimedAction Move(string from, string to) =>
-            new(new MoveAction(AgentDirection.Forward, from, to, 800), TimeSpan.Zero, TimeSpan.Zero);
-    }
-
     private static IMapEditor Line()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        return TrafficFactory.MapOf(
             [
                 new Panel(P("P1"), PanelType.Normal, false),
                 new Panel(P("P2"), PanelType.Normal, false),
@@ -143,34 +40,25 @@ public class WaitCycleWatchTests
                 new Connection(P("P1"), P("P2"), 800, new Heading(0), OneWay: false),
                 new Connection(P("P2"), P("P3"), 800, new Heading(0), OneWay: false),
                 new Connection(P("P2"), P("S"), 800, new Heading(90), OneWay: false),
-            ]).Snapshot!);
-        return store;
+            ]);
     }
 
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose)
+    /// <summary>AG0001（搬送中、必要時刻あり）と AG0002（搬送なし）が、互いに相手の今いるパネルを待っている。</summary>
+    private static async Task<(TrafficService Service, FakeTimeProvider Clock, RecordingPublisher Events, CrossingPlanner Planner)> CrossingAsync()
     {
-        service.RegisterAgv(agv, Motion);
-        await service.ResetPositionAsync(agv, pose, None);
-        await service.HandleCommandRequestAsync(agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(agv, 1, None);
-    }
-
-    /// <summary>AGV-1（搬送中、必要時刻あり）と AGV-2（搬送なし）が、互いに相手の今いるパネルを待っている。</summary>
-    private static async Task<(TrafficService Service, ManualTimeProvider Clock, RecordingPublisher Events, CrossingPlanner Planner)> CrossingAsync()
-    {
-        var clock = new ManualTimeProvider();
+        var clock = new FakeTimeProvider(Start);
         var events = new RecordingPublisher();
-        var planner = new CrossingPlanner();
+        var planner = new CrossingPlanner(Agv1, Agv2);
         var service = TrafficFactory.Create(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: planner);
-        await ReadyAsync(service, Agv1, new Pose("P1", 0));
-        await ReadyAsync(service, Agv2, new Pose("P3", 180));
+        await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("P3", 180));
         await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
         await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None);
-        events.Published.Clear();
+        events.Clear();
         return (service, clock, events, planner);
     }
 
-    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvId agv, long lastReceived) =>
+    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvSerialNumber agv, long lastReceived) =>
         (await service.HandleCommandRequestAsync(agv, lastReceived, None)).OfType<MotionCommand>().SingleOrDefault();
 
     [Fact]
@@ -210,7 +98,7 @@ public class WaitCycleWatchTests
         clock.Advance(Delay);
         clock.Advance(Delay);
 
-        // AGV-2 は P3 から P2 へ前進し、南へ回って S へ前進する
+        // AG0002 は P3 から P2 へ前進し、南へ回って S へ前進する
         long last = 1;
         while (service.GetAgv(Agv2).Position != AgvPosition.At(new PanelId("S"), new Heading(90)))
         {
@@ -234,14 +122,14 @@ public class WaitCycleWatchTests
         }
 
         Assert.Equal(P("P1"), service.DestinationOf(Agv2));
-        Assert.NotNull(await MotionOf(service, Agv1, 1)); // 輪が解けて、AGV-1 も進める
+        Assert.NotNull(await MotionOf(service, Agv1, 1)); // 輪が解けて、AG0001 も進める
     }
 
     [Fact]
     public async Task 運転状態が停止のあいだは逃がさずスタートのあとに試し直す()
     {
         var (service, clock, events, _) = await CrossingAsync();
-        service.SetEvacuationEnabled(false); // 運転状態を停止にした（システムの判断で動かさない）
+        await service.SetEvacuationEnabledAsync(false, None); // 運転状態を停止にした（システムの判断で動かさない）
 
         clock.Advance(Delay);
         clock.Advance(Delay);
@@ -249,10 +137,46 @@ public class WaitCycleWatchTests
         Assert.Empty(events.Published.OfType<AgvEscaped>());
         Assert.Empty(events.Published.OfType<EscapeImpossible>());
 
-        service.SetEvacuationEnabled(true); // スタート
+        await service.SetEvacuationEnabledAsync(true, None); // スタート
         clock.Advance(Delay);
 
         Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvEscaped>()).Agv);
+    }
+
+    /// <summary>作ったタイマーの呼び出し口を覚える時計（捨てる前に動き始めていた古いタイマーを、あとから呼んで再現する）。</summary>
+    private sealed class RememberingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public List<Action> Callbacks { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Callbacks.Add(() => callback(state));
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    [Fact]
+    public async Task 捨てる前に動き始めていた古い見張りのタイマーが来ても何もしない()
+    {
+        var clock = new RememberingClock(Start);
+        var events = new RecordingPublisher();
+        var planner = new CrossingPlanner(Agv1, Agv2);
+        using var service = TrafficFactory.Create(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: planner);
+        await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("P3", 180));
+        await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None);
+        var firstWatch = clock.Callbacks[^1]; // 輪を見つけて、見張りのタイマーをかけた
+        clock.Advance(Delay); // 知らせて立て直し、次の見張りのタイマーをかけ直した
+        await service.WhenTimersIdleAsync();
+        var callsAfter = planner.Calls;
+
+        firstWatch(); // 捨てた最初のタイマーが、捨てる前に動き始めていた
+        await service.WhenTimersIdleAsync();
+
+        Assert.Single(events.Published.OfType<WaitCycleDetected>());
+        Assert.Empty(events.Published.OfType<AgvEscaped>()); // 2段目（逃がす）へ進まない
+        Assert.Equal(callsAfter, planner.Calls);
     }
 
     [Fact]
@@ -260,7 +184,7 @@ public class WaitCycleWatchTests
     {
         var (service, clock, events, _) = await CrossingAsync();
 
-        await service.StopAgvAsync(Agv2, "cancel", None); // AGV-2 の行き先をなくす（待たなくなる）
+        await service.StopAgvAsync(Agv2, "cancel", None); // AG0002 の行き先をなくす（待たなくなる）
         clock.Advance(Delay);
 
         Assert.Empty(events.Published.OfType<WaitCycleDetected>());
@@ -270,7 +194,7 @@ public class WaitCycleWatchTests
     public async Task どのAGVも逃がせなければ最初の1回だけ知らせて試し直す()
     {
         var (service, clock, events, _) = await CrossingAsync();
-        await ReadyAsync(service, new AgvId("AGV-3"), new Pose("S", 90)); // 待機パネルがふさがっている
+        await service.ReadyAgvAsync(new AgvSerialNumber("AG0003"), new Pose("S", 90)); // 待機パネルがふさがっている
 
         clock.Advance(Delay);
         clock.Advance(Delay);
@@ -278,5 +202,129 @@ public class WaitCycleWatchTests
 
         Assert.Equal([Agv1, Agv2], Assert.Single(events.Published.OfType<EscapeImpossible>()).Agvs);
         Assert.Empty(events.Published.OfType<AgvEscaped>());
+    }
+
+    /// <summary>交差点 M の北に受け渡しパネル D1、南に受け渡しパネル ST、東に待機パネル S。</summary>
+    private static IMapEditor Cross()
+    {
+        return TrafficFactory.MapOf(
+            [
+                new Panel(P("M"), PanelType.Normal, false),
+                new Panel(P("D1"), PanelType.Transfer, false),
+                new Panel(P("ST"), PanelType.Transfer, false),
+                new Panel(P("S"), PanelType.Standby, false),
+            ],
+            [
+                new Connection(P("M"), P("D1"), 800, new Heading(0), OneWay: false),
+                new Connection(P("M"), P("ST"), 800, new Heading(180), OneWay: false),
+                new Connection(P("M"), P("S"), 800, new Heading(90), OneWay: false),
+            ]);
+    }
+
+    [Fact]
+    public async Task 互いに相手のいる行き止まりを行き先にした2台は寄り道で解き待ちの輪にしない()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
+
+        await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None);
+        await service.MapPublishedAsync(None); // 立て直しても、同じ寄り道は知らせ直さない
+        clock.Advance(Delay);
+        clock.Advance(Delay);
+
+        var detoured = Assert.Single(events.Published.OfType<AgvDetoured>());
+        Assert.Equal((Agv2, P("S")), (detoured.Agv, detoured.Standby)); // 必要時刻が遅いほう
+        Assert.Contains("必要時刻", detoured.Reason, StringComparison.Ordinal);
+        Assert.Equal([P("ST"), P("M"), P("S"), P("M"), P("D1")], service.GetAgv(Agv2).RoutePanels); // 経路が待機パネルを通る（同じ区間を2回並べない）
+        Assert.IsType<NotWaiting>(service.GetAgv(Agv2).Waiting);
+        Assert.Empty(events.Published.OfType<WaitCycleDetected>());
+        Assert.Empty(events.Published.OfType<AgvEscaped>());
+    }
+
+    [Fact]
+    public async Task 互いに相手のいる行き止まりを行き先にして計画が立たない2台も待ちの輪として逃がす()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new NoDetourPlanner());
+        await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
+
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None));
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None));
+        clock.Advance(Delay);
+        Assert.Equal([Agv1, Agv2], Assert.Single(events.Published.OfType<WaitCycleDetected>()).Agvs);
+        clock.Advance(Delay);
+
+        var escaped = Assert.Single(events.Published.OfType<AgvEscaped>());
+        Assert.Equal((Agv2, P("S")), (escaped.Agv, escaped.Standby)); // 必要時刻が遅いほう
+        Assert.Contains("必要時刻", escaped.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 逃がしている途中で取りやめたAGVは逃がす先を忘れ次に動かす頼みで区間を渡す()
+    {
+        var (service, clock, _, _) = await CrossingAsync();
+        clock.Advance(Delay);
+        clock.Advance(Delay); // AG0002 を S へ逃がす
+        var escape = await MotionOf(service, Agv2, 1); // P3 から P2 へ前進し、南へ回る
+        Assert.NotNull(escape);
+        await service.HandleMoveCompletedAsync(Agv2, escape.Number, MoveDirection.Forward, P("P2"), None);
+        await service.HandleRotationCompletedAsync(Agv2, escape.Number, 90, None);
+        await service.SetHasTransportAsync(Agv2, true, None); // 取りやめたあとに、待機パネルへどかされないようにする
+
+        await service.StopAgvAsync(Agv2, "cancel", None); // 逃がす先（S）への残りの区間を取り下げる
+
+        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv2, P("S"), MoveDeadline.None, "charge-2b", None));
+        Assert.NotNull(await MotionOf(service, Agv2, escape.Number)); // 障害物のままにせず、実際に区間を渡す
+    }
+
+    [Fact]
+    public async Task 逃がしている途中で位置リセットしたAGVは逃がす先を忘れ次に動かす頼みで区間を渡す()
+    {
+        var (service, clock, _, _) = await CrossingAsync();
+        clock.Advance(Delay);
+        clock.Advance(Delay); // AG0002 を S へ逃がす（区間はまだ取りに来ていない）
+
+        Assert.True(await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("P2"), new Heading(90)), None));
+        var reset = (await service.HandleCommandRequestAsync(Agv2, 1, None)).OfType<PositionResetCommand>().Single();
+        await service.HandlePositionResetCompletedAsync(Agv2, reset.Number, None);
+
+        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv2, P("S"), MoveDeadline.None, "charge-2b", None));
+        Assert.NotNull(await MotionOf(service, Agv2, reset.Number)); // 障害物のままにせず、実際に区間を渡す
+    }
+
+    [Fact]
+    public async Task 後始末の中の立て直しで寄り道させたらその回のうちに知らせる()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
+        await service.EmergencyStopAsync(Agv1, None); // 番号 2
+        clock.Advance(new TrafficPlanningOptions().EmergencyStopReplanDelay); // 長引いたので、AG0001 は障害物
+        await service.WhenTimersIdleAsync();
+        await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None));
+        await service.ClearAlarmAsync(Agv1, None); // 番号 3
+        await service.HandleCommandRequestAsync(Agv1, 1, None);
+        events.Clear();
+
+        await service.HandleAlarmClearedAsync(Agv1, 3, None); // 再開したので、後始末で計画を立て直し、寄り道で解く
+
+        Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvDetoured>()).Agv);
     }
 }

@@ -1,4 +1,5 @@
 using FlowHub.Map.Contracts;
+using FlowHub.PathPlanning.Contracts;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
@@ -9,12 +10,12 @@ namespace FlowHub.Traffic.Tests;
 public class AgvOperationTests
 {
     private const long NoneReceived = -1;
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
 
     /// <summary>位置リセット待ち（まだコマンドを受け取っていない）の AGV。</summary>
-    private static AgvOperation Resetting(AgvId id, PanelReservations? reservations = null)
+    private static AgvOperation Resetting(AgvSerialNumber id, PanelReservations? reservations = null)
     {
         var travel = new AgvTravel(id, reservations ?? new PanelReservations());
         travel.ResetPosition(new Pose("T", 0));
@@ -22,7 +23,7 @@ public class AgvOperationTests
     }
 
     /// <summary>位置リセットを終えて、待機中の AGV。</summary>
-    private static AgvOperation Idle(AgvId id, ControlStatus control = ControlStatus.Auto)
+    private static AgvOperation Idle(AgvSerialNumber id, ControlStatus control = ControlStatus.Auto)
     {
         var agv = Resetting(id);
         agv.Travel.OnCommandRequest(NoneReceived);
@@ -122,6 +123,16 @@ public class AgvOperationTests
     }
 
     [Fact]
+    public void 搬送のあるAGVは行き先がなく待機中でもどかさない()
+    {
+        // 搬送元や搬送先に着いてから、キャリアを下げるまでの間など（docs/domain/traffic.md「搬送も移動もない AGV」）
+        var agv = Idle(Agv1);
+        agv.HasTransport = true;
+
+        Assert.False(agv.CanBeMovedAside(onChargingPin: false));
+    }
+
+    [Fact]
     public void ほかのコンテキストに見せる状態は走行の状態から決まる()
     {
         Assert.Equal(AgvState.ResettingPosition, Resetting(Agv1).State);
@@ -140,6 +151,7 @@ public class AgvOperationTests
         Assert.Equal(IgnoredReportReason.Stale, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredStale));
         Assert.Equal(IgnoredReportReason.Unexpected, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredUnexpected));
         Assert.Equal(IgnoredReportReason.InError, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredInError));
+        Assert.Equal(IgnoredReportReason.Detached, ReportJudgement.IgnoredReasonOf(NotificationOutcome.IgnoredDetached));
     }
 
     [Fact]
@@ -148,5 +160,56 @@ public class AgvOperationTests
         var reservations = new PanelReservations();
 
         Assert.Empty(WaitGraphs.Of([Idle(Agv1), Idle(Agv2)], reservations, gate: null));
+    }
+
+    [Fact]
+    public void 塞がれていて計画が立たないAGVは塞いでいるAGVを待っている()
+    {
+        // 行き止まりの2台が、互いに相手のいるパネルを行き先にしている（docs/domain/traffic.md「保険：デッドロックを検出して解消する」）
+        var agv1 = Idle(Agv1);
+        agv1.Destination = new PanelId("S");
+        agv1.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+        var agv2 = Idle(Agv2);
+        agv2.Destination = new PanelId("W");
+        agv2.SetPlanResult(PlanStatus.Blocked, [Agv1]);
+
+        var graph = WaitGraphs.Of([agv1, agv2], new PanelReservations(), gate: null);
+
+        Assert.Equal([Agv2], graph[Agv1]);
+        Assert.Equal([Agv1], graph[Agv2]);
+        Assert.Equal([Agv1, Agv2], WaitCycles.Find(graph));
+    }
+
+    [Fact]
+    public void 塞いでいる相手は塞がれていて行けないときだけ持つ()
+    {
+        var agv = Idle(Agv1);
+        agv.Destination = new PanelId("S");
+        agv.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+
+        agv.SetPlanResult(PlanStatus.Planned, [Agv2]);
+        Assert.Empty(agv.BlockedBy);
+
+        agv.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+        agv.DropDestination();
+        Assert.Null(agv.PlanStatus);
+        Assert.Empty(agv.BlockedBy);
+    }
+
+    [Fact]
+    public void 寄り道は新しく始まったときだけ知らせ行き先を捨てたら忘れる()
+    {
+        var agv = Idle(Agv1);
+        agv.Destination = new PanelId("S");
+        var viaW = new DetourVia("W", "わけ");
+
+        Assert.True(agv.ChangeDetour(viaW));
+        Assert.False(agv.ChangeDetour(new DetourVia("W", "立て直しても同じ"))); // 同じ待機パネルへの寄り道が続いている
+        Assert.True(agv.ChangeDetour(new DetourVia("E", "別の待機パネル")));
+        Assert.False(agv.ChangeDetour(new NoDetour()));
+
+        agv.ChangeDetour(viaW);
+        agv.DropDestination();
+        Assert.True(agv.ChangeDetour(viaW)); // 忘れているので、また新しい寄り道
     }
 }

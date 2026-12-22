@@ -46,8 +46,11 @@ internal static class ManualStepBuilder
                     ? new TravelSection([new BackwardCommand(behind.DistanceMm, behind.To, IsSpecialMove(map, here, behind.To))], [here, behind.To], new Pose(behind.To.Value, start.Heading))
                     : null;
 
+            case ManualRotate or ManualFreeRotate or ManualForward or ManualBackward:
+                return null; // 今の向きやパネルでは、送れない動作
+
             default:
-                return null;
+                throw new ArgumentException($"想定していないマニュアルの動作です：{step.GetType().Name}", nameof(step));
         }
     }
 

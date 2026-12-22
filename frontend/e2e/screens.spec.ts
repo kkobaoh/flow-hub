@@ -6,6 +6,7 @@ const screens: readonly (readonly [string, string])[] = [
   ['devices', '装置とストッカー'],
   ['station', 'ステーションの在庫'],
   ['consumables', '消耗品の検索と手入力'],
+  ['works', 'ワーク'],
   ['mapEdit', 'マップの編集'],
   ['agvs', 'AGV と AGV の種類の登録'],
   ['consumableConfig', '消耗品の構成'],
@@ -37,11 +38,11 @@ test('搬送の一覧：サーバーの搬送の一覧を、段階ごとのタ�
 
 test('URL で指定した装置を、読み込み直しても出す', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/#/devices/DEV-2');
+  await page.goto('/#/devices/BB0001');
 
-  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('DEV-2');
+  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('BB0001');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('DEV-2');
+  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('BB0001');
   expect(errors).toEqual([]);
 });
 
@@ -73,10 +74,10 @@ test('マップの編集：パネルを置いて保存しないまま移ろう�
 
 test('装置とストッカー：サーバーの装置の中を出し、ストッカーの設定をサーバーへ保存する', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/#/devices/DEV-2');
+  await page.goto('/#/devices/BB0001');
 
   const inside = page.locator('[aria-labelledby="inside-title"]');
-  await expect(inside).toContainText('スロット10'); // 初期データの DEV-2 は、スロットが 10
+  await expect(inside).toContainText('スロット10'); // 初期データの BB0001 は、スロットが 10
   const setting = page.locator('[aria-labelledby="setting-title"]');
   await expect(setting.getByRole('row', { name: /DR-5/ })).toBeVisible();
 
@@ -121,7 +122,7 @@ test('消耗品の検索：在庫を手入力で登録して開き、消す', as
   await dialog.getByRole('textbox', { name: 'ID' }).fill('E2E-1');
   await dialog.getByRole('combobox', { name: '品種' }).selectOption('DR-5');
   await dialog.getByRole('radio', { name: '中古品' }).check();
-  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST-1' });
+  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST0001' });
   await dialog.getByRole('button', { name: '記録を保存する' }).click();
 
   // 保存の応答のあとに、記録の様子が SignalR で届く。届くまで探し直す
@@ -200,10 +201,10 @@ test('消耗品の構成：加工の種類と品種を加え、入庫の予定�
   await page.getByRole('button', { name: '品種を加える' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-V1');
-  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: 'ピーラー' });
+  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: 'グラインダーホイール' });
   await dialog.getByRole('button', { name: '品種を保存する' }).click();
   const variety = page.getByRole('row', { name: /E2E-V1/ });
-  await expect(variety).toContainText('ピーラー');
+  await expect(variety).toContainText('グラインダーホイール');
 
   await variety.getByRole('button', { name: 'ID の対応' }).click();
   dialog = page.getByRole('dialog');
@@ -224,7 +225,7 @@ test('消耗品の構成：加工の種類と品種を加え、入庫の予定�
   expect(errors).toEqual([]);
 });
 
-test('消耗品の構成：プレートの種類を加え、砥石を決めてから、砥石の品種を加えて消す', async ({ page }) => {
+test('消耗品の構成：プレートの種類を加え、プリカットボードを決めてから、プリカットボードの品種を加えて消す', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/consumableConfig');
 
@@ -237,30 +238,30 @@ test('消耗品の構成：プレートの種類を加え、砥石を決めて�
   await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('なし');
 
   await page.getByRole('tab', { name: '消耗品の種類' }).click();
-  // カッターは初期データで決めてあるので、まだ決めていない砥石を使う
-  const grindstone = page.getByRole('row', { name: /砥石/ });
-  await expect(grindstone).toContainText('まだ決めていない');
-  await grindstone.getByRole('button', { name: '決める' }).click();
+  // ダイシングブレードは初期データで決めてあるので、まだ決めていないプリカットボードを使う
+  const precutBoard = page.getByRole('row', { name: /プリカットボード/ });
+  await expect(precutBoard).toContainText('まだ決めていない');
+  await precutBoard.getByRole('button', { name: '決める' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '加工の種類' }).selectOption('drill');
   await dialog.getByRole('combobox', { name: 'プレートの種類' }).selectOption('e2e-plate');
   await dialog.getByRole('button', { name: '消耗品の種類の設定を保存する' }).click();
-  await expect(grindstone).toContainText('e2e-plate');
+  await expect(precutBoard).toContainText('e2e-plate');
 
   await page.getByRole('tab', { name: '品種' }).click();
   await page.getByRole('button', { name: '品種を加える' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-GRIND');
-  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: '砥石' });
+  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: 'プリカットボード' });
   await dialog.getByRole('button', { name: '品種を保存する' }).click();
   const variety = page.getByRole('row', { name: /E2E-GRIND/ });
-  await expect(variety).toContainText('砥石');
+  await expect(variety).toContainText('プリカットボード');
   await variety.getByRole('button', { name: '消す' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '品種を消す' }).click();
   await expect(page.getByRole('row', { name: /E2E-GRIND/ })).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'プレートの種類' }).click();
-  await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('砥石');
+  await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('プリカットボード');
   await expect(page.getByRole('row', { name: /e2e-plate/ }).getByRole('button', { name: '消す' })).toBeDisabled();
   expect(errors).toEqual([]);
 });
@@ -269,8 +270,8 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
   const errors = collectErrors(page);
   await page.goto('/#/consumableConfig');
 
-  await page.getByRole('tab', { name: '装置' }).click();
-  const device = page.getByRole('row', { name: /DEV-2/ });
+  await page.getByRole('tab', { name: '装置', exact: true }).click();
+  const device = page.getByRole('row', { name: /BB0001/ });
   await expect(device).toContainText('ストッカー1：スロット 10'); // 初期データの装置
   await device.getByRole('button', { name: '変える' }).click();
   let dialog = page.getByRole('dialog');
@@ -286,7 +287,7 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
   await expect(device).not.toContainText('ストッカー2');
 
   await page.getByRole('tab', { name: 'ステーション' }).click();
-  await expect(page.getByRole('row', { name: /ST-1/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /ST0001/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ステーションを加える' })).toBeEnabled();
   expect(errors).toEqual([]);
 });

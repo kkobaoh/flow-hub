@@ -1,0 +1,19 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    internal の型を見せる相手のうち、名前から決まるもの：
+    - 自分のテスト（FlowHub.<名前>.Tests）
+    - Contracts なら、その本体（FlowHub.<名前>）にも
+    ほかに見せる相手（統合テストなど）は、csproj に書く。
+  -->
+  <PropertyGroup>
+    <ContextAssemblyName>$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '\.Contracts$', ''))</ContextAssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(ContextAssemblyName).Tests" />
+    <InternalsVisibleTo Include="$(ContextAssemblyName)" Condition="'$(ContextAssemblyName)' != '$(MSBuildProjectName)'" />
+  </ItemGroup>
+
+</Project>

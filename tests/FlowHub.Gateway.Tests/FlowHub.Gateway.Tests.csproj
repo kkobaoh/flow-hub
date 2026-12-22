@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <UseSharedEventPublishers>true</UseSharedEventPublishers>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
@@ -13,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Gateway\FlowHub.Gateway.csproj" />
+    <!-- AGV のシミュレーターの通信の形（AgvWire）を、Gateway の JSON と突き合わせる（AgvWireContractTests） -->
+    <ProjectReference Include="..\..\tools\FlowHub.AgvSimulator\FlowHub.AgvSimulator.csproj" />
   </ItemGroup>
 
 </Project>

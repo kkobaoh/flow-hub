@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -30,7 +31,7 @@ internal sealed record ConsumableItem(
 }
 
 /// <summary>
-/// 消耗品の台帳（docs/domain.md「消耗品」「ステーション」「配車」）。消耗品の記録と、それに付く予約（届ける、回収する）、廃棄リクエスト、
+/// 消耗品の台帳（docs/domain/consumables.md「消耗品」「ステーション」「配車」）。消耗品の記録と、それに付く予約（届ける、回収する）、廃棄リクエスト、
 /// 出庫の頼み、指名、入庫した順、出したステーションを、1つにまとめて持つ。
 /// </summary>
 /// <remarks>
@@ -45,22 +46,22 @@ internal sealed class ConsumableLedger
     private long _nextArrival = 1;
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。</summary>
-    private readonly Dictionary<ConsumableId, StationId> _origins = [];
+    private readonly Dictionary<ConsumableId, StationSerialNumber> _origins = [];
 
     /// <summary>届ける予約（消耗品 → 届け先の装置）。装置で降ろしたら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _deliveries = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _deliveries = [];
 
     /// <summary>回収の予約。装置から積み込んだら外す。</summary>
     private readonly HashSet<ConsumableId> _recoveries = [];
 
     /// <summary>廃棄リクエストを受けた消耗品と装置。装置から積み込んだら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _discards = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _discards = [];
 
     /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
     private readonly HashSet<ConsumableId> _shipping = [];
 
     /// <summary>指名（消耗品 → 届け先の装置）。条件に合わなくなったものは、参照する前に外す（<see cref="ForgetInvalidDesignations"/>）。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _designations = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _designations = [];
 
     /// <summary>搬送を頼めずに待っていることを知らせた消耗品とわけ（待たなくなるまで、もう知らせない）。</summary>
     private readonly HashSet<(ConsumableId Id, TransportWaitReason Reason)> _waitNoticed = [];
@@ -228,13 +229,13 @@ internal sealed class ConsumableLedger
     public DateTimeOffset ArrivedAt(ConsumableId id) => _arrivals[id].At;
 
     /// <summary>消耗品を出したステーション。ステーションにあるあいだや、記録にないもの、覚えていないものは null。</summary>
-    public StationId? OriginOf(ConsumableId id) =>
+    public StationSerialNumber? OriginOf(ConsumableId id) =>
         _items.TryGetValue(id, out var item) && item.Location is not AtStation && _origins.TryGetValue(id, out var station) ? station : null;
 
     // ---- 予約、廃棄リクエスト、出庫の頼み ----
 
     /// <summary>装置へ届けるものとして予約する。</summary>
-    public void ReserveForDelivery(ConsumableId id, DeviceId device)
+    public void ReserveForDelivery(ConsumableId id, DeviceSerialNumber device)
     {
         _deliveries[id] = device;
         ClearWaiting(id);
@@ -247,7 +248,7 @@ internal sealed class ConsumableLedger
         ClearWaiting(id);
     }
 
-    public void RequestDiscard(ConsumableId id, DeviceId device)
+    public void RequestDiscard(ConsumableId id, DeviceSerialNumber device)
     {
         _discards[id] = device;
         _changed.Add(id);
@@ -264,6 +265,37 @@ internal sealed class ConsumableLedger
     {
         _deliveries.Remove(id);
         _recoveries.Remove(id);
+    }
+
+    /// <summary>
+    /// その消耗品の届ける・回収する予約を外したまま <paramref name="evaluate"/> を計算し、予約を元のとおりに戻す
+    /// （計算が例外で終わっても戻す。待っていることを知らせた覚えは変えない）。
+    /// </summary>
+    public T WithoutPlanned<T>(IReadOnlyCollection<ConsumableId> ids, Func<T> evaluate)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(evaluate);
+        var deliveries = ids.Where(_deliveries.ContainsKey).Select(id => (Id: id, Device: _deliveries[id])).ToArray();
+        var recoveries = ids.Where(_recoveries.Contains).ToArray();
+        foreach (var id in ids)
+        {
+            _deliveries.Remove(id);
+            _recoveries.Remove(id);
+        }
+
+        try
+        {
+            return evaluate();
+        }
+        finally
+        {
+            foreach (var (id, device) in deliveries)
+            {
+                _deliveries[id] = device;
+            }
+
+            _recoveries.UnionWith(recoveries);
+        }
     }
 
     /// <summary>届ける・回収する予約と、廃棄リクエスト、出庫の頼みを外す（所在が記録と変わったときなど）。</summary>
@@ -302,12 +334,12 @@ internal sealed class ConsumableLedger
 
     public bool IsReservedForDelivery(ConsumableId id) => _deliveries.ContainsKey(id);
 
-    public bool TryGetDeliveryTarget(ConsumableId id, [NotNullWhen(true)] out DeviceId? device) => _deliveries.TryGetValue(id, out device);
+    public bool TryGetDeliveryTarget(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device) => _deliveries.TryGetValue(id, out device);
 
     /// <summary>その装置へ届ける予約をした消耗品。</summary>
-    public IReadOnlyList<ConsumableItem> ReservedFor(DeviceId device) => [.. _deliveries.Where(pair => pair.Value == device).Select(pair => _items[pair.Key])];
+    public IReadOnlyList<ConsumableItem> ReservedFor(DeviceSerialNumber device) => [.. _deliveries.Where(pair => pair.Value == device).Select(pair => _items[pair.Key])];
 
-    public bool HasDeliveryTo(DeviceId device) => _deliveries.ContainsValue(device);
+    public bool HasDeliveryTo(DeviceSerialNumber device) => _deliveries.ContainsValue(device);
 
     public bool HasDeliveries => _deliveries.Count > 0;
 
@@ -335,7 +367,7 @@ internal sealed class ConsumableLedger
     /// 届ける消耗品を指名する。届けられるもので、届ける予約も指名もないものに限る（登録されていないものも、指名できない）。
     /// </summary>
     /// <returns>指名したか。</returns>
-    public bool Designate(ConsumableId id, DeviceId device)
+    public bool Designate(ConsumableId id, DeviceSerialNumber device)
     {
         ForgetInvalidDesignations();
         if (!_items.TryGetValue(id, out var item) || !IsFreeStock(item))
@@ -350,7 +382,7 @@ internal sealed class ConsumableLedger
 
     /// <summary>指名を取り消す。</summary>
     /// <returns>指名していたか（していたら、その装置）。</returns>
-    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device)
+    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device)
     {
         var canceled = _designations.Remove(id, out device);
         if (canceled)
@@ -371,15 +403,15 @@ internal sealed class ConsumableLedger
 
     public bool IsDesignated(ConsumableId id) => _designations.ContainsKey(id);
 
-    public bool TryGetDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device) => _designations.TryGetValue(id, out device);
+    public bool TryGetDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device) => _designations.TryGetValue(id, out device);
 
-    public bool HasDesignationTo(DeviceId device) => _designations.ContainsValue(device);
+    public bool HasDesignationTo(DeviceSerialNumber device) => _designations.ContainsValue(device);
 
     /// <summary>その装置へ届けるように指名した消耗品。</summary>
-    public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceId device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
+    public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceSerialNumber device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
 
     /// <summary>その装置へ届けるように指名した、その品種の消耗品のうち、届ける予約をしていないもの（入庫した順）。</summary>
-    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceId device, VarietyId variety) =>
+    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceSerialNumber device, VarietyId variety) =>
         [.. _designations
             .Where(pair => pair.Value == device && _items[pair.Key].Variety == variety && !_deliveries.ContainsKey(pair.Key))
             .Select(pair => pair.Key)
@@ -393,5 +425,34 @@ internal sealed class ConsumableLedger
             _designations.Remove(id);
             _changed.Add(id);
         }
+    }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var items = new Dictionary<ConsumableId, ConsumableItem>(_items, _items.Comparer);
+        var arrivals = new Dictionary<ConsumableId, (long Order, DateTimeOffset At)>(_arrivals, _arrivals.Comparer);
+        var origins = new Dictionary<ConsumableId, StationSerialNumber>(_origins, _origins.Comparer);
+        var deliveries = new Dictionary<ConsumableId, DeviceSerialNumber>(_deliveries, _deliveries.Comparer);
+        var recoveries = new HashSet<ConsumableId>(_recoveries, _recoveries.Comparer);
+        var discards = new Dictionary<ConsumableId, DeviceSerialNumber>(_discards, _discards.Comparer);
+        var shipping = new HashSet<ConsumableId>(_shipping, _shipping.Comparer);
+        var designations = new Dictionary<ConsumableId, DeviceSerialNumber>(_designations, _designations.Comparer);
+        var waitNoticed = new HashSet<(ConsumableId Id, TransportWaitReason Reason)>(_waitNoticed, _waitNoticed.Comparer);
+        var changed = new HashSet<ConsumableId>(_changed, _changed.Comparer);
+        var nextArrival = _nextArrival;
+        return () =>
+        {
+            StateCopies.Refill(_items, items);
+            StateCopies.Refill(_arrivals, arrivals);
+            StateCopies.Refill(_origins, origins);
+            StateCopies.Refill(_deliveries, deliveries);
+            StateCopies.Refill(_recoveries, recoveries);
+            StateCopies.Refill(_discards, discards);
+            StateCopies.Refill(_shipping, shipping);
+            StateCopies.Refill(_designations, designations);
+            StateCopies.Refill(_waitNoticed, waitNoticed);
+            StateCopies.Refill(_changed, changed);
+            _nextArrival = nextArrival;
+        };
     }
 }

@@ -65,8 +65,8 @@ test('マップ：AGV を押すと、カードを画面の下から出す', asyn
   const errors = collectErrors(page);
   await page.goto('/');
 
-  await page.locator('[data-agv="AGV-1"]').tap();
-  await expect(page.locator('[data-agv-card]')).toContainText('AGV-1');
+  await page.locator('[data-agv="AG0001"]').tap();
+  await expect(page.locator('[data-agv-card]')).toContainText('AG0001');
   await expectBottomSheet(page, '[data-agv-card]');
   expect(errors).toEqual([]);
 });
@@ -75,7 +75,7 @@ test('マップ：メニューから、ほかの画面へ移れる', async ({ pa
   const errors = collectErrors(page);
   await page.goto('/');
 
-  await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+  await expect(page.locator('[data-agv="AG0001"]')).toBeVisible();
   await page.getByRole('button', { name: 'メニュー' }).tap();
   await page.locator('[data-screen="station"]').tap();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('ステーションの在庫');

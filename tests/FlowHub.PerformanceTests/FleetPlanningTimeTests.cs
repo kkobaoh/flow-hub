@@ -4,7 +4,7 @@ using FlowHub.PathPlanning.Contracts;
 
 namespace FlowHub.PerformanceTests;
 
-/// <summary>全台の経路の計画を立て直す時間（docs/domain.md「応答時間」：1秒以内。plan.md PF-1）。</summary>
+/// <summary>全台の経路の計画を立て直す時間（docs/domain/system.md「応答時間」：1秒以内。plan.md PF-1）。</summary>
 public class FleetPlanningTimeTests(ITestOutputHelper output)
 {
     private const int Size = 20;

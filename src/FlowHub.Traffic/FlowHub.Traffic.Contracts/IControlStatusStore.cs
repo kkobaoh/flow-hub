@@ -6,8 +6,8 @@ namespace FlowHub.Traffic.Contracts;
 public interface IControlStatusStore
 {
     /// <summary>保存しているコントロールステータス。</summary>
-    ControlStatus StatusOf(AgvId id);
+    ControlStatus StatusOf(AgvSerialNumber id);
 
     /// <summary>コントロールステータスを保存する。</summary>
-    void Save(AgvId id, ControlStatus status);
+    void Save(AgvSerialNumber id, ControlStatus status);
 }

@@ -1,7 +1,7 @@
 namespace FlowHub.Dispatching.Contracts;
 
 /// <summary>
-/// 搬送の優先度（docs/domain.md「搬送の優先度」）。生産を止めないための順位。
+/// 搬送の優先度（docs/domain/dispatching.md「搬送の優先度」）。生産を止めないための順位。
 /// 待ち行列は、優先度 → 必要時刻 → 頼まれた順に並べる。優先度は、必要時刻より先に比べる。
 /// </summary>
 /// <remarks>

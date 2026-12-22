@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using FlowHub.Dispatching.Contracts;
@@ -5,8 +7,11 @@ using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Dispatching.Infrastructure;
 
 /// <summary>AGV の種類（配車が使う、充電の設定値）。登録するときに省略された値は、そのときの既定値で埋めて保存する。</summary>
+[Table("agv_types")]
 internal sealed class DispatchingAgvTypeRow
 {
+    [Key]
+    [MaxLength(100)]
     public string Id { get; set; } = string.Empty;
 
     public int GoChargeBelowPercent { get; set; }
@@ -15,25 +20,46 @@ internal sealed class DispatchingAgvTypeRow
 }
 
 /// <summary>AGV（配車が使う、キャリアの種類）。キャリアは AGV に固定。</summary>
+[Table("agvs")]
 internal sealed class DispatchingAgvRow
 {
+    [Key]
+    [MaxLength(100)]
     public string Id { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string TypeId { get; set; } = string.Empty;
 
+    [MaxLength(100)]
     public string CarrierType { get; set; } = string.Empty;
 }
 
 /// <summary>システム全体の充電の既定値（1行だけ）。</summary>
+[Table("charging_defaults")]
 internal sealed class ChargingDefaultsRow
 {
     public const int SingleId = 1;
 
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; } = SingleId;
 
     public int GoChargeBelowPercent { get; set; }
 
     public int ResumeAtPercent { get; set; }
+}
+
+/// <summary>次に付ける搬送の番号（1行だけ）。再起動のあとも、続きから数えるために残す。</summary>
+[Table("transport_numbers")]
+internal sealed class TransportNumberRow
+{
+    public const int SingleId = 1;
+
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int Id { get; set; } = SingleId;
+
+    public long NextNumber { get; set; }
 }
 
 /// <summary>
@@ -47,32 +73,15 @@ internal sealed class DispatchingDbContext(DbContextOptions<DispatchingDbContext
 
     public DbSet<ChargingDefaultsRow> ChargingDefaults => Set<ChargingDefaultsRow>();
 
+    public DbSet<TransportNumberRow> TransportNumbers => Set<TransportNumberRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(DispatchingDatabase.Schema);
 
-        modelBuilder.Entity<DispatchingAgvTypeRow>(entity =>
-        {
-            entity.ToTable("agv_types");
-            entity.HasKey(t => t.Id);
-            entity.Property(t => t.Id).HasMaxLength(100);
-        });
-
         modelBuilder.Entity<DispatchingAgvRow>(entity =>
         {
-            entity.ToTable("agvs");
-            entity.HasKey(a => a.Id);
-            entity.Property(a => a.Id).HasMaxLength(100);
-            entity.Property(a => a.TypeId).HasMaxLength(100);
-            entity.Property(a => a.CarrierType).HasMaxLength(100);
             entity.HasOne<DispatchingAgvTypeRow>().WithMany().HasForeignKey(a => a.TypeId).OnDelete(DeleteBehavior.Restrict);
-        });
-
-        modelBuilder.Entity<ChargingDefaultsRow>(entity =>
-        {
-            entity.ToTable("charging_defaults");
-            entity.HasKey(d => d.Id);
-            entity.Property(d => d.Id).ValueGeneratedNever();
         });
     }
 }

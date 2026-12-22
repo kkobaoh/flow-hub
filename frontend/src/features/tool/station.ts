@@ -41,9 +41,9 @@ export interface StockSummary {
 export interface StationPlateRow {
   readonly request: number;
   readonly requestedAt: Date;
-  /** 届け先（DEV-2 の置き場所1 など）。 */
+  /** 届け先（BB0001 の置き場所1 など）。 */
   readonly to: string;
-  /** 載せる品種と個数（CT-1 2個、CT-2 1個 など）。 */
+  /** 載せる品種と個数（DB-1 2個、DB-2 1個 など）。 */
   readonly contents: string;
   readonly state: string;
   readonly tone: 'ok' | 'quiet' | 'attention';
@@ -109,6 +109,14 @@ export function shipBlockedReason(item: StationItem, permissions: Permissions): 
 /** 要確認の消耗品を直すのを、押せない理由（押せるなら null）。 */
 export function fixBlockedReason(permissions: Permissions): string | null {
   return permissions.has('consumableCorrect') ? null : '要確認の消耗品を直すには操作権限が必要です。';
+}
+
+/** 補充の待ちを 0 に戻すのを、押せない理由（押せるなら null）。 */
+export function replenishmentResetBlockedReason(permissions: Permissions, offline: boolean): string | null {
+  if (!permissions.has('replenishmentWaitCancel')) {
+    return '補充の待ちを 0 に戻すには操作権限が必要です。';
+  }
+  return offline ? 'サーバーとつながっていないので、補充の待ちを 0 に戻せません。' : null;
 }
 
 /** 出庫の確かめる画面に出す文。 */

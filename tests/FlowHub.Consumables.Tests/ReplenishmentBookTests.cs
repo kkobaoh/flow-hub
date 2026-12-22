@@ -3,9 +3,10 @@ using FlowHub.Consumables.Domain;
 
 namespace FlowHub.Consumables.Tests;
 
-/// <summary>補充の頼みと、入庫の予定の台帳のテスト（docs/domain.md「ステーション」）。</summary>
+/// <summary>補充の頼みと、入庫の予定の台帳のテスト（docs/domain/consumables.md「ステーション」）。</summary>
 public class ReplenishmentBookTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly VarietyId DrillB = new("DR-B");
     private static readonly ConsumableId A1 = new("A-1");
@@ -40,6 +41,21 @@ public class ReplenishmentBookTests
         book.NoteReplenished(DrillA); // 頼んだ数より多く入庫しても、0 より減らない
         Assert.Equal(0, book.Outstanding(DrillA));
         Assert.Equal(1, book.TotalOutstanding);
+    }
+
+    [Fact]
+    public void まだ入庫されていない数を0に戻すと次はまた足りない数だけ頼む()
+    {
+        var book = new ReplenishmentBook();
+        book.Request(DrillA, 3);
+        book.TakeChangedOutstanding(Now);
+
+        Assert.True(book.ResetOutstanding(DrillA));
+        Assert.Equal([new OutstandingReplenishment(DrillA, 0, Now)], book.TakeChangedOutstanding(Now));
+        Assert.False(book.ResetOutstanding(DrillA)); // もう待っていない
+        Assert.False(book.ResetOutstanding(DrillB));
+        Assert.Empty(book.TakeChangedOutstanding(Now));
+        Assert.Equal(3, book.Request(DrillA, 3));
     }
 
     [Fact]

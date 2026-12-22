@@ -1,4 +1,5 @@
-import { postOperation } from '../../../shared/api/postCommand';
+import type { ServerTarget } from '../../../shared/api/serverTarget';
+import { forbiddenText, invalidText, notFoundText, postOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
 import type { ManualOutcome } from '../manual';
 import type { ControlStatus } from '../controlStatus';
@@ -27,6 +28,7 @@ export type AgvCommand =
  * - accepted：受け付けた。alreadyThere・noRoute・blocked・arrivalHeadingNotAllowed・notAllowed は、マニュアル操作の結果。
  * - reserved：位置のパネルを、ほかの AGV が予約している。
  * - refused：今の AGV の状態では、受け付けられなかった（何も変えていない）。
+ * - forbidden・notFound・invalid：断られた（権限がない、知らない AGV、送った内容の誤り）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type AgvCommandResult =
@@ -38,10 +40,10 @@ export type AgvCommandResult =
   | 'notAllowed'
   | 'reserved'
   | 'refused'
-  | 'forbidden'
+  | Rejection
   | 'failed';
 
-const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed' | 'forbidden'>> = new Set([
+const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed' | Rejection>> = new Set([
   'accepted',
   'alreadyThere',
   'noRoute',
@@ -50,6 +52,12 @@ const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed'
   'notAllowed',
   'reserved',
 ]);
+
+/** 知らない AGV（200 と notFound）で断られたときの知らせ。 */
+export const UNKNOWN_AGV = notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
+
+/** 送った内容の誤り（400）で断られたときの知らせ。 */
+export const INVALID_AGV_COMMAND = invalidText('AGV の様子を確かめてください。');
 
 /** 操作を、サーバーの HTTP の窓口（/agvs/{id}/…）へ送る形にする。 */
 export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly path: string; readonly body: Record<string, unknown> } {
@@ -83,7 +91,7 @@ export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly pa
 }
 
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export function sendAgvCommand(baseUrl: string, id: AgvId, command: AgvCommand, timeoutMs: number): Promise<AgvCommandResult> {
+export function sendAgvCommand(baseUrl: ServerTarget, id: AgvId, command: AgvCommand, timeoutMs: number): Promise<AgvCommandResult> {
   const { path, body } = agvCommandRequest(id, command);
   return postOperation(baseUrl, path, body, timeoutMs, SERVER_RESULTS);
 }
@@ -92,17 +100,21 @@ export function sendAgvCommand(baseUrl: string, id: AgvId, command: AgvCommand, 
 export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']): string | null {
   switch (result) {
     case 'forbidden':
-      if (kind === 'emergencyStop') return '緊急停止する権限がありません。';
-      if (kind === 'alarmClear') return 'アラームクリアする権限がありません。';
-      if (kind === 'positionReset') return '位置リセットする権限がありません。';
-      if (kind === 'control') return 'コントロールステータスを切り替える権限がありません。';
-      return 'この操作を行う権限がありません。';
+      if (kind === 'emergencyStop') return forbiddenText('緊急停止する');
+      if (kind === 'alarmClear') return forbiddenText('アラームクリアする');
+      if (kind === 'positionReset') return forbiddenText('位置リセットする');
+      if (kind === 'control') return forbiddenText('コントロールステータスを切り替える');
+      return forbiddenText('この操作を行う');
     case 'accepted':
       return null;
     case 'reserved':
-      return 'そのパネルは、ほかの AGV が予約しています。別のパネルを選ぶか、空くのを待ってください。';
+      return 'そのパネルは、ほかの AGV が予約しています（何も変えていません）。別のパネルを選ぶか、空くのを待ってください。';
     case 'refused':
-      return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
+      return '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。';
+    case 'notFound':
+      return UNKNOWN_AGV;
+    case 'invalid':
+      return INVALID_AGV_COMMAND;
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
     case 'alreadyThere':

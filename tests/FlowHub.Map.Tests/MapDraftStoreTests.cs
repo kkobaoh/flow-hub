@@ -1,32 +1,16 @@
-using FlowHub.Map.Application;
-using FlowHub.Map.Infrastructure;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FlowHub.Map.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Map.Tests;
 
 /// <summary>
-/// マップの下書き（サーバーに1つだけ。保存するたびに番号を進め、古い番号からの保存は断る）のテスト。メモリ上の SQLite を使う。
+/// マップの下書き（サーバーに1つだけ。保存するたびに番号を進め、古い番号からの保存は断る）のテスト。メモリ上の SQLite を使う（準備は <see cref="SqliteMapTests"/>）。
 /// </summary>
-public sealed class MapDraftStoreTests : IDisposable
+public sealed class MapDraftStoreTests : SqliteMapTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
-
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public MapDraftStoreTests() => _connection.Open();
-
-    public void Dispose() => _connection.Dispose();
-
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<MapService> OpenAsync() =>
-        MapDatabase.OpenServiceAsync(
-            builder => builder.UseSqlite(_connection),
-            (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            Token);
 
     /// <summary>検証していない下書き（つながりの先のパネルがないなど、公開できない形でも保存できる）。</summary>
     private static MapDraft Draft(string panelId = "P1") => new(
@@ -62,6 +46,44 @@ public sealed class MapDraftStoreTests : IDisposable
         var saved = Assert.IsType<SavedMapDraft>(reread.Saved);
         Assert.Equal(T0, saved.SavedAt);
         Assert.True(Draft().SameAs(saved.Draft));
+    }
+
+    [Fact]
+    public async Task 下書きは形の版の印を付けて残す()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+
+        await using var context = NewContext();
+        var content = JsonNode.Parse((await context.Drafts.SingleAsync(Token)).Content!)!;
+        Assert.Equal(1, content["format"]!.GetValue<int>());
+        Assert.Equal("Transfer", content["draft"]!["Panels"]![1]!["Type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task 版の印のない前の形の下書きは版1として読む()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await using (var context = NewContext())
+        {
+            var legacy = JsonSerializer.Serialize(Draft("OLD"));
+            await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, legacy), Token);
+        }
+
+        var saved = Assert.IsType<SavedMapDraft>((await OpenAsync()).ReadDraft().Saved);
+        Assert.True(Draft("OLD").SameAs(saved.Draft));
+    }
+
+    [Fact]
+    public async Task 知らない版の下書きは推測で読まずに例外にする()
+    {
+        (await OpenAsync()).SaveDraft(0, Draft(), T0);
+        await using (var context = NewContext())
+        {
+            await context.Drafts.ExecuteUpdateAsync(update => update.SetProperty(d => d.Content, """{"format":2,"draft":{}}"""), Token);
+        }
+
+        var store = await OpenAsync();
+        Assert.Throws<InvalidOperationException>(() => store.ReadDraft());
     }
 
     [Fact]

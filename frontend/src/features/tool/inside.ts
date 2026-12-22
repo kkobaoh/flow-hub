@@ -75,8 +75,16 @@ function placedState(recovery: PlateRecovery): Pick<PlatePlaceBox, 'state' | 'to
   }
 }
 
-/** プレートの置き場所1つを、画面に出す形にする。 */
+/** 「確かめてください」の置き場所の様子の文。 */
+const NEEDS_CHECK_STATE = '確かめてください（届けるプレートが所在不明になりました）';
+
+/** プレートの置き場所1つを、画面に出す形にする。「確かめてください」なら、プレートの様子より先に知らせる。 */
 function placeBoxOf(p: PlatePlaceStatus): PlatePlaceBox {
+  const box = plateBoxOf(p);
+  return p.needsCheck ? { ...box, state: NEEDS_CHECK_STATE, tone: 'attention', needsCheck: true } : box;
+}
+
+function plateBoxOf(p: PlatePlaceStatus): PlatePlaceBox {
   switch (p.plate.kind) {
     case 'none':
       return { number: p.place, plateType: null, items: [], state: '空き', tone: 'quiet' };
@@ -129,8 +137,8 @@ export function deviceInsideOf(s: DeviceStatus): DeviceInside {
     handover: s.handover.map((h) => heldOf(h, '受け渡し部にある')),
     setting: s.stocker.map((l) => ({ variety: l.variety, target: l.target, have: l.have, priority: l.priority, status: settingStatus(l.target, l.have) })),
     places: s.platePlaces.map((p) => {
-      const { state, tone } = placeBoxOf(p);
-      return { number: p.place, counts: p.counts, priority: p.priority, state, tone };
+      const { state, tone, needsCheck } = placeBoxOf(p);
+      return { number: p.place, counts: p.counts, priority: p.priority, state, tone, ...(needsCheck ? { needsCheck } : {}) };
     }),
   };
 }

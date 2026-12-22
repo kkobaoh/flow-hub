@@ -1,7 +1,5 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 
 namespace FlowHub.Traffic.Contracts;
 
@@ -30,7 +28,7 @@ public enum AgvState
 }
 
 /// <summary>
-/// マニュアルで、今走らせているもの（docs/domain.md「コントロールステータス」。走っている途中は、別の指示を受け付けない）。
+/// マニュアルで、今走らせているもの（docs/domain/traffic.md「コントロールステータス」。走っている途中は、別の指示を受け付けない）。
 /// </summary>
 public enum ManualActivity
 {
@@ -53,7 +51,7 @@ public enum ManualActivity
 /// <param name="CarrierRaised">キャリアが上がっているか（下がっている間は走れない）。</param>
 /// <param name="CumulativeDistanceMm">累計の走行距離。</param>
 /// <param name="Control">コントロールステータス。</param>
-public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
+public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
 {
     /// <summary>
     /// AGV が止まれる最初の位置（渡した区間は取り消せないので、走っていれば、その区間を走り終えたところ）。止まっていれば、今の位置。
@@ -69,8 +67,20 @@ public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, boo
     /// <summary>最後に AGV から届いた充電残量（起動してから一度も届いていないこともある）。</summary>
     public BatteryLevel Battery { get; init; } = BatteryLevel.NotReported;
 
+    /// <summary>最後の充電残量の通知で、AGV が知らせた充電しているか。</summary>
+    public AgvChargingReport ChargingReport { get; init; } = AgvChargingReport.NotReported;
+
+    /// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決めたもの）。</summary>
+    public AgvChargingStatus Charging { get; init; } = AgvChargingStatus.Unknown;
+
     /// <summary>予約しているパネル（いるパネルも含む）。</summary>
     public IReadOnlyList<PanelId> ReservedPanels { get; init; } = [];
+
+    /// <summary>
+    /// 通信が切れているおそれがあるか（最後に GET か通知が来てから、決めた時間たった。docs/domain/traffic.md「AGV との通信」）。
+    /// 新しい搬送の割り当ての候補にしない。また来たら false に戻る。
+    /// </summary>
+    public bool ContactMaybeLost { get; init; }
 
     /// <summary>走る予定の経路（今のパネルから行き先まで、通るパネルの順）。AGV に渡した区間と、まだ渡していない区間をつなぐ。走る予定がなければ空。</summary>
     public IReadOnlyList<PanelId> RoutePanels { get; init; } = [];
@@ -82,7 +92,7 @@ public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, boo
     public AgvWaiting Waiting { get; init; } = AgvWaiting.None;
 }
 
-/// <summary>走る途中で待っているわけ（docs/domain.md「AGV の走行」。2026-12-05 に決定）。</summary>
+/// <summary>走る途中で待っているわけ（docs/domain/traffic.md「AGV の走行」。2026-12-05 に決定）。</summary>
 public abstract record AgvWaiting
 {
     private protected AgvWaiting()
@@ -96,7 +106,7 @@ public abstract record AgvWaiting
     public static AgvWaiting Blocked { get; } = new BlockedByOthers();
 
     /// <summary>その AGV が、そのパネルを通る（またはパネルを空ける）のを待っている（全台の計画どおりの順番待ち）。</summary>
-    public static AgvWaiting For(AgvId agv, PanelId panel) => new WaitingForTurn(agv, panel);
+    public static AgvWaiting For(AgvSerialNumber agv, PanelId panel) => new WaitingForTurn(agv, panel);
 }
 
 /// <summary>待っていない。</summary>
@@ -118,7 +128,7 @@ public sealed record BlockedByOthers : AgvWaiting
 /// <summary>その AGV が、そのパネルを通るのを待っている。</summary>
 public sealed record WaitingForTurn : AgvWaiting
 {
-    internal WaitingForTurn(AgvId agv, PanelId panel)
+    internal WaitingForTurn(AgvSerialNumber agv, PanelId panel)
     {
         ArgumentNullException.ThrowIfNull(agv);
         ArgumentNullException.ThrowIfNull(panel);
@@ -127,7 +137,7 @@ public sealed record WaitingForTurn : AgvWaiting
     }
 
     /// <summary>待っている相手。</summary>
-    public AgvId Agv { get; }
+    public AgvSerialNumber Agv { get; }
 
     /// <summary>相手が通るパネル。</summary>
     public PanelId Panel { get; }
@@ -149,6 +159,41 @@ public enum MoveResult
 
     /// <summary>今は、ほかの AGV に塞がれていて行けない（全台の計画が立てられない）。その場で待ち、計画を立て直すたびに、また試す（行けるようになったら出発する）。</summary>
     Waiting,
+
+    /// <summary>
+    /// 全台の計画に入らない AGV（コントロールステータスがオートでも割り当て停止でもない：マニュアル、ロック、切り離し）なので、受け付けなかった。
+    /// 行き先も、搬送があることも覚えない。頼んだ側が、わけ（今のコントロールステータス）をログに出す（2026-12-21）。
+    /// </summary>
+    NotSystemControlled,
+}
+
+/// <summary>AGV が知らせた、充電しているか（docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
+public enum AgvChargingReport
+{
+    /// <summary>知らせていない（最後の充電残量の通知に添えていなかったか、まだ届いていない）。</summary>
+    NotReported,
+
+    /// <summary>充電している。</summary>
+    Charging,
+
+    /// <summary>充電していない。</summary>
+    NotCharging,
+}
+
+/// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める。docs/domain/dispatching.md「充電しているかの見分け方」）。</summary>
+public enum AgvChargingStatus
+{
+    /// <summary>わからない（AGV が充電しているかを知らせていない）。</summary>
+    Unknown,
+
+    /// <summary>充電している。</summary>
+    Charging,
+
+    /// <summary>充電していない（充電ピンのあるパネルに止まっていない、止まってから決まった時間がたっていない、満充電）。</summary>
+    NotCharging,
+
+    /// <summary>充電できていない（充電ピンのあるパネルに止まって決まった時間たっても、充電していない）。</summary>
+    Failed,
 }
 
 /// <summary>最後に AGV から届いた充電残量。</summary>

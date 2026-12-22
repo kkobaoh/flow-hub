@@ -7,6 +7,15 @@ export default defineConfig(({ mode }) => {
   const api = loadEnv(mode, '.', 'FLOWHUB_').FLOWHUB_API_URL ?? 'http://localhost:5020';
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // ライブラリ（React、SignalR など）を、画面のコードとは別のかたまりにする。はじめに読む1つのかたまりを小さく保ち
+          // （Vite の「500KB を超えた」警告を出さない）、画面だけを直したときにライブラリの分を読み直さずに済ませる
+          codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/ }] },
+        },
+      },
+    },
     server: {
       // 画面とサーバーの通信（SignalR のハブと HTTP の窓口）は、開発用のサーバーを通して Api へ渡す
       proxy: {
@@ -22,6 +31,8 @@ export default defineConfig(({ mode }) => {
         '/map/': { target: api },
         '/devices': { target: api },
         '/consumables': { target: api },
+        '/works': { target: api },
+        '/messages': { target: api },
       },
     },
   };

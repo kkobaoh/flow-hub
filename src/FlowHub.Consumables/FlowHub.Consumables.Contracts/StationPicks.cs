@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -19,7 +20,7 @@ public sealed record PickCount
 }
 
 /// <summary>
-/// ステーションに出してもらう、1往復ぶんの消耗品（docs/domain.md「搬送の優先度」）。どの消耗品を出すかはステーションが決める（先入れ先出し）。
+/// ステーションに出してもらう、1往復ぶんの消耗品（docs/domain/dispatching.md「搬送の優先度」）。どの消耗品を出すかはステーションが決める（先入れ先出し）。
 /// </summary>
 /// <param name="Counts">品種ごとの個数（指名したものも数に入る）。</param>
 /// <param name="Designated">出してもらうよう指名した消耗品。</param>
@@ -65,4 +66,4 @@ public enum StationPickProblem
 /// <param name="Returned">ステーションが返した ID（返ってこなければ空）。</param>
 /// <param name="FirstTime">画面で知らせるか（そのステーションと品種で、うまくいってから初めてのとき）。</param>
 public sealed record StationPickFailed(
-    EventMetadata Metadata, StationId Station, IReadOnlyList<VarietyId> Varieties, StationPickProblem Problem, IReadOnlyList<ConsumableId> Returned, bool FirstTime) : IIntegrationEvent;
+    EventMetadata Metadata, StationSerialNumber Station, IReadOnlyList<VarietyId> Varieties, StationPickProblem Problem, IReadOnlyList<ConsumableId> Returned, bool FirstTime) : IIntegrationEvent;

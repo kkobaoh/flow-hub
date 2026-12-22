@@ -6,11 +6,11 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Dispatching.Tests;
 
 /// <summary>
-/// 中断した搬送のやり直しと取りやめ（docs/domain.md「中断した搬送のやり直しと取りやめ」）のテスト。
+/// 中断した搬送のやり直しと取りやめ（docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）のテスト。
 /// </summary>
 public class InterruptedTransportTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly TransferPoint Station = new(new PanelId("S"), "station-1");
     private static readonly TransferPoint Device = new(new PanelId("D"), "device-1");
 
@@ -87,7 +87,7 @@ public class InterruptedTransportTests
     [Fact]
     public void キャリアが下がっていればまず上げてから向かう()
     {
-        var transport = InterruptedAfter(t => t.OnArrived(Station.Panel)); // キャリアを下げている途中
+        var transport = InterruptedAfter(_ => { }); // 搬送元へ向かう途中（キャリアは下がっていた）
 
         var outcome = transport.Retry(carrierRaised: false);
 
@@ -97,6 +97,68 @@ public class InterruptedTransportTests
         var raised = transport.OnCarrierRaised();
         Assert.Equal(TransportStage.MovingToSource, transport.Stage);
         Assert.Equal([new MoveAgv(Agv, Station.Panel)], raised.Actions);
+    }
+
+    // ---- 上げ下げの途中で異常になった（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
+
+    /// <summary>上げ下げの5つの段階のどれかまで進める（どれも、上げ下げのコマンドをもう出している）。</summary>
+    private static void ToCarrierStage(Transport t, string stage)
+    {
+        switch (stage)
+        {
+            case "搬送元で下げる":
+                t.OnArrived(Station.Panel);
+                break;
+            case "搬送元で上げる":
+                ToSourceTransfer(t);
+                t.OnTransferCompleted();
+                break;
+            case "搬送先で下げる":
+                Loaded(t);
+                t.OnArrived(Device.Panel);
+                break;
+            case "搬送先で降ろさずに上げる":
+                Loaded(t);
+                t.OnArrived(Device.Panel);
+                t.RequestCancel(); // 下げている途中で取りやめを頼んだ：下がったら、降ろさずに上げる
+                t.OnCarrierLowered();
+                break;
+            case "やり直しのために上げる":
+                t.Interrupt();
+                t.Retry(carrierRaised: false);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(stage), stage, "想定していない段階です。");
+        }
+    }
+
+    [Theory]
+    [InlineData("搬送元で下げる")]
+    [InlineData("搬送元で上げる")]
+    [InlineData("搬送先で下げる")]
+    [InlineData("搬送先で降ろさずに上げる")]
+    [InlineData("やり直しのために上げる")]
+    public void 上げ下げの途中で異常になったら受け渡しの途中で中断したとしてやり直せず取りやめると所在不明にする(string stage)
+    {
+        var transport = InterruptedAfter(t => ToCarrierStage(t, stage));
+
+        Assert.True(transport.InterruptedDuringTransfer);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, transport.Retry(carrierRaised: false).Result);
+        var canceled = Assert.IsType<NotifyCanceled>(Assert.Single(transport.CancelInterrupted().Actions));
+        Assert.Equal((false, true), (canceled.Loaded, canceled.CargoLost));
+    }
+
+    [Fact]
+    public void 上げ下げのコマンドを出さずにおいたところで異常になったらやり直せる()
+    {
+        var transport = InterruptedAfter(t =>
+        {
+            t.Pause(PauseReason.OperationStopped);
+            t.OnArrived(Station.Panel); // 停止中なので、下げるコマンドは出さずにおく
+        });
+
+        Assert.False(transport.InterruptedDuringTransfer);
+        Assert.Equal(InterruptedTransportResult.Resumed, transport.Retry(carrierRaised: true).Result);
     }
 
     [Fact]
@@ -109,6 +171,20 @@ public class InterruptedTransportTests
         Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, outcome.Result);
         Assert.Empty(outcome.Actions);
         Assert.Equal(TransportStage.Interrupted, transport.Stage);
+    }
+
+    [Fact]
+    public void 中断した搬送にもう一度異常が届いても受け渡しの途中で中断した覚えを消さず知らせもしない()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer); // 許可を頼んで、完了の通知がまだ
+
+        var actions = transport.Interrupt();
+
+        Assert.Empty(actions);
+        Assert.Equal(TransportStage.Interrupted, transport.Stage);
+        Assert.Equal(TransportStage.TransferringAtSource, transport.InterruptedAt);
+        Assert.True(transport.InterruptedDuringTransfer);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, transport.Retry(carrierRaised: false).Result);
     }
 
     [Fact]
@@ -192,6 +268,56 @@ public class InterruptedTransportTests
 
         Assert.Equal(InterruptedTransportResult.Completed, outcome.Result);
         Assert.Equal([new NotifyCompleted(transport.Id)], outcome.Actions);
+    }
+
+    // ---- 受け渡しの途中で中断したあとに届いた完了（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
+
+    [Fact]
+    public void 積み込みの途中で中断したあとに完了が届いたら積んだと記録して搬送先へ向かうところからやり直せる()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer);
+
+        var completed = transport.OnTransferCompleted();
+
+        Assert.True(completed.Accepted);
+        Assert.Empty(completed.Actions); // 中断したままなので、何も頼まない
+        Assert.Equal(TransportStage.Interrupted, transport.Stage);
+        Assert.False(transport.InterruptedDuringTransfer);
+
+        var retried = transport.Retry(carrierRaised: false);
+        Assert.Equal(InterruptedTransportResult.Resumed, retried.Result);
+        Assert.Equal([new RaiseCarrier(Agv)], retried.Actions);
+        Assert.Equal([new MoveAgv(Agv, Device.Panel)], transport.OnCarrierRaised().Actions);
+    }
+
+    [Fact]
+    public void 積み込みの途中で中断したあとに完了が届いたら取りやめても所在不明にせず積んだまま止まったとする()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer);
+        transport.OnTransferCompleted();
+
+        Assert.Equal([new NotifyCanceled(transport.Id, Agv, Loaded: true, CargoLost: false)], transport.CancelInterrupted().Actions);
+    }
+
+    [Fact]
+    public void 降ろしの途中で中断したあとに完了が届いたら降ろし終えたと記録して取りやめても完了にする()
+    {
+        var transport = InterruptedAfter(ToDestinationTransfer);
+
+        Assert.True(transport.OnTransferCompleted().Accepted);
+        var outcome = transport.CancelInterrupted();
+
+        Assert.Equal(InterruptedTransportResult.Completed, outcome.Result);
+        Assert.Equal([new NotifyCompleted(transport.Id)], outcome.Actions);
+    }
+
+    [Fact]
+    public void 受け渡しの途中でないところで中断した搬送に届いた完了は段階と合わない()
+    {
+        var transport = InterruptedAfter(_ => { }); // 搬送元へ向かう途中
+
+        Assert.False(transport.OnTransferCompleted().Accepted);
+        Assert.Equal([new NotifyCanceled(transport.Id, Agv, Loaded: false)], transport.CancelInterrupted().Actions);
     }
 
     [Fact]

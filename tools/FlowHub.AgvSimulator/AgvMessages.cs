@@ -49,7 +49,8 @@ internal sealed record AgvNotification(
     int? Heading = null,
     int? HeightMm = null,
     string? Kind = null,
-    int? Percent = null)
+    int? Percent = null,
+    bool? Charging = null)
 {
     public static AgvNotification MotionReceived(long number) => new("motionReceived", number);
 
@@ -80,5 +81,6 @@ internal sealed record AgvNotification(
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らないエラーです。"),
     });
 
-    public static AgvNotification Battery(int percent) => new("battery", Percent: percent);
+    /// <summary>充電残量と、充電しているか（docs/agv-protocol.md「充電残量の通知」）。</summary>
+    public static AgvNotification Battery(int percent, bool Charging) => new("battery", Percent: percent, Charging: Charging);
 }

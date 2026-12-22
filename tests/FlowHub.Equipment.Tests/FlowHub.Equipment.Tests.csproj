@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <UseSharedEventPublishers>true</UseSharedEventPublishers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Equipment\FlowHub.Equipment\FlowHub.Equipment.csproj" />
+  </ItemGroup>
+
+</Project>

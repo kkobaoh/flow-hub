@@ -1,4 +1,5 @@
 using FlowHub.Consumables.Application;
+using FlowHub.Identity.Contracts;
 using FlowHub.Notifications.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -58,7 +59,7 @@ internal sealed partial class HistoryPurger : IDisposable
             await _notices.PostAsync(
                 "古い記録を消せませんでした",
                 $"消耗品のこれまでの動きのうち、残す期間（{_retention.TotalDays:F0}日）より古い記録を消せませんでした。1日後にまた試します。続くときは、DB の様子とログを確かめてください。",
-                NoticeAudience.Administrators,
+                NoticeAudience.WithPermission(PermissionName.ViewConsumables),
                 CancellationToken.None).ConfigureAwait(false);
             await _afterWork(CancellationToken.None).ConfigureAwait(false);
         }

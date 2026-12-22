@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -17,30 +19,32 @@ namespace FlowHub.Api.Composition;
 /// <remarks>
 /// 返す形は <c>{ "result": "…" }</c>。
 /// - ストッカーの設定（<c>POST /devices/{deviceId}/stocker-setting</c>）：<c>saved</c>、<c>exceedsSlots</c>（個数の合計がスロットの数を超えている。保存していない）。
-/// - 出庫（<c>POST /consumables/{id}/ship</c>）：<c>requested</c>、<c>notAtStation</c>（ステーションにない）、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
+/// - 置き場所の「確かめてください」を解く（<c>POST /devices/{deviceId}/plate-places/{place}/resolve-check</c>）：<c>resolved</c>、<c>notNeedingCheck</c>（もう「確かめてください」ではない）。装置にない置き場所は 400、知らない装置は 200 と <c>notFound</c>（2026-12-21）。
+/// - 出庫（<c>POST /consumables/{id}/ship</c>）：<c>requested</c>、<c>notAtStation</c>（ステーションにない）、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）、<c>alreadyRequested</c>（もう出庫を頼んで、まだ出ていない。ステーションへは2回頼まない）。
 /// - 要確認を直す（<c>POST /consumables/{id}/correct</c>）：<c>corrected</c>、<c>notNeedingCheck</c>（もうステーションにある要確認の消耗品ではない）。
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
 /// - 指名の取り消し（<c>POST /consumables/{id}/cancel-designation</c>）：<c>canceled</c>、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
 /// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
+/// - 補充の待ちを 0 に戻す（<c>POST /consumables/replenishments/{variety}/reset</c>）：<c>reset</c>、<c>notWaiting</c>（その品種の補充を待っていない）。知らない品種は 400。
 /// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
-/// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：404。
+/// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：200 と <c>notFound</c>（2026-12-21）。
 /// ストッカー設定と消耗品操作では、ログイン・操作権限・CSRF トークンを確認する。
 /// </remarks>
-internal static partial class ConsumableEndpoints
+internal static class ConsumableEndpoints
 {
-    public static void MapConsumableEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)
+    public static void MapConsumableEndpoints(this IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger, SettingsRevisions revisions)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(consumables);
         ArgumentNullException.ThrowIfNull(toolPlanning);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequirePage("viewDevices").RequireScreenCommand("stockerSetting");
+        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequirePage(PermissionName.ViewDevices).RequireRevision(revisions).RequireScreenCommand(PermissionName.StockerSetting);
         stockerSettings.MapPost("/stocker-setting", (string deviceId, StockerSettingBody body, CancellationToken cancellationToken) =>
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
             {
-                return Task.FromResult(Results.NotFound());
+                return Task.FromResult(Results.Json(new { result = "notFound" })); // 知らない装置（200 と result。2026-12-21）
             }
 
             return RunAsync(logger, "ストッカーの設定", deviceId, async () =>
@@ -52,8 +56,8 @@ internal static partial class ConsumableEndpoints
                     .ToDictionary(c => ToVariety(c.Variety), c => DevicePriority.Rank(c.Priority!.Value));
                 // 置き場所を送ってこなければ（スロットだけの画面）、置き場所の設定はそのままにする
                 var result = body.Places is { } places
-                    ? await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, ToPlaces(places), cancellationToken).ConfigureAwait(false)
-                    : await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
+                    ? await consumables.SetStockerSettingAsync(new DeviceSerialNumber(deviceId), counts, priorities, ToPlaces(places), cancellationToken).ConfigureAwait(false)
+                    : await consumables.SetStockerSettingAsync(new DeviceSerialNumber(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     StockerSettingResult.Saved => "saved",
@@ -67,8 +71,28 @@ internal static partial class ConsumableEndpoints
             });
         });
 
-        var operations = endpoints.MapGroup("/consumables/{id}").RequirePage("viewStation");
-        operations.MapGroup("").RequireScreenCommand("consumableShip").MapPost("/ship", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        // プレートの置き場所の「確かめてください」を解く（装置とストッカーの画面。パーミッションは在庫の手入力（修正）と同じ）
+        endpoints.MapGroup("/devices/{deviceId}/plate-places/{place:int}").RequirePage(PermissionName.ViewDevices).RequireScreenCommand(PermissionName.ConsumableCorrect).MapPost("/resolve-check", (string deviceId, int place, CancellationToken cancellationToken) =>
+        {
+            if (consumables.Devices.All(d => d.Value != deviceId))
+            {
+                return Task.FromResult(Results.Json(new { result = "notFound" })); // 知らない装置（200 と result。2026-12-21）
+            }
+
+            return RunAsync(logger, "置き場所の確かめてくださいを解く", $"{deviceId} の置き場所{place}", async () =>
+            {
+                var result = await consumables.ResolvePlaceCheckAsync(new DeviceSerialNumber(deviceId), place, cancellationToken).ConfigureAwait(false);
+                return result switch
+                {
+                    PlaceCheckResult.Resolved => "resolved",
+                    PlaceCheckResult.NotNeedingCheck => "notNeedingCheck",
+                    _ => throw new InvalidOperationException($"知らない確かめてくださいを解いた結果です（{result}）。"),
+                };
+            });
+        });
+
+        var operations = endpoints.MapGroup("/consumables/{id}").RequirePage(PermissionName.ViewStation);
+        operations.MapGroup("").RequireScreenCommand(PermissionName.ConsumableShip).MapPost("/ship", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "出庫", id, async () =>
             {
                 var result = await toolPlanning.RequestShipmentAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
@@ -77,11 +101,12 @@ internal static partial class ConsumableEndpoints
                     ShipmentResult.Requested => "requested",
                     ShipmentResult.NotAtStation => "notAtStation",
                     ShipmentResult.InAssignedTransport => "inAssignedTransport",
+                    ShipmentResult.AlreadyRequested => "alreadyRequested",
                     _ => throw new InvalidOperationException($"知らない出庫の結果です（{result}）。"),
                 };
             }));
 
-        operations.MapGroup("").RequireScreenCommand("consumableCorrect").MapPost("/correct", (string id, CorrectionBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        operations.MapGroup("").RequireScreenCommand(PermissionName.ConsumableCorrect).MapPost("/correct", (string id, CorrectionBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "要確認の修正", id, async () =>
             {
                 var variety = ToVariety(body.Variety);
@@ -95,33 +120,46 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
+        // 補充を頼んでまだ入っていない数を 0 に戻す（ステーションの在庫の画面。頼みが失われたとき）
+        endpoints.MapGroup("/consumables/replenishments/{variety}").RequirePage(PermissionName.ViewStation).RequireScreenCommand(PermissionName.ReplenishmentWaitCancel).MapPost("/reset", (string variety, CancellationToken cancellationToken) =>
+            RunAsync(logger, "補充の待ちの取り消し", variety, async () =>
+            {
+                var result = await consumables.ResetReplenishmentWaitAsync(ToVariety(variety), cancellationToken).ConfigureAwait(false);
+                return result switch
+                {
+                    ReplenishmentResetResult.Reset => "reset",
+                    ReplenishmentResetResult.NotWaiting => "notWaiting",
+                    _ => throw new InvalidOperationException($"知らない補充の待ちの取り消しの結果です（{result}）。"),
+                };
+            }));
+
         // これまでの動き（GET /consumables/{id}/history?skip=0）。新しいほうから決まった件数ずつ返す
-        endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables").MapGet("/history", (string id, int? skip) =>
+        endpoints.MapGroup("/consumables/{id}").RequirePage(PermissionName.ViewConsumables).MapGet("/history", (string id, int? skip) =>
             skip is < 0
                 ? Results.BadRequest()
                 : Results.Ok(ConsumableHistoryView.From(consumables.ReadHistory(ToConsumable(id), skip ?? 0, ConsumableHistoryView.PageSize))));
 
-        MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables"), toolPlanning, logger);
-        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage("viewConsumables"), consumables, toolPlanning, logger);
+        MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage(PermissionName.ViewConsumables), toolPlanning, logger);
+        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage(PermissionName.ViewConsumables), consumables, toolPlanning, logger);
     }
 
     private static void MapManualEntryEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)
     {
-        endpoints.MapGroup("").RequireScreenCommand("stockCreate").MapPost("", (RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand(PermissionName.StockCreate).MapPost("", (RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の登録", body.Id ?? "", async () =>
             {
                 var result = await consumables.RegisterManuallyAsync(ToConsumable(body.Id ?? ""), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return ManualText(result);
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("stockUpdate").MapPost("/{id}/edit", (string id, RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand(PermissionName.StockUpdate).MapPost("/{id}/edit", (string id, RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の修正", id, async () =>
             {
                 var result = await toolPlanning.EditManuallyAsync(ToConsumable(id), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return ManualText(result);
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("stockDelete").MapPost("/{id}/delete", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand(PermissionName.StockDelete).MapPost("/{id}/delete", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の削除", id, async () => ManualText(await toolPlanning.DeleteManuallyAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false))));
     }
 
@@ -139,17 +177,17 @@ internal static partial class ConsumableEndpoints
     /// <summary>画面から届いた所在（ステーションか、ストッカーのスロット）。ほかは頼みの形の誤り。</summary>
     private static ConsumableLocation ToLocation(LocationBody? body) => body?.Kind switch
     {
-        "station" when !string.IsNullOrWhiteSpace(body.Station) => new AtStation(new StationId(body.Station)),
-        "slot" when !string.IsNullOrWhiteSpace(body.Device) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceId(body.Device), new SlotRef(stocker, slot)),
+        "station" when !string.IsNullOrWhiteSpace(body.StationSerialNumber) => new AtStation(new StationSerialNumber(body.StationSerialNumber)),
+        "slot" when !string.IsNullOrWhiteSpace(body.DeviceSerialNumber) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.DeviceSerialNumber), new SlotRef(stocker, slot)),
         _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットを指定してください（{body?.Kind}）。", nameof(body)),
     };
 
     private static void MapDesignationEndpoints(IEndpointRouteBuilder endpoints, ToolPlanningService toolPlanning, ILogger logger)
     {
-        endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand(PermissionName.Designate).MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
-                var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceId(body.Device);
+                var device = string.IsNullOrWhiteSpace(body.DeviceSerialNumber) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceSerialNumber(body.DeviceSerialNumber);
                 var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
@@ -159,7 +197,7 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("cancelDesignation").MapPost("/cancel-designation", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand(PermissionName.CancelDesignation).MapPost("/cancel-designation", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名の取り消し", id, async () =>
             {
                 var result = await toolPlanning.CancelDesignationAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
@@ -182,29 +220,12 @@ internal static partial class ConsumableEndpoints
     private static ConsumableId ToConsumable(string value) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("消耗品の ID を指定してください。", nameof(value)) : new ConsumableId(value);
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action)
-    {
-        try
-        {
-            var result = await action().ConfigureAwait(false);
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(result));
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            // 頼みの形が正しくない（知らない品種、負の個数など）。消耗品の管理は、確かめてから状態を変えるので、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, string result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
-
-    private sealed record OperationResponse(string Result);
+    /// <summary>
+    /// 操作を実行して答える。消耗品の管理が例外で断る頼み（知らない品種、負の個数など）も、頼みの形の誤りにする
+    /// （消耗品の管理は、確かめてから状態を変えるので、何も変えていない）。
+    /// </summary>
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<string>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, action, static exception => exception is ArgumentException or InvalidOperationException);
 
     /// <summary>画面から届いた置き場所ごとの設定にする。同じ置き場所が2回あるか、1 未満の優先度は頼みの誤り（400）。</summary>
     private static Dictionary<int, PlatePlaceSetting> ToPlaces(IReadOnlyList<PlaceBody> places) =>
@@ -226,9 +247,9 @@ internal static partial class ConsumableEndpoints
 
     private sealed record CorrectionBody(string? Variety, string? Condition);
 
-    private sealed record DesignationBody(string? Device);
+    private sealed record DesignationBody(string? DeviceSerialNumber);
 
     private sealed record RecordBody(string? Id, string? Variety, string? Condition, LocationBody? Location);
 
-    private sealed record LocationBody(string? Kind, string? Station, string? Device, int? Stocker, int? Slot);
+    private sealed record LocationBody(string? Kind, string? StationSerialNumber, string? DeviceSerialNumber, int? Stocker, int? Slot);
 }

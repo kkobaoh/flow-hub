@@ -150,6 +150,11 @@ describe('isDraftChanged と publishBlockedReason', () => {
     expect(publishBlockedReason({ ...ok, current: placePanel(d, 'Normal', 1, 0) })).toBe('検証のあとに変えたところがあります。もう一度確かめてください。');
     expect(publishBlockedReason({ ...ok, problems: ['x'] })).toBe('検証で見つかった問題を直すと、公開できます。');
     expect(publishBlockedReason({ ...ok, running: true })).toBe('運転状態を停止にすると、公開できます。');
-    expect(publishBlockedReason({ ...ok, travelingAgvs: ['AGV-1'] })).toBe('AGV-1 が走っているので、止まるまで公開できません。');
+    expect(publishBlockedReason({ ...ok, travelingAgvs: ['AG0001'] })).toBe('AG0001 が走っているので、止まるまで公開できません。');
+  });
+
+  it('AGV の様子が届いていないときは、走っている AGV が0台とみなさず、公開できない', () => {
+    const ok = { validated: d, problems: [], current: d, running: false, travelingAgvs: null, allowed: true } as const;
+    expect(publishBlockedReason(ok)).toBe('AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。');
   });
 });

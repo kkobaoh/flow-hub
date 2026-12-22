@@ -1,8 +1,11 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Infrastructure;
 
@@ -19,13 +22,19 @@ public static class ConsumablesDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="equipment">
+    /// 受け渡す相手の登録（Equipment）。装置とステーションの受け渡しパネルは、ここから読む（消耗品の管理の DB には持たない）。
+    /// 登録にある装置とステーションが、消耗品の管理の装置とステーションになる。
+    /// </param>
     public static async Task<IConsumablesStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
+        IEquipmentDirectory equipment,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
+        ArgumentNullException.ThrowIfNull(equipment);
 
         var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
         configure(builder);
@@ -34,40 +43,42 @@ public static class ConsumablesDatabase
         await using (var context = new ConsumablesDbContext(options))
         {
             await initialize(context, cancellationToken).ConfigureAwait(false);
-            if (context.Database.IsSqlite())
-            {
-                // EnsureCreated は既存の開発用 DB に列を足さない（品種の優先度の列は、使わなくなったので残っていてもかまわない）
-                // ストッカーの設定の、装置ごとの優先度の列（AddStockerSettingPriority）
-                var settingColumns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('stocker_settings')""").ToListAsync(cancellationToken).ConfigureAwait(false);
-                if (!settingColumns.Contains("Priority"))
-                {
-                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE stocker_settings ADD COLUMN Priority INTEGER NULL", cancellationToken).ConfigureAwait(false);
-                }
-
-                // 入れるスロットの優先順位の表（AddDeviceSlotRanks）
-                await context.Database.ExecuteSqlRawAsync(
-                    """
-                    CREATE TABLE IF NOT EXISTS device_slot_ranks (
-                        DeviceId TEXT NOT NULL, StockerNumber INTEGER NOT NULL, SlotNumber INTEGER NOT NULL, Rank INTEGER NOT NULL,
-                        CONSTRAINT PK_device_slot_ranks PRIMARY KEY (DeviceId, StockerNumber, SlotNumber),
-                        CONSTRAINT FK_device_slot_ranks_devices_DeviceId FOREIGN KEY (DeviceId) REFERENCES devices (Id) ON DELETE CASCADE)
-                    """,
-                    cancellationToken).ConfigureAwait(false);
-
-                // 消耗品のこれまでの動きの表（AddConsumableHistory）
-                await context.Database.ExecuteSqlRawAsync(
-                    """
-                    CREATE TABLE IF NOT EXISTS consumable_history (
-                        Id INTEGER NOT NULL CONSTRAINT PK_consumable_history PRIMARY KEY AUTOINCREMENT,
-                        ConsumableId TEXT NOT NULL, AtUtcTicks INTEGER NOT NULL, Kind TEXT NOT NULL, Payload TEXT NOT NULL);
-                    CREATE INDEX IF NOT EXISTS IX_consumable_history_ConsumableId_Id ON consumable_history (ConsumableId, Id);
-                    CREATE INDEX IF NOT EXISTS IX_consumable_history_AtUtcTicks ON consumable_history (AtUtcTicks);
-                    """,
-                    cancellationToken).ConfigureAwait(false);
-            }
         }
 
-        return new DbConsumablesStore(() => new ConsumablesDbContext(options));
+        return new DbConsumablesStore(() => new ConsumablesDbContext(options), equipment);
+    }
+
+    /// <summary>
+    /// 入れ物の記録の窓口（消耗品のスタンダード）を、DB に残すものとして開く。残してある記録を読む（AGV の中だった入れ物は、所在不明にして残し直す）。
+    /// </summary>
+    /// <param name="consumables">消耗品の管理（入れ物を運ぶために要る構成の写しを読む）。</param>
+    /// <param name="requester">上位の頼みの搬送の要求元。</param>
+    /// <param name="externalCallTimeout">受け渡しの相手へ許可を送るときに待つ時間。</param>
+    public static async Task<ContainerLedger> OpenContainerLedgerAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        ConsumablesService consumables,
+        IDispatchingService dispatching,
+        ITransferDesk desk,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        string requester,
+        TimeSpan externalCallTimeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(initialize);
+
+        var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
+        configure(builder);
+        var options = builder.Options;
+        await using (var context = new ConsumablesDbContext(options))
+        {
+            await initialize(context, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await InMemoryContainers.OpenAsync(
+            new DbContainerStore(() => new ConsumablesDbContext(options)), consumables, dispatching, desk, publisher, timeProvider, requester, externalCallTimeout, cancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -78,15 +89,71 @@ public static class ConsumablesDatabase
 internal sealed class DbConsumablesStore : IConsumablesStore
 {
     private readonly Func<ConsumablesDbContext> _createContext;
+    private readonly IEquipmentDirectory _equipment;
 
-    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext) => _createContext = createContext;
+    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext, IEquipmentDirectory equipment)
+    {
+        _createContext = createContext;
+        _equipment = equipment;
+    }
+
+    /// <summary>束で残している途中の DbContext（その束を残している流れの中だけで見える）。</summary>
+    private readonly AsyncLocal<ConsumablesDbContext?> _batch = new();
+
+    public void SaveTogether(Action writes)
+    {
+        ArgumentNullException.ThrowIfNull(writes);
+        if (_batch.Value is not null)
+        {
+            writes(); // もう束の中（同じトランザクションに入れる）
+            return;
+        }
+
+        using var context = _createContext();
+        using var transaction = context.Database.BeginTransaction();
+        _batch.Value = context;
+        try
+        {
+            writes();
+            transaction.Commit(); // 途中で失敗したら、コミットせずに捨てる（どれも残らない）
+        }
+        finally
+        {
+            _batch.Value = null;
+        }
+    }
+
+    /// <summary>自分のトランザクションを始める。束の中なら始めない（束のトランザクションに入っている）。</summary>
+    private Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? BeginUnlessBatched(ConsumablesDbContext context) =>
+        _batch.Value is null ? context.Database.BeginTransaction() : null;
+
+    /// <summary>書き込みに使う DbContext。束の中なら束の DbContext を借り（使い終えたら追跡を捨てるだけ）、そうでなければ作って使い終えたら捨てる。</summary>
+    private ContextLease Lease() => _batch.Value is { } batch ? new ContextLease(batch, owned: false) : new ContextLease(_createContext(), owned: true);
+
+    private readonly struct ContextLease(ConsumablesDbContext context, bool owned) : IDisposable
+    {
+        public ConsumablesDbContext Context { get; } = context;
+
+        public void Dispose()
+        {
+            if (owned)
+            {
+                Context.Dispose();
+            }
+            else
+            {
+                Context.ChangeTracker.Clear(); // 束の中の次の書き込みが、同じキーの行を新しく扱えるように
+            }
+        }
+    }
 
     // ---- これまでの動き ----
 
     public void Append(IReadOnlyList<ConsumableHistoryEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         foreach (var entry in entries)
         {
             var (kind, payload) = HistoryCodec.Encode(entry.Change);
@@ -106,7 +173,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
 
         // 1件多く読んで、まだ古い記録があるかを確かめる
         var rows = context.History.AsNoTracking()
@@ -123,7 +191,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteOlderThan(DateTimeOffset cutoff)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.History.Where(h => h.AtUtcTicks < cutoff.UtcTicks).ExecuteDelete();
     }
 
@@ -199,10 +268,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         await using var context = _createContext();
-        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value, PlatePlaces = layout.PlatePlaces });
+        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, PlatePlaces = layout.PlatePlaces });
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow
         {
-            DeviceId = layout.Id.Value,
+            DeviceSerialNumber = layout.Id.Value,
             StockerNumber = index + 1,
             SlotCount = slots,
         }));
@@ -216,7 +285,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         await using var context = _createContext();
-        context.Stations.Add(new StationRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
+        context.Stations.Add(new StationRow { Id = layout.Id.Value });
         context.StationKinds.AddRange(KindRows(layout));
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -237,7 +306,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var reportNumbers = await context.EmptyPlatesReportNumbers.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRecoveries = await context.PlateRecoveries.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateNeededSince = await context.PlateNeededSince.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var placesToCheck = await context.PlatePlacesToCheck.ToListAsync(cancellationToken).ConfigureAwait(false);
         var refusedStations = await context.RefusedStations.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var setupErrors = await context.SetupErrors.ToListAsync(cancellationToken).ConfigureAwait(false);
         var consumableRows = await context.Consumables.ToListAsync(cancellationToken).ConfigureAwait(false);
         var outstandingRows = await context.OutstandingReplenishments.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -251,24 +322,42 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var placeCounts = await context.PlatePlaceCounts.ToListAsync(cancellationToken).ConfigureAwait(false);
         var arrivals = await context.ExpectedArrivals.ToListAsync(cancellationToken).ConfigureAwait(false);
 
+        // 装置は、装置の登録（Equipment）にあるもの。受け渡しパネルは登録から、ストッカーと置き場所は、ここの DB から読む。
+        // 登録にあって、ここに設定のない装置は、ストッカーも置き場所もない装置（ワークだけの装置など）にする
+        var registered = _equipment.ListDevices();
+        var unregistered = devices.Select(d => d.Id).Except(registered.Select(r => r.SerialNumber.Value), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (unregistered.Length > 0)
+        {
+            throw new InvalidOperationException($"消耗品の設定のある装置（{string.Join("、", unregistered)}）が、装置の登録（Equipment）にありません。");
+        }
+
+        // ステーションも同じ：登録にあるもの。受け渡しパネルは登録から、扱う消耗品の種類は、ここの DB から読む。
+        // 登録にあって、ここに設定のないステーションは、扱う種類のないステーションにする
+        var registeredStations = _equipment.ListStations();
+        var unregisteredStations = stations.Select(s => s.Id).Except(registeredStations.Select(r => r.SerialNumber.Value), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (unregisteredStations.Length > 0)
+        {
+            throw new InvalidOperationException($"消耗品の設定のあるステーション（{string.Join("、", unregisteredStations)}）が、ステーションの登録（Equipment）にありません。");
+        }
+
+        var platePlaces = devices.ToDictionary(d => d.Id, d => d.PlatePlaces, StringComparer.Ordinal);
         return new ConsumablesConfiguration(
-            Devices: devices
-                .OrderBy(d => d.Id, StringComparer.Ordinal)
-                .Select(d => new DeviceLayout(
-                    new DeviceId(d.Id),
-                    new PanelId(d.TransferPanel),
-                    stockers.Where(s => s.DeviceId == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray(),
-                    d.PlatePlaces)
+            Devices: registered
+                .OrderBy(r => r.SerialNumber.Value, StringComparer.Ordinal)
+                .Select(r => new DeviceLayout(
+                    r.SerialNumber,
+                    r.TransferPanel,
+                    stockers.Where(s => s.DeviceSerialNumber == r.SerialNumber.Value).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray(),
+                    platePlaces.GetValueOrDefault(r.SerialNumber.Value))
                 {
-                    SlotRanks = slotRanks.Where(r => r.DeviceId == d.Id).ToDictionary(r => new SlotRef(r.StockerNumber, r.SlotNumber), r => r.Rank),
+                    SlotRanks = slotRanks.Where(s => s.DeviceSerialNumber == r.SerialNumber.Value).ToDictionary(s => new SlotRef(s.StockerNumber, s.SlotNumber), s => s.Rank),
                 })
                 .ToArray(),
-            Stations: stations
-                .OrderBy(s => s.Id, StringComparer.Ordinal)
-                .Select(s => new StationLayout(
-                    new StationId(s.Id),
-                    new PanelId(s.TransferPanel),
-                    [.. stationKinds.Where(k => k.StationId == s.Id).Select(k => ConsumableKind.FromId(k.KindId))]))
+            Stations: registeredStations
+                .OrderBy(r => r.SerialNumber.Value, StringComparer.Ordinal)
+                .Select(r => stationKinds.Where(k => k.StationSerialNumber == r.SerialNumber.Value).Select(k => ConsumableKind.FromId(k.KindId)).ToArray() is { Length: > 0 } kindsOfStation
+                    ? new StationLayout(r.SerialNumber, r.TransferPanel, kindsOfStation)
+                    : StationLayout.WithoutKinds(r.SerialNumber, r.TransferPanel))
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
@@ -282,18 +371,18 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .Where(d => d.HasStockerSetting)
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
                 .Select(d => new StockerSettingConfiguration(
-                    new DeviceId(d.Id),
-                    settings.Where(s => s.DeviceId == d.Id).ToDictionary(s => new VarietyId(s.VarietyId), s => s.Count))
+                    new DeviceSerialNumber(d.Id),
+                    settings.Where(s => s.DeviceSerialNumber == d.Id).ToDictionary(s => new VarietyId(s.VarietyId), s => s.Count))
                 {
                     Priorities = settings
-                        .Where(s => s.DeviceId == d.Id && s.Priority is not null)
+                        .Where(s => s.DeviceSerialNumber == d.Id && s.Priority is not null)
                         .ToDictionary(s => new VarietyId(s.VarietyId), s => DevicePriority.Rank(s.Priority!.Value)),
                     Places = placeSettings
-                        .Where(p => p.DeviceId == d.Id)
+                        .Where(p => p.DeviceSerialNumber == d.Id)
                         .ToDictionary(
                             p => p.Place,
                             p => new PlatePlaceSetting(placeCounts
-                                .Where(c => c.DeviceId == d.Id && c.Place == p.Place)
+                                .Where(c => c.DeviceSerialNumber == d.Id && c.Place == p.Place)
                                 .ToDictionary(c => new VarietyId(c.VarietyId), c => c.Count))
                             {
                                 Priority = p.Priority is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked,
@@ -315,38 +404,46 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             StationSelection = setting is null ? StationSelectionRule.Nearest : Enum.Parse<StationSelectionRule>(setting.StationSelection),
             PlateCarrier = setting?.PlateCarrier is { } plateCarrier ? PlateCarrier.Of(new CarrierTypeId(plateCarrier)) : PlateCarrier.NotSet,
             EmptyPlates = [.. emptyPlates
-                .OrderBy(e => e.StationId, StringComparer.Ordinal)
+                .OrderBy(e => e.StationSerialNumber, StringComparer.Ordinal)
                 .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
-                .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
+                .Select(e => new EmptyPlatesConfiguration(new StationSerialNumber(e.StationSerialNumber), new PlateTypeId(e.PlateTypeId), e.Count))],
             EmptyPlatesReportNumbers = [.. reportNumbers
-                .OrderBy(n => n.StationId, StringComparer.Ordinal)
-                .Select(n => new EmptyPlatesReportNumberConfiguration(new StationId(n.StationId), n.Last))],
+                .OrderBy(n => n.StationSerialNumber, StringComparer.Ordinal)
+                .Select(n => new EmptyPlatesReportNumberConfiguration(new StationSerialNumber(n.StationSerialNumber), n.Last))],
             PlateRequests = [.. plateRequests.OrderBy(r => r.Id).Select(ToPlateRequest)],
             PlacedPlates = [.. placedPlates
-                .OrderBy(p => p.DeviceId, StringComparer.Ordinal)
+                .OrderBy(p => p.DeviceSerialNumber, StringComparer.Ordinal)
                 .ThenBy(p => p.Place)
-                .Select(p => new PlacedPlateConfiguration(new DeviceId(p.DeviceId), p.Place, new PlateTypeId(p.PlateTypeId)))],
+                .Select(p => new PlacedPlateConfiguration(new DeviceSerialNumber(p.DeviceSerialNumber), p.Place, new PlateTypeId(p.PlateTypeId)))],
             PlateRecoveries = [.. plateRecoveries
-                .OrderBy(r => r.DeviceId, StringComparer.Ordinal)
+                .OrderBy(r => r.DeviceSerialNumber, StringComparer.Ordinal)
                 .ThenBy(r => r.Place)
                 .Select(r => new PlateRecoveryConfiguration(
-                    new DeviceId(r.DeviceId), r.Place, new DateTimeOffset(r.DecidedAtUtcTicks, TimeSpan.Zero), Enum.Parse<PlateRecoveryReason>(r.Reason)))],
+                    new DeviceSerialNumber(r.DeviceSerialNumber), r.Place, new DateTimeOffset(r.DecidedAtUtcTicks, TimeSpan.Zero), Enum.Parse<PlateRecoveryReason>(r.Reason)))],
             PlateNeededSince = [.. plateNeededSince
-                .OrderBy(n => n.DeviceId, StringComparer.Ordinal)
+                .OrderBy(n => n.DeviceSerialNumber, StringComparer.Ordinal)
                 .ThenBy(n => n.Place)
-                .Select(n => new PlateNeededSinceConfiguration(new DeviceId(n.DeviceId), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
-            RefusedStations = [.. refusedStations.Select(r => r.StationId).Order(StringComparer.Ordinal).Select(id => new StationId(id))],
+                .Select(n => new PlateNeededSinceConfiguration(new DeviceSerialNumber(n.DeviceSerialNumber), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
+            PlatePlacesToCheck = [.. placesToCheck
+                .OrderBy(c => c.DeviceSerialNumber, StringComparer.Ordinal)
+                .ThenBy(c => c.Place)
+                .Select(c => new PlatePlaceToCheckConfiguration(new DeviceSerialNumber(c.DeviceSerialNumber), c.Place))],
+            RefusedStations = [.. refusedStations.Select(r => r.StationSerialNumber).Order(StringComparer.Ordinal).Select(id => new StationSerialNumber(id))],
+            SetupErrors = [.. setupErrors
+                .OrderBy(e => e.DeviceSerialNumber, StringComparer.Ordinal)
+                .ThenBy(e => e.VarietyId, StringComparer.Ordinal)
+                .Select(e => new SetupErrorConfiguration(new DeviceSerialNumber(e.DeviceSerialNumber), new VarietyId(e.VarietyId)))],
             Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
             OutstandingReplenishments = [.. outstandingRows
                 .OrderBy(o => o.VarietyId, StringComparer.Ordinal)
-                .Select(o => new OutstandingReplenishment(new VarietyId(o.VarietyId), o.Count))],
+                .Select(o => new OutstandingReplenishment(new VarietyId(o.VarietyId), o.Count, o.WaitingSince))],
         };
     }
 
     // ---- 実行中に変わる構成のデータ ----
 
     public void SaveStockerSetting(
-        DeviceId device,
+        DeviceSerialNumber device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
         IReadOnlyDictionary<int, PlatePlaceSetting> places)
@@ -355,36 +452,38 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(priorities);
         ArgumentNullException.ThrowIfNull(places);
 
-        using var context = _createContext();
-        using var transaction = context.Database.BeginTransaction();
+        using var lease = Lease();
+
+        var context = lease.Context;
+        using var transaction = BeginUnlessBatched(context); // 束の中なら、束のトランザクションに入れる
         var row = context.Devices.Find(device.Value) ?? throw new InvalidOperationException($"装置 {device} は登録されていません。");
         row.HasStockerSetting = true;
-        context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.DeviceId == device.Value));
+        context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.DeviceSerialNumber == device.Value));
         context.StockerSettings.AddRange(counts.Select(pair => new StockerSettingRow
         {
-            DeviceId = device.Value,
+            DeviceSerialNumber = device.Value,
             VarietyId = pair.Key.Value,
             Count = pair.Value,
             Priority = RankOf(priorities.GetValueOrDefault(pair.Key)),
         }));
-        context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.DeviceId == device.Value));
-        context.PlatePlaceSettings.RemoveRange(context.PlatePlaceSettings.Where(p => p.DeviceId == device.Value));
+        context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.DeviceSerialNumber == device.Value));
+        context.PlatePlaceSettings.RemoveRange(context.PlatePlaceSettings.Where(p => p.DeviceSerialNumber == device.Value));
         context.SaveChanges();
         context.PlatePlaceSettings.AddRange(places.Select(pair => new PlatePlaceSettingRow
         {
-            DeviceId = device.Value,
+            DeviceSerialNumber = device.Value,
             Place = pair.Key,
             Priority = RankOf(pair.Value.Priority),
         }));
         context.PlatePlaceCounts.AddRange(places.SelectMany(pair => pair.Value.Counts.Select(count => new PlatePlaceCountRow
         {
-            DeviceId = device.Value,
+            DeviceSerialNumber = device.Value,
             Place = pair.Key,
             VarietyId = count.Key.Value,
             Count = count.Value,
         })));
         context.SaveChanges();
-        transaction.Commit();
+        transaction?.Commit();
     }
 
     /// <summary>装置ごとの優先度を、DB に入れる順位にする（順位なしは null）。</summary>
@@ -397,14 +496,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void AddExpectedArrival(ConsumableId consumable, VarietyId variety)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.ExpectedArrivals.Add(new ExpectedArrivalRow { ConsumableId = consumable.Value, VarietyId = variety.Value });
         context.SaveChanges();
     }
 
     public void RemoveExpectedArrival(ConsumableId consumable)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.ExpectedArrivals.Find(consumable.Value) is { } row)
         {
             context.ExpectedArrivals.Remove(row);
@@ -414,14 +515,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void SaveProcessType(ProcessTypeId processType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         context.ProcessTypes.Add(new ProcessTypeRow { Id = processType.Value });
         context.SaveChanges();
     }
 
     public void DeleteProcessType(ProcessTypeId processType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.ProcessTypes.Find(processType.Value) is { } row)
         {
             context.ProcessTypes.Remove(row);
@@ -433,7 +536,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.KindSettings.Find(settings.Kind.Id);
         if (row is null)
         {
@@ -449,7 +554,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.PlateTypes.Find(settings.Id.Value);
         if (row is null)
         {
@@ -463,7 +570,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeletePlateType(PlateTypeId plateType)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateTypes.Find(plateType.Value) is { } row)
         {
             context.PlateTypes.Remove(row);
@@ -475,7 +583,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(kind);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.Varieties.Find(variety.Value);
         if (row is null)
         {
@@ -525,8 +635,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     public void DeleteVariety(VarietyId variety)
     {
-        using var context = _createContext();
-        using var transaction = context.Database.BeginTransaction();
+        using var lease = Lease();
+        var context = lease.Context;
+        using var transaction = BeginUnlessBatched(context); // 束の中なら、束のトランザクションに入れる
         context.ExpectedArrivals.RemoveRange(context.ExpectedArrivals.Where(a => a.VarietyId == variety.Value));
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.VarietyId == variety.Value));
         context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.VarietyId == variety.Value));
@@ -537,18 +648,20 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.SaveChanges();
         }
 
-        transaction.Commit();
+        transaction?.Commit();
     }
 
     /// <summary>入れるスロットの優先順位の行（順位を設定したスロットだけ）。</summary>
     private static IEnumerable<DeviceSlotRankRow> RankRows(DeviceLayout layout) =>
-        layout.SlotRanks.Select(pair => new DeviceSlotRankRow { DeviceId = layout.Id.Value, StockerNumber = pair.Key.Stocker, SlotNumber = pair.Key.Slot, Rank = pair.Value });
+        layout.SlotRanks.Select(pair => new DeviceSlotRankRow { DeviceSerialNumber = layout.Id.Value, StockerNumber = pair.Key.Stocker, SlotNumber = pair.Key.Slot, Rank = pair.Value });
 
     public void SaveDevice(DeviceLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        using var context = _createContext();
+        using var lease = Lease();
+
+        var context = lease.Context;
         var row = context.Devices.Find(layout.Id.Value);
         if (row is null)
         {
@@ -556,23 +669,23 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.Devices.Add(row);
         }
 
-        row.TransferPanel = layout.TransferPanel.Value;
         row.PlatePlaces = layout.PlatePlaces;
-        context.DeviceStockers.RemoveRange(context.DeviceStockers.Where(s => s.DeviceId == layout.Id.Value));
+        context.DeviceStockers.RemoveRange(context.DeviceStockers.Where(s => s.DeviceSerialNumber == layout.Id.Value));
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow
         {
-            DeviceId = layout.Id.Value,
+            DeviceSerialNumber = layout.Id.Value,
             StockerNumber = index + 1,
             SlotCount = slots,
         }));
-        context.DeviceSlotRanks.RemoveRange(context.DeviceSlotRanks.Where(s => s.DeviceId == layout.Id.Value));
+        context.DeviceSlotRanks.RemoveRange(context.DeviceSlotRanks.Where(s => s.DeviceSerialNumber == layout.Id.Value));
         context.DeviceSlotRanks.AddRange(RankRows(layout));
         context.SaveChanges();
     }
 
-    public void DeleteDevice(DeviceId device)
+    public void DeleteDevice(DeviceSerialNumber device)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Devices.Find(device.Value) is { } row)
         {
             // ストッカーとストッカーの設定の行は、DB の外部キーで一緒に消える
@@ -585,25 +698,23 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        using var context = _createContext();
-        var row = context.Stations.Find(layout.Id.Value);
-        if (row is null)
+        using var lease = Lease();
+
+        var context = lease.Context;
+        if (context.Stations.Find(layout.Id.Value) is null)
         {
-            context.Stations.Add(new StationRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
-        }
-        else
-        {
-            row.TransferPanel = layout.TransferPanel.Value;
+            context.Stations.Add(new StationRow { Id = layout.Id.Value });
         }
 
-        context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationId == layout.Id.Value));
+        context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationSerialNumber == layout.Id.Value));
         context.StationKinds.AddRange(KindRows(layout));
         context.SaveChanges();
     }
 
     public void SaveStationSelection(StationSelectionRule rule)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Settings.Find(SettingsId);
         if (row is null)
         {
@@ -618,7 +729,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateCarrier(CarrierTypeId carrier)
     {
         ArgumentNullException.ThrowIfNull(carrier);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Settings.Find(SettingsId);
         if (row is null)
         {
@@ -630,16 +742,17 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(plateType);
         ArgumentNullException.ThrowIfNull(number);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.EmptyPlates.Find(station.Value, plateType.Value);
         if (row is null)
         {
-            row = new EmptyPlateRow { StationId = station.Value, PlateTypeId = plateType.Value };
+            row = new EmptyPlateRow { StationSerialNumber = station.Value, PlateTypeId = plateType.Value };
             context.EmptyPlates.Add(row);
         }
 
@@ -652,7 +765,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             case EmptyPlatesReportNumber.Sequence { Value: var value }:
                 if (last is null)
                 {
-                    last = new EmptyPlatesReportNumberRow { StationId = station.Value };
+                    last = new EmptyPlatesReportNumberRow { StationSerialNumber = station.Value };
                     context.EmptyPlatesReportNumbers.Add(last);
                 }
 
@@ -675,7 +788,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SavePlateRequest(PlateRequestRecord request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateRequests.Find(request.Id.Value);
         if (row is null)
         {
@@ -683,9 +797,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.PlateRequests.Add(row);
         }
 
-        row.DeviceId = request.Device.Value;
+        row.DeviceSerialNumber = request.Device.Value;
         row.Place = request.Place;
-        row.StationId = request.Station.Value;
+        row.StationSerialNumber = request.Station.Value;
         row.PlateTypeId = request.PlateType.Value;
         row.Contents = string.Join('\n', request.Contents.Select(c => $"{c.Variety.Value}={c.Count}"));
         row.Designated = string.Join('\n', request.Designated.Select(id => id.Value));
@@ -707,7 +821,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeletePlateRequest(PlateRequestId request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateRequests.Find(request.Value) is { } row)
         {
             context.PlateRequests.Remove(row);
@@ -715,14 +830,15 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType)
+    public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType)
     {
         ArgumentNullException.ThrowIfNull(plateType);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlacedPlates.Find(device.Value, place);
         if (row is null)
         {
-            row = new PlacedPlateRow { DeviceId = device.Value, Place = place };
+            row = new PlacedPlateRow { DeviceSerialNumber = device.Value, Place = place };
             context.PlacedPlates.Add(row);
         }
 
@@ -730,9 +846,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void DeletePlacedPlate(DeviceId device, int place)
+    public void DeletePlacedPlate(DeviceSerialNumber device, int place)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlacedPlates.Find(device.Value, place) is { } row)
         {
             context.PlacedPlates.Remove(row);
@@ -743,7 +860,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void SaveConsumable(StoredConsumable record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.Consumables.Find(record.Id.Value);
         if (row is null)
         {
@@ -758,7 +876,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         row.Check = record.Check.ToString();
         row.ArrivalOrder = record.Arrival is ArrivedAt arrival ? arrival.Order : null;
         row.ArrivedAtUtcTicks = record.Arrival is ArrivedAt arrivedAt ? arrivedAt.At.UtcTicks : null;
-        row.OriginStationId = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
+        row.OriginStationSerialNumber = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
         row.DiscardRequestedBy = record.Discard is DiscardRequested discard ? discard.Device.Value : null;
         row.ShippingRequested = record.ShippingRequested;
         row.DesignatedTo = record.Designation is DeviceTargeted designated ? designated.Device.Value : null;
@@ -769,7 +887,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     public void DeleteConsumable(ConsumableId id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Consumables.Find(id.Value) is { } row)
         {
             context.Consumables.Remove(row);
@@ -777,11 +896,14 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    public void SaveOutstandingReplenishment(OutstandingReplenishment outstanding)
     {
+        ArgumentNullException.ThrowIfNull(outstanding);
+        var (variety, count, since) = outstanding;
         ArgumentNullException.ThrowIfNull(variety);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.OutstandingReplenishments.Find(variety.Value);
         if (count == 0)
         {
@@ -796,7 +918,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         if (row is null)
         {
-            row = new OutstandingReplenishmentRow { VarietyId = variety.Value };
+            // 待ちはじめた時刻は、行を作るとき（0 から増えたとき）だけ残す
+            row = new OutstandingReplenishmentRow { VarietyId = variety.Value, WaitingSince = since.ToUniversalTime() };
             context.OutstandingReplenishments.Add(row);
         }
 
@@ -815,21 +938,22 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Enum.Parse<NeedsCheckReason>(row.Check))
         {
             Arrival = row.ArrivalOrder is { } order && row.ArrivedAtUtcTicks is { } at ? StoredArrival.Of(order, new DateTimeOffset(at, TimeSpan.Zero)) : StoredArrival.None,
-            Origin = row.OriginStationId is { } origin ? ConsumableOrigin.From(new StationId(origin)) : ConsumableOrigin.Unknown,
-            Discard = row.DiscardRequestedBy is { } discard ? StoredDiscard.By(new DeviceId(discard)) : StoredDiscard.None,
+            Origin = row.OriginStationSerialNumber is { } origin ? ConsumableOrigin.From(new StationSerialNumber(origin)) : ConsumableOrigin.Unknown,
+            Discard = row.DiscardRequestedBy is { } discard ? StoredDiscard.By(new DeviceSerialNumber(discard)) : StoredDiscard.None,
             ShippingRequested = row.ShippingRequested,
-            Designation = row.DesignatedTo is { } designated ? DeviceTarget.To(new DeviceId(designated)) : DeviceTarget.None,
+            Designation = row.DesignatedTo is { } designated ? DeviceTarget.To(new DeviceSerialNumber(designated)) : DeviceTarget.None,
             ArrivedUnregistered = row.ArrivedUnregistered,
         };
 
-    public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateRecoveries.Find(device.Value, place);
         if (row is null)
         {
-            row = new PlateRecoveryRow { DeviceId = device.Value, Place = place };
+            row = new PlateRecoveryRow { DeviceSerialNumber = device.Value, Place = place };
             context.PlateRecoveries.Add(row);
         }
 
@@ -838,10 +962,11 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void DeletePlateRecovery(DeviceId device, int place)
+    public void DeletePlateRecovery(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateRecoveries.Find(device.Value, place) is { } row)
         {
             context.PlateRecoveries.Remove(row);
@@ -849,14 +974,15 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since)
+    public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         var row = context.PlateNeededSince.Find(device.Value, place);
         if (row is null)
         {
-            row = new PlateNeededSinceRow { DeviceId = device.Value, Place = place };
+            row = new PlateNeededSinceRow { DeviceSerialNumber = device.Value, Place = place };
             context.PlateNeededSince.Add(row);
         }
 
@@ -864,10 +990,11 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void DeletePlateNeededSince(DeviceId device, int place)
+    public void DeletePlateNeededSince(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.PlateNeededSince.Find(device.Value, place) is { } row)
         {
             context.PlateNeededSince.Remove(row);
@@ -875,26 +1002,74 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveRefusedStation(StationId station)
+    public void SavePlatePlaceToCheck(DeviceSerialNumber device, int place)
     {
-        ArgumentNullException.ThrowIfNull(station);
-        using var context = _createContext();
-        if (context.RefusedStations.Find(station.Value) is null)
+        ArgumentNullException.ThrowIfNull(device);
+        using var lease = Lease();
+        var context = lease.Context;
+        if (context.PlatePlacesToCheck.Find(device.Value, place) is null)
         {
-            context.RefusedStations.Add(new RefusedStationRow { StationId = station.Value });
+            context.PlatePlacesToCheck.Add(new PlatePlaceToCheckRow { DeviceSerialNumber = device.Value, Place = place });
             context.SaveChanges();
         }
     }
 
-    public void DeleteRefusedStation(StationId station)
+    public void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var lease = Lease();
+        var context = lease.Context;
+        if (context.PlatePlacesToCheck.Find(device.Value, place) is { } row)
+        {
+            context.PlatePlacesToCheck.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SaveRefusedStation(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
+        if (context.RefusedStations.Find(station.Value) is null)
+        {
+            context.RefusedStations.Add(new RefusedStationRow { StationSerialNumber = station.Value });
+            context.SaveChanges();
+        }
+    }
+
+    public void DeleteRefusedStation(StationSerialNumber station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.RefusedStations.Find(station.Value) is { } row)
         {
             context.RefusedStations.Remove(row);
             context.SaveChanges();
         }
+    }
+
+    public void SaveSetupError(DeviceSerialNumber device, VarietyId variety)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(variety);
+        using var lease = Lease();
+        var context = lease.Context;
+        if (context.SetupErrors.Find(device.Value, variety.Value) is null)
+        {
+            context.SetupErrors.Add(new SetupErrorRow { DeviceSerialNumber = device.Value, VarietyId = variety.Value });
+            context.SaveChanges();
+        }
+    }
+
+    public void DeleteSetupErrors(DeviceSerialNumber device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var lease = Lease();
+        var context = lease.Context;
+        context.SetupErrors.RemoveRange(context.SetupErrors.Where(e => e.DeviceSerialNumber == device.Value));
+        context.SaveChanges();
     }
 
     /// <summary>行から、頼んだプレートを作る。</summary>
@@ -903,9 +1078,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         static string[] Lines(string text) => text.Length == 0 ? [] : text.Split('\n');
         return new PlateRequestRecord(
             new PlateRequestId(row.Id),
-            new DeviceId(row.DeviceId),
+            new DeviceSerialNumber(row.DeviceSerialNumber),
             row.Place,
-            new StationId(row.StationId),
+            new StationSerialNumber(row.StationSerialNumber),
             new PlateTypeId(row.PlateTypeId),
             [.. Lines(row.Contents).Select(line => line.Split('=') is [var variety, var count]
                 ? new PlaceCount(new VarietyId(variety), int.Parse(count, System.Globalization.CultureInfo.InvariantCulture))
@@ -927,11 +1102,12 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     /// <summary>ステーションが扱える消耗品の種類の行。</summary>
     private static IEnumerable<StationKindRow> KindRows(StationLayout layout) =>
-        layout.Kinds.Select(kind => new StationKindRow { StationId = layout.Id.Value, KindId = kind.Id });
+        layout.Kinds.Select(kind => new StationKindRow { StationSerialNumber = layout.Id.Value, KindId = kind.Id });
 
-    public void DeleteStation(StationId station)
+    public void DeleteStation(StationSerialNumber station)
     {
-        using var context = _createContext();
+        using var lease = Lease();
+        var context = lease.Context;
         if (context.Stations.Find(station.Value) is { } row)
         {
             context.Stations.Remove(row);

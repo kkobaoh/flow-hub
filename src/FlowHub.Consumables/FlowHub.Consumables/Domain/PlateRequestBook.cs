@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -24,7 +25,7 @@ internal abstract record PlateRequestChange
 }
 
 /// <summary>
-/// 頼んだプレートの台帳（docs/domain.md「ステーション」「プレート」）。頼みの段階の進み方を決める。
+/// 頼んだプレートの台帳（docs/domain/consumables.md「ステーション」「プレート」）。頼みの段階の進み方を決める。
 /// 変わり方を決めるメソッドは台帳を書き換えず、<see cref="PlateRequestChange"/> を返す。保存が済んでから <see cref="Commit"/> で反映する
 /// （保存に失敗したのに、台帳だけ進むことがないように）。
 /// </summary>
@@ -39,12 +40,12 @@ internal sealed class PlateRequestBook
     public PlateRequestRecord? Find(PlateRequestId request) => _requests.GetValueOrDefault(request);
 
     /// <summary>その置き場所に頼んでいるプレート（1つの置き場所に頼めるのは1枚）。</summary>
-    public PlateRequestRecord? For(DeviceId device, int place) => _requests.Values.FirstOrDefault(r => r.Device == device && r.Place == place);
+    public PlateRequestRecord? For(DeviceSerialNumber device, int place) => _requests.Values.FirstOrDefault(r => r.Device == device && r.Place == place);
 
-    public bool HasFor(DeviceId device, int place) => For(device, place) is not null;
+    public bool HasFor(DeviceSerialNumber device, int place) => For(device, place) is not null;
 
     /// <summary>そのステーションに頼んでいるプレート（番号の順）。</summary>
-    public IReadOnlyList<PlateRequestRecord> At(StationId station) => [.. _requests.Values.Where(r => r.Station == station).OrderBy(r => r.Id.Value)];
+    public IReadOnlyList<PlateRequestRecord> At(StationSerialNumber station) => [.. _requests.Values.Where(r => r.Station == station).OrderBy(r => r.Id.Value)];
 
     /// <summary>作れると応答があったか、できたプレートのうち、まだ搬送を頼んでいないもの（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> ToDeliver() =>
@@ -60,20 +61,20 @@ internal sealed class PlateRequestBook
 
     /// <summary>そのステーションに頼んでいて、まだできていないプレートに載せるその品種の数（指名したものを除く）。</summary>
     /// <param name="varietyOf">消耗品の品種（登録されていないか、わからなければ null）。</param>
-    public int PendingCount(StationId station, VarietyId variety, Func<ConsumableId, VarietyId?> varietyOf) =>
+    public int PendingCount(StationSerialNumber station, VarietyId variety, Func<ConsumableId, VarietyId?> varietyOf) =>
         _requests.Values
             .Where(r => r.Station == station && r.Stage != PlateRequestStage.Made)
             .Sum(r => r.Contents.Where(c => c.Variety == variety).Sum(c => c.Count) - r.Designated.Count(id => varietyOf(id) == variety));
 
     /// <summary>そのステーションに頼んでいて、まだできていない、そのプレートの種類のプレートの枚数（空のプレートを使うぶん）。</summary>
-    public int PlatesInMaking(StationId station, PlateTypeId plateType) =>
+    public int PlatesInMaking(StationSerialNumber station, PlateTypeId plateType) =>
         _requests.Values.Count(r => r.Station == station && r.PlateType == plateType && r.Stage != PlateRequestStage.Made);
 
     /// <summary>できたプレートに載っている消耗品か。</summary>
     public bool IsOnMadePlate(ConsumableId id) => _requests.Values.Any(r => r.Stage == PlateRequestStage.Made && r.Made.Contains(id));
 
     /// <summary>プレートを頼む。その置き場所にもう頼んでいれば、頼まない。</summary>
-    public PlateRequestChange Open(PlateNeed need, StationId station, DateTimeOffset now)
+    public PlateRequestChange Open(PlateNeed need, StationSerialNumber station, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(need);
         if (HasFor(need.Device, need.Place))
@@ -138,7 +139,7 @@ internal sealed class PlateRequestBook
     /// 搬送の優先度と必要時刻も、新しい置き場所のものにする。頼みがないか、もうその置き場所なら、何も変えない。
     /// </summary>
     /// <exception cref="InvalidOperationException">その置き場所に、ほかのプレートを頼んでいるとき。</exception>
-    public PlateRequestChange Redirect(PlateRequestId request, DeviceId device, int place, DevicePriority priority, DateTimeOffset neededBy)
+    public PlateRequestChange Redirect(PlateRequestId request, DeviceSerialNumber device, int place, DevicePriority priority, DateTimeOffset neededBy)
     {
         if (!_requests.TryGetValue(request, out var record) || (record.Device == device && record.Place == place))
         {
@@ -185,8 +186,20 @@ internal sealed class PlateRequestBook
     public static bool ContentsMatch(PlateRequestRecord record, IEnumerable<VarietyId?> made)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var actual = made.GroupBy(v => v?.Value ?? string.Empty).ToDictionary(g => g.Key, g => g.Count());
+        var actual = made.CountBy(v => v?.Value ?? string.Empty).ToDictionary();
         var expected = record.Contents.ToDictionary(c => c.Variety.Value, c => c.Count);
         return actual.Count == expected.Count && expected.All(e => actual.GetValueOrDefault(e.Key) == e.Value);
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var requests = new Dictionary<PlateRequestId, PlateRequestRecord>(_requests, _requests.Comparer);
+        var next = _next;
+        return () =>
+        {
+            StateCopies.Refill(_requests, requests);
+            _next = next;
+        };
+    }
+
 }

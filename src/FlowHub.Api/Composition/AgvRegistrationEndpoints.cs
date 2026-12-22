@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -18,43 +19,30 @@ namespace FlowHub.Api.Composition;
 /// - 頼みの形が正しくない（番号が空、知らない種類、選べないキャリアの種類）：400。
 /// 画面からの登録操作には構成の変更権限と CSRF トークンが必要。
 /// </remarks>
-internal static partial class AgvRegistrationEndpoints
+internal static class AgvRegistrationEndpoints
 {
-    public static void MapAgvRegistrationEndpoints(this IEndpointRouteBuilder endpoints, FleetCatalog catalog, ILogger logger)
+    public static void MapAgvRegistrationEndpoints(this IEndpointRouteBuilder endpoints, FleetCatalog catalog, ILogger logger, SettingsRevisions revisions)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage("viewAgvs");
-        registrations.MapGroup("").RequireScreenCommand("agvAdd").MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "AGV を加える", body.Id ?? "", () => catalog.AddAgvAsync(body.Id ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
+        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage(PermissionName.ViewAgvs).RequireRevision(revisions);
+        registrations.MapGroup("").RequireScreenCommand(PermissionName.AgvAdd).MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "AGV を加える", body.SerialNumber ?? "", () => catalog.AddAgvAsync(body.SerialNumber ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
-        registrations.MapGroup("").RequireScreenCommand("agvEdit").MapPost("/{id}/edit", (string id, AgvBody body, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand(PermissionName.AgvEdit).MapPost("/{id}/edit", (string id, AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を変える", id, () => catalog.ChangeAgvAsync(id, body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
-        registrations.MapGroup("").RequireScreenCommand("agvAlign").MapPost("/{id}/align", (string id, AgvBody body, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand(PermissionName.AgvAlign).MapPost("/{id}/align", (string id, AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の登録をそろえる", id, () => catalog.AlignAgvAsync(id, body.Type, body.Carrier, cancellationToken)));
 
-        registrations.MapGroup("").RequireScreenCommand("agvDelete").MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand(PermissionName.AgvDelete).MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を消す", id, () => catalog.DeleteAgvAsync(id, cancellationToken)));
     }
 
-    private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<AgvEntryOperationResult>> action)
-    {
-        try
-        {
-            var result = await action().ConfigureAwait(false);
-            LogDone(logger, operation, target, result);
-            return Results.Json(new OperationResponse(ResultText(result)));
-        }
-        catch (ArgumentException exception)
-        {
-            // 頼みの形が正しくない。書く前に確かめるので、何も変えていない
-            LogRefused(logger, operation, target, exception.Message);
-            return Results.BadRequest(new OperationResponse("invalid"));
-        }
-    }
+    private static Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<AgvEntryOperationResult>> action) =>
+        ScreenOperation.RunAsync(logger, operation, target, async () => ResultText(await action().ConfigureAwait(false)));
 
     private static string ResultText(AgvEntryOperationResult result) => result switch
     {
@@ -68,13 +56,5 @@ internal static partial class AgvRegistrationEndpoints
         _ => throw new InvalidOperationException($"知らない AGV の登録の操作の結果です（{result}）。"),
     };
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）の結果：{Result}")]
-    private static partial void LogDone(ILogger logger, string operation, string target, AgvEntryOperationResult result);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "画面からの {Operation}（{Target}）を受け付けませんでした：{Reason}")]
-    private static partial void LogRefused(ILogger logger, string operation, string target, string reason);
-
-    private sealed record OperationResponse(string Result);
-
-    private sealed record AgvBody(string? Id, string? Type, string? Carrier);
+    private sealed record AgvBody(string? SerialNumber, string? Type, string? Carrier);
 }

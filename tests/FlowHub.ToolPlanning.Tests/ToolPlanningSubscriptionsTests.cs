@@ -8,6 +8,8 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -20,25 +22,21 @@ public class ToolPlanningSubscriptionsTests
     public async Task 在庫が変わったら判断をやり直し搬送の完了を受けたら要求を忘れる()
     {
         // 消耗品の管理が公開する StockChanged を、同じバスで搬送計画が受ける
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
-        var stations = new NoStations();
-        using var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, new RecordingReplenishment(), bus, time);
-        stations.PickFrom(consumables);
-        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
+        using var f = ToolPlanningFixture.Create(T0, consumablesPublisher: bus);
+        var (planning, consumables, dispatching, _, _, time, _) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
-        var device = new DeviceId("D1");
+        var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.GrinderWheel]));
         consumables.RegisterProcessType(new ProcessTypeId("P"));
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.GrinderWheel);
         consumables.RegisterExpectedArrival(new ConsumableId("A-1"), variety);
-        await consumables.ReportReadAtStationAsync(new StationId("S1"), new ConsumableId("A-1"), None);
+        await consumables.ReportReadAtStationAsync(new StationSerialNumber("S1"), new ConsumableId("A-1"), None);
 
         await consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [variety] = 1 }, None);
         await bus.FlushAsync(None);
@@ -48,37 +46,32 @@ public class ToolPlanningSubscriptionsTests
         // 2回のやり直しで出し直しているので、残っている要求の ID で完了を知らせる
         dispatching.AssignAll();
         var active = dispatching.Orders.Single(o => !dispatching.Cancelled.Contains(o.Id)).Id;
-        await bus.PublishAsync(new TransportCompleted(EventMetadata.Start("test", time), active, ConsumablesService.Requester), None);
+        await bus.PublishAsync(new TransportCompleted(EventMetadata.CreateRoot("test", time), active, ConsumablesService.Requester), None);
         await bus.FlushAsync(None);
         var callsBefore = dispatching.CancelCalls;
         await planning.ReplanAsync(None);
 
-        Assert.Equal([typeof(StockChanged), typeof(TransportCompleted), typeof(OperationStarted), typeof(TransportCanceled)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(StockChanged), typeof(TransportCompleted), typeof(OperationStarted), typeof(TransportCanceled), typeof(TransportCanceledBeforeAssignment)], bus.SubscribedEventTypes);
         Assert.Equal(callsBefore, dispatching.CancelCalls); // 完了した搬送は、もう取りやめようとしない
     }
 
     [Fact]
     public async Task 運転を始めたら判断をやり直す()
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var subscriptions = new EventSubscriptions();
-        var bus = new InProcessEventBus(subscriptions);
-        var replenishment = new RecordingReplenishment();
-        var stations = new NoStations();
-        using var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
-        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
+        var bus = new InProcessEvents();
+        var subscriptions = bus.Subscriptions;
+        using var f = ToolPlanningFixture.Create(T0);
+        var (planning, consumables, _, replenishment, _, time, _) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
-        var device = new DeviceId("D1");
+        var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterProcessType(new ProcessTypeId("P"));
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.GrinderWheel);
         await consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [variety] = 1 }, None);
 
-        await bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", time)), None);
+        await bus.PublishAsync(new OperationStarted(EventMetadata.CreateRoot("operation", time)), None);
         await bus.FlushAsync(None);
 
         Assert.Equal([(variety, 1)], replenishment.Requests); // ステーションにないので補充を頼んだ

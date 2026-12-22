@@ -1,9 +1,10 @@
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
-/// 消耗品の管理の構成（docs/domain.md「消耗品」「装置のストッカー」「ステーション」）。加工の種類、プレートの種類、消耗品の種類の設定、
+/// 消耗品の管理の構成（docs/domain/consumables.md「消耗品」「装置のストッカー」「ステーション」）。加工の種類、プレートの種類、消耗品の種類の設定、
 /// 品種、装置、ステーション、装置ごとのストッカーの設定を持ち、互いの決まり（設定に使えるか、ストッカーの設定を保存できるか）を確かめる。
 /// </summary>
 /// <remarks>
@@ -11,21 +12,21 @@ namespace FlowHub.Consumables.Domain;
 /// </remarks>
 internal sealed class ConsumablesCatalog
 {
-    private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
-    private readonly Dictionary<StationId, StationLayout> _stations = [];
+    private readonly Dictionary<DeviceSerialNumber, DeviceLayout> _devices = [];
+    private readonly Dictionary<StationSerialNumber, StationLayout> _stations = [];
     private readonly HashSet<ProcessTypeId> _processTypes = [];
     private readonly Dictionary<PlateTypeId, PlateTypeSettings> _plateTypes = [];
 
     /// <summary>消耗品の種類の設定（決めてあるものだけ。決めていない消耗品の種類は使わない）。</summary>
     private readonly Dictionary<ConsumableKind, ConsumableKindSettings> _kinds = [];
     private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
-    private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
+    private readonly Dictionary<DeviceSerialNumber, DeviceStockerSetting> _settings = [];
 
     // ---- 読む ----
 
-    public IReadOnlyDictionary<DeviceId, DeviceLayout> Devices => _devices;
+    public IReadOnlyDictionary<DeviceSerialNumber, DeviceLayout> Devices => _devices;
 
-    public IReadOnlyDictionary<StationId, StationLayout> Stations => _stations;
+    public IReadOnlyDictionary<StationSerialNumber, StationLayout> Stations => _stations;
 
     public IReadOnlySet<ProcessTypeId> ProcessTypes => _processTypes;
 
@@ -36,16 +37,16 @@ internal sealed class ConsumablesCatalog
     public IReadOnlyDictionary<VarietyId, VarietySetting> Varieties => _varieties;
 
     /// <summary>装置ごとのストッカーの設定（設定した装置だけ）。</summary>
-    public IReadOnlyDictionary<DeviceId, DeviceStockerSetting> Settings => _settings;
+    public IReadOnlyDictionary<DeviceSerialNumber, DeviceStockerSetting> Settings => _settings;
 
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
-    public DeviceLayout Layout(DeviceId device) =>
+    public DeviceLayout Layout(DeviceSerialNumber device) =>
         _devices.TryGetValue(device, out var layout)
             ? layout
             : throw new InvalidOperationException($"装置 {device} は登録されていません。");
 
     /// <exception cref="InvalidOperationException">ステーションが登録されていないとき。</exception>
-    public StationLayout Station(StationId station) =>
+    public StationLayout Station(StationSerialNumber station) =>
         _stations.TryGetValue(station, out var layout)
             ? layout
             : throw new InvalidOperationException($"ステーション {station} は登録されていません。");
@@ -121,7 +122,7 @@ internal sealed class ConsumablesCatalog
         _devices[layout.Id] = layout;
     }
 
-    public void RemoveDevice(DeviceId device) => _devices.Remove(device);
+    public void RemoveDevice(DeviceSerialNumber device) => _devices.Remove(device);
 
     public void PutStation(StationLayout layout)
     {
@@ -129,7 +130,7 @@ internal sealed class ConsumablesCatalog
         _stations[layout.Id] = layout;
     }
 
-    public void RemoveStation(StationId station) => _stations.Remove(station);
+    public void RemoveStation(StationSerialNumber station) => _stations.Remove(station);
 
     public void PutProcessType(ProcessTypeId processType) => _processTypes.Add(processType);
 
@@ -153,13 +154,13 @@ internal sealed class ConsumablesCatalog
 
     public void RemoveVariety(VarietyId variety) => _varieties.Remove(variety);
 
-    public void PutSetting(DeviceId device, DeviceStockerSetting setting)
+    public void PutSetting(DeviceSerialNumber device, DeviceStockerSetting setting)
     {
         ArgumentNullException.ThrowIfNull(setting);
         _settings[device] = setting;
     }
 
-    public void RemoveSetting(DeviceId device) => _settings.Remove(device);
+    public void RemoveSetting(DeviceSerialNumber device) => _settings.Remove(device);
 
     // ---- 決まり ----
 
@@ -249,4 +250,26 @@ internal sealed class ConsumablesCatalog
             throw new InvalidOperationException($"{kind} {key} はすでに登録されています。");
         }
     }
+    /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
+    public Action Snapshot()
+    {
+        var devices = new Dictionary<DeviceSerialNumber, DeviceLayout>(_devices, _devices.Comparer);
+        var stations = new Dictionary<StationSerialNumber, StationLayout>(_stations, _stations.Comparer);
+        var processTypes = new HashSet<ProcessTypeId>(_processTypes, _processTypes.Comparer);
+        var plateTypes = new Dictionary<PlateTypeId, PlateTypeSettings>(_plateTypes, _plateTypes.Comparer);
+        var kinds = new Dictionary<ConsumableKind, ConsumableKindSettings>(_kinds, _kinds.Comparer);
+        var varieties = new Dictionary<VarietyId, VarietySetting>(_varieties, _varieties.Comparer);
+        var settings = new Dictionary<DeviceSerialNumber, DeviceStockerSetting>(_settings, _settings.Comparer);
+        return () =>
+        {
+            StateCopies.Refill(_devices, devices);
+            StateCopies.Refill(_stations, stations);
+            StateCopies.Refill(_processTypes, processTypes);
+            StateCopies.Refill(_plateTypes, plateTypes);
+            StateCopies.Refill(_kinds, kinds);
+            StateCopies.Refill(_varieties, varieties);
+            StateCopies.Refill(_settings, settings);
+        };
+    }
+
 }

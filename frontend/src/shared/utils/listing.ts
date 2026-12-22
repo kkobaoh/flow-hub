@@ -1,6 +1,6 @@
 const collator = new Intl.Collator('ja', { numeric: true });
 
-/** 番号（ID）の順。番号は数として比べる（AGV-2 は AGV-10 より前）。 */
+/** 番号（ID）の順。番号は数として比べる（AG0002 は AG0010 より前）。 */
 export function byIdNumber(a: string, b: string): number {
   return collator.compare(a, b);
 }

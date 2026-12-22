@@ -1,3 +1,4 @@
+import { workNotice } from '../features/work/api/worksSnapshot';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -12,12 +13,15 @@ import { screens, pagePermission, type ScreenKey } from './screens';
 import { fixProblem } from '../features/tool/station';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
-import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
-import type { CommandResult } from '../shared/api/postCommand';
+import { latestSequence, railMessages, type LocalMessage } from '../features/alarm/messageList';
+import type { CommandResult, StartRefusal } from '../shared/api/postCommand';
 import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
+import { consumableHostRole, hostLinkIndicator, workHostLinked, workHostRole } from '../features/system/hostLink';
+import { workWatchOf } from '../features/work/api/workWatch';
+import { withPrepositions } from '../features/fleet/agvPlacement';
 import { useServer } from './realtime/useServer';
 import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
@@ -28,14 +32,19 @@ import { toHit, toRecord } from '../features/tool/api/consumablesSnapshot';
 import { agvRegistrationNotice, agvTypeNotice, type AgvRegistrationCommand } from '../features/fleet/api/fleetSnapshot';
 import { configurationNotice, type ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
-import { cancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
+import { cancelNotice, heldCancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
-import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage } from './lazyPages';
+import { ConsumablesPage, ContainersPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
+import { containerNotice } from '../features/tool/api/containers';
 
 const noPermissions: Permissions = new Set();
 
 /** マップが届くまで、またはまだ公開されていないときのマップ（パネルがない）。 */
 const EMPTY_LAYOUT: MapLayout = { panelSizeMm: 1000, panels: [], connections: [] };
+
+/** 消耗品のスタンダードのときに、装置とストッカー、ステーションの在庫の画面に出す文（上位の役割の画面なので、中身は出さない）。 */
+const CONSUMABLE_STANDARD_NOTE =
+  'この現場では、装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます（消耗品のスタンダード）。入れ物の所在は「消耗品の検索と手入力」の画面で見られます。';
 
 /** メニューに出す、公開中のマップの版。 */
 function mapVersionLabel(map: MapSnapshot | null): string {
@@ -60,6 +69,19 @@ const commandFailed = {
   start: { title: 'スタートできたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
   stop: { title: '停止できたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
 } as const;
+
+/** 運転の切り替えを、権限がなくて断られたときの知らせ（届いたかわからないとはしない）。 */
+const commandForbidden = {
+  start: { title: '運転をスタートする権限がありません', detail: 'スタートしていません。権限は、管理者に確かめてください。' },
+  stop: { title: '運転を停止する権限がありません', detail: '停止していません。権限は、管理者に確かめてください。' },
+} as const;
+
+/** スタートを、わけを付けて断られたときの知らせ（docs/screens.md「画面とサーバーの通信」）。 */
+const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; readonly detail: string }>> = {
+  mapPublishing: { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' },
+  mapNeedsRepublish: { title: '公開中のマップが、今の決まりに合いません。', detail: 'マップの編集で直して、公開し直してからスタートしてください。' },
+  mapNotPublished: { title: 'マップを公開してください。', detail: 'マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。' },
+};
 
 
 /** キャリアの種類の候補（いまある加工の種類のもの。重ねず、名前の順）。 */
@@ -101,18 +123,43 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const user = { name: lastAccount?.userId ?? '－', role: lastAccount?.roleName ?? '－', visible };
   const permissions = account?.permissions ?? noPermissions;
   const run = runIndicator(server.status);
+  // 上位システムとの連携（今のモードと、上位との通信の様子）。画面の頭に出す
+  const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
+  // ワークの、上位の役割の画面と操作を、上位に任せて出さないか（届くまでは null：わからない）
+  const hostRole = workHostRole(hostLink);
+  // 消耗品のスタンダード（消耗品の上位の役割を上位に任せ、入れ物の ID と種類と所在だけを持つ）か。届くまでは null：わからない
+  const consumableStandard = consumableHostRole(hostLink);
+  // ワークのコネクテッドの見える化（装置の様子、待たせている上位の頼み、先回りの AGV）。コネクテッドでなければ（届くまでも）、何もない
+  const workWatch = useMemo(() => workWatchOf(server.workWatch), [server.workWatch]);
   const [sending, setSending] = useState(false);
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
   const [localMessages, setLocalMessages] = useState<readonly LocalMessage[]>([]);
   const messageCount = useRef(0);
-  // どこまで見たか（メッセージの番号）は、ログインができるまではブラウザーごとに覚える
-  const [seenUpTo, setSeenUpTo] = useState(() => readSeenUpTo(browserStorage()));
+  // どこまで見たか（メッセージの番号）は、ログインした人ごとにサーバーに残す（どの端末でも同じ）。
+  // 読めるまでは 0（すべて「まだ見ていない」）。サーバーは戻さないので、画面でも大きいほうを使う
+  const [seenUpTo, setSeenUpTo] = useState(0);
+  const advanceSeen = useCallback((upTo: number | 'failed') => {
+    if (upTo !== 'failed') {
+      setSeenUpTo((seen) => Math.max(seen, upTo));
+    }
+  }, []);
+  // つながったとき（つなぎ直したときも）に読む。ほかの端末で見たところも、ここで取り込む
+  useEffect(() => {
+    if (server.connection !== 'connected') {
+      return;
+    }
+    let live = true;
+    void link.loadSeenMessages().then((upTo) => live && advanceSeen(upTo));
+    return () => {
+      live = false;
+    };
+  }, [link, server.connection, advanceSeen]);
   const serverMessages = server.messages.kind === 'waiting' ? [] : server.messages.snapshot.messages;
   const messages = railMessages(serverMessages, seenUpTo, localMessages, new Date());
   const markAllSeen = () => {
     const latest = Math.max(seenUpTo, latestSequence(serverMessages));
-    writeSeenUpTo(browserStorage(), latest);
-    setSeenUpTo(latest);
+    advanceSeen(latest); // 残せなくても、その画面の中では見たことにしておく（やり直さない）
+    void link.markMessagesSeen(latest).then(advanceSeen);
     setLocalMessages((ms) => ms.map((m) => ({ ...m, unread: false })));
   };
   // AGV ごとの、送って結果を待っている操作の数と、受け付けられなかったときの知らせ
@@ -148,7 +195,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   );
   const destinations = useMemo(() => panelOptions(layout), [layout]);
   const equipmentStatus = server.equipment.kind === 'waiting' ? null : server.equipment.snapshot;
-  const equipment = useMemo(() => equipmentDetails(serverMap?.equipment ?? [], equipmentStatus), [serverMap, equipmentStatus]);
+  const equipment = useMemo(() => equipmentDetails(serverMap?.equipment ?? [], equipmentStatus, workWatch), [serverMap, equipmentStatus, workWatch]);
   // 装置とストッカー、ステーションの在庫の画面も、届いた装置とステーションの様子から出す
   const deviceInsides = useMemo(() => equipmentStatus?.devices.map(deviceInsideOf) ?? [], [equipmentStatus]);
   const stationInventories = useMemo(() => equipmentStatus?.stations.map(stationInventoryOf) ?? [], [equipmentStatus]);
@@ -160,16 +207,17 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   // 搬送の一覧も、届いた様子から出す
   const transportList = useMemo(() => (server.transports.kind === 'waiting' ? [] : toTransports(server.transports.snapshot.transports)), [server.transports]);
   /** AGV の登録の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
-  const operateAgvRegistrations = async (command: AgvRegistrationCommand) => agvRegistrationNotice(await link.operateAgvRegistrations(command));
+  const operateAgvRegistrations = async (command: AgvRegistrationCommand, revision: string) => agvRegistrationNotice(await link.operateAgvRegistrations(command, revision));
   const operateConsumables = async (command: ConsumableCommand) => consumableNotice(command.kind, await link.operateConsumables(command));
   // これまでの動きは、開いている消耗品が変わったときに読み直すので、同じ関数を渡し続ける
   const loadHistory = useCallback((id: string, skip: number) => link.loadConsumableHistory(id, skip), [link]);
   /** 消耗品の構成の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
-  const operateConfiguration = async (command: ConfigurationCommand) => configurationNotice(command, await link.operateConfiguration(command));
+  const operateConfiguration = async (command: ConfigurationCommand, revision: string) => configurationNotice(command, await link.operateConfiguration(command, revision));
   // AGV は、サーバーから届いた様子を、描いているマップに合わせて使う（まだ届いていなければ、いない）
+  // 先回りで寄せている AGV（ワークのコネクテッド）には、どの装置のためかを付ける（AGV の様子には入っていないので、ID で突き合わせる）
   const agvs = useMemo(
-    () => (server.agvs.kind === 'waiting' ? [] : toAgvDetails(server.agvs.snapshot.agvs, layout)),
-    [server.agvs, layout],
+    () => (server.agvs.kind === 'waiting' ? [] : withPrepositions(toAgvDetails(server.agvs.snapshot.agvs, layout), workWatch.prepositions)),
+    [server.agvs, layout, workWatch.prepositions],
   );
   // 予約しているパネルと走る予定の経路も、サーバーから届いた AGV の様子から描く
   const overlays = useMemo(
@@ -232,9 +280,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     if (result !== 'ok') {
       messageCount.current += 1;
       const id = `run-${messageCount.current}`;
-      const notice = result === 'mapPublishing'
-        ? { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' }
-        : commandFailed[kind];
+      const notice = result === 'failed' ? commandFailed[kind] : result === 'forbidden' ? commandForbidden[kind] : START_REFUSED[result];
       setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
     }
   };
@@ -265,6 +311,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     onChangePassword: () => window.location.assign('/login?change-password'),
     onLogout: logout,
     unreadable: server.unreadable,
+    hostLink,
   };
 
   const content = (r: Route): ReactNode => {
@@ -275,15 +322,20 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <DispatchPage
             transports={transportList}
+            waiting={workWatch.waiting}
             permissions={permissions}
             offline={offline}
             onCancel={async (n) => cancelNotice(await link.cancelTransport(n))}
             onRetry={async (n) => interruptedNotice(await link.retryTransport(n))}
             onCancelInterrupted={async (n) => interruptedNotice(await link.cancelInterruptedTransport(n))}
+            onCancelHeld={async (commandId) => heldCancelNotice(await link.cancelHeldRequest(commandId), commandId)}
             onRetryPermission={async (n) => permissionRetryNotice(await link.retryTransferPermission(n))}
           />
         );
       case 'devices':
+        if (consumableStandard === true) {
+          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+        }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
         ) : (
@@ -294,13 +346,20 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onSelect={(id) => navigate('devices', id)}
-            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })) })}
-            onSavePlaces={(id, rows, places) =>
-              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places })
+            stockerRevision={equipmentStatus.revisions.stocker}
+            onSaveSetting={(id, rows, revision) =>
+              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), revision })
             }
+            onSavePlaces={(id, rows, places, revision) =>
+              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places, revision })
+            }
+            onResolvePlaceCheck={(id, place) => operateConsumables({ kind: 'resolvePlaceCheck', device: id, place })}
           />
         );
       case 'station':
+        if (consumableStandard === true) {
+          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+        }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
         ) : (
@@ -317,9 +376,28 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
                 ? Promise.resolve(fixProblem(fix))
                 : operateConsumables({ kind: 'correct', consumable: item, variety: fix.variety, condition: fix.condition })
             }
+            onResetReplenishment={(variety) => operateConsumables({ kind: 'resetReplenishment', variety })}
           />
         );
       case 'consumables':
+        // 今のモードが届くまでは、消耗品の記録を出すか、入れ物の一覧を出すかが決まらないので、出さない
+        if (consumableStandard === null) {
+          return <Loading what="消耗品の記録" />;
+        }
+        if (consumableStandard) {
+          return server.containers.kind === 'waiting' || server.configuration.kind === 'waiting' ? (
+            <Loading what="入れ物の一覧" />
+          ) : (
+            <ContainersPage
+              containers={server.containers.snapshot.containers}
+              stations={server.configuration.snapshot.stations.map((s) => s.id)}
+              devices={server.configuration.snapshot.devices.map((d) => d.id)}
+              permissions={permissions}
+              offline={offline}
+              onOperate={async (command) => containerNotice(await link.operateContainers(command))}
+            />
+          );
+        }
         return server.consumables.kind === 'waiting' || equipmentStatus === null ? (
           <Loading what="消耗品の記録" />
         ) : (
@@ -359,47 +437,53 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             defaults={server.fleet.snapshot.defaults}
             permissions={permissions}
             offline={offline}
-            onAddAgv={(draft) => operateAgvRegistrations({ kind: 'add', id: draft.id, type: draft.type, carrier: draft.carrier })}
-            onChangeAgv={(id, change) => operateAgvRegistrations({ kind: 'change', id, ...change })}
-            onAlignAgv={(id, change) =>
-              operateAgvRegistrations({ kind: 'align', id, type: change.type === '' ? null : change.type, carrier: change.carrier === '' ? null : change.carrier })
+            revisions={server.fleet.snapshot.revisions}
+            onAddAgv={(draft, revision) => operateAgvRegistrations({ kind: 'add', id: draft.id, type: draft.type, carrier: draft.carrier }, revision)}
+            onChangeAgv={(id, change, revision) => operateAgvRegistrations({ kind: 'change', id, ...change }, revision)}
+            onAlignAgv={(id, change, revision) =>
+              operateAgvRegistrations({ kind: 'align', id, type: change.type === '' ? null : change.type, carrier: change.carrier === '' ? null : change.carrier }, revision)
             }
-            onDeleteAgv={(id) => operateAgvRegistrations({ kind: 'delete', id })}
-            onSaveType={async (original, type) => agvTypeNotice(await link.operateAgvTypes({ kind: original === null ? 'add' : 'edit', type }))}
-            onDeleteType={async (id) => agvTypeNotice(await link.operateAgvTypes({ kind: 'delete', id }))}
+            onDeleteAgv={(id, revision) => operateAgvRegistrations({ kind: 'delete', id }, revision)}
+            onSaveType={async (original, type, revision) => agvTypeNotice(await link.operateAgvTypes({ kind: original === null ? 'add' : 'edit', type }, revision))}
+            onDeleteType={async (id, revision) => agvTypeNotice(await link.operateAgvTypes({ kind: 'delete', id }, revision))}
           />
         );
       case 'consumableConfig':
-        return server.configuration.kind === 'waiting' ? (
+        // 今のモードが届くまでは、出すタブ（レシピを出すか）が決まらないので、出さない
+        return server.configuration.kind === 'waiting' || hostRole === null ? (
           <Loading what="消耗品の構成" />
         ) : (
           <ToolSettingsPage
-            processKinds={server.configuration.snapshot.processKinds}
-            kinds={server.configuration.snapshot.kinds}
-            plateTypes={server.configuration.snapshot.plateTypes}
-            plateCarrier={server.configuration.snapshot.plateCarrier}
-            onSetPlateCarrier={(carrier) => operateConfiguration({ kind: 'setPlateCarrier', carrier })}
-            varieties={server.configuration.snapshot.varieties}
-            devices={server.configuration.snapshot.devices}
-            stations={server.configuration.snapshot.stations}
-            stationSelection={server.configuration.snapshot.stationSelection}
+            {...server.configuration.snapshot}
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
-            onAddProcessKind={(name) => operateConfiguration({ kind: 'addProcessKind', name })}
-            onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
-            onSaveKind={(consumableKind, setup) => operateConfiguration({ kind: 'editKind', consumableKind, setup })}
-            onSavePlateType={(original, plate) => operateConfiguration({ kind: original === null ? 'addPlateType' : 'editPlateType', ...plate })}
-            onDeletePlateType={(id) => operateConfiguration({ kind: 'deletePlateType', id })}
-            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind })}
-            onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
-            onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}
-            onRemoveId={(_, id) => operateConfiguration({ kind: 'removeId', id })}
-            onSaveDevice={(original, device) => operateConfiguration({ kind: original === null ? 'addDevice' : 'editDevice', device })}
-            onDeleteDevice={(id) => operateConfiguration({ kind: 'deleteDevice', id })}
-            onSaveStation={(original, station) => operateConfiguration({ kind: original === null ? 'addStation' : 'editStation', station })}
-            onDeleteStation={(id) => operateConfiguration({ kind: 'deleteStation', id })}
-            onSetStationSelection={(rule) => operateConfiguration({ kind: 'setStationSelection', rule })}
+            // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
+            workHostRole={hostRole || server.configuration.snapshot.workDesignationSource === 'heldByHost'}
+            consumableHostRole={consumableStandard === true}
+            onOperate={operateConfiguration}
+          />
+        );
+      case 'works':
+        // 今のモードが届くまでは、出す操作（上位の役割の操作を出すか）が決まらないので、出さない
+        return server.works.kind === 'waiting' || hostRole === null ? (
+          <Loading what="ワークの一覧" />
+        ) : (
+          <WorksPage
+            works={server.works.snapshot.works}
+            recipes={server.works.snapshot.recipes}
+            sizes={server.works.snapshot.sizes}
+            loaders={server.works.snapshot.loaders}
+            devices={server.works.snapshot.devices}
+            // 「指定する」を出すかは、サーバーが決めた扱いで決める（上位の代わりに指定できるあいだは、わけを添えて出す）
+            screenDesignation={server.works.snapshot.screenDesignation}
+            workHostLinked={workHostLinked(hostLink)}
+            // サーバーがもうワークの中身を送っていなければ（モードの様子と入れ違いに届いた）、出さない側にそろえる
+            hostRole={hostRole || server.works.snapshot.contentsHeldByHost}
+            watch={workWatch}
+            permissions={permissions}
+            offline={offline}
+            onOperate={async (command) => workNotice(await link.operateWorks(command), command.kind)}
           />
         );
       case 'users':
@@ -431,7 +515,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             equipment={editEquipment}
             heights={Object.fromEntries(layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
             running={run !== 'stopped'} // わからないときは、運転中として扱う（公開の決まりが厳しい側）
-            travelingAgvs={agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
+            // AGV の様子が届いていなければ（マップの閲覧がないなど）、走っている AGV がないとはみなさない
+            travelingAgvs={server.agvs.kind === 'waiting' ? null : agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
             permissions={permissions}
             offline={offline}
             onSaveDraft={async (d) => {

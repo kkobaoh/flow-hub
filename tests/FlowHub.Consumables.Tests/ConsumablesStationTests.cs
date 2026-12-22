@@ -5,6 +5,8 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -13,80 +15,14 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesStationTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly ConsumableId C1 = new("C-1");
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-    }
-
-    private sealed class RecordingStations : IStationGateway
-    {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(StationId Station, ConsumableId Consumable)> Shipments { get; } = [];
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken)
-        {
-            Shipments.Add((station, consumable));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
 
     private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingPublisher Publisher);
 
@@ -97,12 +33,12 @@ public class ConsumablesStationTests
     {
         var stations = new RecordingStations();
         var publisher = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), publisher, new FixedTimeProvider());
+        var service = ConsumablesFixture.Create(stations: stations, publisher: publisher, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
         return new Fixture(service, stations, publisher);
     }
 
@@ -116,7 +52,7 @@ public class ConsumablesStationTests
 
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
         Assert.Equal([new StationStock(C1, Station)], f.Service.GetStationStock(VarietyA));
         Assert.Empty(report.Mismatched);
     }
@@ -135,7 +71,7 @@ public class ConsumablesStationTests
     public async Task 所在不明だった消耗品は所在をステーションに確定させ要確認にする()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
@@ -151,7 +87,7 @@ public class ConsumablesStationTests
     {
         // C-1 は D1 へ届ける途中（AGV の中）のはずだった
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(1)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new OnAgv(new TransportId(1)));
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         f.Service.ReserveForDelivery(Device, [C1]);
 
@@ -175,7 +111,7 @@ public class ConsumablesStationTests
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
         Assert.Empty(report.Mismatched);
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
     }
 
     [Fact]
@@ -183,7 +119,7 @@ public class ConsumablesStationTests
     {
         var f = Setup();
         f.Service.RegisterExpectedArrival(C1, VarietyA);
-        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         Assert.Throws<InvalidOperationException>(() => f.Service.RegisterExpectedArrival(C1, VarietyA));
         Assert.Throws<InvalidOperationException>(() => f.Service.RegisterExpectedArrival(new ConsumableId("C-2"), VarietyA));
@@ -200,7 +136,7 @@ public class ConsumablesStationTests
 
         await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
         Assert.Equal([new StationStock(C1, Station)], f.Service.GetStationStock(VarietyA));
     }
 
@@ -220,9 +156,9 @@ public class ConsumablesStationTests
     public async Task ステーションにない消耗品や要確認でない消耗品は直さずに断る()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         var lost = new ConsumableId("C-2");
-        f.Service.RegisterConsumable(lost, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(lost, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
@@ -244,7 +180,7 @@ public class ConsumablesStationTests
     public async Task 出庫の知らせで記録から消し予約を解く()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         f.Service.ReserveForDelivery(Device, [C1]);
 
@@ -260,7 +196,7 @@ public class ConsumablesStationTests
     public async Task 記録上そのステーションにない消耗品の出庫の知らせは通知を正として消し食い違いを返す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
@@ -285,7 +221,7 @@ public class ConsumablesStationTests
     public async Task 出庫を頼むとステーションに頼み出るまで届ける候補から外す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
@@ -295,10 +231,23 @@ public class ConsumablesStationTests
     }
 
     [Fact]
+    public async Task もう出庫を頼んだ消耗品の出庫は断りステーションへ2回頼まない()
+    {
+        var f = Setup();
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
+
+        var second = await f.Service.RequestShipmentAsync(C1, new OperatorName("other"), None);
+
+        Assert.Equal(ShipmentResult.AlreadyRequested, second);
+        Assert.Equal([(Station, C1)], f.Stations.Shipments);
+    }
+
+    [Fact]
     public async Task ステーションにない消耗品の出庫は受け付けない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
         var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
@@ -313,7 +262,7 @@ public class ConsumablesStationTests
     public async Task 読み取りと修正と出庫の知らせで在庫が変わったと知らせ出庫を頼んだだけでは知らせない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
         await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);

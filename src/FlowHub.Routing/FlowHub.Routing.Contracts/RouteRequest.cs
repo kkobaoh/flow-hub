@@ -9,6 +9,7 @@ public sealed record Pose
     public Pose(string NodeId, int Heading)
     {
         Angles.ThrowIfOutOfRange(Heading);
+        ArgumentException.ThrowIfNullOrWhiteSpace(NodeId);
         this.NodeId = NodeId;
         this.Heading = Heading;
     }
@@ -42,6 +43,12 @@ public sealed record MotionProfile
     private static double Positive(double value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? paramName = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, paramName);
+        if (!double.IsFinite(value))
+        {
+            // 無限大や NaN は、所要時間の計算を壊す（0 になる、比べられない）
+            throw new ArgumentOutOfRangeException(paramName, value, "速さは、有限の正の値にしてください。");
+        }
+
         return value;
     }
 }
@@ -83,8 +90,7 @@ public sealed record ExactGoalHeading : GoalHeading
     /// <param name="Degrees">絶対角度（0〜359）。</param>
     public ExactGoalHeading(int Degrees)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(Degrees);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(Degrees, 360);
+        Angles.ThrowIfOutOfRange(Degrees);
         this.Degrees = Degrees;
     }
 

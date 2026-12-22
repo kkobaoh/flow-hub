@@ -14,7 +14,9 @@ const files = execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: root,
   .split('\0')
   .filter((file) => file.length > 0);
 
-const browser = await chromium.launch();
+// Chromium の場所を変えられる（PLAYWRIGHT_CHROMIUM_PATH。playwright.config.ts と同じ）
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath } : {});
 try {
   const page = await browser.newPage();
   await page.setContent('<html><body></body></html>');

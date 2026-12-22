@@ -14,7 +14,7 @@ namespace FlowHub.IntegrationTests;
 /// </summary>
 public class TrafficAndDispatchingDatabaseTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -23,7 +23,7 @@ public class TrafficAndDispatchingDatabaseTests
     {
         var options = LocalPostgres.Options();
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
-        var motion = new MotionProfile(500, 250, 90);
+        var motion = new AgvMotion(500, 250, 90);
 
         var store = await OpenTrafficAsync(options);
         await store.AddAgvTypeAsync("small", motion, Token);
@@ -41,7 +41,7 @@ public class TrafficAndDispatchingDatabaseTests
     {
         var options = LocalPostgres.Options();
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
-        var motion = new MotionProfile(500, 250, 90);
+        var motion = new AgvMotion(500, 250, 90);
 
         var store = await OpenTrafficAsync(options);
         await store.AddAgvTypeAsync(new AgvTypeSettings("small", "小さい", motion, false), Token);
@@ -62,7 +62,7 @@ public class TrafficAndDispatchingDatabaseTests
         await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
 
         var store = await OpenTrafficAsync(options);
-        await store.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await store.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
         await store.AddAgvAsync(Agv, "small", Token);
         var registered = store.StatusOf(Agv);
         store.Save(Agv, ControlStatus.Locked);
@@ -71,6 +71,26 @@ public class TrafficAndDispatchingDatabaseTests
 
         Assert.Equal(ControlStatus.Detached, registered);
         Assert.Equal(ControlStatus.Locked, reopened.StatusOf(Agv));
+    }
+
+    [Fact]
+    public async Task 交通整理の走行を保存し読み直せAGVの登録を消すと消える()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
+
+        var store = await OpenTrafficAsync(options);
+        await store.AddAgvTypeAsync("small", new AgvMotion(500, 250, 90), Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"A\"]}" });
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"B\"]}" });
+
+        var reopened = await OpenTrafficAsync(options);
+        var saved = reopened.LoadTravels();
+        await reopened.RemoveAgvAsync(Agv, Token);
+
+        Assert.Equal("{\"Reserved\":[\"B\"]}", saved[Agv]);
+        Assert.Empty((await OpenTrafficAsync(options)).LoadTravels());
     }
 
     [Fact]
@@ -89,13 +109,26 @@ public class TrafficAndDispatchingDatabaseTests
         Assert.Equal([new DispatchingAgvConfiguration(Agv, new CarrierTypeId("X"), 30, 85)], await reopened.LoadAgvsAsync(Token));
     }
 
+    [Fact]
+    public async Task 次に付ける搬送の番号を保存し読み直せる()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, DispatchingDatabase.Schema, Token);
+
+        var store = await OpenDispatchingAsync(options);
+        Assert.Equal(1, store.NextTransportNumber());
+        store.SaveNextTransportNumber(42);
+
+        Assert.Equal(42, (await OpenDispatchingAsync(options)).NextTransportNumber());
+    }
+
     private static Task<ITrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
         TrafficDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, TrafficDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             Token);
 
-    private static Task<IDispatchingRegistry> OpenDispatchingAsync(DatabaseOptions options) =>
+    private static Task<IDispatchingStore> OpenDispatchingAsync(DatabaseOptions options) =>
         DispatchingDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, DispatchingDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),

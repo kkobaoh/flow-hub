@@ -1,15 +1,16 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>装置の不足と回収の判断のテスト（台帳から中身を集めるところと、照合のエラー・廃棄リクエストの回収）。</summary>
 public class DeviceEvaluatorTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceLayout Layout = new(Device, new PanelId("D"), [4]);
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
@@ -25,7 +26,7 @@ public class DeviceEvaluatorTests
         var ledger = new ConsumableLedger();
         foreach (var (id, location, condition) in items)
         {
-            ledger.Put(new ConsumableItem(id, DrillA, ConsumableKind.Peeler, condition, location));
+            ledger.Put(new ConsumableItem(id, DrillA, ConsumableKind.GrinderWheel, condition, location));
         }
 
         return ledger;
@@ -57,7 +58,7 @@ public class DeviceEvaluatorTests
         var needs = DeviceEvaluator.Evaluate(Layout, setting: null, ledger);
 
         Assert.Empty(needs.Shortages);
-        Assert.Equal([new DeviceRecovery(A2, ConsumableVariety.Of(DrillA), ConsumableKind.Peeler, RecoveryReason.Mismatch)], needs.Recoveries);
+        Assert.Equal([new DeviceRecovery(A2, ConsumableVariety.Of(DrillA), ConsumableKind.GrinderWheel, RecoveryReason.Mismatch)], needs.Recoveries);
         Assert.Equal(2, needs.FreeSlots);
     }
 
@@ -81,7 +82,7 @@ public class DeviceEvaluatorTests
     [Fact]
     public void ほかの装置にあるものは数えない()
     {
-        var other = new DeviceId("D2");
+        var other = new DeviceSerialNumber("D2");
         var ledger = Ledger(
             (A1, new InStocker(other, Slot(1)), ConsumableCondition.New),
             (A2, new LostInSlot(other, Slot(2)), ConsumableCondition.New));
@@ -93,7 +94,7 @@ public class DeviceEvaluatorTests
         Assert.Equal(4, needs.FreeSlots);
     }
 
-    // ---- ストッカーの詰まり（plan.md ST-2） ----
+    // ---- ストッカーの詰まり（plan.md ST0002） ----
 
     private static ConsumableLedger FullOfUsed() => Ledger(
         (A1, new InStocker(Device, Slot(1)), ConsumableCondition.Used),

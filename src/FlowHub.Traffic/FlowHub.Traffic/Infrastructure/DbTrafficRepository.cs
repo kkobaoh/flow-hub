@@ -59,7 +59,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         var rows = await context.AgvTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new AgvTypeSettings(r.Id, r.Name, new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
+            .Select(r => new AgvTypeSettings(r.Id, r.Name, new AgvMotion(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
             .ToArray();
     }
 
@@ -97,7 +97,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     {
         await using var context = createContext();
         var rows = await context.Agvs.ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvId(r.Id), r.TypeId is { } typeId ? AgvTypeChoice.Of(typeId) : AgvTypeChoice.Undecided))];
+        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvSerialNumber(r.Id), r.TypeId is { } typeId ? AgvTypeChoice.Of(typeId) : AgvTypeChoice.Undecided))];
     }
 
     public async Task AddAgvAsync(TrafficAgvRegistration registration, ControlStatus status, CancellationToken cancellationToken)
@@ -108,7 +108,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken)
+    public async Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken)
     {
         await using var context = createContext();
         var row = await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException($"{id} は DB に登録されていません。");
@@ -116,17 +116,19 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken)
+    public async Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
+        // コマンドの番号は消さない（登録し直したら続きから数え、古い指示への通知と見分けるため。docs/domain/traffic.md「コマンドの番号」）
+        // 走行は消す（登録し直した AGV は、位置のわからないところから始める）
+        if (await context.AgvTravels.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } travel)
+        {
+            context.AgvTravels.Remove(travel);
+        }
+
         if (await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row)
         {
             context.Agvs.Remove(row);
-        }
-
-        if (await context.CommandNumbers.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } number)
-        {
-            context.CommandNumbers.Remove(number);
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -142,7 +144,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
 
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new AgvConfiguration(new AgvId(r.Id), new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
+            .Select(r => new AgvConfiguration(new AgvSerialNumber(r.Id), new AgvMotion(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
             .ToArray();
     }
 
@@ -158,42 +160,70 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     // ---- コントロールステータス ----
 
     /// <exception cref="InvalidOperationException">DB に登録されていない AGV のとき。</exception>
-    public ControlStatus StatusOf(AgvId id)
+    public ControlStatus StatusOf(AgvSerialNumber id)
     {
         using var context = createContext();
         return FindAgv(context, id).ControlStatus;
     }
 
     /// <exception cref="InvalidOperationException">DB に登録されていない AGV のとき。</exception>
-    public void Save(AgvId id, ControlStatus status)
+    public void Save(AgvSerialNumber id, ControlStatus status)
     {
         using var context = createContext();
         FindAgv(context, id).ControlStatus = status;
         context.SaveChanges();
     }
 
-    private static AgvRow FindAgv(TrafficDbContext context, AgvId id) =>
+    private static AgvRow FindAgv(TrafficDbContext context, AgvSerialNumber id) =>
         context.Agvs.Find(id.Value) ?? throw new InvalidOperationException($"{id} は DB に登録されていません。");
 
     // ---- コマンドの番号 ----
 
-    public long NextNumberOf(AgvId id)
+    public long NextNumberOf(AgvSerialNumber id)
     {
         using var context = createContext();
         return context.CommandNumbers.Find(id.Value)?.NextNumber ?? 1;
     }
 
-    public void Save(AgvId id, long nextNumber)
+    public void Save(AgvSerialNumber id, long nextNumber)
     {
         using var context = createContext();
         var row = context.CommandNumbers.Find(id.Value);
         if (row is null)
         {
-            context.CommandNumbers.Add(new CommandNumberRow { AgvId = id.Value, NextNumber = nextNumber });
+            context.CommandNumbers.Add(new CommandNumberRow { AgvSerialNumber = id.Value, NextNumber = nextNumber });
         }
         else
         {
             row.NextNumber = nextNumber;
+        }
+
+        context.SaveChanges();
+    }
+
+    // ---- 走行（位置、予約、渡した区間） ----
+
+    public IReadOnlyDictionary<AgvSerialNumber, string> LoadTravels()
+    {
+        using var context = createContext();
+        return context.AgvTravels.AsNoTracking().ToDictionary(row => new AgvSerialNumber(row.AgvSerialNumber), row => row.State);
+    }
+
+    /// <summary>まとめて1回で残す（予約はほかの AGV と分け合うので、一部だけ残さない）。</summary>
+    public void SaveTravels(IReadOnlyDictionary<AgvSerialNumber, string> travels)
+    {
+        ArgumentNullException.ThrowIfNull(travels);
+        using var context = createContext();
+        foreach (var (id, state) in travels)
+        {
+            if (context.AgvTravels.Find(id.Value) is { } row)
+            {
+                row.State = state;
+            }
+            else
+            {
+                context.AgvTravels.Add(new AgvTravelRow { AgvSerialNumber = id.Value, State = state });
+            }
         }
 
         context.SaveChanges();

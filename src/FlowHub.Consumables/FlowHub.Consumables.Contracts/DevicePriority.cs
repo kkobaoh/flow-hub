@@ -1,7 +1,7 @@
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
-/// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。生産を止めないための順位で、ストッカーの設定の品種ごとに持つ。
+/// 装置ごとの優先度（docs/domain/dispatching.md「搬送の優先度」）。生産を止めないための順位で、ストッカーの設定の品種ごとに持つ。
 /// 搬送の待ち行列の順と、ステーションの在庫が足りないときの割り振りに使う。1 が一番先で、設定していなければ設定したもののあと。
 /// </summary>
 public abstract record DevicePriority

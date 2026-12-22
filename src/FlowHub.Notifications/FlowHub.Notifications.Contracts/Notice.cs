@@ -5,6 +5,16 @@ namespace FlowHub.Notifications.Contracts;
 /// </summary>
 public sealed record Notice
 {
+    /// <summary>見出しの長さの上限（文字数）。DB の列の長さと同じ。</summary>
+    public const int MaxTitleLength = 200;
+
+    /// <summary>中身の長さの上限（文字数）。DB の列の長さと同じ。</summary>
+    public const int MaxDetailLength = 1000;
+
+    /// <summary>
+    /// 見出しと中身が上限より長ければ、切り詰めて最後を「…」にする（長い文のせいで、知らせそのものが残らないことがないように。
+    /// 2026-12-09 に決定。全文は、知らせる側がログに残している）。
+    /// </summary>
     public Notice(long sequence, DateTimeOffset at, string title, string detail)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
@@ -12,8 +22,25 @@ public sealed record Notice
         ArgumentNullException.ThrowIfNull(detail);
         Sequence = sequence;
         At = at;
-        Title = title;
-        Detail = detail;
+        Title = Fit(title, MaxTitleLength);
+        Detail = Fit(detail, MaxDetailLength);
+    }
+
+    /// <summary>上限に収める。切るところが、2つ組の文字（サロゲートペア）の途中なら、手前で切る。</summary>
+    private static string Fit(string text, int max)
+    {
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        var keep = max - 1;
+        if (char.IsHighSurrogate(text[keep - 1]))
+        {
+            keep--;
+        }
+
+        return string.Concat(text.AsSpan(0, keep), "…");
     }
 
     /// <summary>だれに見せるか。</summary>

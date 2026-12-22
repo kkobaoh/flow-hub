@@ -20,7 +20,7 @@ test('業務メニューでログアウトすると履歴にある業務画面�
     await submit(context.request, 'initial-password', { password: 'logout-test-password' });
     const page = await context.newPage();
     await page.goto('/#/map');
-    await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+    await expect(page.locator('[data-agv="AG0001"]')).toBeVisible();
     await page.locator('button[aria-controls="main-menu"]').click();
     await page.locator('[data-screen="transports"]').click();
     await page.locator('button[aria-controls="main-menu"]').click();
@@ -45,7 +45,7 @@ test('仮パスワード再発行後は接続済みの画面も次のポーリ�
     await submit(viewer.request, 'initial-password', { password: 'screen-session-password' });
     const page = await viewer.newPage();
     await page.goto('/');
-    await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+    await expect(page.locator('[data-agv="AG0001"]')).toBeVisible();
     const refused = page.waitForResponse(r => r.url().includes('/hubs/screen?') && r.request().method() === 'GET' && r.status() === 401);
     await submit(request, 'users/temporary-password', { userId });
     await refused;

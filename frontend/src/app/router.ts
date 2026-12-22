@@ -3,7 +3,7 @@ import { screens, type ScreenKey } from './screens';
 
 const KEYS: ReadonlySet<string> = new Set(screens.map((s) => s.key));
 
-/** 開いている画面と、その画面で開くもの（装置の ID など。ないときは null）。 */
+/** 開いている画面と、その画面で開くもの（装置のシリアルナンバー など。ないときは null）。 */
 export interface Route {
   readonly screen: ScreenKey;
   readonly target: string | null;
@@ -11,7 +11,7 @@ export interface Route {
 
 const MAP: Route = { screen: 'map', target: null };
 
-/** URL の # のあと（#/devices/DEV-2 など）から、画面を決める。何もないときや知らない名前は、マップの画面。 */
+/** URL の # のあと（#/devices/BB0001 など）から、画面を決める。何もないときや知らない名前は、マップの画面。 */
 export function routeFromHash(hash: string): Route {
   const [key = '', ...rest] = hash.replace(/^#\/?/, '').split('/');
   if (!KEYS.has(key)) {

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using FlowHub.Traffic.Contracts;
@@ -5,11 +7,16 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Traffic.Infrastructure;
 
 /// <summary>AGV の種類（交通整理が使う、動きの速さ）。</summary>
+[Table("agv_types")]
+[Index(nameof(Name), IsUnique = true)]
 internal sealed class AgvTypeRow
 {
+    [Key]
+    [MaxLength(100)]
     public string Id { get; set; } = string.Empty;
 
     /// <summary>画面に出す名前（いつでも変えられる。ほかの種類と同じ名前は付けられない）。</summary>
+    [MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
     public double ForwardSpeedMmPerSecond { get; set; }
@@ -23,23 +30,42 @@ internal sealed class AgvTypeRow
 }
 
 /// <summary>AGV。</summary>
+[Table("agvs")]
 internal sealed class AgvRow
 {
+    [Key]
+    [MaxLength(100)]
     public string Id { get; set; } = string.Empty;
 
     /// <summary>使う AGV の種類。自動で登録して、まだ決まっていなければ null。</summary>
+    [MaxLength(100)]
     public string? TypeId { get; set; }
 
     /// <summary>コントロールステータス。新しく登録した AGV は、切り離しから始める。</summary>
+    [MaxLength(20)]
     public ControlStatus ControlStatus { get; set; } = ControlStatus.Detached;
 }
 
 /// <summary>AGV ごとの、次に付けるコマンドの番号。</summary>
+[Table("command_numbers")]
 internal sealed class CommandNumberRow
 {
-    public string AgvId { get; set; } = string.Empty;
+    [Key]
+    [MaxLength(100)]
+    public string AgvSerialNumber { get; set; } = string.Empty;
 
     public long NextNumber { get; set; }
+}
+
+/// <summary>AGV ごとの走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）。中身の形は、交通整理の <c>AgvTravelStateJson</c> が決める。</summary>
+[Table("agv_travels")]
+internal sealed class AgvTravelRow
+{
+    [Key]
+    [MaxLength(100)]
+    public string AgvSerialNumber { get; set; } = string.Empty;
+
+    public string State { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -53,34 +79,16 @@ internal sealed class TrafficDbContext(DbContextOptions<TrafficDbContext> option
 
     public DbSet<CommandNumberRow> CommandNumbers => Set<CommandNumberRow>();
 
+    public DbSet<AgvTravelRow> AgvTravels => Set<AgvTravelRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(TrafficDatabase.Schema);
 
-        modelBuilder.Entity<AgvTypeRow>(entity =>
-        {
-            entity.ToTable("agv_types");
-            entity.HasKey(t => t.Id);
-            entity.Property(t => t.Id).HasMaxLength(100);
-            entity.Property(t => t.Name).HasMaxLength(100);
-            entity.HasIndex(t => t.Name).IsUnique();
-        });
-
         modelBuilder.Entity<AgvRow>(entity =>
         {
-            entity.ToTable("agvs");
-            entity.HasKey(a => a.Id);
-            entity.Property(a => a.Id).HasMaxLength(100);
-            entity.Property(a => a.TypeId).HasMaxLength(100);
-            entity.Property(a => a.ControlStatus).HasConversion<string>().HasMaxLength(20);
+            entity.Property(a => a.ControlStatus).HasConversion<string>();
             entity.HasOne<AgvTypeRow>().WithMany().HasForeignKey(a => a.TypeId).OnDelete(DeleteBehavior.Restrict);
-        });
-
-        modelBuilder.Entity<CommandNumberRow>(entity =>
-        {
-            entity.ToTable("command_numbers");
-            entity.HasKey(n => n.AgvId);
-            entity.Property(n => n.AgvId).HasMaxLength(100);
         });
     }
 }

@@ -1,6 +1,7 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
@@ -16,7 +17,7 @@ internal abstract record CarriedDestination
 
     /// <summary>装置へ届ける。</summary>
     /// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
-    public sealed record Deliver(DeviceId Device, bool CargoRemains) : CarriedDestination;
+    public sealed record Deliver(DeviceSerialNumber Device, bool CargoRemains) : CarriedDestination;
 
     /// <summary>ステーションへ返す。</summary>
     public sealed record ReturnToStation : CarriedDestination
@@ -54,7 +55,7 @@ internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpo
 
 /// <summary>装置の置き場所のプレートを回収する搬送。</summary>
 /// <param name="Cargo">頼んだときに載っていた消耗品。</param>
-internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, PlateTypeId PlateType, IReadOnlyList<ConsumableId> Cargo);
+internal sealed record PlateRecoveryTrip(DeviceSerialNumber Device, int Place, PlateTypeId PlateType, IReadOnlyList<ConsumableId> Cargo);
 
 /// <summary>搬送を取りやめたときの後始末。</summary>
 /// <param name="Released">予約を解く消耗品。</param>
@@ -63,7 +64,7 @@ internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, PlateTypeId
 internal sealed record TripCancellation(IReadOnlyList<ConsumableId> Released, PlateRequestId? PlateToRedeliver, PlateRecoveryTrip? PlateRecoveryToRetry);
 
 /// <summary>
-/// 出した搬送の要求の台帳（docs/domain.md「配車」）。まだ完了していない要求（届ける・回収する、プレートを届ける、AGV 自身を搬送元にしたもの）と、
+/// 出した搬送の要求の台帳（docs/domain/consumables.md「頼んだ搬送の中身」）。まだ完了していない要求（届ける・回収する、プレートを届ける、AGV 自身を搬送元にしたもの）と、
 /// 積み込んだあとに取りやめて、ものを AGV に積んだまま止まっている搬送を持つ。
 /// </summary>
 internal sealed class TripBook
@@ -99,6 +100,10 @@ internal sealed class TripBook
 
     /// <summary>その搬送で積んだものに、まだ完了していない要求（AGV 自身を搬送元にしたもの）があるか。</summary>
     public bool HasCarriedTripFor(TransportId loadedBy) => _carriedTrips.Values.Any(trip => trip.LoadedBy == loadedBy);
+
+    /// <summary>その搬送を、頼んだ搬送として覚えているか（届ける・回収する要求、プレートの搬送、AGV 自身を搬送元にした要求のどれか）。</summary>
+    public bool Knows(TransportId transport) =>
+        _requests.ContainsKey(transport) || _plateTrips.ContainsKey(transport) || _plateRecoveries.ContainsKey(transport) || _carriedTrips.ContainsKey(transport);
 
     /// <summary>その消耗品が入っている、届ける・回収する要求。なければ null。</summary>
     public (TransportId Transport, Trip Trip)? RequestContaining(ConsumableId id) =>

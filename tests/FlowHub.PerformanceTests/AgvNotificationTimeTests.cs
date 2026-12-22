@@ -11,7 +11,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.PerformanceTests;
 
 /// <summary>
-/// AGV からの通知を受けてから、取りに来ている GET に次のコマンドを返すまで（docs/domain.md「応答時間」：200ms 以内。plan.md PF-2）。
+/// AGV からの通知を受けてから、取りに来ている GET に次のコマンドを返すまで（docs/domain/system.md「応答時間」：200ms 以内。plan.md PF-2）。
 /// AGV 100台を格子の工場で一斉に走らせ、AGV と同じ公開の入り口（<see cref="AgvLink"/>）で、動作の完了を知らせては次のコマンドを取りに行く。
 /// 行き先に着いた通知は、塞がれた AGV がいると全台の計画を立て直すので、全台の計画の目標（1秒以内）で測る。
 /// </summary>
@@ -23,16 +23,10 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
     private static readonly TimeSpan ReplanTarget = TimeSpan.FromSeconds(1);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>走らせている AGV の様子（最後に受け取ったコマンドの番号と、まだ終えたと知らせていない動作）。</summary>
-    private sealed class Driven(AgvId id, PanelId goal)
+    private sealed class Driven(AgvSerialNumber id, PanelId goal)
     {
-        public AgvId Id { get; } = id;
+        public AgvSerialNumber Id { get; } = id;
 
         public PanelId Goal { get; } = goal;
 
@@ -55,9 +49,9 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
         var agvs = new Driven[Agvs];
         for (var index = 0; index < Agvs; index++)
         {
-            var agv = agvs[index] = new Driven(new AgvId($"AGV-{index + 1:D3}"), new PanelId(trips[index].Goal));
-            traffic.RegisterAgv(agv.Id, new MotionProfile(500, 250, 90));
-            await traffic.ResetPositionAsync(agv.Id, new Pose(trips[index].Start, 90), None);
+            var agv = agvs[index] = new Driven(new AgvSerialNumber($"AGV-{index + 1:D3}"), new PanelId(trips[index].Goal));
+            traffic.RegisterAgv(agv.Id, new AgvMotion(500, 250, 90));
+            await traffic.ResetPositionAsync(agv.Id, new KnownAgvPosition(new PanelId(trips[index].Start), new Heading(90)), None);
             var reset = Assert.Single(await link.TakeCommandsAsync(agv.Id, agv.LastReceived, None));
             agv.LastReceived = reset.Number;
             await link.ReportAsync(agv.Id, new AgvPositionResetCompletedReport(reset.Number), None);

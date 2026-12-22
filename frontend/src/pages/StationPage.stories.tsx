@@ -15,6 +15,7 @@ const meta = {
     onSelect: () => {},
     onShip: () => Promise.resolve(null),
     onFix: () => Promise.resolve(null),
+    onResetReplenishment: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

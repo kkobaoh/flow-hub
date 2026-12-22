@@ -1,5 +1,6 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Contracts;
 
@@ -19,7 +20,7 @@ public enum TransportPurpose
     ReturnFromAgv,
 }
 
-/// <summary>消耗品の搬送の方式（docs/domain.md「搬送の考え方」）。画面の搬送の一覧に札で出す。</summary>
+/// <summary>消耗品の搬送の方式（docs/domain/dispatching.md「搬送の考え方」）。画面の搬送の一覧に札で出す。</summary>
 public enum TransportMethod
 {
     /// <summary>カンバン方式（使われたこと、カンバンの枚数＝ストッカーの設定が変わったことで、システムが指令する）。</summary>
@@ -73,5 +74,5 @@ public sealed record NoTransportPlate : TransportPlate
 }
 
 /// <summary>プレートごと運ぶ（届けるなら届ける先、回収するなら回収する元の置き場所）。</summary>
-public sealed record PlateAtPlace(PlateTypeId PlateType, DeviceId Device, int Place) : TransportPlate;
+public sealed record PlateAtPlace(PlateTypeId PlateType, DeviceSerialNumber Device, int Place) : TransportPlate;
 

@@ -2,26 +2,27 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
 /// <summary>搬送計画の Domain の決まり（要求の台帳、時刻の覚え、優先度、積んだままのものの行き先）のテスト。</summary>
 public class PlanningRulesTests
 {
-    private static readonly DeviceId D1 = new("D1");
-    private static readonly DeviceId D2 = new("D2");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber D1 = new("D1");
+    private static readonly DeviceSerialNumber D2 = new("D2");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly VarietyId DrillB = new("DR-B");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly ConsumableId B1 = new("B-1");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
-    private static readonly CarrierLoad Load = new(ConsumableKind.Peeler, new CarrierCarriage(new CarrierTypeId("CT"), 2));
+    private static readonly CarrierLoad Load = new(ConsumableKind.GrinderWheel, new CarrierCarriage(new CarrierTypeId("CT"), 2));
 
     private static Trip Delivery(params ConsumableId[] cargo) => new(TripKind.Delivery, D1, Station, Load, cargo, TransportPriority.Unranked, T0);
 
-    private static Shortage Lacking(DeviceId device, VarietyId variety, int count, int minutes = 0, TransportPriority? priority = null) =>
+    private static Shortage Lacking(DeviceSerialNumber device, VarietyId variety, int count, int minutes = 0, TransportPriority? priority = null) =>
         new(device, variety, count, T0.AddMinutes(minutes), Load) { Priority = priority ?? TransportPriority.Unranked };
 
     private static CarriedConsumable Carried(ConsumableId id, VarietyId variety, bool deliverable = true) =>
@@ -157,9 +158,9 @@ public class PlanningRulesTests
         static DevicePriority Rank2(VarietyId variety) => DevicePriority.Rank(2);
         var known = ConsumableVariety.Of(DrillA);
 
-        Assert.Equal(TransportPriority.First, TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.Peeler, RecoveryReason.Mismatch), Rank2));
-        Assert.Equal(TransportPriority.Rank(2), TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.Peeler, RecoveryReason.Surplus), Rank2));
-        Assert.Equal(TransportPriority.Unranked, TransportPriorities.OfRecovery(new DeviceRecovery(A1, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Discard), Rank2));
+        Assert.Equal(TransportPriority.First, TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.GrinderWheel, RecoveryReason.Mismatch), Rank2));
+        Assert.Equal(TransportPriority.Rank(2), TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.GrinderWheel, RecoveryReason.Surplus), Rank2));
+        Assert.Equal(TransportPriority.Unranked, TransportPriorities.OfRecovery(new DeviceRecovery(A1, ConsumableVariety.Unknown, ConsumableKind.GrinderWheel, RecoveryReason.Discard), Rank2));
         Assert.Equal(TransportPriority.Unranked, TransportPriorities.Of(DevicePriority.Unranked));
     }
 
@@ -167,8 +168,8 @@ public class PlanningRulesTests
     public void 専用AGV搬送の消耗品の種類だけキャリアの設定を読める()
     {
         var process = new ProcessTypeId("ピール");
-        var byAgv = new ConsumableKindSettings(ConsumableKind.Peeler, process, Load.Carriage);
-        var onPlate = new ConsumableKindSettings(ConsumableKind.Cutter, process, new PlateCarriage(new PlateTypeId("PL")));
+        var byAgv = new ConsumableKindSettings(ConsumableKind.GrinderWheel, process, Load.Carriage);
+        var onPlate = new ConsumableKindSettings(ConsumableKind.DicingBlade, process, new PlateCarriage(new PlateTypeId("PL")));
 
         Assert.True(Carriages.IsCarriedByAgv(byAgv));
         Assert.False(Carriages.IsCarriedByAgv(onPlate));
@@ -206,8 +207,8 @@ public class PlanningRulesTests
     [Fact]
     public void プレートは優先度の順で同じなら必要時刻と装置と置き場所の順に頼む()
     {
-        static PlateNeed Need(DeviceId device, int place, DevicePriority priority, int minutes) =>
-            new(device, place, ConsumableKind.Cutter, new PlateTypeId("PL"), [new PlaceCount(DrillA, 1)], [], priority, T0.AddMinutes(minutes));
+        static PlateNeed Need(DeviceSerialNumber device, int place, DevicePriority priority, int minutes) =>
+            new(device, place, ConsumableKind.DicingBlade, new PlateTypeId("PL"), [new PlaceCount(DrillA, 1)], [], priority, T0.AddMinutes(minutes));
 
         var sorted = PlateRequestOrder.Sort(
         [
@@ -226,7 +227,7 @@ public class PlanningRulesTests
     [Fact]
     public void 必要な装置がなければ全部を返す()
     {
-        var freeSlots = new Dictionary<DeviceId, int> { [D1] = 0, [D2] = 2 };
+        var freeSlots = new Dictionary<DeviceSerialNumber, int> { [D1] = 0, [D2] = 2 };
 
         Assert.IsType<CarriedDecision.ReturnAll>(CarriedPlanner.Decide([Carried(A1, DrillA)], [], freeSlots));
         Assert.IsType<CarriedDecision.ReturnAll>(CarriedPlanner.Decide([Carried(A1, DrillA)], [Lacking(D1, DrillA, 1)], freeSlots)); // 空きがない
@@ -237,7 +238,7 @@ public class PlanningRulesTests
     [Fact]
     public void 優先度が一番先の装置にだけ不足している品種を空きの数まで届け残りがあれば積んだまま()
     {
-        var freeSlots = new Dictionary<DeviceId, int> { [D1] = 2, [D2] = 2 };
+        var freeSlots = new Dictionary<DeviceSerialNumber, int> { [D1] = 2, [D2] = 2 };
         CarriedConsumable[] carried = [Carried(A1, DrillA), Carried(A2, DrillA), Carried(B1, DrillB)];
         Shortage[] shortages =
         [
@@ -258,7 +259,7 @@ public class PlanningRulesTests
     public void 積んでいるものを全部届けるなら残らない()
     {
         var deliver = Assert.IsType<CarriedDecision.DeliverTo>(
-            CarriedPlanner.Decide([Carried(A1, DrillA)], [Lacking(D1, DrillA, 3)], new Dictionary<DeviceId, int> { [D1] = 4 }));
+            CarriedPlanner.Decide([Carried(A1, DrillA)], [Lacking(D1, DrillA, 3)], new Dictionary<DeviceSerialNumber, int> { [D1] = 4 }));
 
         Assert.Equal([A1], deliver.Picks);
         Assert.False(deliver.CargoRemains);
@@ -284,7 +285,7 @@ public class PlanningRulesTests
     {
         var plan = TripPlanner.PlanDeliveries(
             [Lacking(D1, DrillA, 1)],
-            new Dictionary<DeviceId, int> { [D1] = 1 },
+            new Dictionary<DeviceSerialNumber, int> { [D1] = 1 },
             _ => [],
             (_, _) => [new StationStock(A1, Station)],
             StationSelectionRule.Nearest,
@@ -292,5 +293,29 @@ public class PlanningRulesTests
 
         Assert.Empty(plan.Trips);
         Assert.Equal([A1], plan.UnreachableDesignated);
+    }
+
+    [Fact]
+    public void 出すIDを頼んでいる途中の往復のぶんを不足から引きなくなった品種は外す()
+    {
+        Trip[] picking =
+        [
+            Delivery() with { PickCounts = [new PickCount(DrillA, 2)] },
+            Delivery() with { PickCounts = [new PickCount(DrillA, 1), new PickCount(DrillB, 3)] },
+            new Trip(TripKind.Delivery, D2, Station, Load, [], TransportPriority.Unranked, T0) { PickCounts = [new PickCount(DrillA, 5)] }, // ほかの装置のぶんは引かない
+        ];
+        var shortages = new Dictionary<VarietyId, int> { [DrillA] = 4, [DrillB] = 3 };
+
+        var remaining = PendingPicks.Remaining(D1, shortages, picking);
+
+        Assert.Equal([KeyValuePair.Create(DrillA, 1)], remaining);
+    }
+
+    [Fact]
+    public void 頼んでいる途中の往復がなければ不足はそのまま()
+    {
+        var shortages = new Dictionary<VarietyId, int> { [DrillA] = 2 };
+
+        Assert.Equal([KeyValuePair.Create(DrillA, 2)], PendingPicks.Remaining(D1, shortages, []));
     }
 }

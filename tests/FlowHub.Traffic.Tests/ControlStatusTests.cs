@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -15,58 +14,21 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class ControlStatusTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
-    private static readonly string[] CrossroadsPanels = ["N", "M", "S", "E", "W"];
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
-    /// <summary>十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W。</summary>
-    private static IMapEditor Crossroads()
-    {
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("E"), P("M"), 800, new Heading(270), OneWay: false),
-                new Connection(P("M"), P("W"), 800, new Heading(270), OneWay: false),
-            ]).Snapshot!);
-        return store;
-    }
-
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose)
-    {
-        service.RegisterAgv(agv, Motion);
-        await service.ResetPositionAsync(agv, pose, None);
-        await service.HandleCommandRequestAsync(agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(agv, 1, None);
-    }
-
-    /// <summary>AGV-1 は N（180度）、AGV-2 は十字路の真ん中 M（270度）で待機中。</summary>
+    /// <summary>AG0001 は N（180度）、AG0002 は十字路の真ん中 M（270度）で待機中。</summary>
     private static async Task<TrafficService> TwoAgvsAsync()
     {
-        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("M", 270));
+        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 270));
         return service;
     }
 
-    private static Task<bool> ChangeAsync(TrafficService service, AgvId agv, ControlStatus status, Pose? position = null) =>
+    private static Task<bool> ChangeAsync(TrafficService service, AgvSerialNumber agv, ControlStatus status, Pose? position = null) =>
         service.ChangeControlStatusAsync(agv, status, position is null ? PositionReset.None : PositionReset.To(new PanelId(position.NodeId), new Heading(position.Heading)), None);
 
     // ---- 切り替えの条件 ----
@@ -86,7 +48,7 @@ public class ControlStatusTests
     public async Task 割り当て停止とオートには走っている間でも切り替えられる()
     {
         var service = await TwoAgvsAsync();
-        await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.None, "move", None); // M は AGV-2 がいるが、まずは走らせる
+        await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.None, "move", None); // M は AG0002 がいるが、まずは走らせる
 
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
         await ChangeAsync(service, Agv2, ControlStatus.AssignmentPaused);
@@ -139,7 +101,7 @@ public class ControlStatusTests
     public async Task 異常のときはマニュアルとロックに切り替えられない()
     {
         var service = await TwoAgvsAsync();
-        await service.HandleAgvErrorAsync(Agv2, AgvErrorKind.CrossMissed, None);
+        await service.HandleAgvErrorAsync(Agv2, AgvReportedError.CrossMissed, None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ChangeAsync(service, Agv2, ControlStatus.Locked));
     }
@@ -183,7 +145,7 @@ public class ControlStatusTests
         await ChangeAsync(service, Agv2, ControlStatus.Locked);
         await ChangeAsync(service, Agv2, ControlStatus.Detached);
 
-        var accepted = await ChangeAsync(service, Agv2, ControlStatus.Auto, new Pose("N", 180)); // N には AGV-1 がいる
+        var accepted = await ChangeAsync(service, Agv2, ControlStatus.Auto, new Pose("N", 180)); // N には AG0001 がいる
         var commands = await service.HandleCommandRequestAsync(Agv2, 1, None);
 
         Assert.False(accepted);
@@ -215,7 +177,7 @@ public class ControlStatusTests
         await service.EmergencyStopAsync(Agv2, None);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ClearAlarmAsync(Agv2, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RaiseCarrierAsync(Agv2, "raise", None));
-        Assert.True(await service.ResetPositionAsync(Agv2, new Pose("W", 270), None));
+        Assert.True(await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None));
     }
 
     [Fact]
@@ -226,8 +188,8 @@ public class ControlStatusTests
         await ChangeAsync(service, Agv2, ControlStatus.Detached);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.EmergencyStopAsync(Agv2, None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new Pose("W", 270), None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None));
+        Assert.Equal(MoveResult.NotSystemControlled, await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None)); // 動かす頼みは、結果の型で断る（2026-12-21）
     }
 
     [Theory]
@@ -238,7 +200,12 @@ public class ControlStatusTests
         var service = await TwoAgvsAsync();
         await ChangeAsync(service, Agv2, status);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
+        var moved = await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
+        var forTransport = await service.MoveAgvForTransportAsync(Agv2, new PanelId("W"), MoveDeadline.None, "transport", None);
+
+        Assert.Equal((MoveResult.NotSystemControlled, MoveResult.NotSystemControlled), (moved, forTransport)); // 動かす頼みは、結果の型で断る（例外にしない。2026-12-21）
+        Assert.Equal(AgvPosition.At(new PanelId("M"), new Heading(270)), service.GetAgv(Agv2).Position);
+        Assert.Empty(await service.HandleCommandRequestAsync(Agv2, 1, None)); // 指示を出していない
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.LowerCarrierAsync(Agv2, "lower", None));
     }
 
@@ -268,6 +235,6 @@ public class ControlStatusTests
         var motion = (await service.HandleCommandRequestAsync(Agv1, 1, None)).OfType<MotionCommand>().SingleOrDefault();
 
         Assert.Equal(MoveResult.Waiting, whileLocked);
-        Assert.NotNull(motion); // 切り離したら計画を立て直し、塞がれていた AGV-1 が出発する
+        Assert.NotNull(motion); // 切り離したら計画を立て直し、塞がれていた AG0001 が出発する
     }
 }

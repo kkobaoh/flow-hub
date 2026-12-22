@@ -78,6 +78,7 @@ export function Choice({
   onChange,
   unselected = true,
   disabled = false,
+  disabledOptions = [],
 }: {
   readonly label: string;
   readonly value: string;
@@ -87,6 +88,8 @@ export function Choice({
   readonly unselected?: boolean;
   /** 選べなくするか。 */
   readonly disabled?: boolean;
+  /** 出すが、選べなくする選択肢（値）。今の値がこれでも、そのまま見せる。 */
+  readonly disabledOptions?: readonly string[];
 }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-bold">
@@ -96,7 +99,7 @@ export function Choice({
         {options.map((o) => {
           const [v, text] = typeof o === 'string' ? [o, o] : o;
           return (
-            <option key={v} value={v}>
+            <option key={v} value={v} disabled={disabledOptions.includes(v)}>
               {text}
             </option>
           );

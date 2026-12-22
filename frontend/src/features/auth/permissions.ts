@@ -9,6 +9,7 @@ export type Permission =
   | 'viewAgvs'
   | 'viewConsumableConfig'
   | 'viewUsers'
+  | 'viewWorks'
   | 'systemStart'
   | 'systemStop'
   | 'emergencyStop' // 緊急停止
@@ -19,6 +20,10 @@ export type Permission =
   | 'consumableCorrect'
   | 'designate'
   | 'cancelDesignation'
+  | 'workDesignate'
+  | 'workPriority'
+  | 'workCorrect'
+  | 'workProcessingRetry'
   | 'controlAdvanced' // コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）
   | 'alarmClear'
   | 'positionReset'
@@ -48,23 +53,37 @@ export type Permission =
   | 'varietyAdd'
   | 'varietyEdit'
   | 'varietyDelete'
-  | 'deviceAdd'
-  | 'deviceEdit'
-  | 'deviceDelete'
+  | 'equipmentAdd'
+  | 'equipmentEdit'
+  | 'equipmentDelete'
   | 'stationAdd'
   | 'stationEdit'
   | 'stationDelete'
   | 'stationSelection'
   | 'arrivalAdd'
   | 'arrivalRemove'
+  | 'replenishmentWaitCancel' // 補充の待ちを取り消す（品種ごとの、補充を頼んでまだ入っていない数を 0 に戻す）
+  | 'workSizeAdd'
+  | 'workSizeDelete'
+  | 'frameTypeAdd'
+  | 'frameTypeDelete'
+  | 'deviceWorkSettingAdd'
+  | 'deviceWorkSettingEdit'
+  | 'deviceWorkSettingDelete'
+  | 'loaderAdd'
+  | 'loaderEdit'
+  | 'loaderDelete'
+  | 'recipeAdd'
+  | 'recipeEdit'
+  | 'recipeDelete'
   | 'userAdmin'; // ユーザーとロールの管理
 
 export type Permissions = ReadonlySet<Permission>;
 
-const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
-const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
+const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers', 'viewWorks'];
+const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation', 'workDesignate', 'workPriority', 'workCorrect', 'workProcessingRetry'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'replenishmentWaitCancel', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'loaderAdd', 'loaderEdit', 'loaderDelete', 'recipeAdd', 'recipeEdit', 'recipeDelete', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -85,6 +104,7 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['viewAgvs', 'AGV と AGV の種類の登録の閲覧'],
   ['viewConsumableConfig', '消耗品の構成の閲覧'],
   ['viewUsers', 'ユーザーとロールの管理の閲覧'],
+  ['viewWorks', 'ワークの閲覧'],
   ['systemStart', '運転状態のスタート'],
   ['systemStop', '運転状態の停止'],
   ['emergencyStop', '緊急停止'],
@@ -95,6 +115,10 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['consumableCorrect', '要確認の消耗品の修正'],
   ['designate', '消耗品の指名（AGV での交換を含む）'],
   ['cancelDesignation', '消耗品の指名取消'],
+  ['workDesignate', 'ワークの入庫の指定（レシピ・サイズ・優先度）'],
+  ['workPriority', 'ワークの優先度の変更'],
+  ['workCorrect', 'ワークの手直し（仮の ID を直す、所在を直す、取り除いた）'],
+  ['workProcessingRetry', '加工のリクエストの出し直し'],
   ['controlAdvanced', 'コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）'],
   ['alarmClear', 'アラームクリア'],
   ['positionReset', '位置リセット'],
@@ -124,14 +148,28 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['varietyAdd', '品種の追加'],
   ['varietyEdit', '品種の変更'],
   ['varietyDelete', '品種の削除'],
-  ['deviceAdd', '装置の追加'],
-  ['deviceEdit', '装置の変更'],
-  ['deviceDelete', '装置の削除'],
+  ['equipmentAdd', '装置の追加'],
+  ['equipmentEdit', '装置の変更'],
+  ['equipmentDelete', '装置の削除'],
   ['stationAdd', 'ステーションの追加'],
   ['stationEdit', 'ステーションの変更'],
   ['stationDelete', 'ステーションの削除'],
   ['stationSelection', 'ステーションの選び方の設定'],
   ['arrivalAdd', '入庫予定の追加'],
   ['arrivalRemove', '入庫予定の解除'],
+  ['replenishmentWaitCancel', '補充の待ちを取り消す'],
+  ['workSizeAdd', 'ワークのサイズの追加'],
+  ['workSizeDelete', 'ワークのサイズの削除'],
+  ['frameTypeAdd', 'フレームの種類の追加'],
+  ['frameTypeDelete', 'フレームの種類の削除'],
+  ['deviceWorkSettingAdd', '装置のワークの設定の追加'],
+  ['deviceWorkSettingEdit', '装置のワークの設定の変更'],
+  ['deviceWorkSettingDelete', '装置のワークの設定の削除'],
+  ['loaderAdd', 'ローダーの追加'],
+  ['loaderEdit', 'ローダーの変更'],
+  ['loaderDelete', 'ローダーの削除'],
+  ['recipeAdd', 'レシピの追加'],
+  ['recipeEdit', 'レシピの変更'],
+  ['recipeDelete', 'レシピの削除'],
   ['userAdmin', 'ユーザーとロールの管理'],
 ];

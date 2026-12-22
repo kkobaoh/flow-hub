@@ -1,7 +1,7 @@
 namespace FlowHub.AgvSimulator;
 
 /// <summary>
-/// AGV のシミュレーターの設定。既定値は仮の値で、現場の目安がわかったら合わせる（docs/development.md「AGV のシミュレーター」）。
+/// AGV のシミュレーターの設定。既定値は仮の値で、現場の目安がわかったら合わせる（tools/FlowHub.AgvSimulator/README.md「使い方」）。
 /// </summary>
 internal sealed record AgvSimulatorOptions
 {
@@ -9,7 +9,7 @@ internal sealed record AgvSimulatorOptions
     public Uri Server { get; init; } = new("http://localhost:5020");
 
     /// <summary>動かす AGV の ID。</summary>
-    public IReadOnlyList<string> Agvs { get; init; } = ["AGV-1"];
+    public IReadOnlyList<string> Agvs { get; init; } = ["AG0001"];
 
     /// <summary>走る速さ（mm/秒）。前進・後退にかかる時間は、距離をこれで割る。</summary>
     public double SpeedMmPerSecond { get; init; } = 500;

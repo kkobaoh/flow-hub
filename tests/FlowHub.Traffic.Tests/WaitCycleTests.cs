@@ -9,13 +9,13 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class WaitCycleTests
 {
-    private static readonly AgvId A = new("AGV-A");
-    private static readonly AgvId B = new("AGV-B");
-    private static readonly AgvId C = new("AGV-C");
+    private static readonly AgvSerialNumber A = new("AGV-A");
+    private static readonly AgvSerialNumber B = new("AGV-B");
+    private static readonly AgvSerialNumber C = new("AGV-C");
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
-    private static Dictionary<AgvId, IReadOnlyCollection<AgvId>> Graph(params (AgvId Waiter, AgvId[] Blockers)[] edges) =>
-        edges.ToDictionary(e => e.Waiter, e => (IReadOnlyCollection<AgvId>)e.Blockers);
+    private static Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> Graph(params (AgvSerialNumber Waiter, AgvSerialNumber[] Blockers)[] edges) =>
+        edges.ToDictionary(e => e.Waiter, e => (IReadOnlyCollection<AgvSerialNumber>)e.Blockers);
 
     // ---- 輪を見つける ----
 

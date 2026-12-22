@@ -76,7 +76,48 @@ public sealed record AgvFreeRotateStep(Heading Heading) : AgvStep;
 public sealed record AgvRotateSpecialStep(Heading Heading) : AgvStep;
 
 /// <summary>AGV から届く通知。</summary>
-public abstract record AgvReport;
+public abstract record AgvReport
+{
+    /// <summary>AGV が添えた通知の連番（docs/agv-protocol.md「通知の連番」。添えていなければ、連番なし）。</summary>
+    public AgvReportSequence Sequence { get; init; } = AgvReportSequence.NotNumbered;
+}
+
+/// <summary>
+/// AGV が通知に添える連番（1 から。AGV ごとに、すべての通知で1つずつ増える。2026-12-16）。
+/// 古い通知と、同じ通知の重なりを見分けるのに使う。連番を送らない AGV の通知は「連番なし」で、今までどおりに扱う。
+/// </summary>
+public abstract record AgvReportSequence
+{
+    private AgvReportSequence()
+    {
+    }
+
+    /// <summary>連番なし（連番を送らない AGV）。</summary>
+    public static AgvReportSequence NotNumbered { get; } = new Unnumbered();
+
+    /// <summary>連番（1 以上）。</summary>
+    public static AgvReportSequence Of(long value) => new Numbered(value);
+
+    /// <summary>連番なし。</summary>
+    public sealed record Unnumbered : AgvReportSequence
+    {
+        internal Unnumbered()
+        {
+        }
+    }
+
+    /// <summary>連番（1 以上）。</summary>
+    public sealed record Numbered : AgvReportSequence
+    {
+        public Numbered(long value)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            Value = value;
+        }
+
+        public long Value { get; }
+    }
+}
 
 /// <summary>動作コマンドを受け取った。</summary>
 public sealed record AgvMotionReceivedReport(long Number) : AgvReport;
@@ -105,8 +146,12 @@ public sealed record AgvPositionResetCompletedReport(long Number) : AgvReport;
 /// <summary>エラーで止まった。</summary>
 public sealed record AgvErrorReport(AgvReportedError Kind) : AgvReport;
 
-/// <summary>充電残量（0〜100 %）。</summary>
-public sealed record AgvBatteryReport(int Percent) : AgvReport;
+/// <summary>充電残量（0〜100 %）と、添えてあれば充電しているか。</summary>
+public sealed record AgvBatteryReport(int Percent) : AgvReport
+{
+    /// <summary>充電しているか（AGV が添えていなければ、わからない）。</summary>
+    public AgvChargingReport Charging { get; init; } = AgvChargingReport.NotReported;
+}
 
 /// <summary>進んだ向き。</summary>
 public enum AgvMoveDirection

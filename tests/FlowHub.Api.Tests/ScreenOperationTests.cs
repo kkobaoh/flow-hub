@@ -3,12 +3,12 @@ using Microsoft.AspNetCore.Http;
 
 namespace FlowHub.Api.Tests;
 
-/// <summary>結果を先に返す「画面からの操作」の見分け方のテスト（docs/domain.md「応答時間」）。</summary>
+/// <summary>結果を先に返す「画面からの操作」の見分け方のテスト（docs/domain/system.md「応答時間」）。</summary>
 public class ScreenOperationTests
 {
     [Theory]
     [InlineData("POST", "/transports/3/cancel", true)]
-    [InlineData("POST", "/devices/DEV-1/stocker-setting", true)]
+    [InlineData("POST", "/devices/AA0001/stocker-setting", true)]
     [InlineData("DELETE", "/consumables/T-1", true)]
     [InlineData("GET", "/consumables/T-1/history", false)]
     [InlineData("POST", "/identity/user/logout", false)]

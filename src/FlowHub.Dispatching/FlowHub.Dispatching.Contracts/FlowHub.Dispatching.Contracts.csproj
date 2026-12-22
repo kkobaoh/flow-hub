@@ -2,11 +2,6 @@
 
   <!-- Dispatching がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Dispatching）とテストにだけ見せる -->
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Dispatching" />
-    <InternalsVisibleTo Include="FlowHub.Dispatching.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
     <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Traffic\FlowHub.Traffic.Contracts\FlowHub.Traffic.Contracts.csproj" />

@@ -1,7 +1,5 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -57,8 +55,8 @@ internal sealed record ChargingPolicy
 /// <param name="Loaded">搬送を取りやめて、ものを積んだまま止まっているか（その AGV 自身が搬送元の搬送にだけ割り当てる）。</param>
 /// <param name="CanTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。</param>
 internal sealed record AgvCandidate(
-    AgvId Id,
-    Pose Position,
+    AgvSerialNumber Id,
+    KnownAgvPosition Position,
     bool IsIdle,
     int BatteryPercent,
     bool RecoveringCharge,
@@ -70,6 +68,23 @@ internal sealed record AgvCandidate(
 {
     /// <summary>今、搬送を割り当ててよいか（待機中で、充電残量が足りている）。</summary>
     public bool CanTakeTransport => IsIdle && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge);
+
+    /// <summary>
+    /// 搬送中で、急ぎの搬送へ付け替えてよい状態か（走行中か待機中で、オート。充電に向かっていない。docs/domain/dispatching.md「急ぎの搬送への付け替え」）。
+    /// 今の搬送が付け替えてよい段階かは、搬送の側で決める。
+    /// </summary>
+    public bool Reassignable { get; init; }
+
+    /// <summary>付け替えたときに、急ぎの搬送を運べるか（付け替えてよい状態で、充電残量が足りていて、キャリアの種類と特殊消耗品受け渡しパネルが合う）。</summary>
+    public bool CanBeReassignedTo(AssignmentRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Reassignable
+            && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge)
+            && !Loaded
+            && Carrier == request.Carrier
+            && (!request.RequiresSpecialTransfer || CanTravelSpecialTransfer);
+    }
 }
 
 /// <summary>
@@ -91,7 +106,7 @@ internal static class AgvAssigner
     /// </summary>
     /// <param name="costOf">AGV の今の位置から搬送元までの移動コスト。経路が見つからなければ null。</param>
     /// <returns>選んだ AGV。割り当てられる AGV がいなければ null。</returns>
-    public static AgvId? Choose(
+    public static AgvSerialNumber? Choose(
         AssignmentRequest request,
         IEnumerable<AgvCandidate> candidates,
         Func<AgvCandidate, TimeSpan?> costOf)
@@ -113,7 +128,7 @@ internal static class AgvAssigner
             .OrderBy(pair => pair.Cost)
             .ThenBy(pair => pair.Agv.CumulativeDistanceMm)
             .ThenBy(pair => pair.Agv.Id.Value, StringComparer.Ordinal)
-            .Select(pair => (AgvId?)pair.Agv.Id)
+            .Select(pair => (AgvSerialNumber?)pair.Agv.Id)
             .FirstOrDefault();
     }
 }

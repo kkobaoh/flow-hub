@@ -8,7 +8,7 @@ public sealed class CommandLineTests
         var options = CommandLine.Parse([], readFile: _ => throw new InvalidOperationException());
 
         Assert.Equal(new Uri("http://localhost:5020"), options.Server);
-        Assert.Equal(["AGV-1"], options.Agvs);
+        Assert.Equal(["AG0001"], options.Agvs);
         Assert.Equal(500, options.SpeedMmPerSecond);
     }
 
@@ -19,10 +19,10 @@ public sealed class CommandLineTests
             { "server": "http://flowhub:8080", "agvs": ["X"], "speedMmPerSecond": 1000, "chargePanels": ["C1", "C2"] }
             """;
 
-        var options = CommandLine.Parse(["--config", "sim.json", "--agvs", "AGV-1,AGV-2", "--charge-panels", "C9"], readFile: path => path == "sim.json" ? json : throw new FileNotFoundException(path));
+        var options = CommandLine.Parse(["--config", "sim.json", "--agvs", "AG0001,AG0002", "--charge-panels", "C9"], readFile: path => path == "sim.json" ? json : throw new FileNotFoundException(path));
 
         Assert.Equal(new Uri("http://flowhub:8080"), options.Server);
-        Assert.Equal(["AGV-1", "AGV-2"], options.Agvs);
+        Assert.Equal(["AG0001", "AG0002"], options.Agvs);
         Assert.Equal(1000, options.SpeedMmPerSecond);
         Assert.Equal(["C9"], options.ChargePanels);
     }

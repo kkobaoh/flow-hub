@@ -9,7 +9,7 @@ namespace FlowHub.Traffic.Tests;
 
 public class AgvCarrierTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private const long NoneReceived = -1;
 
     private static readonly Panel Transfer = new(new PanelId("T"), PanelType.Transfer, HasChargingPin: false);
@@ -190,7 +190,7 @@ public class AgvCarrierTests
     public void 異常のときは位置リセットのあとに上げる()
     {
         var travel = LoweredAtTransfer();
-        travel.OnAgvError(AgvErrorKind.CrossMissed); // 異常
+        travel.OnAgvError(AgvReportedError.CrossMissed); // 異常
         Assert.Throws<InvalidOperationException>(() => travel.RaiseCarrier());
 
         travel.ResetPosition(new Pose("T", 0)); // 番号 3
@@ -212,7 +212,7 @@ public class AgvCarrierTests
             new Pose("T", 0),
             [new MoveStep(MoveDirection.Backward, "T", "A", 800, new Pose("A", 0))]);
 
-        Assert.Throws<InvalidOperationException>(() => travel.SetRoute(route));
+        Assert.Throws<InvalidOperationException>(() => travel.SetRouteAndDispatch(route));
     }
 
     // ---- 緊急停止とエラー ----
@@ -241,7 +241,7 @@ public class AgvCarrierTests
         var travel = LoweredAtTransfer();
         travel.RaiseCarrier(); // 番号 3、まだ渡していない
 
-        travel.OnAgvError(AgvErrorKind.BumperPressed);
+        travel.OnAgvError(AgvReportedError.BumperPressed);
         Assert.Equal(CarrierState.Lowered, travel.Carrier);
         Assert.Empty(travel.OnCommandRequest(2));
 
@@ -258,7 +258,7 @@ public class AgvCarrierTests
         var travel = IdleAtTransfer();
         travel.LowerCarrier(Transfer, heightMm: 120);
         travel.OnCommandRequest(2); // AGV が受け取って下げ始めた
-        travel.OnAgvError(AgvErrorKind.MotorDriverError); // 途中で止まった
+        travel.OnAgvError(AgvReportedError.MotorDriverError); // 途中で止まった
         travel.ClearAlarm(); // 番号 3
         travel.OnCommandRequest(2);
         travel.OnAlarmCleared(3); // 途中から再開
@@ -278,7 +278,7 @@ public class AgvCarrierTests
         travel.ResetPosition(new Pose("A", 0));
         travel.OnCommandRequest(NoneReceived);
         travel.OnPositionResetCompleted(1);
-        travel.SetRoute(TravelSectionBuilder.Build(
+        travel.SetRouteAndDispatch(TravelSectionBuilder.Build(
             new Pose("A", 0),
             [new MoveStep(MoveDirection.Forward, "A", "B", 800, new Pose("B", 0))]));
         travel.OnCommandRequest(1); // AGV に渡した
@@ -293,7 +293,7 @@ public class AgvCarrierTests
         travel.ResetPosition(new Pose("A", 0));
         travel.OnCommandRequest(NoneReceived);
         travel.OnPositionResetCompleted(1);
-        travel.SetRoute(TravelSectionBuilder.Build(
+        travel.SetRouteAndDispatch(TravelSectionBuilder.Build(
             new Pose("A", 0),
             [new MoveStep(MoveDirection.Forward, "A", "B", 800, new Pose("B", 0))]));
 

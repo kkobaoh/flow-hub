@@ -5,110 +5,49 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// プレートに載ったまま置く装置の、置き場所の枚数と、置き場所ごとのストッカーの設定のテスト（docs/domain.md「装置のストッカー」）。
+/// プレートに載ったまま置く装置の、置き場所の枚数と、置き場所ごとのストッカーの設定のテスト（docs/domain/consumables.md「装置のストッカー」）。
 /// </summary>
 public class ConsumablesPlatePlaceTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly ProcessTypeId Cut = new("カット");
     private static readonly ProcessTypeId Peel = new("ピール");
-    private static readonly PlateTypeId CutterPlate = new("カッター用");
+    private static readonly PlateTypeId DicingBladePlate = new("ダイシングブレード用");
     private static readonly PlateTypeId SmallPlate = new("小さいプレート");
-    private static readonly VarietyId CutterA = new("CA");
-    private static readonly VarietyId CutterB = new("CB");
-    private static readonly VarietyId StoneA = new("GA");
-    private static readonly VarietyId PeelerA = new("PA");
+    private static readonly VarietyId DicingBladeA = new("DA");
+    private static readonly VarietyId DicingBladeB = new("DB");
+    private static readonly VarietyId PrecutBoardA = new("PA");
+    private static readonly VarietyId GrinderWheelA = new("GA");
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PD1"), new("PD2") };
     private static readonly CancellationToken None = CancellationToken.None;
-
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoStations : IStationGateway
-    {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingUpstream : IUpstreamGateway
-    {
-        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(DeviceId Device, VarietyId Variety)> SetupErrors { get; } = [];
-
-        public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
-        {
-            SetupErrors.Add((device, variety));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
 
     private sealed record Fixture(ConsumablesService Service, RecordingUpstream Upstream);
 
     /// <summary>
-    /// 装置 D1（スロット2つのストッカー1つと、プレートの置き場所2枚）。カッターと砥石はカット（カッター用プレート、5個）、ピーラーはピール。
-    /// 品種 CA と CB はカッター、GA は砥石、PA はピーラー。
+    /// 装置 D1（スロット2つのストッカー1つと、プレートの置き場所2枚）。ダイシングブレードとプリカットボードはカット（ダイシングブレード用プレート、5個）、グラインダーホイールはピール。
+    /// 品種 DA と DB はダイシングブレード、PA はプリカットボード、GA はグラインダーホイール。
     /// </summary>
     private static Fixture Setup()
     {
         var upstream = new RecordingUpstream();
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), upstream, new IgnoringPublisher(), TimeProvider.System);
+        var service = ConsumablesFixture.Create(upstream: upstream);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), [2], PlatePlaces: 2));
         service.RegisterProcessType(Cut);
         service.RegisterProcessType(Peel);
-        service.RegisterPlateType(new PlateTypeSettings(CutterPlate, 5));
+        service.RegisterPlateType(new PlateTypeSettings(DicingBladePlate, 5));
         service.RegisterPlateType(new PlateTypeSettings(SmallPlate, 2));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Cut, new PlateCarriage(CutterPlate)));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, Cut, new PlateCarriage(CutterPlate)));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Peel, new CarrierCarriage(new CarrierTypeId("X"), 1)));
-        service.RegisterVariety(CutterA, ConsumableKind.Cutter);
-        service.RegisterVariety(CutterB, ConsumableKind.Cutter);
-        service.RegisterVariety(StoneA, ConsumableKind.Grindstone);
-        service.RegisterVariety(PeelerA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Cut, new PlateCarriage(DicingBladePlate)));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.PrecutBoard, Cut, new PlateCarriage(DicingBladePlate)));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Peel, new CarrierCarriage(new CarrierTypeId("X"), 1)));
+        service.RegisterVariety(DicingBladeA, ConsumableKind.DicingBlade);
+        service.RegisterVariety(DicingBladeB, ConsumableKind.DicingBlade);
+        service.RegisterVariety(PrecutBoardA, ConsumableKind.PrecutBoard);
+        service.RegisterVariety(GrinderWheelA, ConsumableKind.GrinderWheel);
         return new Fixture(service, upstream);
     }
 
@@ -128,7 +67,7 @@ public class ConsumablesPlatePlaceTests
     public async Task プレートの置き場所だけの装置を加えられ構成に置き場所の枚数を出す()
     {
         var f = Setup();
-        var only = new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), [], PlatePlaces: 3);
+        var only = new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), [], PlatePlaces: 3);
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddDeviceAsync(only, Panels, None));
 
@@ -138,26 +77,22 @@ public class ConsumablesPlatePlaceTests
     }
 
     [Fact]
-    public async Task ストッカーも置き場所もない装置は頼みの誤りにする()
+    public void プレートの置き場所の枚数が負の装置は作れない()
     {
-        var f = Setup();
-
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            f.Service.AddDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), []), Panels, None));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), [1], PlatePlaces: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), [1], PlatePlaces: -1));
     }
 
     [Fact]
     public async Task 置き場所を減らすと減った置き場所の設定も消える()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 2)), [2] = Place((CutterB, 3)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 2)), [2] = Place((DicingBladeB, 3)) });
 
         var result = await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("PD1"), [2], PlatePlaces: 1), Panels, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
         Assert.Equal([1], Status(f).PlatePlaces.Select(p => p.Place));
-        Assert.Equal([new PlaceCount(CutterA, 2)], Status(f).PlatePlaces[0].Counts);
+        Assert.Equal([new PlaceCount(DicingBladeA, 2)], Status(f).PlatePlaces[0].Counts);
     }
 
     // ---- 置き場所ごとの設定 ----
@@ -168,19 +103,19 @@ public class ConsumablesPlatePlaceTests
         var f = Setup();
         var places = new Dictionary<int, PlatePlaceSetting>
         {
-            [1] = Place((CutterB, 2), (CutterA, 3)) with { Priority = DevicePriority.Rank(1) },
-            [2] = Place((CutterA, 5)),
+            [1] = Place((DicingBladeB, 2), (DicingBladeA, 3)) with { Priority = DevicePriority.Rank(1) },
+            [2] = Place((DicingBladeA, 5)),
         };
 
-        var result = await SetAsync(f, new Dictionary<VarietyId, int> { [PeelerA] = 1 }, places);
+        var result = await SetAsync(f, new Dictionary<VarietyId, int> { [GrinderWheelA] = 1 }, places);
 
         Assert.Equal(StockerSettingResult.Saved, result);
         var status = Status(f);
-        Assert.Equal([new StockerLine(PeelerA, 1, 0)], status.Stocker);
+        Assert.Equal([new StockerLine(GrinderWheelA, 1, 0)], status.Stocker);
         Assert.Equal(
             [
-                new PlatePlaceLine(1, [new PlaceCount(CutterA, 3), new PlaceCount(CutterB, 2)]) { Priority = DevicePriority.Rank(1) },
-                new PlatePlaceLine(2, [new PlaceCount(CutterA, 5)]),
+                new PlatePlaceLine(1, [new PlaceCount(DicingBladeA, 3), new PlaceCount(DicingBladeB, 2)]) { Priority = DevicePriority.Rank(1) },
+                new PlatePlaceLine(2, [new PlaceCount(DicingBladeA, 5)]),
             ],
             status.PlatePlaces);
     }
@@ -198,8 +133,8 @@ public class ConsumablesPlatePlaceTests
     {
         var f = Setup();
 
-        Assert.Equal(StockerSettingResult.WrongCarriage, await SetAsync(f, new Dictionary<VarietyId, int> { [CutterA] = 1 }, new Dictionary<int, PlatePlaceSetting>()));
-        Assert.Equal(StockerSettingResult.WrongCarriage, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((PeelerA, 1)) }));
+        Assert.Equal(StockerSettingResult.WrongCarriage, await SetAsync(f, new Dictionary<VarietyId, int> { [DicingBladeA] = 1 }, new Dictionary<int, PlatePlaceSetting>()));
+        Assert.Equal(StockerSettingResult.WrongCarriage, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((GrinderWheelA, 1)) }));
         Assert.Empty(Status(f).Stocker);
     }
 
@@ -208,7 +143,7 @@ public class ConsumablesPlatePlaceTests
     {
         var f = Setup();
 
-        var result = await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 1), (StoneA, 1)) });
+        var result = await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 1), (PrecutBoardA, 1)) });
 
         Assert.Equal(StockerSettingResult.MixedKinds, result);
         Assert.All(Status(f).PlatePlaces, p => Assert.Empty(p.Counts));
@@ -219,21 +154,21 @@ public class ConsumablesPlatePlaceTests
     {
         var f = Setup();
 
-        Assert.Equal(StockerSettingResult.ExceedsPlateCapacity, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 4), (CutterB, 2)) }));
-        Assert.Equal(StockerSettingResult.Saved, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 3), (CutterB, 2)) }));
-        Assert.Equal(StockerSettingResult.NoSuchPlace, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [3] = Place((CutterA, 1)) }));
-        Assert.Equal(StockerSettingResult.NoSuchPlace, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [0] = Place((CutterA, 1)) }));
+        Assert.Equal(StockerSettingResult.ExceedsPlateCapacity, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 4), (DicingBladeB, 2)) }));
+        Assert.Equal(StockerSettingResult.Saved, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 3), (DicingBladeB, 2)) }));
+        Assert.Equal(StockerSettingResult.NoSuchPlace, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [3] = Place((DicingBladeA, 1)) }));
+        Assert.Equal(StockerSettingResult.NoSuchPlace, await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [0] = Place((DicingBladeA, 1)) }));
     }
 
     [Fact]
     public async Task スロットだけの設定を変えても置き場所の設定は残る()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 2)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 2)) });
 
-        Assert.Equal(StockerSettingResult.Saved, await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [PeelerA] = 2 }, None));
+        Assert.Equal(StockerSettingResult.Saved, await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [GrinderWheelA] = 2 }, None));
 
-        Assert.Equal([new PlaceCount(CutterA, 2)], Status(f).PlatePlaces[0].Counts);
+        Assert.Equal([new PlaceCount(DicingBladeA, 2)], Status(f).PlatePlaces[0].Counts);
     }
 
     // ---- 構成の変更とのかかわり ----
@@ -242,44 +177,44 @@ public class ConsumablesPlatePlaceTests
     public async Task 置き場所の設定にある品種は使われているので消耗品の種類を変えられず消せない()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 1)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 1)) });
 
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(CutterA, ConsumableKind.Grindstone, None));
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteVarietyAsync(CutterA, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(DicingBladeA, ConsumableKind.PrecutBoard, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteVarietyAsync(DicingBladeA, None));
     }
 
     [Fact]
     public async Task 品種を消すと置き場所の設定の0個の行も消える()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 0), (CutterB, 1)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 0), (DicingBladeB, 1)) });
 
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteVarietyAsync(CutterA, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteVarietyAsync(DicingBladeA, None));
 
-        Assert.Equal([new PlaceCount(CutterB, 1)], Status(f).PlatePlaces[0].Counts);
+        Assert.Equal([new PlaceCount(DicingBladeB, 1)], Status(f).PlatePlaces[0].Counts);
     }
 
     [Fact]
     public async Task 置き場所の設定が載る個数を超えることになるプレートの種類と消耗品の種類の変更は断る()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((CutterA, 3)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [1] = Place((DicingBladeA, 3)) });
 
-        Assert.Equal(ConfigurationChangeResult.ExceedsStockerSetting, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(CutterPlate, 2), None));
-        Assert.Equal(ConfigurationChangeResult.ExceedsStockerSetting, await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Cut, new PlateCarriage(SmallPlate)), None));
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(CutterPlate, 3), None));
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Grindstone, Cut, new PlateCarriage(SmallPlate)), None));
+        Assert.Equal(ConfigurationChangeResult.ExceedsStockerSetting, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(DicingBladePlate, 2), None));
+        Assert.Equal(ConfigurationChangeResult.ExceedsStockerSetting, await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.DicingBlade, Cut, new PlateCarriage(SmallPlate)), None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(DicingBladePlate, 3), None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.PrecutBoard, Cut, new PlateCarriage(SmallPlate)), None));
     }
 
     [Fact]
     public async Task 段取り替えでは置き場所の設定に1個以上あれば含まれている()
     {
         var f = Setup();
-        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [2] = Place((CutterA, 1), (CutterB, 0)) });
+        await SetAsync(f, NoSlots, new Dictionary<int, PlatePlaceSetting> { [2] = Place((DicingBladeA, 1), (DicingBladeB, 0)) });
 
-        await f.Service.ReportSetupRequestedAsync(Device, CutterA, None);
-        await f.Service.ReportSetupRequestedAsync(Device, CutterB, None);
+        await f.Service.ReportSetupRequestedAsync(Device, DicingBladeA, None);
+        await f.Service.ReportSetupRequestedAsync(Device, DicingBladeB, None);
 
-        Assert.Equal([(Device, CutterB)], f.Upstream.SetupErrors);
+        Assert.Equal([(Device, DicingBladeB)], f.Upstream.SetupErrors);
     }
 }

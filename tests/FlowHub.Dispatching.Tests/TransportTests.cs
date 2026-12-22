@@ -9,7 +9,7 @@ namespace FlowHub.Dispatching.Tests;
 
 public class TransportTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly TransferPoint Station = new(new PanelId("S"), "station-1");
     private static readonly TransferPoint Device = new(new PanelId("D"), "device-1");
 
@@ -152,7 +152,7 @@ public class TransportTests
     {
         var transport = AssignedTransport();
 
-        Assert.Throws<InvalidOperationException>(() => transport.Assign(new AgvId("AGV-2")));
+        Assert.Throws<InvalidOperationException>(() => transport.Assign(new AgvSerialNumber("AG0002")));
     }
 
     // ---- 段階と合わない知らせ ----
@@ -316,5 +316,32 @@ public class TransportTests
         var transport = AssignedTransport();
 
         Assert.Throws<InvalidOperationException>(() => transport.Cancel());
+    }
+
+    [Fact]
+    public void 停止で動かした止める先に着いたら段階を変えず何も頼まない()
+    {
+        var transport = AssignedTransport();
+        transport.Pause(PauseReason.OperationStopped);
+        transport.ParkAt(new PanelId("CP"));
+
+        var result = transport.OnArrived(new PanelId("CP"));
+
+        Assert.True(result.Accepted);
+        Assert.Empty(result.Actions);
+        Assert.Equal(TransportStage.MovingToSource, transport.Stage);
+        Assert.False(transport.OnArrived(new PanelId("CP")).Accepted); // 2回目は、もう止める先へ向かっていない
+    }
+
+    [Fact]
+    public void スタートしたら止める先を忘れる()
+    {
+        var transport = AssignedTransport();
+        transport.Pause(PauseReason.OperationStopped);
+        transport.ParkAt(new PanelId("CP"));
+
+        transport.Resume(PauseReason.OperationStopped);
+
+        Assert.False(transport.OnArrived(new PanelId("CP")).Accepted);
     }
 }

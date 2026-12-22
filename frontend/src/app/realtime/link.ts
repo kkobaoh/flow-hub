@@ -2,19 +2,15 @@ import type { HistoryPage } from '../../features/tool/api/consumableHistory';
 import type { CommandResult } from '../../shared/api/postCommand';
 import type { AgvId } from '../../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../../features/fleet/api/agvCommands';
-import type { AgvsSnapshot } from '../../features/fleet/api/agvSnapshots';
-import type { MapSnapshot } from '../../features/routing/api/mapSnapshot';
-import type { EquipmentStatusSnapshot } from '../../features/tool/api/equipmentStatus';
-import type { TransportsSnapshot } from '../../features/dispatch/api/transportsSnapshot';
-import type { ConsumablesSnapshot } from '../../features/tool/api/consumablesSnapshot';
-import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
+import type { ConfigurationCommand, ConfigurationResult } from '../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../features/routing/api/mapDraft';
 import type { MapDraft } from '../../features/routing/mapEdit';
-import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../../features/fleet/api/fleetSnapshot';
-import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
+import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../features/fleet/api/fleetSnapshot';
+import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
-import type { MessagesSnapshot } from '../../features/alarm/api/messages';
-import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
+import type { WorkCommand, WorkResult } from '../../features/work/api/worksSnapshot';
+import type { ContainerCommand, ContainerResult } from '../../features/tool/api/containers';
+import type { SnapshotReceiver } from './snapshotKinds';
 
 /**
  * サーバーとのつながりの様子。
@@ -24,24 +20,15 @@ import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
  */
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
-/** サーバーから届くものを受け取る。 */
-/** サーバーから届く様子の種類。 */
-export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration';
+export type { SnapshotKind } from './snapshotKinds';
 
-export interface ServerHandlers {
+/**
+ * サーバーから届くものを受け取る。つながりの様子と、様子の種類ごとの受け取り口（onSystemStatus、onAgvs …。
+ * 種類は snapshotKinds.ts の表）と、使えなかった様子の知らせ。
+ */
+export type ServerHandlers = SnapshotReceiver & {
   readonly onConnection: (state: ConnectionState) => void;
-  readonly onSystemStatus: (snapshot: SystemStatusSnapshot) => void;
-  readonly onAgvs: (snapshot: AgvsSnapshot) => void;
-  readonly onMessages: (snapshot: MessagesSnapshot) => void;
-  readonly onMap: (snapshot: MapSnapshot) => void;
-  readonly onEquipment: (snapshot: EquipmentStatusSnapshot) => void;
-  readonly onTransports: (snapshot: TransportsSnapshot) => void;
-  readonly onConsumables: (snapshot: ConsumablesSnapshot) => void;
-  readonly onFleet: (snapshot: FleetSnapshot) => void;
-  readonly onConfiguration: (snapshot: ConfigurationSnapshot) => void;
-  /** 届いた様子の形が正しくなくて、使えなかった（前の様子のまま。画面で「最新ではない」と知らせる）。 */
-  readonly onUnreadable: (kind: SnapshotKind) => void;
-}
+};
 
 /**
  * 画面とサーバーのつながり（ポート）。本物は SignalR と HTTP（signalRLink.ts）、テストと Storybook は偽物（fakeLink.ts）。
@@ -57,7 +44,7 @@ export interface ServerLink {
   stopSystem(): Promise<CommandResult>;
   /** AGV へ操作を送る（応答がなければ、あきらめて failed。やり直さない）。 */
   operateAgv(id: AgvId, command: AgvCommand): Promise<AgvCommandResult>;
-  /** 消耗品の操作を送る（ストッカーの設定、出庫、要確認を直す。応答がなければ、あきらめて failed。やり直さない）。 */
+  /** 消耗品の操作を送る（ストッカーの設定（読んだときの版を添える）、出庫、要確認を直す。応答がなければ、あきらめて failed。やり直さない）。 */
   operateConsumables(command: ConsumableCommand): Promise<ConsumableCommandResult>;
   /** 搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
   cancelTransport(number: number): Promise<TransportCancelResult>;
@@ -65,14 +52,29 @@ export interface ServerLink {
   retryTransport(number: number): Promise<InterruptedTransportResult>;
   /** 中断した搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
   cancelInterruptedTransport(number: number): Promise<InterruptedTransportResult>;
+  /** 待たせている上位の頼み（まだ搬送になっていない）を、コマンド ID で取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
+  cancelHeldRequest(commandId: string): Promise<HeldCancelResult>;
   /** 受け渡しの許可を断った搬送の、許可を頼み直す（応答がなければ、あきらめて failed。やり直さない）。 */
   retryTransferPermission(number: number): Promise<PermissionRetryResult>;
-  /** AGV の種類を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateAgvTypes(command: AgvTypeCommand): Promise<AgvTypeCommandResult>;
-  /** AGV の登録を加える・変える・そろえる・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateAgvRegistrations(command: AgvRegistrationCommand): Promise<AgvRegistrationResult>;
-  /** 消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
-  operateConfiguration(command: ConfigurationCommand): Promise<ConfigurationResult>;
+  /**
+   * AGV の種類を加える・変える・消す（revision は AGV の種類の読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateAgvTypes(command: AgvTypeCommand, revision: string): Promise<AgvTypeCommandResult>;
+  /**
+   * AGV の登録を加える・変える・そろえる・消す（revision は AGV の登録の読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateAgvRegistrations(command: AgvRegistrationCommand, revision: string): Promise<AgvRegistrationResult>;
+  /**
+   * 消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す（revision はそのタブの読んだときの版。ほかの人が先に保存していたら stale。
+   * 応答がなければ、あきらめて failed。やり直さない）。
+   */
+  operateConfiguration(command: ConfigurationCommand, revision: string): Promise<ConfigurationResult>;
+  /** ワークに指定し、優先度を変え、手直しする（応答がなければ、あきらめて failed。やり直さない）。 */
+  operateWorks(command: WorkCommand): Promise<WorkResult>;
+  /** 消耗品の入れ物の所在を直し、取り除いたにする（消耗品のスタンダード。応答がなければ、あきらめて failed。やり直さない）。 */
+  operateContainers(command: ContainerCommand): Promise<ContainerResult>;
   /** マップの下書きを読む（なければ公開中の版の写し。応答がなければ failed。やり直さない）。 */
   loadMapDraft(): Promise<MapDraftLoad | 'failed'>;
   /** マップの下書きを保存する（読んだときの番号を渡す。応答がなければ failed。やり直さない）。 */
@@ -85,6 +87,10 @@ export interface ServerLink {
   saveCarrierHeight(panel: string, heightMm: number | null): Promise<CarrierHeightOutcome>;
   /** 消耗品のこれまでの動きを、新しいほうから skip 件読み飛ばして読む（応答がなければ failed。やり直さない）。 */
   loadConsumableHistory(id: string, skip: number): Promise<HistoryPage | 'failed'>;
+  /** ログインした人が、メッセージをどこまで見たか（番号）を読む（まだなければ 0。応答がなければ failed。やり直さない）。 */
+  loadSeenMessages(): Promise<number | 'failed'>;
+  /** メッセージをどこまで見たかを、その番号まで進めて残す。残した番号を返す（応答がなければ failed。やり直さない）。 */
+  markMessagesSeen(upTo: number): Promise<number | 'failed'>;
 }
 
 /** 操作を送って、応答を待つ長さ。 */

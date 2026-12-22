@@ -7,13 +7,15 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
 public class ConsumablesServiceTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly ConsumableId C1 = new("C-1");
@@ -24,103 +26,34 @@ public class ConsumablesServiceTests
     private static readonly TransportId Transport2 = new(2);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed class FakeDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        /// <summary>受け渡しの許可をいま出してよいか（頼み直しのテストで変える）。</summary>
-        public TransferReadiness Readiness { get; set; } = TransferReadiness.Ready;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => Readiness;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public List<TransportId> TransferCompleted { get; } = [];
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
-        {
-            TransferCompleted.Add(id);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeDeviceGateway : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(DeviceId Device, TransportId Transport, TransferSide Side, IReadOnlyList<CargoSlot> Cargo)> Grants { get; } = [];
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add((device, transport, side, cargo));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeStationGateway : IStationGateway
-    {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(StationId Station, TransportId Transport, TransferSide Side, IReadOnlyList<ConsumableId> Cargo)> Grants { get; } = [];
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add((station, transport, side, cargo));
-            return Task.CompletedTask;
-        }
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, FakeDeviceGateway Devices, FakeStationGateway Stations, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingTransferDesk Devices, RecordingStations Stations, RecordingPublisher Events);
 
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
     /// </summary>
     private static Fixture Setup(IReadOnlyDictionary<SlotRef, int>? slotRanks = null)
     {
-        var dispatching = new FakeDispatching();
-        var devices = new FakeDeviceGateway();
-        var stations = new FakeStationGateway();
-        var events = new EventRecorder();
-        var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
+        var dispatching = new NoDispatching();
+        var devices = new RecordingTransferDesk();
+        var stations = new RecordingStations();
+        var events = new RecordingPublisher();
+        var service = ConsumablesFixture.Create(dispatching: dispatching, transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C3, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C9, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C2, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C3, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C9, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         return new Fixture(service, dispatching, devices, stations, events);
     }
 
     private static TransferPermissionRequested Permission(
         TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, ConsumablesService.Requester,
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester,
             cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     // ---- 搬送の許可 ----
@@ -132,7 +65,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Station(Station), TransferSide.Load, C1, C2), None);
 
-        var grant = Assert.Single(f.Stations.Grants);
+        var grant = Assert.Single(f.Devices.StationGrants);
         Assert.Equal((Station, Transport1, TransferSide.Load), (grant.Station, grant.Transport, grant.Side));
         Assert.Equal([C1, C2], grant.Cargo);
     }
@@ -145,7 +78,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, C1, C2), None);
 
-        var grant = Assert.Single(f.Devices.Grants);
+        var grant = Assert.Single(f.Devices.DeviceGrants);
         Assert.Equal([new CargoSlot(C1, new SlotRef(1, 2)), new CargoSlot(C2, new SlotRef(2, 1))], grant.Cargo);
     }
 
@@ -159,7 +92,7 @@ public class ConsumablesServiceTests
 
         Assert.Equal(
             [new CargoSlot(C1, new SlotRef(2, 2)), new CargoSlot(C2, new SlotRef(1, 2)), new CargoSlot(C3, new SlotRef(2, 1))],
-            Assert.Single(f.Devices.Grants).Cargo);
+            Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Theory]
@@ -180,7 +113,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport2, Endpoints.Device(Device), TransferSide.Unload, C2), None);
 
-        Assert.Equal([new CargoSlot(C2, new SlotRef(2, 1))], f.Devices.Grants[^1].Cargo);
+        Assert.Equal([new CargoSlot(C2, new SlotRef(2, 1))], f.Devices.DeviceGrants[^1].Cargo);
     }
 
     [Fact]
@@ -190,7 +123,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9), None);
 
-        Assert.Equal([new CargoSlot(C9, new SlotRef(1, 1))], Assert.Single(f.Devices.Grants).Cargo);
+        Assert.Equal([new CargoSlot(C9, new SlotRef(1, 1))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Fact]
@@ -201,7 +134,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(other, None);
 
-        Assert.Empty(f.Stations.Grants);
+        Assert.Empty(f.Devices.StationGrants);
     }
 
     [Fact]
@@ -211,13 +144,13 @@ public class ConsumablesServiceTests
         var many = Enumerable.Range(1, 4).Select(i => new ConsumableId($"N-{i}")).ToArray();
         foreach (var id in many)
         {
-            f.Service.RegisterConsumable(id, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            f.Service.RegisterConsumable(id, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         }
 
         // 空いているのは 3 スロット
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, many), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotEnoughFreeSlots), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal(many, refused.Consumables);
@@ -231,7 +164,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9, C1), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal([C1], refused.Consumables);
@@ -245,7 +178,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Equal([unknown], Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>()).Consumables);
     }
 
@@ -261,11 +194,11 @@ public class ConsumablesServiceTests
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal([unknown], refused.Consumables);
 
-        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1))); // ユーザーが直した
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1))); // ユーザーが直した
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
 
         Assert.Equal(PermissionRetryResult.Granted, result);
-        Assert.Single(f.Devices.Grants);
+        Assert.Single(f.Devices.DeviceGrants);
         Assert.Empty(f.Service.RefusedTransfers());
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None)); // もう許可した
     }
@@ -283,7 +216,7 @@ public class ConsumablesServiceTests
         Assert.Equal(TransferRefusalReason.NotInStocker, again.Reason);
         Assert.Equal([unknown], again.Consumables);
         Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Single(f.Service.RefusedTransfers());
     }
 
@@ -296,13 +229,13 @@ public class ConsumablesServiceTests
         var f = Setup();
         var unknown = new ConsumableId("C-X");
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
-        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1)));
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1)));
         f.Dispatching.Readiness = readiness;
 
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
 
         Assert.Equal(readiness, Assert.IsType<PermissionNotNow>(result).Readiness);
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Single(f.Service.RefusedTransfers()); // まだ頼み直せる
     }
 
@@ -314,7 +247,7 @@ public class ConsumablesServiceTests
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
 
-        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FixedTimeProvider()), Transport1, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false, CargoLost: false), None);
+        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: false), None);
 
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         Assert.Empty(f.Service.RefusedTransfers());
@@ -331,7 +264,7 @@ public class ConsumablesServiceTests
     // ---- 受け渡しの途中で中断した搬送の取りやめ ----
 
     private static TransportCanceled Canceled(TransportId transport, bool cargoLost, string requester = ConsumablesService.Requester) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, requester, new Traffic.Contracts.AgvId("AGV-1"), Loaded: false, cargoLost);
+        new(EventMetadata.CreateRoot("test", new FakeTimeProvider(FixedNow)), transport, requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, cargoLost);
 
     [Fact]
     public async Task 受け渡しの途中で取りやめた搬送の消耗品は所在不明にして受け渡しの許可を打ち切る()
@@ -405,7 +338,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport2, Endpoints.Device(Device), TransferSide.Unload, C1), None);
 
-        Assert.Equal([new CargoSlot(C1, new SlotRef(1, 1))], f.Devices.Grants[^1].Cargo);
+        Assert.Equal([new CargoSlot(C1, new SlotRef(1, 1))], f.Devices.DeviceGrants[^1].Cargo);
     }
 
     [Fact]
@@ -469,7 +402,7 @@ public class ConsumablesServiceTests
         var f = Setup();
 
         Assert.Throws<InvalidOperationException>(() =>
-            f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)));
+            f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)));
     }
 
     [Fact]
@@ -488,8 +421,8 @@ public class ConsumablesServiceTests
     [Fact]
     public void 装置とステーションと加工の種類のIDは空にできない()
     {
-        Assert.Throws<ArgumentException>(() => new DeviceId(" "));
-        Assert.Throws<ArgumentException>(() => new StationId(""));
+        Assert.Throws<ArgumentException>(() => new DeviceSerialNumber(" "));
+        Assert.Throws<ArgumentException>(() => new StationSerialNumber(""));
         Assert.Throws<ArgumentException>(() => new ProcessTypeId(" "));
         Assert.Equal("D1", Device.ToString());
         Assert.Equal("S1", Station.ToString());

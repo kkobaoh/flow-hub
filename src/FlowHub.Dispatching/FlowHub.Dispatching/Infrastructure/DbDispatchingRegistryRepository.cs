@@ -15,11 +15,11 @@ public static class DispatchingDatabase
     public const string Schema = "dispatching";
 
     /// <summary>
-    /// DB に残す配車の登録を開く。DB を使える状態にしてから返す。
+    /// DB に残す配車の登録と、次に付ける搬送の番号を開く。DB を使える状態にしてから返す。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    public static async Task<IDispatchingRegistry> OpenAsync(
+    public static async Task<IDispatchingStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         CancellationToken cancellationToken)
@@ -36,7 +36,35 @@ public static class DispatchingDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return new DispatchingRegistry(new DbDispatchingRegistryRepository(() => new DispatchingDbContext(options)));
+        DispatchingDbContext CreateContext() => new(options);
+        return new DispatchingRegistry(new DbDispatchingRegistryRepository(CreateContext), new DbTransportNumberStore(CreateContext));
+    }
+}
+
+/// <summary>次に付ける搬送の番号を残す先（DB。1行だけ）。</summary>
+internal sealed class DbTransportNumberStore(Func<DispatchingDbContext> createContext) : ITransportNumberStore
+{
+    public long NextTransportNumber()
+    {
+        using var context = createContext();
+        return context.TransportNumbers.Find(TransportNumberRow.SingleId)?.NextNumber ?? 1;
+    }
+
+    public void SaveNextTransportNumber(long nextNumber)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nextNumber);
+        using var context = createContext();
+        var row = context.TransportNumbers.Find(TransportNumberRow.SingleId);
+        if (row is null)
+        {
+            context.TransportNumbers.Add(new TransportNumberRow { NextNumber = nextNumber });
+        }
+        else
+        {
+            row.NextNumber = nextNumber;
+        }
+
+        context.SaveChanges();
     }
 }
 
@@ -126,7 +154,7 @@ internal sealed class DbDispatchingRegistryRepository(Func<DispatchingDbContext>
         return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(ToRegistration)];
     }
 
-    public async Task<DispatchingAgvRegistration?> FindAgvAsync(AgvId id, CancellationToken cancellationToken)
+    public async Task<DispatchingAgvRegistration?> FindAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
         return await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row ? ToRegistration(row) : null;
@@ -151,7 +179,7 @@ internal sealed class DbDispatchingRegistryRepository(Func<DispatchingDbContext>
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken)
+    public async Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
         if (await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row)
@@ -171,10 +199,10 @@ internal sealed class DbDispatchingRegistryRepository(Func<DispatchingDbContext>
 
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new DispatchingAgvConfiguration(new AgvId(r.Id), new CarrierTypeId(r.CarrierType), r.GoChargeBelowPercent, r.ResumeAtPercent))
+            .Select(r => new DispatchingAgvConfiguration(new AgvSerialNumber(r.Id), new CarrierTypeId(r.CarrierType), r.GoChargeBelowPercent, r.ResumeAtPercent))
             .ToArray();
     }
 
     private static DispatchingAgvRegistration ToRegistration(DispatchingAgvRow row) =>
-        new(new AgvId(row.Id), row.TypeId, new CarrierTypeId(row.CarrierType));
+        new(new AgvSerialNumber(row.Id), row.TypeId, new CarrierTypeId(row.CarrierType));
 }

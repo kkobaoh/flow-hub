@@ -58,17 +58,23 @@ internal sealed record AgvSituation(bool OnChargingPinPanel, bool HasActiveTrans
 /// <summary>
 /// 1台の AGV の充電の判断。充電に向かう値と割り当てに戻す値で、充電に向かわせ、割り当てに戻す。
 /// </summary>
-internal sealed class AgvCharging(AgvId agv, ChargingPolicy policy)
+internal sealed class AgvCharging(AgvSerialNumber agv, ChargingPolicy policy)
 {
     /// <summary>充電に向かう値と割り当てに戻す値（AGV の種類の値を変えたら、置き換える）。</summary>
     private ChargingPolicy _policy = policy;
 
-    public AgvId Agv { get; } = agv;
+    public AgvSerialNumber Agv { get; } = agv;
+
+    /// <summary>充電に向かう値と割り当てに戻す値。</summary>
+    public ChargingPolicy Policy => _policy;
 
     /// <summary>充電の値を置き換える。次の充電残量の知らせから、新しい値で判断する。</summary>
     public void ChangePolicy(ChargingPolicy policy) => _policy = policy ?? throw new ArgumentNullException(nameof(policy));
 
     public ChargingState State { get; private set; } = ChargingState.Normal;
+
+    /// <summary>充電ポートを探しているか、空くのを待っているか（動かせるようになったら、充電ポートを探させる）。</summary>
+    public bool IsLookingForPort => State is ChargingState.SeekingPort or ChargingState.WaitingForPort;
 
     /// <summary>最新の充電残量。まだ通知がなければ null。</summary>
     public int? BatteryPercent { get; private set; }
@@ -236,5 +242,24 @@ internal static class ChargingPortSelector
             .OrderBy(pair => pair.Cost)
             .Select(pair => (PanelId?)pair.Port)
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// 充電ポートが空いたときに、行ける充電ポートがなくて待っている AGV に、もう一度探させる順。
+    /// 充電残量が少ない AGV（わからなければ最後）から、同じなら空いた充電ポートに近い AGV から、同じなら ID の順。
+    /// </summary>
+    /// <param name="agvs">登録した AGV（待っていないものは除く）。</param>
+    /// <param name="costToReleasedPort">AGV の今の位置から、空いた充電ポートまでの移動コスト（行けなければ最大）。</param>
+    public static IReadOnlyList<AgvSerialNumber> OrderWaiting(IEnumerable<AgvDispatch> agvs, Func<AgvSerialNumber, TimeSpan> costToReleasedPort)
+    {
+        ArgumentNullException.ThrowIfNull(agvs);
+        ArgumentNullException.ThrowIfNull(costToReleasedPort);
+        return [.. agvs
+            .Where(agv => agv.Charging.State == ChargingState.WaitingForPort)
+            .OrderBy(agv => agv.Charging.BatteryPercent is null)
+            .ThenBy(agv => agv.Charging.BatteryPercent)
+            .ThenBy(agv => costToReleasedPort(agv.Id))
+            .ThenBy(agv => agv.Id.Value, StringComparer.Ordinal)
+            .Select(agv => agv.Id)];
     }
 }

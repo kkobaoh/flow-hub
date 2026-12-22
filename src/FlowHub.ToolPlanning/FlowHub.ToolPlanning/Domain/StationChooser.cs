@@ -1,13 +1,14 @@
 using System.Globalization;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
-/// <summary>選んだステーションと、選んだわけ（ログに出す文。AGENTS.md「判断の理由と用語」）。</summary>
-internal sealed record StationChoice(StationId Station, string Reason);
+/// <summary>選んだステーションと、選んだわけ（ログに出す文。docs/design-checklist.md「判断の理由と用語」）。</summary>
+internal sealed record StationChoice(StationSerialNumber Station, string Reason);
 
 /// <summary>
-/// 届ける元と返す先のステーションを選ぶ（docs/domain.md「ステーション」）。行けないステーション（距離が null）は選ばない。
+/// 届ける元と返す先のステーションを選ぶ（docs/domain/consumables.md「ステーション」）。行けないステーション（距離が null）は選ばない。
 /// 同じなら、ステーションの ID の順。選んだわけも返す。
 /// </summary>
 internal static class StationChooser
@@ -19,12 +20,12 @@ internal static class StationChooser
     /// <param name="available">ステーションごとの、その品種の届けられる数。</param>
     /// <param name="oldest">ステーションごとの、その品種の一番古いものの入庫した順（小さいほど古い）。</param>
     /// <param name="distanceToDevice">ステーションから装置までの経路の距離（行けなければ null）。</param>
-    public static IReadOnlyList<StationId> SupplyOrder(
+    public static IReadOnlyList<StationSerialNumber> SupplyOrder(
         StationSelectionRule rule,
         int needed,
-        IReadOnlyDictionary<StationId, int> available,
-        IReadOnlyDictionary<StationId, int> oldest,
-        Func<StationId, int?> distanceToDevice)
+        IReadOnlyDictionary<StationSerialNumber, int> available,
+        IReadOnlyDictionary<StationSerialNumber, int> oldest,
+        Func<StationSerialNumber, int?> distanceToDevice)
     {
         ArgumentNullException.ThrowIfNull(available);
         ArgumentNullException.ThrowIfNull(oldest);
@@ -46,7 +47,7 @@ internal static class StationChooser
     /// <summary>在庫を取るステーションを選んだわけ（選び方、装置までの距離、要る数がそろうか）。</summary>
     /// <param name="needed">そのステーションを選んだときに、まだ要った数。</param>
     /// <param name="available">そのステーションの、その品種の届けられる数。</param>
-    public static string SupplyReason(StationSelectionRule rule, StationId station, int distance, int needed, int available)
+    public static string SupplyReason(StationSelectionRule rule, StationSerialNumber station, int distance, int needed, int available)
     {
         ArgumentNullException.ThrowIfNull(station);
         var enough = available >= needed ? Text($"要る {needed}個がそろう") : Text($"要る {needed}個のうち {available}個がある");
@@ -59,7 +60,25 @@ internal static class StationChooser
     }
 
     /// <summary>指名したものを取るわけ。</summary>
-    public static string DesignatedReason(StationId station) => Text($"{station} から（指名したもの）");
+    public static string DesignatedReason(StationSerialNumber station) => Text($"{station} から（指名したもの）");
+
+    /// <summary>
+    /// 返す先の候補：渡した消耗品の種類を、すべて扱うステーション（並びは <paramref name="stations"/> の順）。
+    /// 種類が1つもわからなければ、どのステーションも候補にする（種類のわからないものは、候補を狭めない）。
+    /// </summary>
+    /// <param name="kinds">返すものの、わかっている消耗品の種類（重なっていてもよい）。</param>
+    /// <param name="stations">すべてのステーション。</param>
+    /// <param name="handling">その消耗品の種類を扱うステーション。</param>
+    public static IReadOnlyList<StationSerialNumber> HandlingAll(
+        IReadOnlyCollection<ConsumableKind> kinds, IReadOnlyList<StationSerialNumber> stations, Func<ConsumableKind, IReadOnlyCollection<StationSerialNumber>> handling)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(stations);
+        ArgumentNullException.ThrowIfNull(handling);
+
+        var each = kinds.Distinct().Select(handling).ToArray();
+        return [.. stations.Where(station => each.All(handlers => handlers.Contains(station)))];
+    }
 
     /// <summary>
     /// 回収したものを返すステーション。出したステーションがわかり、その種類を扱い、行けるならそこ。
@@ -67,7 +86,7 @@ internal static class StationChooser
     /// </summary>
     /// <param name="handling">その消耗品の種類を扱うステーション。</param>
     /// <param name="distanceFromHere">今いるところ（装置や、積んだまま止まっている AGV）からステーションまでの経路の距離（行けなければ null）。</param>
-    public static StationChoice? ReturnTo(ConsumableOrigin origin, IReadOnlyCollection<StationId> handling, Func<StationId, int?> distanceFromHere)
+    public static StationChoice? ReturnTo(ConsumableOrigin origin, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromHere)
     {
         ArgumentNullException.ThrowIfNull(origin);
         ArgumentNullException.ThrowIfNull(handling);
@@ -98,10 +117,61 @@ internal static class StationChooser
     }
 
     /// <summary>
+    /// 積んだまま止まった AGV のものを返すステーション（docs/domain/dispatching.md「搬送の流れ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
+    /// 候補のうち、積んでいるものをいちばん多く出したステーションを選ぶ。同じ数なら AGV から近いほう（同じなら ID の順）。
+    /// 出したステーションがどれも候補にないか、わからなければ、AGV から一番近い候補。どこへも行けなければ、返さない（null）。
+    /// </summary>
+    /// <param name="origins">積んでいるもの1つずつの、出したステーション。</param>
+    /// <param name="handling">積んでいるものの種類をすべて扱うステーション（<see cref="HandlingAll"/>）。</param>
+    /// <param name="distanceFromAgv">積んだまま止まっている AGV からステーションまでの経路の距離（行けなければ null）。</param>
+    public static StationChoice? ReturnCarriedTo(
+        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromAgv)
+    {
+        ArgumentNullException.ThrowIfNull(origins);
+        ArgumentNullException.ThrowIfNull(handling);
+        ArgumentNullException.ThrowIfNull(distanceFromAgv);
+
+        var candidates = handling
+            .Distinct()
+            .Select(station => (Station: station, Distance: distanceFromAgv(station)))
+            .Where(c => c.Distance is not null)
+            .Select(c => (c.Station, Distance: c.Distance!.Value))
+            .ToArray();
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        var issued = origins
+            .OfType<KnownOrigin>()
+            .GroupBy(origin => origin.Station)
+            .ToDictionary(group => group.Key, group => group.Count());
+        var ranked = candidates
+            .Select(c => (c.Station, c.Distance, Issued: issued.GetValueOrDefault(c.Station)))
+            .OrderByDescending(c => c.Issued)
+            .ThenBy(c => c.Distance)
+            .ThenBy(c => c.Station.Value, StringComparer.Ordinal)
+            .ToArray();
+        var chosen = ranked[0];
+        if (chosen.Issued > 0)
+        {
+            var tied = ranked.Count(c => c.Issued == chosen.Issued) > 1 ? "同じ数のステーションのうち AGV から一番近い。" : string.Empty;
+            return new StationChoice(
+                chosen.Station,
+                Text($"{chosen.Station} へ（積んでいる {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
+        }
+
+        var why = issued.Count == 0
+            ? "出したステーションはわからない"
+            : Text($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、積んでいる種類をすべて扱わないか、行けない");
+        return new StationChoice(chosen.Station, Text($"{chosen.Station} へ（積んでいる種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
+    }
+
+    /// <summary>
     /// プレートを頼むステーション（作れて、行けるステーションの中から）。近い順なら装置に一番近いところ、古いものからなら載せる品種の一番古いものがあるところ。同じなら ID の順。
     /// </summary>
     /// <param name="candidates">作れて行けるステーションと、装置までの経路の距離、載せる品種の一番古いものの入庫した順。</param>
-    public static StationChoice? PlateStation(StationSelectionRule rule, IReadOnlyList<(StationId Station, int Distance, long OldestArrival)> candidates)
+    public static StationChoice? PlateStation(StationSelectionRule rule, IReadOnlyList<(StationSerialNumber Station, int Distance, long OldestArrival)> candidates)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         var ordered = rule switch

@@ -28,4 +28,21 @@ public sealed record SimulatorOptions
 
     /// <summary>装置にプレートを降ろしてから、使い終わってプレートごとの回収を指示するまでの時間（既定は5分）。</summary>
     public TimeSpan PlateUseDuration { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>装置にワークの加工をリクエストしてから、「加工が終わった」を知らせるまでの待ち時間（既定は60秒）。</summary>
+    public TimeSpan WorkProcessingDelay { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>ローダーにワークを出庫してから、人が「取り出した」と知らせるまでの待ち時間（既定は30秒）。</summary>
+    public TimeSpan WorkTakeOutDelay { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// ローダーにワークを入庫する間隔（間隔ごとに、設定のあるローダーへ、置ける数に空きがあれば1個ずつ「入庫した」を知らせる）。0 以下なら入庫しない（既定）。
+    /// </summary>
+    public TimeSpan WorkEntryInterval { get; init; } = TimeSpan.Zero;
+
+    /// <summary>
+    /// 上位システムの代わりに、仮の上位（<see cref="HostSimulator"/>）を使うか（既定は使わない）。使うと、上位への報告を、上位の URL へ送らずに、プロセスの中で受ける
+    /// （上位と連携するモードを選んだのに、これも上位の URL もなければ、起動を止める）。
+    /// </summary>
+    public bool UseHost { get; init; }
 }

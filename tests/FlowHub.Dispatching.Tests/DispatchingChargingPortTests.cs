@@ -6,6 +6,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Dispatching.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -17,36 +18,18 @@ namespace FlowHub.Dispatching.Tests;
 /// </remarks>
 public class DispatchingChargingPortTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly PanelId A1 = new("A1");
     private static readonly PanelId A2 = new("A2");
     private static readonly PanelId CP1 = new("CP1");
     private static readonly PanelId CP2 = new("CP2");
+    private static readonly DateTimeOffset Now = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    private static IMapEditor Map()
-    {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+    private static IMapEditor Map() =>
+        TestSetup.PublishedMap(
             [
                 new Panel(A1, PanelType.Normal, false),
                 new Panel(A2, PanelType.Normal, false),
@@ -57,36 +40,34 @@ public class DispatchingChargingPortTests
                 new Connection(A1, A2, 800, new Heading(90), false),
                 new Connection(A1, CP1, 800, new Heading(270), false),
                 new Connection(A2, CP2, 800, new Heading(90), false),
-            ]).Snapshot!);
-        return store;
-    }
+            ]);
 
-    /// <summary>AGV-1 は A1、AGV-2 は A2 にいる。充電ポートは、どちらもほかの AGV が予約している。</summary>
-    private static (DispatchingService Service, FakeFleetTraffic Traffic, RecordingPublisher Events) Setup()
+    /// <summary>AG0001 は A1、AG0002 は A2 にいる。充電ポートは、どちらもほかの AGV が予約している。</summary>
+    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup()
     {
-        var traffic = new FakeFleetTraffic();
+        var traffic = new FakeTraffic();
         traffic.Set(Agv1, A1);
         traffic.Set(Agv2, A2);
         traffic.ReservedByOthers.UnionWith([CP1, CP2]);
         var events = new RecordingPublisher();
-        var service = new DispatchingService(traffic, Map(), events, new FixedTimeProvider());
+        var service = new DispatchingService(traffic, Map(), events, new FakeTimeProvider(Now));
         service.RegisterAgv(Agv1, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         service.RegisterAgv(Agv2, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         return (service, traffic, events);
     }
 
-    private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
+    private static EventMetadata Meta() => TestSetup.Meta(Now);
 
-    private static Task LowBatteryAsync(DispatchingService service, AgvId agv, int percent) =>
+    private static Task LowBatteryAsync(DispatchingService service, AgvSerialNumber agv, int percent) =>
         service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), agv, percent), None);
 
-    private static Task ReleasedAsync(DispatchingService service, FakeFleetTraffic traffic, PanelId port)
+    private static Task ReleasedAsync(DispatchingService service, FakeTraffic traffic, PanelId port)
     {
         traffic.ReservedByOthers.Remove(port);
         return service.OnChargingPortReleasedAsync(new ChargingPortReleased(Meta(), port), None);
     }
 
-    private static PanelId[] ChargingMovesOf(FakeFleetTraffic traffic, AgvId agv) =>
+    private static PanelId[] ChargingMovesOf(FakeTraffic traffic, AgvSerialNumber agv) =>
         traffic.Moves.Where(m => m.Agv == agv && m.CorrelationId == $"charge:{agv}").Select(m => m.To).ToArray();
 
     [Fact]
@@ -112,7 +93,7 @@ public class DispatchingChargingPortTests
         await ReleasedAsync(service, traffic, CP1);
 
         Assert.Equal([CP1], ChargingMovesOf(traffic, Agv2));
-        Assert.Empty(ChargingMovesOf(traffic, Agv1)); // AGV-2 が向かっている CP1 は使っているので、待ったまま
+        Assert.Empty(ChargingMovesOf(traffic, Agv1)); // AG0002 が向かっている CP1 は使っているので、待ったまま
     }
 
     [Fact]
@@ -142,6 +123,36 @@ public class DispatchingChargingPortTests
         Assert.Equal([CP1], ChargingMovesOf(traffic, Agv2));
         Assert.Empty(ChargingMovesOf(traffic, Agv1));
         Assert.Equal(Agv1, Assert.Single(events.Published.OfType<NoChargingPortAvailable>()).Agv);
+    }
+
+    [Fact]
+    public async Task 充電ポートへの経路が見つからなければ行ける充電ポートがないときと同じく待たせて知らせる()
+    {
+        var (service, traffic, events) = Setup();
+        traffic.ReservedByOthers.Remove(CP1);
+        traffic.NextMoveResult = MoveResult.NoRoute;
+        await LowBatteryAsync(service, Agv1, 10);
+        traffic.NextMoveResult = MoveResult.Started;
+
+        await ReleasedAsync(service, traffic, CP2); // 待っているので、もう一度探す
+
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<NoChargingPortAvailable>()).Agv);
+        Assert.Equal(2, ChargingMovesOf(traffic, Agv1).Length);
+        Assert.Empty(events.Published.OfType<MoveBlocked>());
+    }
+
+    [Fact]
+    public async Task 交通整理が計画に入らないAGVだと断ったら充電ポートがないとは知らせずわけを知らせる()
+    {
+        var (service, traffic, events) = Setup();
+        traffic.ReservedByOthers.Remove(CP1);
+        traffic.NextMoveResult = MoveResult.NotSystemControlled;
+
+        await LowBatteryAsync(service, Agv1, 10);
+
+        Assert.Empty(events.Published.OfType<NoChargingPortAvailable>());
+        var refused = Assert.Single(events.Published.OfType<AgvMoveRefused>());
+        Assert.Equal((Agv1, CP1), (refused.Agv, refused.Destination));
     }
 
     [Fact]

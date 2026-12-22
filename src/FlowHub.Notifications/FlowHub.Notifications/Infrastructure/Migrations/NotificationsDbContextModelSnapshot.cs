@@ -48,6 +48,19 @@ namespace FlowHub.Notifications.Infrastructure.Migrations
 
                     b.ToTable("notices", "notifications");
                 });
+
+            modelBuilder.Entity("FlowHub.Notifications.Infrastructure.SeenMarkRow", b =>
+                {
+                    b.Property<string>("Reader")
+                        .HasColumnType("text");
+
+                    b.Property<long>("UpTo")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Reader");
+
+                    b.ToTable("seen_marks", "notifications");
+                });
 #pragma warning restore 612, 618
         }
     }

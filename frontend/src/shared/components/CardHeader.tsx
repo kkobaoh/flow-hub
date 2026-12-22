@@ -5,7 +5,7 @@ export interface CardHeaderProps {
   readonly titleId: string;
   readonly title: string;
   readonly subtitle?: string;
-  /** 見出しを番号の字（AGV-1 など）で書くか。 */
+  /** 見出しを番号の字（AG0001 など）で書くか。 */
   readonly numeric?: boolean;
   readonly onClose: () => void;
   /** 一覧から開いたときだけ、一覧に戻るボタンを出す。 */

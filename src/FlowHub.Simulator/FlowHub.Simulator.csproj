@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Simulator.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
     <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching.Contracts\FlowHub.Dispatching.Contracts.csproj" />
+    <ProjectReference Include="..\FlowHub.Equipment\FlowHub.Equipment.Contracts\FlowHub.Equipment.Contracts.csproj" />
+    <!-- 仮の上位（上位へ報告を送るポートの仮の実装と、頼みを出す入り口）。頼みの中の値の型は、ワークの管理のもの -->
+    <ProjectReference Include="..\FlowHub.HostLink\FlowHub.HostLink.Contracts\FlowHub.HostLink.Contracts.csproj" />
+    <ProjectReference Include="..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

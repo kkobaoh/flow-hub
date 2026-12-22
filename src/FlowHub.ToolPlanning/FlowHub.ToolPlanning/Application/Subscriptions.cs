@@ -12,7 +12,7 @@ namespace FlowHub.ToolPlanning.Application;
 /// </summary>
 public static class ToolPlanningSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, ToolPlanningService service)
+    public static void Register(IEventSubscriptions subscriptions, ToolPlanningService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);
@@ -24,7 +24,14 @@ public static class ToolPlanningSubscriptions
         subscriptions.Subscribe(() => new TransportCompletedSubscriber(service));
         subscriptions.Subscribe(() => new OperationStartedSubscriber(service));
         subscriptions.Subscribe(() => new TransportCanceledSubscriber(service));
+        subscriptions.Subscribe(() => new TransportCanceledBeforeAssignmentSubscriber(service));
     }
+}
+
+internal sealed class TransportCanceledBeforeAssignmentSubscriber(ToolPlanningService service) : IEventSubscriber<TransportCanceledBeforeAssignment>
+{
+    public Task HandleAsync(TransportCanceledBeforeAssignment integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledBeforeAssignmentAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class StockChangedSubscriber(ToolPlanningService service) : IEventSubscriber<StockChanged>

@@ -10,13 +10,13 @@ const storyAgvs: AgvsSnapshot = {
   version: 1,
   agvs: [
     {
-      id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
+      id: 'AG0001', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
       reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5', 'P6', 'D1'],
-      transport: { id: 12, from: 'ST-1', to: 'DEV-1', stage: 'movingToDestination', paused: false },
+      transport: { id: 12, from: 'ST0001', to: 'AA0001', stage: 'movingToDestination', paused: false },
       manual: 'none',
     },
-    { id: 'AGV-2', panel: 'SB2', heading: 90, state: 'idle', control: 'assignmentPaused', carrierMoving: false, batteryPercent: 35, reservedPanels: [], route: [], transport: null, manual: 'none' },
-    { id: 'AGV-3', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
+    { id: 'AG0002', panel: 'SB2', heading: 90, state: 'idle', control: 'assignmentPaused', carrierMoving: false, batteryPercent: 35, reservedPanels: [], route: [], transport: null, manual: 'none' },
+    { id: 'AG0003', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
   ],
 };
 
@@ -29,7 +29,7 @@ function storyLink(): ServerLink {
     setTimeout(() => fake.emitSystemStatus({ version, state }), 300);
     return Promise.resolve('ok' as const);
   };
-  return { connect: fake.connect, startSystem: () => answer('started'), stopSystem: () => answer('stopped'), operateAgv: fake.operateAgv, operateConsumables: fake.operateConsumables, cancelTransport: fake.cancelTransport, retryTransport: fake.retryTransport, cancelInterruptedTransport: fake.cancelInterruptedTransport, retryTransferPermission: fake.retryTransferPermission, operateAgvTypes: fake.operateAgvTypes, operateAgvRegistrations: fake.operateAgvRegistrations, operateConfiguration: fake.operateConfiguration, loadMapDraft: fake.loadMapDraft, saveMapDraft: fake.saveMapDraft, validateMapDraft: fake.validateMapDraft, publishMapDraft: fake.publishMapDraft, saveCarrierHeight: fake.saveCarrierHeight, loadConsumableHistory: fake.loadConsumableHistory };
+  return { connect: fake.connect, startSystem: () => answer('started'), stopSystem: () => answer('stopped'), operateAgv: fake.operateAgv, operateConsumables: fake.operateConsumables, cancelTransport: fake.cancelTransport, retryTransport: fake.retryTransport, cancelInterruptedTransport: fake.cancelInterruptedTransport, cancelHeldRequest: fake.cancelHeldRequest,retryTransferPermission: fake.retryTransferPermission, operateAgvTypes: fake.operateAgvTypes, operateAgvRegistrations: fake.operateAgvRegistrations, operateConfiguration: fake.operateConfiguration, operateWorks: fake.operateWorks, operateContainers: fake.operateContainers, loadMapDraft: fake.loadMapDraft, saveMapDraft: fake.saveMapDraft, validateMapDraft: fake.validateMapDraft, publishMapDraft: fake.publishMapDraft, saveCarrierHeight: fake.saveCarrierHeight, loadConsumableHistory: fake.loadConsumableHistory, loadSeenMessages: fake.loadSeenMessages, markMessagesSeen: fake.markMessagesSeen };
 }
 
 const meta = {

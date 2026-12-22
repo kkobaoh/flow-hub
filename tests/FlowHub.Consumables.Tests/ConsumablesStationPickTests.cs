@@ -4,18 +4,20 @@ using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// ステーションに出す消耗品を頼み、返った ID を確かめるテスト（docs/domain.md「搬送の優先度」。plan.md SP-1）。
+/// ステーションに出す消耗品を頼み、返った ID を確かめるテスト（docs/domain/dispatching.md「搬送の優先度」。plan.md SP-1）。
 /// </summary>
 public class ConsumablesStationPickTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId OtherDevice = new("D2");
-    private static readonly StationId Station = new("S1");
-    private static readonly StationId OtherStation = new("S2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber OtherDevice = new("D2");
+    private static readonly StationSerialNumber Station = new("S1");
+    private static readonly StationSerialNumber OtherStation = new("S2");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly VarietyId VarietyB = new("B");
@@ -26,90 +28,29 @@ public class ConsumablesStationPickTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    /// <summary>出す消耗品の頼みに、決めておいた ID を返す（Hang なら返さない、Fail なら失敗する）。</summary>
-    private sealed class PickingStations : IStationGateway
-    {
-        public List<(StationId Station, StationPickOrder Order)> Picks { get; } = [];
-
-        public IReadOnlyList<ConsumableId> Answer { get; set; } = [];
-
-        public bool Hang { get; set; }
-
-        public bool Fail { get; set; }
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
-        {
-            Picks.Add((station, order));
-            return Fail ? throw new TimeoutException("ステーションにつながらない")
-                : Hang ? WaitForeverAsync(cancellationToken)
-                : Task.FromResult(Answer);
-        }
-
-        private static async Task<IReadOnlyList<ConsumableId>> WaitForeverAsync(CancellationToken cancellationToken)
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
-            return [];
-        }
-
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed record Fixture(ConsumablesService Service, PickingStations Stations, EventRecorder Events, ManualTimeProvider Time);
+    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingPublisher Events, FakeTimeProvider Time);
 
     /// <summary>装置 D1・D2、ステーション S1・S2。S1 に A-1、A-2、A-3（品種 A）と B-1（品種 B）。</summary>
     private static Fixture Setup()
     {
-        var stations = new PickingStations();
-        var events = new EventRecorder();
-        var time = new ManualTimeProvider(T0);
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), events, time);
+        var stations = new RecordingStations();
+        var events = new RecordingPublisher();
+        var time = new FakeTimeProvider(T0);
+        var service = ConsumablesFixture.Create(stations: stations, publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
-        service.RegisterStation(new StationLayout(OtherStation, new PanelId("S2"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
+        service.RegisterStation(new StationLayout(OtherStation, new PanelId("S2"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
         foreach (var id in new[] { A1, A2, A3 })
         {
-            service.RegisterConsumable(id, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(id, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         }
 
-        service.RegisterConsumable(B1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(B1, VarietyB, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         return new Fixture(service, stations, events, time);
     }
 
@@ -154,7 +95,7 @@ public class ConsumablesStationPickTests
     public async Task ほかのステーションのものや要確認のものや指名がほかの装置のものは届けられない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(OtherStation));
+        f.Service.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(OtherStation));
         f.Service.Designate(OtherDevice, A3, new OperatorName("tester"));
 
         f.Stations.Answer = [new ConsumableId("A-9")];
@@ -169,7 +110,7 @@ public class ConsumablesStationPickTests
     public async Task 決まった時間のうちに返ってこなければすべての品種をこの回は届けず知らせ届いたらまた知らせられる()
     {
         var f = Setup();
-        f.Stations.Hang = true;
+        f.Stations.HangPick = true;
 
         var picking = f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1), (VarietyB, 1)), None);
         Assert.False(picking.IsCompleted);
@@ -181,17 +122,112 @@ public class ConsumablesStationPickTests
         Assert.Equal((StationPickProblem.NoAnswer, true), (failed.Problem, failed.FirstTime));
         Assert.Empty(failed.Returned);
 
-        f.Stations.Hang = false;
-        f.Stations.Fail = true; // つながらないときも同じ
+        f.Stations.HangPick = false;
+        f.Stations.FailPick = true; // つながらないときも同じ
         await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
         Assert.False(f.Events.Published.OfType<StationPickFailed>().Last().FirstTime);
 
-        f.Stations.Fail = false;
+        f.Stations.FailPick = false;
         f.Stations.Answer = [A1];
         await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None); // うまくいった
-        f.Stations.Fail = true;
+        f.Stations.FailPick = true;
         await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
         Assert.True(f.Events.Published.OfType<StationPickFailed>().Last().FirstTime);
+    }
+
+    private static int StockChangedCount(Fixture f) => f.Events.Published.OfType<StockChanged>().Count();
+
+    private static async Task AdvanceAsync(Fixture f, TimeSpan by)
+    {
+        f.Time.Advance(by);
+        await f.Service.WhenTimersIdleAsync();
+    }
+
+    [Fact]
+    public async Task IDを返さなかったら1分後に1回だけ判断し直しそれでもだめならほかの変化を待つ()
+    {
+        var f = Setup();
+        f.Stations.FailPick = true;
+        var before = StockChangedCount(f);
+
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromSeconds(59));
+        Assert.Equal(before, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromSeconds(1));
+        Assert.Equal(before + 1, StockChangedCount(f)); // 判断し直す
+
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None); // 判断し直しても、まただめ
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        Assert.Equal(before + 1, StockChangedCount(f)); // もう判断し直さない（ほかの変化を待つ）
+        Assert.Single(f.Events.Published.OfType<StationPickFailed>(), e => e.FirstTime); // 画面で知らせるのは今までどおり1回
+
+        f.Stations.FailPick = false;
+        f.Stations.Answer = [A1];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None); // うまくいった
+        f.Stations.FailPick = true;
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+        Assert.Equal(before + 2, StockChangedCount(f)); // うまくいったあとは、また1回判断し直す
+    }
+
+    [Fact]
+    public async Task 空で返ったときや時間切れのときも判断し直し品種ごとに1回だけ()
+    {
+        var f = Setup();
+        var before = StockChangedCount(f);
+        f.Stations.Answer = [];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        f.Stations.HangPick = true;
+        var picking = f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1), (VarietyB, 1)), None);
+        f.Time.Advance(TimeSpan.FromSeconds(30));
+        await picking;
+
+        await AdvanceAsync(f, TimeSpan.FromSeconds(30)); // 空で返った A から1分
+        Assert.Equal(before + 1, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromSeconds(30)); // 時間切れの B から1分（A はもう待っている）
+        Assert.Equal(before + 2, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        Assert.Equal(before + 2, StockChangedCount(f));
+    }
+
+    [Fact]
+    public async Task 判断し直す前にうまくいったら判断し直さない()
+    {
+        var f = Setup();
+        var before = StockChangedCount(f);
+        f.Stations.FailPick = true;
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        f.Stations.FailPick = false;
+        f.Stations.Answer = [A1];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+
+        Assert.Equal(before, StockChangedCount(f));
+    }
+
+    [Fact]
+    public async Task 判断し直すまでの時間を変えられる()
+    {
+        var stations = new RecordingStations { FailPick = true };
+        var events = new RecordingPublisher();
+        var time = new FakeTimeProvider(T0);
+        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, new IgnoringReplenishment(), events, time) { PickRetryAfter = TimeSpan.FromMinutes(5) };
+        var f = new Fixture(service, stations, events, time);
+        service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+
+        await service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(4));
+        Assert.Equal(0, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(1, StockChangedCount(f));
+        Assert.Equal(TimeSpan.FromMinutes(5), service.PickRetryAfter);
+        Assert.Equal(TimeSpan.FromMinutes(1), ConsumablesFixture.Create().PickRetryAfter);
     }
 
     [Fact]

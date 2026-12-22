@@ -1,11 +1,10 @@
+using FlowHub.Identity.Contracts;
 using System.Text.RegularExpressions;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
@@ -27,7 +26,7 @@ internal sealed record AgvTypeView(string Id, string Name, double Forward, doubl
 /// <param name="Type">使う種類の ID。配車にだけ登録してあれば null。</param>
 /// <param name="Carrier">キャリアの種類。交通整理にだけ登録してあれば null。</param>
 /// <param name="Registration"><c>both</c>、<c>trafficOnly</c>、<c>dispatchOnly</c>、<c>unconfigured</c>（自動で登録して、種類とキャリアの種類がまだない）。</param>
-internal sealed record AgvRegistrationView(string Id, string? Type, string? Carrier, string Registration);
+internal sealed record AgvRegistrationView(string SerialNumber, string? Type, string? Carrier, string Registration);
 
 /// <summary>AGV と AGV の種類の登録の、今の様子。</summary>
 /// <param name="Types">種類（ID の順。交通整理と配車の両方にあるもの）。</param>
@@ -69,7 +68,7 @@ internal enum AgvTypeOperationResult
 /// AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。種類を加える・変える・消すと、両方の DB と、動いている AGV に効かせる。
 /// </summary>
 /// <remarks>
-/// 種類は、交通整理（速さ、走れるか、名前）に先に書き、配車（充電の残量）に書けなければ、交通整理を元に戻す（docs/domain.md）。
+/// 種類は、交通整理（速さ、走れるか、名前）に先に書き、配車（充電の残量）に書けなければ、交通整理を元に戻す（docs/domain/system.md「システムの構成による違い」）。
 /// 元に戻すのにも失敗したら、ログに残して画面のメッセージで知らせる（起動したときの登録の食い違いと同じ扱いになる）。
 /// 画面へ送る様子は、メモリに写しておき、変えたときに読み直す（画面へ送るたびに DB を読まないため）。操作は1つずつ行う。
 /// </remarks>
@@ -265,7 +264,7 @@ internal sealed partial class FleetCatalog(
             throw new ArgumentException("残量は 0〜100 で、割り当てに戻す残量は充電に向かう残量以上にしてください。", nameof(input));
         }
 
-        return new AgvTypeSettings(input.Id, input.Name.Trim(), new MotionProfile(input.Forward, input.Backward, input.Rotation), input.Special);
+        return new AgvTypeSettings(input.Id, input.Name.Trim(), new AgvMotion(input.Forward, input.Backward, input.Rotation), input.Special);
     }
 
     private async Task<AgvTypeOperationResult> RunAsync(Func<Task<AgvTypeOperationResult>> operation, CancellationToken cancellationToken)
@@ -297,7 +296,7 @@ internal sealed partial class FleetCatalog(
             await notices.PostAsync(
                 "AGV の登録が食い違っています",
                 $"{typeId} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
-                NoticeAudience.WithPermission("viewAgvs"), CancellationToken.None).ConfigureAwait(false);
+                NoticeAudience.WithPermission(PermissionName.ViewAgvs), CancellationToken.None).ConfigureAwait(false);
         }
     }
 

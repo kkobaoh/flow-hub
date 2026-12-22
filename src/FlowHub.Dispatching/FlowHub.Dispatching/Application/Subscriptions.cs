@@ -11,7 +11,7 @@ namespace FlowHub.Dispatching.Application;
 /// </summary>
 public static class DispatchingSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, DispatchingService service)
+    public static void Register(IEventSubscriptions subscriptions, DispatchingService service)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(service);
@@ -25,6 +25,7 @@ public static class DispatchingSubscriptions
         subscriptions.Subscribe(() => new AgvFaultedSubscriber(service));
         subscriptions.Subscribe(() => new AgvPositionResetCompletedSubscriber(service));
         subscriptions.Subscribe(() => new AgvBatteryChangedSubscriber(service));
+        subscriptions.Subscribe(() => new AgvContactRestoredSubscriber(service));
         subscriptions.Subscribe(() => new ChargingPortReleasedSubscriber(service));
     }
 }
@@ -75,6 +76,12 @@ internal sealed class AgvBatteryChangedSubscriber(DispatchingService service) : 
 {
     public Task HandleAsync(AgvBatteryChanged integrationEvent, CancellationToken cancellationToken) =>
         service.OnAgvBatteryChangedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class AgvContactRestoredSubscriber(DispatchingService service) : IEventSubscriber<AgvContactRestored>
+{
+    public Task HandleAsync(AgvContactRestored integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvContactRestoredAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class ChargingPortReleasedSubscriber(DispatchingService service) : IEventSubscriber<ChargingPortReleased>

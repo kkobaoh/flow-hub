@@ -1,3 +1,4 @@
+import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。 */
@@ -63,6 +64,8 @@ export interface PlatePlaceStatus {
   readonly counts: readonly PlaceCount[];
   readonly priority: number | null;
   readonly plate: PlacePlate;
+  /** 「確かめてください」（届けるプレートが所在不明になった。人が確かめたことにするまで、プレートを頼まない）。そうでなければ付けない。 */
+  readonly needsCheck?: true;
 }
 
 /** ステーションに頼んでいるプレート。unanswered は、決まった時間たっても応答がない。 */
@@ -150,6 +153,8 @@ export interface EquipmentStatusSnapshot extends Versioned {
   readonly stations: readonly StationStatus[];
   /** 登録してある品種（ID の順）。 */
   readonly varieties: readonly string[];
+  /** 版（stocker：ストッカーの設定。すべての装置で1つ。保存するときに、読んだときの版を添える。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
+  readonly revisions: Revisions<'stocker'>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -282,7 +287,7 @@ function placePlate(value: unknown, what: string): PlacePlate {
     case 'none':
       return { kind };
     case 'requested':
-      return { kind, request: count(value.request, `${what}の頼みの番号`, 1), station: text(value.station, `${what}のステーション`), stage: oneOf(value.stage, plateStages, `${what}の段階`) };
+      return { kind, request: count(value.request, `${what}の頼みの番号`, 1), station: text(value.stationSerialNumber, `${what}のステーション`), stage: oneOf(value.stage, plateStages, `${what}の段階`) };
     case 'placed':
       return {
         kind,
@@ -298,16 +303,19 @@ function placePlate(value: unknown, what: string): PlacePlate {
 function parsePlatePlace(value: Record<string, unknown>, device: string): PlatePlaceStatus {
   const place = count(value.place, `${device} の置き場所の番号`, 1);
   const what = `${device} の置き場所${place} `;
+  // 項目がなければ（確かめてくださいを扱う前の形）、確かめてくださいではないとして読む
+  const needsCheck = value.needsCheck === undefined ? false : flag(value.needsCheck, `${what}の確かめてください`);
   return {
     place,
     counts: placeCounts(value.counts, `${what}の設定`),
     priority: value.priority === null ? null : count(value.priority, `${what}の優先度`, 1),
     plate: placePlate(value.plate, `${what}のプレート`),
+    ...(needsCheck ? { needsCheck: true as const } : {}),
   };
 }
 
 function parseDevice(value: Record<string, unknown>): DeviceStatus {
-  const id = text(value.id, '装置の ID');
+  const id = text(value.serialNumber, '装置のシリアルナンバー');
   if (!isRecord(value.slots)) {
     throw new TypeError(`装置 ${id} の様子の形が正しくありません。`);
   }
@@ -351,7 +359,7 @@ function itemState(value: unknown, what: string): StationItemStatus {
   switch (kind) {
     case 'reserved':
     case 'designated':
-      return { kind, device: text(value.device, `${what}の装置`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
       return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const, `${what}のわけ`) };
     case 'deliverable':
@@ -372,7 +380,7 @@ function dateOf(value: unknown, what: string): Date {
 }
 
 function parseStation(value: Record<string, unknown>): StationStatus {
-  const id = text(value.id, 'ステーションの ID');
+  const id = text(value.serialNumber, 'ステーションのシリアルナンバー');
   return {
     id,
     panel: text(value.panel, `${id} の受け渡しパネル`),
@@ -403,7 +411,7 @@ function parseStation(value: Record<string, unknown>): StationStatus {
       const what = `${id} に頼んだプレート ${request} `;
       return {
         request,
-        device: text(r.device, `${what}の装置`),
+        device: text(r.deviceSerialNumber, `${what}の装置`),
         place: count(r.place, `${what}の置き場所`, 1),
         contents: placeCounts(r.contents, `${what}の中身`),
         stage: oneOf(r.stage, plateStages, `${what}の段階`),
@@ -424,5 +432,6 @@ export function parseEquipmentStatus(value: unknown): EquipmentStatusSnapshot {
     devices: records(value.devices, '装置').map(parseDevice),
     stations: records(value.stations, 'ステーション').map(parseStation),
     varieties: texts(value.varieties, '品種'),
+    revisions: parseRevisions(value.revisions, ['stocker'], '装置とステーションの様子'),
   };
 }

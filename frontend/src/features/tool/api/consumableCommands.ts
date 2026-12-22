@@ -1,4 +1,5 @@
-import { postSessionOperation } from '../../../shared/api/postCommand';
+import type { ServerTarget } from '../../../shared/api/serverTarget';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
 import type { Condition } from '../station';
 import type { ConsumableLocation } from '../consumables';
 
@@ -26,6 +27,8 @@ export type ConsumableCommand =
       readonly counts: readonly { readonly variety: string; readonly count: number; readonly priority: number | null }[];
       /** プレートの置き場所ごとの設定。省いたら、置き場所の設定はそのまま。 */
       readonly places?: readonly SavedPlace[];
+      /** ストッカーの設定の、読んだときの版（設定の画面を開いたときの版。ヘッダーで送る）。 */
+      readonly revision: string;
     }
   | { readonly kind: 'ship'; readonly consumable: string }
   | { readonly kind: 'correct'; readonly consumable: string; readonly variety: string; readonly condition: Condition }
@@ -33,19 +36,26 @@ export type ConsumableCommand =
   | { readonly kind: 'cancelDesignation'; readonly consumable: string }
   | { readonly kind: 'register'; readonly record: ManualRecord }
   | { readonly kind: 'edit'; readonly record: ManualRecord }
-  | { readonly kind: 'delete'; readonly consumable: string };
+  | { readonly kind: 'delete'; readonly consumable: string }
+  /** その品種の、補充を頼んでまだ入っていない数を 0 に戻す（ステーションの在庫の画面）。 */
+  | { readonly kind: 'resetReplenishment'; readonly variety: string }
+  /** プレートの置き場所の「確かめてください」を解く（装置とストッカーの画面。人が現物を確かめたあと）。 */
+  | { readonly kind: 'resolvePlaceCheck'; readonly device: string; readonly place: number };
 
 /**
  * 操作の結果。
- * - saved・requested・corrected・designated・canceled：受け付けた。
+ * - saved・requested・corrected・designated・canceled・reset・resolved：受け付けた。
+ * - notWaiting：その品種の補充を待っていない（何も変えていない）。
+ * - notNeedingCheck は、置き場所の「確かめてください」を解くときは、もう「確かめてください」ではない（何も変えていない）。
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
- *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。notNeedingCheck：もう要確認ではない。
+ *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。alreadyRequested：もう出庫を頼んである（2回は頼まない）。notNeedingCheck：もう要確認ではない。
  *   notDesignatable：指名できるものではない。alreadyRegistered・notFound・notEditable・slotTaken：在庫の手入力を断った。どれも、何も変えていない。
+ * - stale：ストッカーの設定を読んだあとに、ほかの人が保存していた（何も変えていない）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type ConsumableCommandResult =
-  | 'forbidden'
+  | Rejection
   | 'saved'
   | 'exceedsSlots'
   | 'noSuchPlace'
@@ -55,6 +65,7 @@ export type ConsumableCommandResult =
   | 'requested'
   | 'notAtStation'
   | 'inAssignedTransport'
+  | 'alreadyRequested'
   | 'corrected'
   | 'notNeedingCheck'
   | 'designated'
@@ -64,6 +75,10 @@ export type ConsumableCommandResult =
   | 'notFound'
   | 'notEditable'
   | 'slotTaken'
+  | 'reset'
+  | 'notWaiting'
+  | 'resolved'
+  | 'stale'
   | 'failed';
 
 const conditionText = (condition: Condition) => (condition === '新品' ? 'new' : 'used');
@@ -72,9 +87,9 @@ const conditionText = (condition: Condition) => (condition === '新品' ? 'new' 
 function locationBody(location: ConsumableLocation): Record<string, unknown> {
   switch (location.kind) {
     case 'station':
-      return { kind: 'station', station: location.station };
+      return { kind: 'station', stationSerialNumber: location.station };
     case 'slot':
-      return { kind: 'slot', device: location.device, stocker: location.stocker, slot: location.slot };
+      return { kind: 'slot', deviceSerialNumber: location.device, stocker: location.stocker, slot: location.slot };
     default:
       throw new Error(`手入力で選べる所在は、ステーションか、ストッカーのスロットです: ${JSON.stringify(location)}`);
   }
@@ -96,7 +111,7 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
         body: { variety: command.variety, condition: conditionText(command.condition) },
       };
     case 'designate':
-      return { path: `/consumables/${encodeURIComponent(command.consumable)}/designate`, body: { device: command.device } };
+      return { path: `/consumables/${encodeURIComponent(command.consumable)}/designate`, body: { deviceSerialNumber: command.device } };
     case 'cancelDesignation':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/cancel-designation`, body: {} };
     case 'register':
@@ -111,19 +126,25 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
       };
     case 'delete':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/delete`, body: {} };
+    case 'resetReplenishment':
+      return { path: `/consumables/replenishments/${encodeURIComponent(command.variety)}/reset`, body: {} };
+    case 'resolvePlaceCheck':
+      return { path: `/devices/${encodeURIComponent(command.device)}/plate-places/${command.place}/resolve-check`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
 }
 
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export async function sendConsumableCommand(baseUrl: string, command: ConsumableCommand, timeoutMs: number): Promise<ConsumableCommandResult> {
+export async function sendConsumableCommand(baseUrl: ServerTarget, command: ConsumableCommand, timeoutMs: number): Promise<ConsumableCommandResult> {
   const { path, body } = consumableCommandRequest(command);
   switch (command.kind) {
     case 'stockerSetting':
-      return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'exceedsSlots', 'noSuchPlace', 'wrongCarriage', 'mixedKinds', 'exceedsPlateCapacity']);
+      return postSessionOperation(
+        baseUrl, path, timeoutMs, body, ['saved', 'exceedsSlots', 'noSuchPlace', 'wrongCarriage', 'mixedKinds', 'exceedsPlateCapacity', 'stale'], revisionHeader(command.revision),
+      );
     case 'ship':
-      return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport']);
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport', 'alreadyRequested']);
     case 'correct':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['corrected', 'notNeedingCheck']);
     case 'designate':
@@ -134,6 +155,10 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
     case 'edit':
     case 'delete':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'alreadyRegistered', 'notFound', 'notEditable', 'inAssignedTransport', 'slotTaken']);
+    case 'resetReplenishment':
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['reset', 'notWaiting']);
+    case 'resolvePlaceCheck':
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['resolved', 'notNeedingCheck']);
   }
 }
 
@@ -141,44 +166,59 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
 export function consumableNotice(kind: ConsumableCommand['kind'], result: ConsumableCommandResult): string | null {
   switch (result) {
     case 'forbidden':
-      if (kind === 'register' || kind === 'edit' || kind === 'delete') return '在庫を手入力する権限がありません。';
-      return kind === 'stockerSetting' ? 'ストッカーの設定を変更する権限がありません。' : 'この消耗品を操作する権限がありません。';
+      if (kind === 'register' || kind === 'edit' || kind === 'delete') return forbiddenText('在庫を手入力する');
+      if (kind === 'resetReplenishment') return forbiddenText('補充の待ちを 0 に戻す');
+      if (kind === 'resolvePlaceCheck') return forbiddenText('置き場所を確かめたことにする');
+      return kind === 'stockerSetting' ? forbiddenText('ストッカーの設定を変更する') : forbiddenText('この消耗品を操作する');
     case 'saved':
     case 'requested':
     case 'corrected':
     case 'designated':
     case 'canceled':
+    case 'reset':
+    case 'resolved':
       return null;
+    case 'notWaiting':
+      return 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。';
     case 'alreadyRegistered':
-      return 'その ID は、もう登録してあります。';
+      return 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。';
     case 'notFound':
-      return `記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}（ほかの人が消したか、出庫したなど）。表示を確かめてください。`;
+      if (kind === 'stockerSetting' || kind === 'resolvePlaceCheck') return notFoundText('その装置');
+      return refusalNotice(`記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}`, 'ほかの人が消したか、出庫したかもしれません。表示を確かめてください。');
     case 'notEditable':
-      return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。';
+      return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。';
     case 'slotTaken':
-      return '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。';
+      return '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。';
     case 'exceedsSlots':
-      return '個数の合計がスロットの数を超えているので、保存できませんでした。';
+      return '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。';
     case 'noSuchPlace':
-      return 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。';
+      return 'この装置にない置き場所があるので、保存できませんでした（何も変えていません）。表示を確かめてください。';
     case 'wrongCarriage':
-      return '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。';
+      return '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できるので、保存できませんでした（何も変えていません）。品種を選び直してください。';
     case 'mixedKinds':
-      return '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。';
+      return '1つの置き場所に、違う消耗品の種類の品種は設定できないので、保存できませんでした（何も変えていません）。品種を選び直してください。';
     case 'exceedsPlateCapacity':
-      return '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。';
+      return '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした（何も変えていません）。プレート1枚に載る個数までで入れてください。';
     case 'notAtStation':
-      return 'ステーションにないので、出庫できませんでした。表示を確かめてください。';
+      return 'ステーションにないので、出庫できませんでした（何も変えていません）。表示を確かめてください。';
     case 'inAssignedTransport':
       return kind === 'cancelDesignation'
-        ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした。'
+        ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした（何も変えていません）。表示を確かめてください。'
         : kind === 'edit' || kind === 'delete'
-          ? '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'
-          : '届ける搬送に AGV を割り当て済みなので、出庫できませんでした。';
+          ? '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'
+          : '届ける搬送に AGV を割り当て済みなので、出庫できませんでした（何も変えていません）。表示を確かめてください。';
+    case 'alreadyRequested':
+      return 'もう出庫を頼んであるので、もう一度は頼みませんでした（何も変えていません）。ほかの人が頼んだかもしれません。表示を確かめてください。';
     case 'notDesignatable':
-      return '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。';
+      return '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものなので、指名できませんでした（何も変えていません）。表示を確かめてください。';
     case 'notNeedingCheck':
-      return 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。';
+      return kind === 'resolvePlaceCheck'
+        ? 'その置き場所は、もう「確かめてください」ではありません（何も変えていません）。ほかの人が確かめたかもしれません。表示を確かめてください。'
+        : 'もう要確認ではないので、直しませんでした（何も変えていません）。ほかの人が直したか、出庫したかもしれません。表示を確かめてください。';
+    case 'stale':
+      return refusalNotice('読んだあとに、ほかの人がストッカーの設定を変えたので、保存しませんでした', '表示は新しくなっています。確かめてから、もう一度直してください。');
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:

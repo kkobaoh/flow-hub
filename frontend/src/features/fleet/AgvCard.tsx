@@ -3,16 +3,18 @@ import { indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatu
 import type { Heading } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { controlOptions, controlStatusLabel, isMaintenanceChange, type AgvOperation, type ControlStatus } from './controlStatus';
+import { controlOptions, controlStatusLabel, isMaintenanceChange, type AgvOperation, type ControlOption, type ControlStatus } from './controlStatus';
 import type { DestinationOption } from './ManualPanel';
 import { PositionDialog } from './PositionDialog';
 import type { ManualActivity } from './manual';
 import { CardHeader } from '../../shared/components/CardHeader';
 import type { Permissions } from '../auth/permissions';
+import { prepositionNote, type Preposition } from '../work/api/workWatch';
+import { FinishForecast } from '../work/DeviceWatch';
 
 /** AGV に割り当て済みの搬送（カードに出す形）。 */
 export interface AgvTransport {
-  /** 番号と搬送元から搬送先（「#12 ST-1 から DEV-1 へ」）。 */
+  /** 番号と搬送元から搬送先（「#12 ST0001 から AA0001 へ」）。 */
   readonly label: string;
   /** 今の段階（「搬送先へ移動」など。一時停止中なら、そう添える）。 */
   readonly step: string;
@@ -27,14 +29,20 @@ export interface AgvDetail {
   readonly status: AgvStatus;
   readonly control: ControlStatus;
   readonly operation: AgvOperation;
-  /** 割り当て済みの搬送（なければ null）。 */
+  /** 割り当て済みの搬送（なければ null。隠したときも null で、transportHidden を付ける）。 */
   readonly transport: AgvTransport | null;
+  /** 搬送の閲覧の権限がなくて、サーバーが搬送を隠したか（隠した印。搬送は「ない」のではなく「わからない」）。 */
+  readonly transportHidden?: true;
   /** 充電残量（%）。まだ一度も届いていなければ null。 */
   readonly batteryPercent: number | null;
   /** マニュアルで、今走らせているもの（なければ 'none'）。 */
   readonly manualActivity?: ManualActivity;
   /** 走る途中で待っているわけ（待っていなければ null。画面の通知は出さず、カードにだけ出す）。 */
   readonly waiting?: string | null;
+  /** 通信が切れているおそれがあるか（決めた時間、GET も通知も来ていない。新しい搬送を割り当てない。docs/screens.md「AGV の様子」）。 */
+  readonly contactMaybeLost?: boolean;
+  /** 先回りで寄せているなら、その中身（どの装置の、どのワークのためか。ワークのコネクテッド）。先回りでなければ、ない。 */
+  readonly preposition?: Preposition;
 }
 
 export interface AgvCardProps {
@@ -122,6 +130,23 @@ function knownPose(position: AgvPosition): AgvPose | null {
   return position.kind === 'unknown' ? null : { panel: position.panel, heading: position.heading };
 }
 
+/** 確かめている操作を、今の AGV の様子とパーミッションでも選べるか（ボタンを押せる決まりと同じ）。 */
+function stillAllowed(asking: NonNullable<Asking>, agv: AgvDetail, options: readonly ControlOption[], canClearAlarm: boolean, canResetPosition: boolean): boolean {
+  const detached = agv.control === 'detached';
+  switch (asking.kind) {
+    case 'control':
+      return !detached && (options.find((o) => o.status === asking.status)?.allowed ?? false);
+    case 'leaveDetached':
+      return detached && (options.find((o) => o.status === asking.status)?.allowed ?? false);
+    case 'alarmClear':
+      return canClearAlarm && !detached && agv.control !== 'locked';
+    case 'positionReset':
+      return canResetPosition && !detached;
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(asking satisfies never)}`);
+  }
+}
+
 const optionButton =
   'min-h-11 rounded-lg text-sm font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
 const plainButton = `${optionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`;
@@ -149,7 +174,8 @@ export function AgvCard({
   const options = controlOptions({
     current: agv.control,
     operation: agv.operation,
-    hasAssignedTransport: agv.transport !== null,
+    hasAssignedTransport: agv.transportHidden ? 'unknown' : agv.transport !== null,
+    manualActivity: agv.manualActivity ?? 'none',
     permissions,
   });
   const reasons = [...new Set(options.flatMap((o) => (o.reason ? [`${o.label}：${o.reason}`] : [])))];
@@ -160,7 +186,8 @@ export function AgvCard({
   // 押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
   const canClearAlarm = permissions.has('alarmClear');
   const canResetPosition = permissions.has('positionReset');
-  if (asking !== null && (locked || (asking.kind === 'alarmClear' && !canClearAlarm) || (asking.kind === 'positionReset' && !canResetPosition))) {
+  // 確かめているあいだに、今の様子とパーミッションで選べなくなっても閉じる（開いた時点の写しで送らない）
+  if (asking !== null && (locked || !stillAllowed(asking, agv, options, canClearAlarm, canResetPosition))) {
     setAsking(null);
   }
   const chooseControl = (status: ControlStatus) => {
@@ -212,7 +239,9 @@ export function AgvCard({
           </dd>
           <dt className="text-ink-muted">搬送</dt>
           <dd className="m-0">
-            {agv.transport === null ? (
+            {agv.transportHidden ? (
+              <span className="text-ink-muted">（閲覧の権限がありません）</span>
+            ) : agv.transport === null ? (
               'なし'
             ) : (
               <>
@@ -221,10 +250,32 @@ export function AgvCard({
               </>
             )}
           </dd>
+          {agv.preposition ? (
+            <>
+              <dt className="text-ink-muted">先回り</dt>
+              <dd data-agv-preposition="" className="m-0">
+                <span className="block font-bold">装置 {agv.preposition.deviceSerialNumber} の近くへ寄せています</span>
+                <span className="block text-xs text-ink-muted">{prepositionNote(agv.preposition)}</span>
+                {agv.preposition.basis.kind === 'forecast' && (
+                  <span className="block text-xs">
+                    <FinishForecast at={agv.preposition.basis.expectedFinishAt} />
+                  </span>
+                )}
+              </dd>
+            </>
+          ) : null}
           {agv.waiting ? (
             <>
               <dt className="text-ink-muted">待ち</dt>
               <dd className="m-0">{agv.waiting}</dd>
+            </>
+          ) : null}
+          {agv.contactMaybeLost ? (
+            <>
+              <dt className="text-ink-muted">通信</dt>
+              <dd data-contact-lost="" className="m-0 font-bold text-attention">
+                通信が切れているおそれ（新しい搬送を割り当てません）
+              </dd>
             </>
           ) : null}
           <dt className="text-ink-muted">充電残量</dt>

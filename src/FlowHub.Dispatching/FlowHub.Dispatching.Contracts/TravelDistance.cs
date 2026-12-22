@@ -46,23 +46,31 @@ public abstract record DistanceStart
     {
     }
 
-    /// <summary>パネルから。</summary>
-    public static DistanceStart FromPanel(PanelId panel) => new DistanceFromPanel(panel);
+    /// <summary>パネルから、そのキャリアの種類を付けた AGV で運ぶとき。</summary>
+    public static DistanceStart FromPanel(PanelId panel, CarrierTypeId carrier) => new DistanceFromPanel(panel, carrier);
 
-    /// <summary>その搬送で積んだものを、積んだまま止まっている AGV の、止まる（止まった）パネルから。</summary>
+    /// <summary>
+    /// その搬送で積んだものを、積んだまま止まっている AGV の、止まる（止まった）パネルから。
+    /// 運ぶのはその AGV なので、キャリアの種類は聞かない（その AGV のものを使う。2026-12-09 に決定）。
+    /// </summary>
     public static DistanceStart FromAgvHolding(TransportId loadedBy) => new DistanceFromAgvHolding(loadedBy);
 }
 
-/// <summary>パネルから。</summary>
+/// <summary>パネルから、そのキャリアの種類を付けた AGV で運ぶとき。</summary>
 public sealed record DistanceFromPanel : DistanceStart
 {
-    internal DistanceFromPanel(PanelId panel)
+    internal DistanceFromPanel(PanelId panel, CarrierTypeId carrier)
     {
         ArgumentNullException.ThrowIfNull(panel);
+        ArgumentNullException.ThrowIfNull(carrier);
         Panel = panel;
+        Carrier = carrier;
     }
 
     public PanelId Panel { get; }
+
+    /// <summary>運ぶキャリアの種類。</summary>
+    public CarrierTypeId Carrier { get; }
 }
 
 /// <summary>積んだまま止まっている AGV から。</summary>
@@ -71,4 +79,20 @@ public sealed record DistanceFromAgvHolding : DistanceStart
     internal DistanceFromAgvHolding(TransportId loadedBy) => LoadedBy = loadedBy;
 
     public TransportId LoadedBy { get; }
+}
+
+/// <summary>まとめて見積もる距離の1件（どこから、どのパネルへ）。</summary>
+public sealed record DistanceRequest
+{
+    public DistanceRequest(DistanceStart From, PanelId To)
+    {
+        ArgumentNullException.ThrowIfNull(From);
+        ArgumentNullException.ThrowIfNull(To);
+        this.From = From;
+        this.To = To;
+    }
+
+    public DistanceStart From { get; }
+
+    public PanelId To { get; }
 }

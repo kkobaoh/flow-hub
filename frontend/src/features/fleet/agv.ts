@@ -2,12 +2,12 @@ import type { Heading, PanelId } from '../routing/model';
 
 declare const agvIdBrand: unique symbol;
 
-/** AGV の ID。空でない文字列。 */
+/** AGV のシリアルナンバー。空でない文字列。 */
 export type AgvId = string & { readonly [agvIdBrand]: true };
 
 export function agvId(value: string): AgvId {
   if (value.trim() === '') {
-    throw new RangeError('AGV の ID が空です。');
+    throw new RangeError('AGV のシリアルナンバーが空です。');
   }
   return value as AgvId;
 }
@@ -36,6 +36,8 @@ export interface AgvOnMap {
   readonly panel: PanelId;
   readonly heading: Heading;
   readonly status: AgvStatus;
+  /** 先回りで寄せているなら、どの装置のためか（装置のシリアルナンバー。ワークのコネクテッド）。先回りでなければ、ない。 */
+  readonly prepositionFor?: string;
 }
 
 /** マップの下の列に描く、位置がわからない AGV（マップにないパネルにいるものも含む）。向きは描かない。 */

@@ -1,7 +1,7 @@
 namespace FlowHub.Map.Contracts;
 
 /// <summary>
-/// パネルの格子の位置。列は東へ、行は南へ増える（docs/domain.md「パネルとマップ」）。
+/// パネルの格子の位置。列は東へ、行は南へ増える（docs/domain/traffic.md「パネルとマップ」）。
 /// </summary>
 public sealed record GridPosition(int Column, int Row);
 

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { heading, panelId } from '../model';
 import type { MapDraft } from '../mapEdit';
-import { carrierHeightNotice, saveCarrierHeight, loadMapDraft, mapPublishNotice, parseMapDraft, publishMapDraft, saveMapDraft, toWireDraft, VALIDATION_FAILED, validateMapDraft } from './mapDraft';
+import { invalidText, notFoundText } from '../../../shared/api/postCommand';
+import { carrierHeightNotice, saveCarrierHeight, loadMapDraft, mapDraftNotice, mapPublishNotice, parseMapDraft, publishMapDraft, saveMapDraft, toWireDraft, VALIDATION_FAILED, validateMapDraft } from './mapDraft';
 
 const wireDraft = {
   panelSizeMm: 1000,
@@ -129,8 +130,8 @@ describe('loadMapDraft と saveMapDraft', () => {
     })]);
     expect(await saveCarrierHeight('', 'D1', null, 1000)).toEqual({ result: 'saved', height: null });
     expect(JSON.parse((fetch.mock.calls[3] as [string, RequestInit])[1].body as string)).toEqual({ heightMm: null });
-    expect(carrierHeightNotice('P1', await saveCarrierHeight('', 'P1', 350, 1000))).toBe('P1 は、公開中の版の受け渡しパネルではないので、保存しませんでした。');
-    expect(carrierHeightNotice('D1', await saveCarrierHeight('', 'D1', null, 1000))).toBe('キャリアの高さを変更する権限がありません。');
+    expect(carrierHeightNotice('P1', await saveCarrierHeight('', 'P1', 350, 1000))).toBe('P1 は、公開中の版の受け渡しパネルではないので、保存しませんでした（何も変えていません）。表示を確かめてください。');
+    expect(carrierHeightNotice('D1', await saveCarrierHeight('', 'D1', null, 1000))).toBe('キャリアの高さを変更する権限がありません（何も変えていません）。表示を確かめてください。');
   });
 
   it('公開する。結果ごとに中身を返し、応答がなければ failed', async () => {
@@ -138,9 +139,9 @@ describe('loadMapDraft と saveMapDraft', () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
-      .mockResolvedValueOnce(reply({ result: 'published', version: 4, agvs: ['AGV-2'] }))
+      .mockResolvedValueOnce(reply({ result: 'published', version: 4, agvs: ['AG0002'] }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
-      .mockResolvedValueOnce(reply({ result: 'agvMoving', agvs: ['AGV-1'] }))
+      .mockResolvedValueOnce(reply({ result: 'agvMoving', agvs: ['AG0001'] }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(reply({ result: 'problems', problems: ['P1 がつながっていません。'] }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
@@ -149,13 +150,13 @@ describe('loadMapDraft と saveMapDraft', () => {
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'published', version: 4, agvs: ['AGV-2'] });
+    expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'published', version: 4, agvs: ['AG0002'] });
     expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/publish');
     expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
     const moving = await publishMapDraft('', 3, draft, 1000);
-    expect(mapPublishNotice(moving)).toBe('AGV-1 が走っているので、公開しませんでした。止まってから、公開してください。');
+    expect(mapPublishNotice(moving)).toBe('AG0001 が走っているので、公開しませんでした（何も変えていません）。止まってから、公開してください。');
     expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('公開しませんでした。P1 がつながっていません。');
-    expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません。');
+    expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません（何も変えていません）。表示を確かめてください。');
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
   });
 
@@ -190,5 +191,29 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'stale', revision: 5 });
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'forbidden' });
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
+  });
+
+  it.each([
+    [400, 'invalid', invalidText()],
+    [404, 'notFound', null],
+  ] as const)('4つの送り口は、%i で断られたら「応答がない」とせず、そのわけの文にする', async (status, rejection, invalid) => {
+    const fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/identity/user/session') ? Response.json({ requestToken: 'csrf' }) : Response.json({ result: 'invalid', height: null, problems: [], agvs: [], version: 0, revision: 0 }, { status })),
+    );
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const height = await saveCarrierHeight('', 'D1', -1, 1000);
+    const saved = await saveMapDraft('', 3, draft, 1000);
+    const published = await publishMapDraft('', 3, draft, 1000);
+    const problems = await validateMapDraft('', draft, 1000);
+
+    expect(height).toEqual({ result: rejection });
+    expect(saved).toEqual({ result: rejection });
+    expect(published).toEqual({ result: rejection });
+    expect(carrierHeightNotice('D1', height)).toBe(invalid ?? notFoundText('パネル D1 ', '公開中の版が変わったかもしれません。'));
+    expect(mapDraftNotice(saved)).toBe(invalid ?? notFoundText('マップの下書き'));
+    expect(mapPublishNotice(published)).toBe(invalid ?? notFoundText('マップの下書き'));
+    expect(problems).toEqual([invalid ?? notFoundText('マップの下書き')]);
   });
 });

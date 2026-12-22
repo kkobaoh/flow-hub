@@ -1,3 +1,5 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -31,6 +33,17 @@ public enum ConfigurationChangeResult
 
     /// <summary>減らしたあとのスロットの数より、ストッカーの設定の個数の合計が多い。</summary>
     ExceedsStockerSetting,
+
+    /// <summary>
+    /// 装置の種類を入れていないので、加えられない（シリアルナンバーの形が違って、先頭の2文字を既定の値にできない）。
+    /// </summary>
+    KindRequired,
+
+    /// <summary>装置の種類を変えると、レシピで同じ工程に並んだ装置と種類がずれるので、変えられない。</summary>
+    KindConflict,
+
+    /// <summary>その装置かステーションとの搬送がまだ終わっていない（許可を待っている受け渡しがある）ので、受け渡しパネルを変えられない。</summary>
+    TransferInProgress,
 }
 
 /// <summary>
@@ -120,7 +133,7 @@ public sealed record VarietyConfigurationView(
 /// <param name="OccupiedSlots">ふさがっているスロット（減らせない。番号の順）。</param>
 /// <param name="InUse">使われているか（消耗品・届ける予約・指名・受け渡しの途中がある）。使われていたら、受け渡しパネルを変えられず、消せない。</param>
 public sealed record DeviceConfigurationView(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     Map.Contracts.PanelId TransferPanel,
     IReadOnlyList<int> SlotsPerStocker,
     IReadOnlyList<SlotRef> OccupiedSlots,
@@ -132,11 +145,15 @@ public sealed record DeviceConfigurationView(
     /// <summary>プレートの置き場所の枚数。</summary>
     public int PlatePlaces { get; init; }
 
+    /// <summary>装置の登録（Equipment）にある中身（装置の種類など）。装置の登録につないでいなければ、登録していないものとして出す。</summary>
+    public DeviceLookup Registration { get; init; } = DeviceLookup.Unknown;
+
     public bool Equals(DeviceConfigurationView? other) =>
         other is not null
         && Device == other.Device
         && PlatePlaces == other.PlatePlaces
         && TransferPanel == other.TransferPanel
+        && Registration == other.Registration
         && SlotsPerStocker.SequenceEqual(other.SlotsPerStocker)
         && OccupiedSlots.SequenceEqual(other.OccupiedSlots)
         && InUse == other.InUse
@@ -147,7 +164,7 @@ public sealed record DeviceConfigurationView(
 
 /// <summary>画面に出す、ステーションの構成。</summary>
 /// <param name="InUse">使われているか（消耗品・届ける予約・回収の予約・受け渡しの途中がある）。使われていたら、受け渡しパネルを変えられず、消せない。</param>
-public sealed record StationConfigurationView(StationId Station, Map.Contracts.PanelId TransferPanel, bool InUse)
+public sealed record StationConfigurationView(StationSerialNumber Station, Map.Contracts.PanelId TransferPanel, bool InUse)
 {
     /// <summary>扱える消耗品の種類（コードで決めた順）。</summary>
     public IReadOnlyList<ConsumableKind> Kinds { get; init; } = [];

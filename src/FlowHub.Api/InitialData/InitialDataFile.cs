@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -14,6 +15,66 @@ internal sealed class InitialDataFile
     public List<AgvData> Agvs { get; set; } = [];
 
     public ConsumablesData? Consumables { get; set; }
+
+    /// <summary>ワークの設定（書かなければ、何も入れない）。</summary>
+    public WorksData? Works { get; set; }
+}
+
+/// <summary>ワークの設定（サイズ、フレームの種類の名前、装置のワークの設定、ローダー、レシピ、形ごとのキャリアの種類）。</summary>
+internal sealed class WorksData
+{
+    public List<string> Sizes { get; set; } = [];
+
+    public List<string> FrameTypes { get; set; } = [];
+
+    /// <summary>装置のワークの設定（装置は consumables.devices にあるもの）。</summary>
+    public List<DeviceWorkData> Devices { get; set; } = [];
+
+    public List<LoaderData> Loaders { get; set; } = [];
+
+    public List<RecipeData> Recipes { get; set; } = [];
+
+    /// <summary>ワークの形ごとに、運ぶキャリアの種類（書いた形だけ）。</summary>
+    public Dictionary<WorkForm, string> Carriers { get; set; } = [];
+}
+
+internal sealed class DeviceWorkData
+{
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    public WorkForm Input { get; set; }
+
+    public WorkForm Output { get; set; }
+
+    public int Capacity { get; set; }
+}
+
+internal sealed class LoaderData
+{
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public string TransferPanel { get; set; } = string.Empty;
+
+    public WorkForm Input { get; set; }
+
+    public WorkForm Output { get; set; }
+
+    public int Capacity { get; set; }
+}
+
+internal sealed class RecipeData
+{
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>工程ごとに、装置とデバイスデータの名前の組。</summary>
+    public List<List<RecipeStepDeviceData>> Steps { get; set; } = [];
+}
+
+internal sealed class RecipeStepDeviceData
+{
+    public string Device { get; set; } = string.Empty;
+
+    public string Data { get; set; } = string.Empty;
 }
 
 internal sealed class MapData
@@ -106,7 +167,7 @@ internal sealed class AgvTypeData
 
 internal sealed class AgvData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
 
     public string Type { get; set; } = string.Empty;
 
@@ -172,7 +233,10 @@ internal sealed class VarietyData
 
 internal sealed class DeviceData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
+
+    /// <summary>装置の種類（どんな加工ができるか）。書かなければ、シリアルナンバーの先頭の2文字（形が違って読めなければ、必ず書く）。</summary>
+    public string Kind { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
 
@@ -196,17 +260,17 @@ internal sealed class SlotRankData
 
 internal sealed class StationData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
 
-    /// <summary>扱える消耗品の種類の ID（cutter、grindstone、peeler。1つ以上）。</summary>
+    /// <summary>扱える消耗品の種類の ID（dicingBlade、precutBoard、grinderWheel。1つ以上）。</summary>
     public List<string> Kinds { get; set; } = [];
 }
 
 internal sealed class StockerSettingData
 {
-    public string Device { get; set; } = string.Empty;
+    public string DeviceSerialNumber { get; set; } = string.Empty;
 
     public Dictionary<string, int> Counts { get; set; } = [];
 

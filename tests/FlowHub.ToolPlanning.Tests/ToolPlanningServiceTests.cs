@@ -8,13 +8,18 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
 public class ToolPlanningServiceTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly StationSerialNumber Station = new("S1");
+
+    /// <summary>ロックを持ったまま通信する誤りが入ったとき、止まり続けずに落ちるための上限（実時間）。</summary>
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
     private static readonly VarietyId VarietyA = new("A");
@@ -24,47 +29,34 @@ public class ToolPlanningServiceTests
     private static readonly DateTimeOffset T1 = T0.AddMinutes(5);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(
-        ToolPlanningService Planning,
-        ConsumablesService Consumables,
-        FakeDispatching Dispatching,
-        RecordingReplenishment Replenishment,
-        NoStations Stations,
-        ManualTimeProvider Time);
-
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P（キャリアの種類 X）。
     /// </summary>
-    private static Fixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null, IEventPublisher? consumablesPublisher = null)
+    private static ToolPlanningFixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null, IEventPublisher? consumablesPublisher = null)
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var replenishment = new RecordingReplenishment();
-        var stations = new NoStations();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, consumablesPublisher ?? new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
+        var f = ToolPlanningFixture.Create(T0, publisher, consumablesPublisher);
+        var consumables = f.Consumables;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         consumables.RegisterProcessType(Process);
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, carrierCapacity)));
-        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
-        var planning = new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time);
-        return new Fixture(planning, consumables, dispatching, replenishment, stations, time);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(Carrier, carrierCapacity)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.GrinderWheel);
+        return f;
     }
 
-    private static void AtStation(Fixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+    private static void AtStation(ToolPlanningFixture f, string id, VarietyId variety) =>
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
-    private static void InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
+    private static void InStocker(ToolPlanningFixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, condition, new InStocker(Device, new SlotRef(1, slot)));
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
+    private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
     /// <summary>品種ごとの個数と、装置ごとの優先度（null なら設定しない）でストッカーの設定をする。</summary>
-    private static Task<StockerSettingResult> SetWithPrioritiesAsync(Fixture f, (VarietyId Variety, int Count, int? Rank)[] rows) =>
+    private static Task<StockerSettingResult> SetWithPrioritiesAsync(ToolPlanningFixture f, (VarietyId Variety, int Count, int? Rank)[] rows) =>
         f.Consumables.SetStockerSettingAsync(
             Device,
             rows.ToDictionary(r => r.Variety, r => r.Count),
@@ -72,8 +64,78 @@ public class ToolPlanningServiceTests
             None);
 
     /// <summary>取りやめずに残っている要求の荷（頼んだ順）。例："A-1,A-2"。</summary>
-    private static string[] ActiveCargo(Fixture f) =>
+    private static string[] ActiveCargo(ToolPlanningFixture f) =>
         f.Dispatching.ActiveOrders.Select(o => string.Join(",", o.CargoRefs)).ToArray();
+
+    // ---- 配車に頼めなかったとき ----
+
+    [Fact]
+    public async Task 予約したあと配車に頼めなければ届ける予約を戻し次の判断でまた頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Dispatching.FailRequests = true; // 配車が受け付けない
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        Assert.Equal([new StationStock(new ConsumableId("A-1"), Station)], f.Consumables.GetStationStock(VarietyA)); // 予約を戻したので、届けられる在庫に戻る
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task 二つめの往復を配車に頼めなければ先に頼めた往復は残し二つめの予約だけを戻して次の判断で二つめだけ頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA); // 届ける
+        InStocker(f, "Z-1", VarietyZ, 1); // 設定にない品種（回収する）
+        await SetAsync(f, (VarietyA, 1));
+        var requests = 0;
+        f.Dispatching.FailWhen = _ => ++requests == 2; // 2つめの頼みだけ受け付けない
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        var first = Assert.Single(ActiveCargo(f));
+        f.Dispatching.FailWhen = null;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(2, ActiveCargo(f).Length);
+        Assert.Equal(first, ActiveCargo(f)[0]); // 先に頼めた往復は、頼み直さない
+        Assert.Equal(["A-1", "Z-1"], ActiveCargo(f).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task 届ける予約が失敗したら配車に頼まず例外を伝え次の判断でまた頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Intercept.Override(nameof(IConsumablesPlanning.ReserveForDelivery), _ => throw new InvalidOperationException("予約を残せない"));
+
+        Assert.Equal("予約を残せない", (await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None))).Message);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Equal([new StationStock(new ConsumableId("A-1"), Station)], f.Consumables.GetStationStock(VarietyA)); // 予約は付いていない
+        f.Intercept.Clear();
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task 予約したあと配車に頼めなければ回収の予約を戻し次の判断でまた頼む()
+    {
+        var f = Setup();
+        InStocker(f, "Z-1", VarietyZ, 1); // 設定にない品種（回収する）
+        await SetAsync(f, (VarietyA, 0));
+        f.Dispatching.FailRequests = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["Z-1"], ActiveCargo(f));
+    }
 
     // ---- 頼んだ搬送の中身（画面の搬送の一覧に出す） ----
 
@@ -100,20 +162,20 @@ public class ToolPlanningServiceTests
     public async Task プレート搬送の消耗品の種類はまだ届けも回収も頼まない()
     {
         var f = Setup();
-        var cutter = new VarietyId("C");
+        var dicingBlade = new VarietyId("C");
         f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))));
-        f.Consumables.RegisterVariety(cutter, ConsumableKind.Cutter);
-        f.Consumables.RegisterConsumable(new ConsumableId("C-1"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
-        f.Consumables.RegisterConsumable(new ConsumableId("C-9"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(new PlateTypeId("PL"))));
+        f.Consumables.RegisterVariety(dicingBlade, ConsumableKind.DicingBlade);
+        f.Consumables.RegisterConsumable(new ConsumableId("C-1"), dicingBlade, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId("C-9"), dicingBlade, ConsumableKind.DicingBlade, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
         AtStation(f, "A-1", VarietyA);
         await f.Consumables.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [3], PlatePlaces: 1), new HashSet<PanelId> { new("D") }, None);
-        var places = new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2 }) }; // 置き場所が空いている
+        var places = new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [dicingBlade] = 2 }) }; // 置き場所が空いている
         await f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), places, None);
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(["A-1"], ActiveCargo(f)); // スロットにある設定にないカッターも、回収しない
+        Assert.Equal(["A-1"], ActiveCargo(f)); // スロットにある設定にないダイシングブレードも、回収しない
     }
 
     [Fact]
@@ -128,7 +190,7 @@ public class ToolPlanningServiceTests
 
         Assert.Equal(new TransportDescription(TransportPurpose.Recovery, TransportMethod.AbnormalRecovery, [new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("X-9")]), f.Planning.DescribeTransports()[recovery]);
 
-        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester), None);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.CreateRoot("test", f.Time), recovery, ConsumablesService.Requester), None);
         Assert.False(f.Planning.DescribeTransports().ContainsKey(recovery));
     }
 
@@ -143,6 +205,27 @@ public class ToolPlanningServiceTests
         f.Dispatching.IsRunning = false;
 
         await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Empty(f.Replenishment.Requests);
+    }
+
+    [Fact]
+    public async Task 停止中は出庫の指示と手入力と指名と指名の取り消しでも判断しない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        AtStation(f, "A-3", VarietyA);
+        InStocker(f, "Z-1", VarietyZ, 1);
+        await SetAsync(f, (VarietyA, 3));
+        f.Dispatching.IsRunning = false;
+        var by = new OperatorName("tester");
+
+        Assert.Equal(DesignationResult.Designated, await f.Planning.DesignateAsync(Device, new ConsumableId("A-1"), by, None));
+        Assert.Equal(DesignationCancelResult.Canceled, await f.Planning.CancelDesignationAsync(new ConsumableId("A-1"), by, None));
+        await f.Planning.EditManuallyAsync(new ConsumableId("Z-1"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)), by, None);
+        Assert.Equal(ShipmentResult.Requested, await f.Planning.RequestShipmentAsync(new ConsumableId("A-3"), by, None));
 
         Assert.Empty(f.Dispatching.Orders);
         Assert.Empty(f.Replenishment.Requests);
@@ -163,8 +246,8 @@ public class ToolPlanningServiceTests
         var order = Assert.Single(f.Dispatching.Orders).Order;
         Assert.Equal(ConsumablesService.Requester, order.Requester);
         Assert.Equal(["A-1", "A-2"], order.CargoRefs);
-        Assert.Equal((new PanelId("S"), "station:S1"), (order.SourcePanel, order.SourceEndpoint));
-        Assert.Equal((new PanelId("D"), "device:D1"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal((new PanelId("S"), Endpoint.Station("S1")), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("D"), Endpoint.Device("D1")), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(Carrier, order.Carrier);
         Assert.Equal(T0, order.NeededBy);
     }
@@ -193,7 +276,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyB, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
         await SetAsync(f, (VarietyZ, 1), (VarietyA, 1), (VarietyB, 1));
@@ -213,7 +296,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyB, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
         await SetWithPrioritiesAsync(f, [(VarietyZ, 1, 1), (VarietyA, 1, 2), (VarietyB, 1, null)]);
@@ -267,7 +350,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("A-1"), VarietyA);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("A-1"), None);
         AtStation(f, "B-1", VarietyB);
@@ -311,7 +394,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 届ける搬送を頼んだら届ける元を選んだわけと往復のまとめ方を公開する()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = Setup(publisher: publisher);
         AtStation(f, "A-1", VarietyA);
         await SetAsync(f, (VarietyA, 1));
@@ -351,11 +434,11 @@ public class ToolPlanningServiceTests
     public async Task ステーションに頼む順は装置ごとの優先度が先で同じなら必要時刻の順()
     {
         var f = Setup();
-        var other = new DeviceId("D2");
+        var other = new DeviceSerialNumber("D2");
         f.Consumables.RegisterDevice(new DeviceLayout(other, new PanelId("D2"), SlotsPerStocker: [3]));
         await SetWithPrioritiesAsync(f, [(VarietyA, 1, 2)]); // D1 は優先度2。不足を先に見つける
         await f.Planning.ReplanAsync(None);
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         await f.Consumables.SetStockerSettingAsync(
             other, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, None);
         AtStation(f, "A-1", VarietyA);
@@ -363,7 +446,7 @@ public class ToolPlanningServiceTests
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(["device:D2", "device:D1"], f.Dispatching.Orders.Select(o => o.Order.DestinationEndpoint)); // 必要時刻は D1 が早いが、優先度は D2 が先
+        Assert.Equal([Endpoint.Device("D2"), Endpoint.Device("D1")], f.Dispatching.Orders.Select(o => o.Order.DestinationEndpoint)); // 必要時刻は D1 が早いが、優先度は D2 が先
     }
 
     [Fact]
@@ -374,10 +457,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replanning = f.Planning.ReplanAsync(None);
-        while (f.Stations.Picks.Count == 0)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
+        await f.Stations.PickReceived.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         f.Consumables.ReserveForDelivery(Device, [new ConsumableId("A-1")]); // 返るまでのあいだに、ほかが予約した
         f.Stations.Answer = [new ConsumableId("A-1")];
@@ -413,7 +493,8 @@ public class ToolPlanningServiceTests
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var first = f.Planning.ReplanAsync(None);
-        await f.Planning.ReplanAsync(None).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); // ロックは空いている
+        await f.Stations.PickReceived.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        await f.Planning.ReplanAsync(None).WaitAsync(Limit, TestContext.Current.CancellationToken); // ロックは空いている
 
         Assert.Single(f.Stations.Picks); // 2回目の判断は、頼んでいる途中のぶんを引いて数える
         f.Stations.Hold.SetResult();
@@ -430,10 +511,10 @@ public class ToolPlanningServiceTests
         f.Replenishment.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var replanning = f.Planning.ReplanAsync(None);
-        await f.Replenishment.Received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await f.Replenishment.Received.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         // 補充の応答を待っているあいだも、搬送計画のロックは空いている
-        await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(Limit, TestContext.Current.CancellationToken);
         f.Replenishment.Hold.SetResult();
         await replanning;
         Assert.Single(f.Planning.DescribeTransports());
@@ -544,9 +625,26 @@ public class ToolPlanningServiceTests
 
         var order = Assert.Single(f.Dispatching.Orders).Order;
         Assert.Equal(["Z-1"], order.CargoRefs);
-        Assert.Equal((new PanelId("D"), "device:D1"), (order.SourcePanel, order.SourceEndpoint));
-        Assert.Equal((new PanelId("S"), "station:S1"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal((new PanelId("D"), Endpoint.Device("D1")), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("S"), Endpoint.Station("S1")), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(T0, order.NeededBy);
+    }
+
+    [Fact]
+    public async Task 回収するものの種類を扱うステーションがなければ頼まずに扱うステーションがないと知らせる()
+    {
+        var events = new RecordingPublisher();
+        var f = Setup(consumablesPublisher: events);
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Consumables.UpdateStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]), new HashSet<PanelId> { new("D"), new("S") }, None)); // グラインダーホイールを扱うステーションがない
+        InStocker(f, "Z-1", VarietyZ, 1);
+        await SetAsync(f, (VarietyA, 0));
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.Orders);
+        var waiting = Assert.Single(events.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal([new ConsumableId("Z-1")], waiting.Consumables);
+        Assert.Equal(TransportWaitReason.NoStationForKind, waiting.Reason);
     }
 
     [Fact]
@@ -631,7 +729,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 0));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         await f.Planning.ReplanAsync(None);
 
         Assert.Equal([T0], f.Dispatching.ActiveOrders.Select(o => o.NeededBy));
@@ -796,14 +894,14 @@ public class ToolPlanningServiceTests
 
     // ---- ステーション ----
 
-    private static EventMetadata Meta() => EventMetadata.Start("test", new ManualTimeProvider(T0));
+    private static EventMetadata Meta() => EventMetadata.CreateRoot("test", new FakeTimeProvider(T0));
 
-    // ---- ストッカーの詰まり（plan.md ST-2） ----
+    // ---- ストッカーの詰まり（plan.md ST0002） ----
 
     [Fact]
     public async Task 不足があるのに空きがなく空きを作る回収もなければ届けられない品種を添えて1回知らせる()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(consumablesPublisher: events);
         AtStation(f, "A-9", VarietyA);
         InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
@@ -822,7 +920,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 廃棄リクエストで空きを作る回収があれば知らせない()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(consumablesPublisher: events);
         InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
         InStocker(f, "U-2", VarietyA, 2, ConsumableCondition.Used);

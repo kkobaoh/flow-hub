@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- HostLink がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.HostLink）とテストにだけ見せる -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Traffic\FlowHub.Traffic.Contracts\FlowHub.Traffic.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
+  </ItemGroup>
+
+</Project>

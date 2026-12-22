@@ -6,7 +6,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Traffic.Domain;
 
 /// <summary>
-/// 登録した AGV ごとの、交通整理での扱い（docs/domain.md「AGV の操作の状態」「交通整理」）。走行（<see cref="AgvTravel"/>）に、
+/// 登録した AGV ごとの、交通整理での扱い（docs/domain/traffic.md「コントロールステータス」）。走行（<see cref="AgvTravel"/>）に、
 /// コントロールステータス、頼まれた行き先、全台の計画での扱い（障害物にするか、逃がしているか）を合わせて持ち、
 /// 「だれが動かすか」「計画でどう扱うか」の決まりを答える。
 /// </summary>
@@ -29,8 +29,27 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// <summary>最後に届いた充電残量（%）。起動してから一度も届いていなければ null（メモリにだけ持ち、再起動したら次に届くまでわからない）。</summary>
     public int? BatteryPercent { get; set; }
 
-    /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。</summary>
+    /// <summary>最後の充電残量の通知で、AGV が知らせた充電しているか（メモリにだけ持つ）。</summary>
+    public AgvChargingReport ChargingReport { get; set; }
+
+    /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。再起動しても残す（<see cref="Snapshot"/>）。</summary>
     public ControlStatus? PendingControl { get; set; }
+
+    // ---- 再起動しても戻す写し ----
+
+    /// <summary>
+    /// サーバーを再起動しても戻す写し。走行の写し（<see cref="AgvTravel.Snapshot"/>）に、切り離しから切り替える先（<see cref="PendingControl"/>）を足す
+    /// （docs/domain/system.md「サーバーを再起動したとき」。2026-12-11 に決定）。
+    /// </summary>
+    public AgvTravelState Snapshot() => Travel.Snapshot() with { PendingControl = PendingControl };
+
+    /// <summary>起動したときに、残しておいた写しを戻す（作った直後に1回だけ。<see cref="AgvTravel.Restore"/>）。切り離しから切り替える先も戻す。</summary>
+    public void Restore(AgvTravelState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        Travel.Restore(state);
+        PendingControl = state.PendingControl;
+    }
 
     /// <summary>今の一連の流れの ID（配車からの頼みに付いてきたもの）。</summary>
     public string? CorrelationId { get; set; }
@@ -56,7 +75,34 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     public long RequestOrder { get; set; }
 
     /// <summary>行き先への計画の結果。行き先がなければ null。</summary>
-    public PlanStatus? PlanStatus { get; set; }
+    public PlanStatus? PlanStatus { get; private set; }
+
+    /// <summary>
+    /// 塞がれていて行けない（<see cref="PlanStatus.Blocked"/>）ときの、塞いでいる AGV（全台の計画が返す）。それ以外のときは空。
+    /// 待ちのグラフで、この AGV が待っている相手にする。
+    /// </summary>
+    public IReadOnlyList<AgvSerialNumber> BlockedBy { get; private set; } = [];
+
+    /// <summary>全台の計画で、待機パネルに寄り道させているか（寄り道を知らせるのは、新しく始まったときだけにするために覚える）。</summary>
+    public PlanDetour Detour { get; private set; } = new NoDetour();
+
+    /// <summary>計画の寄り道を覚える。</summary>
+    /// <returns>新しく寄り道が始まったか（寄り道していなかった、または別の待機パネルへの寄り道に変わった）。</returns>
+    public bool ChangeDetour(PlanDetour detour)
+    {
+        ArgumentNullException.ThrowIfNull(detour);
+        var started = detour is DetourVia { Standby: var standby } && !(Detour is DetourVia { Standby: var before } && before == standby);
+        Detour = detour;
+        return started;
+    }
+
+    /// <summary>行き先への計画の結果を設定する。塞いでいる AGV は、塞がれていて行けないときだけ持つ。</summary>
+    public void SetPlanResult(PlanStatus? status, IReadOnlyList<AgvSerialNumber> blockedBy)
+    {
+        ArgumentNullException.ThrowIfNull(blockedBy);
+        PlanStatus = status;
+        BlockedBy = status == FlowHub.PathPlanning.Contracts.PlanStatus.Blocked ? [.. blockedBy] : [];
+    }
 
     /// <summary>前の計画で、止まっているので障害物にした（再開したら、計画を立て直す）。</summary>
     public bool WasObstacle { get; set; }
@@ -89,15 +135,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         : ManualActivity.None;
 
     /// <summary>ほかのコンテキストに見せる状態。</summary>
-    public AgvState State => Travel.Status switch
-    {
-        AgvTravelStatus.Unregistered => AgvState.Unregistered,
-        AgvTravelStatus.ResettingPosition => AgvState.ResettingPosition,
-        AgvTravelStatus.Idle => AgvState.Idle,
-        AgvTravelStatus.Moving => AgvState.Moving,
-        AgvTravelStatus.EmergencyStopped => AgvState.EmergencyStopped,
-        _ => AgvState.Error,
-    };
+    public AgvState State => Travel.Status;
 
     // ---- 全台の計画での扱い ----
 
@@ -107,21 +145,28 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// </summary>
     public bool IsObstacle => Travel.Status switch
     {
-        AgvTravelStatus.ResettingPosition or AgvTravelStatus.Error => true,
-        AgvTravelStatus.EmergencyStopped => StoppedLong,
-        _ => false,
+        AgvState.ResettingPosition or AgvState.Error => true,
+        AgvState.EmergencyStopped => StoppedLong,
+        AgvState.Unregistered or AgvState.Idle or AgvState.Moving => false,
+        _ => throw new InvalidOperationException($"想定していない走行の状態です：{Travel.Status}"),
     };
 
     /// <summary>計画で動かせない（障害物にする）：システムが動かさない、逃がしている、止まっている。</summary>
     public bool IsFixedInPlan => (!IsSystemControlled && !IsManualMoving) || EscapingTo is not null || IsObstacle;
 
     /// <summary>
-    /// 行き先がなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
-    /// 充電ピンのあるパネル（充電中）にいないこと。
+    /// 搬送があるか（配車が知らせる）。搬送のある AGV は、行き先に着いて待機中になっても、次の頼み（キャリアを下げる、次の行き先）が来るので、どかさない。
+    /// メモリにだけ持つ（再起動したら、配車が割り当てたときに、また知らせる）。
+    /// </summary>
+    public bool HasTransport { get; set; }
+
+    /// <summary>
+    /// 搬送も行き先もなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
+    /// 充電ピンのあるパネル（充電中）にいないこと（docs/domain/traffic.md「搬送も移動もない AGV」）。
     /// </summary>
     /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
     public bool CanBeMovedAside(bool onChargingPin) =>
-        Destination is null && Travel.Status == AgvTravelStatus.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
+        !HasTransport && Destination is null && Travel.Status == AgvState.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
 
     // ---- 行き先 ----
 
@@ -132,16 +177,47 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         ArrivalHeading = arrivalHeading;
     }
 
-    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。</summary>
+    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。逃がす先と寄り道も忘れる。</summary>
     public void DropDestination()
     {
         Destination = null;
-        EscapingTo = null;
-        PlanStatus = null;
+        ForgetEscapeAndDetour();
+        SetPlanResult(null, []);
         if (Travel.RemainingSections.Count > 0)
         {
-            Travel.SetRoute([], dispatchNow: false);
+            Travel.SetRoute([]);
         }
+    }
+
+    /// <summary>
+    /// 経路を取りやめる（搬送の取りやめなど）。行き先と、逃がす先と寄り道を忘れ、まだ渡していない区間と動作コマンドを取り下げる
+    /// （予約は、今いるパネルと走っている区間で使うパネルだけを残す。<see cref="AgvTravel.CancelRoute"/>）。
+    /// </summary>
+    public void CancelRoute()
+    {
+        DropDestination();
+        Travel.CancelRoute();
+    }
+
+    /// <summary>
+    /// 位置を上書きする（<see cref="AgvTravel.ResetPosition"/>）。上書きできたら、逃がす先と寄り道も忘れる
+    /// （AGV は内部の指示を捨て、残りの経路と予約も捨てるので、逃がしている途中ではなくなる）。行き先は保つ。
+    /// </summary>
+    public PositionResetResult ResetPosition(Pose position)
+    {
+        var result = Travel.ResetPosition(position);
+        if (result.Succeeded)
+        {
+            ForgetEscapeAndDetour();
+        }
+
+        return result;
+    }
+
+    private void ForgetEscapeAndDetour()
+    {
+        EscapingTo = null;
+        Detour = new NoDetour();
     }
 }
 
@@ -159,6 +235,7 @@ internal static class ReportJudgement
         NotificationOutcome.IgnoredDuplicate => IgnoredReportReason.Duplicate,
         NotificationOutcome.IgnoredStale => IgnoredReportReason.Stale,
         NotificationOutcome.IgnoredInError => IgnoredReportReason.InError,
+        NotificationOutcome.IgnoredDetached => IgnoredReportReason.Detached,
         _ => throw new InvalidOperationException($"想定していない通知の結果です：{outcome}"),
     };
 }
