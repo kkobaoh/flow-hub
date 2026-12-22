@@ -5,7 +5,7 @@ namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
 /// ランダムなマップと、ランダムに塞がれた時間帯で、1台の時刻つきの経路探索を、時刻を細かく刻んだ総当たりと比べるテスト。
-/// 比べるのは着く時刻だけ（途中で待つと、同じ時刻に着く経路の回転や後退が最少にならないことがある。docs/open-issues.md）。
+/// 比べるのは着く時刻だけ（途中で待つと、同じ時刻に着く経路の回転や後退が最少とは限らない。docs/domain/dispatching.md）。
 /// </summary>
 public class RandomSafeIntervalSearchTests
 {

@@ -11,6 +11,7 @@ internal readonly record struct TimedStep(AgentAction Action, long Start, long E
 /// <remarks>
 /// AGV が使うノード：止まっている（待っている）ときと回転中は、そのノード。隣へ前進・後退しているときは、出発したノードと着くノードの両方。
 /// 一番早く着く経路を選び、同じ時刻なら回転の少ないほう、それも同じなら後退の少ないほうを選ぶ。
+/// ただし、空いている時間帯ごとに一番早く着く道だけを残すので、途中で待つときは、回転や後退が最少とは限らない（着く時刻は一番早い）。
 /// ゴールでは、そのあとずっと止まっていられる（空いている時間帯が終わらない）ことを求める。
 /// </remarks>
 internal static class SafeIntervalSearch
