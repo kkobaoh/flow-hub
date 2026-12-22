@@ -584,7 +584,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 
     /// <summary>モードを変えて再起動したときに出す知らせ（docs/domain/host-link.md「モードを変えたとき」）。</summary>
     private static IReadOnlyList<Notice> ModeChangeNotices(FlowHubSystem system) =>
-        [.. system.Notices.Recent.Where(n => n.Title == FlowHubSystem.WorkModeChangedTitle)];
+        [.. system.Notices.Recent.Where(n => n.Title == StartupWarnings.WorkModeChangedTitle)];
 
     [Fact]
     public async Task ワークの搬送のモードを変えて再起動したら前のモードの受け入れできるの知らせを捨て画面で1回知らせる()

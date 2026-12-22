@@ -69,6 +69,19 @@ internal sealed record FlowHubSettings(
     ];
 
     /// <summary>
+    /// 待つ時間の設定のうち、その連携のしかたで使うもの（使わない設定の誤りは、知らせない）：上位への報告の設定は報告を送るときだけ、
+    /// 先回りと待たせる期限の設定は、ワークの搬送がコネクテッドのときだけ使う。
+    /// </summary>
+    public IEnumerable<TimeoutSetting> TimeoutSettingsUsedIn(HostLinkProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return TimeoutSettings.Where(setting =>
+            setting == HostReportRetry || setting == HostCheck ? profile.SendsReports
+            : setting == HostPrepositionGiveUp || setting == HostHoldLimit ? profile.WorkConnected
+            : true);
+    }
+
+    /// <summary>
     /// 書いてあっても読まないキー（起動のときに、使わないキーとして管理者へ知らせる）。今は、AGV との通信が切れたとみなす時間の古いキー
     /// <see cref="UnusedContactLossKey"/>（<see cref="TimeoutSetting.AgvContactLossKey"/> の1つにまとめた。2026-12-16）。
     /// </summary>
