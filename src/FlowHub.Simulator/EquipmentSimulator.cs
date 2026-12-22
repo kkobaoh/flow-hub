@@ -70,11 +70,10 @@ public interface ISimulationTarget
 /// 通知を送ったあとは、組み立てが渡した後処理（ためたイベントを届ける）を呼ぶ。通知が失敗したら、ログに残して続ける。
 /// </remarks>
 public sealed partial class EquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<EquipmentSimulator> logger)
-    : ITransferGateway, IStationGateway, IUpstreamGateway
+    : ITransferGateway, IStationGateway, IUpstreamGateway, IDisposable
 {
     private readonly Lock _lock = new();
-    /// <summary>動いている頼みと、通知する時刻。</summary>
-    private readonly Dictionary<Task, DateTimeOffset> _running = [];
+    private readonly DelayedNotifications _notifications = new(timeProvider, (_, failure) => LogNotifyFailed(logger, failure));
     private readonly Dictionary<VarietyId, int> _serials = [];
     private int _replenishments;
 
@@ -109,26 +108,10 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// <summary>
     /// 通知する時刻が来た頼みが、すべて終わるまで待つ。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼ぶ。
     /// </summary>
-    public async Task WhenIdleAsync()
-    {
-        // 通知の中で次の頼みを足すことがあるので、通知する時刻が来た頼みがなくなるまで繰り返す。まだ時刻が来ていない頼みは待たない
-        while (true)
-        {
-            Task[] due;
-            lock (_lock)
-            {
-                var now = timeProvider.GetUtcNow();
-                due = [.. _running.Where(r => r.Value <= now && !r.Key.IsCompleted).Select(r => r.Key)];
-            }
+    public Task WhenIdleAsync() => _notifications.WhenIdleAsync();
 
-            if (due.Length == 0)
-            {
-                return;
-            }
-
-            await Task.WhenAll(due).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-    }
+    /// <summary>待っている通知を、出さずにやめる（通知を送る先も閉じるため）。</summary>
+    public void Dispose() => _notifications.Dispose();
 
     /// <summary>
     /// 照合の確かめのため、この入れ物の受け渡しの完了を、ほかの ID で知らせる（取り違えた入れ物を受け渡したことにする）。1回知らせたら、もとに戻る。
@@ -493,45 +476,12 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     private Task Later(TimeSpan delay, Func<ISimulationTarget, CancellationToken, Task> notify)
     {
         var target = _target ?? throw new InvalidOperationException("シミュレーターの通知先がつながっていません。");
-        var running = RunAsync(delay, target, notify);
-        lock (_lock)
+        _notifications.After(delay, "消耗品の仮の相手の通知", async token =>
         {
-            if (!running.IsCompleted)
-            {
-                _running[running] = timeProvider.GetUtcNow() + delay;
-            }
-        }
-
-        _ = running.ContinueWith(
-            finished =>
-            {
-                lock (_lock)
-                {
-                    _running.Remove(finished);
-                }
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            await notify(target, token).ConfigureAwait(false);
+            await _afterNotified(token).ConfigureAwait(false);
+        });
         return Task.CompletedTask;
-    }
-
-    private async Task RunAsync(TimeSpan delay, ISimulationTarget target, Func<ISimulationTarget, CancellationToken, Task> notify)
-    {
-        // 通知の失敗で止まらないよう、例外を投げない待ち方で待ち、失敗はログに残して続ける
-        var notifying = NotifyAfterAsync(delay, target, notify);
-        await notifying.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (notifying.Exception is { } failure)
-        {
-            LogNotifyFailed(logger, failure.InnerException ?? failure);
-        }
-    }
-
-    private async Task NotifyAfterAsync(TimeSpan delay, ISimulationTarget target, Func<ISimulationTarget, CancellationToken, Task> notify)
-    {
-        await Task.Delay(delay, timeProvider, CancellationToken.None).ConfigureAwait(false);
-        await notify(target, CancellationToken.None).ConfigureAwait(false);
-        await _afterNotified(CancellationToken.None).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：上位システムへの段取り替えのエラー（装置 {Device}、品種 {Variety}）を受けました。")]
