@@ -54,7 +54,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// <summary>今の一連の流れの ID（配車からの頼みに付いてきたもの）。</summary>
     public string? CorrelationId { get; set; }
 
-    /// <summary>頼まれた行き先。着いたら null。設定し直すと、着いたときの向きも消す（向きは、行き先と一緒にだけ持つ）。</summary>
+    /// <summary>頼まれた行き先。着いたら null。設定し直すと、着いたときの向きと、逃がした回数も消す（どちらも、行き先と一緒にだけ持つ）。</summary>
     public PanelId? Destination
     {
         get;
@@ -62,6 +62,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         {
             field = value;
             ArrivalHeading = null;
+            Escapes = 0;
         }
     }
 
@@ -112,6 +113,16 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
 
     /// <summary>待ちの輪を解くために逃がしている先の待機パネル。逃がしていなければ null。行き先（<see cref="Destination"/>）は変えない。</summary>
     public PanelId? EscapingTo { get; set; }
+
+    /// <summary>今の行き先のあいだに、待ちの輪を解くために逃がした回数（メモリーにだけ持つ）。新しい行き先を頼まれたか、位置リセットしたら 0 に戻す。</summary>
+    public int Escapes { get; private set; }
+
+    /// <summary>待ちの輪を解くために、この待機パネルへ逃がし始める。</summary>
+    public void StartEscape(PanelId standby)
+    {
+        EscapingTo = standby;
+        Escapes++;
+    }
 
     // ---- だれが動かすか ----
 
@@ -214,6 +225,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         var result = Travel.ResetPosition(position);
         if (result.Succeeded)
         {
+            Escapes = 0; // 人が現物を動かしたので、数え直す
             ForgetEscapeAndDetour();
         }
 

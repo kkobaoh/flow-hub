@@ -600,6 +600,19 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("待ちの輪を解けません", notice.Title);
         Assert.Contains("人の操作", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("予約が取れない", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 上限まで逃がしても解けない待ちの輪はもう逃がさないわけを添えて知らせる()
+    {
+        var (_, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")])
+        {
+            GaveUp = [new AgvSerialNumber("AG0002")],
+        });
+
+        Assert.Contains("AG0002 は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません", notice.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("予約が取れない", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

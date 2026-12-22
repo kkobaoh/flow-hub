@@ -203,7 +203,7 @@ flowchart TD
 1. `None`：輪はありません。後始末のたびに探します。
 2. `Watching`：輪を見つけました。決まった時間続いたら、`WaitCycleDetected` で知らせて、計画を立て直します。
 3. `Replanned`：立て直しました。まだ残っていたら、輪の中の1台を待機パネルへ逃がします（`AgvEscaped`。逃がす先までのパネルを先にすべて予約します）。
-4. `Stuck`：どの AGV も逃がせませんでした（`EscapeImpossible`。知らせるのは最初の1回だけ）。決まった時間ごとに、立て直しと逃がすことを試し直します。
+4. `Stuck`：どの AGV も逃がせませんでした（逃がす先までの予約が取れないか、同じ行き先のあいだに 3回逃がしたため）。`EscapeImpossible` で知らせます（最初の1回だけ。上限は `Escapes.MaxEscapes`）。決まった時間ごとに、立て直しと逃がすことを試し直します。
 
 運転状態が停止（どかす動きを止めている）のあいだは、逃がしません。
 
@@ -551,6 +551,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `SpecialTransferAccessTests`、`SpecialTransferMotionTests` | 特殊消耗品受け渡しパネルの出入りと回転。 |
 | `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
 | `RandomSiteTests` | ランダムなマップの現場（`RandomSite`。現物の AGV の代わりは `FieldAgv`）で、通知の遅れ・重なり・入れ替わり、応答の紛失、緊急停止、エラー、AGV とサーバーの再起動、コントロールステータスの切り替え（切り離しと戻すのも）、マニュアル、キャリアの上げ下げが混ざっても、現物が予約したパネルにだけいて、だまって止まる AGV がいないこと |
+| `EscapeLimitTests` | 待ちの輪から逃がすのを、同じ行き先のあいだに 3回までにすること。 |
 | `LostDestinationTests`、`StopWithPendingCommandTests`、`EscapeWhileMovingTests` | ランダムな現場で見つけた誤りの、固定のテスト（行き先の取り違え、止まったときの取り下げと予約、走っている途中に逃がす） |
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
 | `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |

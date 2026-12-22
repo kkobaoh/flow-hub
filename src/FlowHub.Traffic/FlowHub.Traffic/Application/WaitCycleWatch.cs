@@ -183,7 +183,7 @@ internal sealed class WaitCycleWatch(
                 }
             }
 
-            return new EscapeCandidate(id, entry.NeededBy, escapeOptions);
+            return new EscapeCandidate(id, entry.NeededBy, escapeOptions) { Escapes = entry.Escapes };
         }).ToArray();
 
         switch (Escapes.Choose(candidates))
@@ -196,7 +196,7 @@ internal sealed class WaitCycleWatch(
                     throw new InvalidOperationException($"{escape.Agv} の逃がす先までの予約が、確かめたのに取れませんでした。");
                 }
 
-                entry.EscapingTo = escape.Standby;
+                entry.StartEscape(escape.Standby);
                 entry.Travel.SetRoute(sections);
                 entry.PendingEvents.Add(metadata => new AgvEscaped(metadata, escape.Agv, escape.Standby, escape.Reason));
                 _stage = WaitCycleStage.None;
@@ -205,7 +205,10 @@ internal sealed class WaitCycleWatch(
             case NoEscape:
                 if (_stage != WaitCycleStage.Stuck)
                 {
-                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle));
+                    _pendingEvents.Add(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", timeProvider), cycle)
+                    {
+                        GaveUp = [.. candidates.Where(c => c.Escapes >= Escapes.MaxEscapes).Select(c => c.Agv)],
+                    });
                 }
 
                 _stage = WaitCycleStage.Stuck;

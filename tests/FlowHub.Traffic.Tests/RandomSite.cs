@@ -94,11 +94,7 @@ internal sealed class RandomSite : IDisposable
     public async Task SettleAsync()
     {
         await _traffic.SetEvacuationEnabledAsync(true, None);
-        if (!await RunQuietlyAsync())
-        {
-            return;
-        }
-
+        await RunQuietlyAsync();
         foreach (var agv in _agvs)
         {
             var view = _traffic.GetAgv(agv.Id);
@@ -114,11 +110,7 @@ internal sealed class RandomSite : IDisposable
             await MoveAsync(agv, panel);
         }
 
-        if (!await RunQuietlyAsync())
-        {
-            return;
-        }
-
+        await RunQuietlyAsync();
         foreach (var agv in _agvs)
         {
             var view = _traffic.GetAgv(agv.Id);
@@ -130,7 +122,8 @@ internal sealed class RandomSite : IDisposable
             }
 
             Count("落ち着いてから、塞がれている");
-            Require(view.Waiting is BlockedByOthers, $"{agv.Id} が、{destination} へ着かないまま、だまって止まりました（{view.State}、{view.Waiting}、経路 {string.Join("、", view.RoutePanels)}、マップの上では {_traffic.EstimateMoveCost(agv.Id, destination)}）。");
+            var told = _events.Of<EscapeImpossible>().LastOrDefault()?.Agvs.Contains(agv.Id) ?? false; // 待ちの輪を解けないと、人に知らせた
+            Require(view.Waiting is BlockedByOthers || told, $"{agv.Id} が、{destination} へ着かないまま、だまって止まりました（{view.State}、{view.Waiting}、経路 {string.Join("、", view.RoutePanels)}、マップの上では {_traffic.EstimateMoveCost(agv.Id, destination)}）。");
         }
     }
 
@@ -207,24 +200,14 @@ internal sealed class RandomSite : IDisposable
     }
 
     /// <summary>乱れなしで、動くものがなくなるまで進める。待ちの輪や長い停止のタイマーが働くだけの時間も待つ。</summary>
-    /// <returns>落ち着いたか。待ちの輪から逃がすことを繰り返していて、落ち着かなければ false。</returns>
-    private async Task<bool> RunQuietlyAsync()
+    private async Task RunQuietlyAsync()
     {
         const int EnoughSeconds = 90;
         const int Limit = 3000;
-        const int ManyEscapes = 20;
         var still = 0;
-        var escapesBefore = _events.Of<AgvEscaped>().Count();
         for (var round = 0; still < EnoughSeconds; round++)
         {
-            if (round == Limit)
-            {
-                // 混んだマップで行き先が入り組むと、待ちの輪から逃がすことを、知らせながら繰り返すことがある（docs/open-issues.md）
-                Require(_events.Of<AgvEscaped>().Count() - escapesBefore >= ManyEscapes, "いつまでも落ち着きません。");
-                Count("逃がすことを繰り返した");
-                return false;
-            }
-
+            Require(round < Limit, "いつまでも落ち着きません。");
             var before = string.Join("、", _agvs);
             foreach (var agv in _agvs)
             {
@@ -243,8 +226,6 @@ internal sealed class RandomSite : IDisposable
             await WaitAsync(TimeSpan.FromSeconds(1));
             still = before == string.Join("、", _agvs) ? still + 1 : 0;
         }
-
-        return true;
     }
 
     /// <summary>コマンドを取りに来る。応答が失われたら、AGV は受け取っていないので、同じ番号でまた取りに来る。</summary>
