@@ -1,3 +1,4 @@
+using System.Globalization;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Application;
@@ -13,15 +14,16 @@ namespace FlowHub.Traffic.Tests;
 /// <remarks>
 /// 起きること：AGV が進む、コマンドを取りに来る（応答が失われることもある）、通知が届く（重なる、入れ替わることもある）、行き先を頼む、取りやめる、
 /// 緊急停止、AGV のエラー、AGV の再起動、サーバーの再起動、時間がたつ、人が直す（アラームクリア、位置リセット）、
-/// コントロールステータスの切り替え（切り離して運び出す、戻すのも）、マニュアルで動かす、キャリアの上げ下げ、どかす動きを止める。
+/// AGV が本当の位置を見失う（十字を通り過ぎる、違うパネルに着く）、マップの差し替え、コントロールステータスの切り替え（切り離して運び出す、戻すのも）、マニュアルで動かす、キャリアの上げ下げ、どかす動きを止める。
 /// 1手ごとに、現物の AGV が使っているパネルを、その AGV が予約していることを確かめる（<see cref="Verify"/>）。
+/// 見失った AGV だけは、人が位置リセットするまで予約の外にいる（防ぎようがない）。代わりに、直すまで走り出さないことを確かめる。
 /// </remarks>
 internal sealed class RandomSite : IDisposable
 {
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private readonly RandomMap _map;
-    private readonly MapSnapshot _published;
+    private RandomMap _map;
+    private MapSnapshot _published;
     private readonly IMapEditor _store;
     private readonly Random _random;
     private readonly FakeTimeProvider _clock = TrafficFactory.Clock();
@@ -40,8 +42,7 @@ internal sealed class RandomSite : IDisposable
     {
         _map = RandomMap.Create(seed);
         _random = new Random(seed);
-        HashSet<string> standbys = [.. _map.Panels.Where(_ => _random.Next(2) == 0).Select(p => p.Id)];
-        _published = _map.ToSnapshot(standbys.Contains).Snapshot;
+        _published = SnapshotOf(_map);
         _store = InMemoryMap.Create();
         _store.Publish(_published);
 
@@ -179,8 +180,14 @@ internal sealed class RandomSite : IDisposable
                 Log($"{agv.Id} を再起動");
                 agv.Reboot();
                 break;
-            case >= 922 and < 965:
+            case >= 922 and < 962:
                 await RepairAsync(agv);
+                break;
+            case >= 962 and < 965:
+                await ReplaceMapAsync();
+                break;
+            case >= 965 and < 974 when FindMoving() is { } moving:
+                LosePosition(moving, moving.MovingTo[0]);
                 break;
             case >= 965 and < 990:
                 await WaitAsync(TimeSpan.FromSeconds(_random.Next(1, 21)));
@@ -229,8 +236,17 @@ internal sealed class RandomSite : IDisposable
     }
 
     /// <summary>コマンドを取りに来る。応答が失われたら、AGV は受け取っていないので、同じ番号でまた取りに来る。</summary>
+    /// <remarks>
+    /// 見失った AGV は、そのエラーが届いてから取りに来る。エラーがまだ届いていないと、前の停止へのアラームクリアを渡してしまい、AGV が続きを走り出す
+    /// （サーバーは、まだエラーを知らないので防げない。docs/open-issues.md「見失ったことを知らせる前のアラームクリア」）。
+    /// </remarks>
     private async Task PollAsync(FieldAgv agv, bool lost)
     {
+        while (agv.Lost && agv.Outgoing.Count > 0)
+        {
+            await DeliverAsync(agv, trouble: 99);
+        }
+
         var commands = await _link.TakeCommandsAsync(agv.Id, agv.LastReceived, None);
         if (commands.Count == 0)
         {
@@ -301,7 +317,11 @@ internal sealed class RandomSite : IDisposable
 
         if (state != AgvState.Moving && !(state == AgvState.Idle && view.CarrierMoving) && (agv.Rebooted || (state == AgvState.Error && (agv.Alarm || !agv.HasWork))))
         {
-            var panel = agv.Occupied[_random.Next(agv.Occupied.Count)];
+            if (WhereToReset(agv) is not { } panel)
+            {
+                return; // 置けるパネルが空くまで待つ
+            }
+
             var heading = EntryOr(panel, agv.Heading);
             agv.PushByHand(panel, heading);
             Log($"{agv.Id} を {agv.Panel}（{heading}度）に位置リセット");
@@ -439,6 +459,7 @@ internal sealed class RandomSite : IDisposable
             if (!agv.CarriedAway && agv.Rebooted)
             {
                 // 戻す途中で再起動したので、置いたところをもう一度教える
+                agv.PushByHand(agv.Panel, EntryOr(agv.Panel, agv.Heading)); // マップの差し替えで行き止まりになっていたら、入ってくる向きに直す
                 await SwitchAsync(agv, ControlStatus.Auto, PositionReset.To(new(agv.Panel), new(agv.Heading)));
             }
 
@@ -456,6 +477,119 @@ internal sealed class RandomSite : IDisposable
         {
             await ChangeCarrierAsync(agv);
         }
+    }
+
+    /// <summary>隣のパネルへ動いている途中の AGV。いなければ、走る指示を持っている AGV を、動き出すまで進める。いなければ null。</summary>
+    private FieldAgv? FindMoving()
+    {
+        foreach (var agv in _agvs.Where(a => a is { HasWork: true, Alarm: false, Lost: false, CarriedAway: false, Rebooted: false }))
+        {
+            for (var tries = 0; tries < 3 && agv is { HasWork: true, MovingTo: [] }; tries++)
+            {
+                agv.Progress();
+            }
+
+            if (agv is { HasWork: true, MovingTo: [_] })
+            {
+                return agv;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 動いている途中の AGV が、本当の位置を見失う：十字を見落として1枚先まで行くか、違うパネルに着く。ほかの現物がいるところへは行かない
+    /// （ぶつかったら、ぶつかったところで止まる。見失った AGV とのぶつかりは、システムには防げない）。
+    /// </summary>
+    private void LosePosition(FieldAgv agv, string target)
+    {
+        // 十字を通り過ぎたら、行き先の隣（来たほうを除く）。違うパネルに着くなら、出発したパネルの隣（行き先を除く）
+        var taken = _agvs.SelectMany(a => a.Occupied).ToHashSet();
+        (bool Overrun, string Place)[] places = [.. Neighbors(target).Select(p => (true, p)), .. Neighbors(agv.Panel).Select(p => (false, p))];
+        places = [.. places.Where(p => !taken.Contains(p.Place))];
+        if (places.Length == 0)
+        {
+            return;
+        }
+
+        var (overrun, place) = places[_random.Next(places.Length)];
+        var what = overrun ? "十字を通り過ぎた" : "違うパネルに着いた";
+        Log($"{agv.Id} は、{target} へ向かっていたのに、{place} で止まった（{what}）");
+        Count(what);
+        if (overrun)
+        {
+            agv.Overrun(place);
+        }
+        else
+        {
+            agv.ArriveAtWrongPanel(place);
+        }
+
+        IEnumerable<string> Neighbors(string panel) => _map.Lines.Where(l => l.From == panel || l.To == panel).Select(l => l.From == panel ? l.To : l.From);
+    }
+
+    /// <summary>
+    /// 位置リセットで AGV を置くパネル。見失っていなければ、今いるところ。見失っていて、いるパネルをほかの AGV が予約していたら（断られる）、
+    /// 手で、その AGV が予約しているパネルへ動かす。どこにも置けなければ null。
+    /// </summary>
+    private string? WhereToReset(FieldAgv agv)
+    {
+        if (!agv.Lost)
+        {
+            return agv.Occupied[_random.Next(agv.Occupied.Count)];
+        }
+
+        var others = _agvs.Where(a => a != agv).ToArray();
+        var taken = others.SelectMany(a => a.Occupied).Concat(others.SelectMany(a => _traffic.GetAgv(a.Id).ReservedPanels.Select(p => p.Value))).ToHashSet();
+        string[] own = [agv.Panel, .. _traffic.GetAgv(agv.Id).ReservedPanels.Select(p => p.Value)];
+        return own.FirstOrDefault(p => !taken.Contains(p) && _map.Panels.Any(m => m.Id == p));
+    }
+
+    /// <summary>
+    /// マップを、同じ大きさか少し小さい、別のランダムなマップに差し替える。公開できる条件は、本物の公開（MapPublisher）と同じ：
+    /// 走っている AGV と、途中で止まって指示が残っている AGV がなく、AGV がいるパネルと、これから使うパネル（予約、行き先）が新しい版にもある。
+    /// </summary>
+    private async Task ReplaceMapAsync()
+    {
+        for (var round = 0; round < 40 && _agvs.Any(IsMoving); round++)
+        {
+            foreach (var agv in _agvs)
+            {
+                await PollAsync(agv, lost: false);
+                agv.Progress();
+                Verify();
+                await DeliverAsync(agv, trouble: 99);
+                Verify();
+            }
+        }
+
+        var rows = _map.Panels.Max(p => int.Parse(p.Id[1..3], CultureInfo.InvariantCulture)) + 1;
+        var columns = _map.Panels.Max(p => int.Parse(p.Id[4..6], CultureInfo.InvariantCulture)) + 1;
+        var map = RandomMap.Create(_random.Next(1, 100_000), Math.Max(2, rows - _random.Next(2)), Math.Max(2, columns - _random.Next(2)));
+        var panels = map.Panels.Select(p => p.Id).ToHashSet();
+        if (_agvs.Any(IsMoving) || _agvs.Select(a => _traffic.GetAgv(a.Id)).Any(v => v.Position is KnownAgvPosition { Panel: var at } && v.PanelsInUse.Append(at).Any(p => !panels.Contains(p.Value))))
+        {
+            Count("マップの差し替えが断られた");
+            return;
+        }
+
+        Log($"マップを差し替えた：{map}");
+        Count("マップの差し替え");
+        (_map, _published) = (map, SnapshotOf(map));
+        _store.Publish(_published);
+        var router = new ExhaustiveRouter(map, 500, 250, 90);
+        _agvs.ForEach(a => a.UseMap(router));
+        await _traffic.MapPublishedAsync(None);
+
+        bool IsMoving(FieldAgv agv) => _traffic.GetAgv(agv.Id) is { State: AgvState.Moving } or { HasUnfinishedCommands: true };
+    }
+
+    /// <summary>行き止まりのパネルの半分ほどを待機パネル、残りを受け渡しパネルにした、公開する版。</summary>
+    private MapSnapshot SnapshotOf(RandomMap map)
+    {
+        HashSet<string> standbys = [.. map.Panels.Where(_ => _random.Next(2) == 0).Select(p => p.Id)];
+        return map.ToSnapshot(standbys.Contains).Snapshot;
     }
 
     private async Task WaitAsync(TimeSpan time)
@@ -492,14 +626,14 @@ internal sealed class RandomSite : IDisposable
     /// <summary>安全：現物の AGV が使っているパネル（動いている途中なら両側）は、その AGV が予約している。ぶつからない。</summary>
     private void Verify()
     {
-        foreach (var agv in _agvs)
+        foreach (var agv in _agvs.Where(a => !a.Lost))
         {
             var reserved = _traffic.GetAgv(agv.Id).ReservedPanels.Select(p => p.Value).ToArray();
             Require(agv.Occupied.All(reserved.Contains), $"{agv.Id} が、予約していないパネルにいます（いる：{string.Join("、", agv.Occupied)}、予約：{string.Join("、", reserved)}）。");
             Require(!agv.CarriedAway || reserved.Length == 0, $"切り離して運び出した {agv.Id} が、予約を持ったままです（{string.Join("、", reserved)}）。");
         }
 
-        var shared = _agvs.SelectMany(a => a.Occupied).GroupBy(p => p).FirstOrDefault(g => g.Count() > 1);
+        var shared = _agvs.Where(a => !a.Lost).SelectMany(a => a.Occupied).GroupBy(p => p).FirstOrDefault(g => g.Count() > 1);
         Require(shared is null, $"{shared?.Key} に、2台がいます。");
     }
 

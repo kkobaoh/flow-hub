@@ -391,7 +391,7 @@ classDiagram
 | `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`・`HostLinkSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`：AGV の読めない通知、上位の読めない頼み、上位の窓口のキーが合わない頼み）を、ログと画面で知らせる。キーが合わない頼みは、ログには毎回残し、画面のメッセージは 1分に1回（知らせなかった件数を添える） |
 | `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
-| `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV がなく、装置・ステーション・ローダーの受け渡しパネルと AGV のいるパネルがあるときだけ。受け渡しパネルの確かめは、副作用のない `MapPublishRules`） |
+| `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV も途中で止まって指示が残っている AGV もなく、装置・ステーション・ローダーの受け渡しパネルと、AGV のいるパネル・これから使うパネルがあるときだけ。受け渡しパネルの確かめは、副作用のない `MapPublishRules`） |
 | `Composition/ScreenOperation.cs` | `ScreenOperation` | 画面からの操作の、実行のしかたと答え方（ログに残し、結果を `{ "result": "…" }` で答える。頼みの形の誤りは 400、上位の役割の操作は `hostRole` で断る）。結果を文字にすることは、窓口ごとに行う |
 | `Composition/StartupWarnings.cs` | `StartupWarnings` | 起動は止めないが人に知らせること（設定の誤り、再起動で所在がわからなくなったもの、ワークの搬送のモードが変わったこと、AGV の登録の食い違い）を、ログと画面で知らせる |
 | `Composition/OutdatedMapWarning.cs` | `OutdatedMapWarning` | 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせる |

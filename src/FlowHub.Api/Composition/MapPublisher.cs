@@ -27,7 +27,7 @@ internal enum MapPublishResult
     /// <summary>運転状態がスタート（公開していない）。</summary>
     Running,
 
-    /// <summary>走っている AGV がある（公開していない）。</summary>
+    /// <summary>走っている AGV か、途中で止まって指示が残っている AGV がある（公開していない）。</summary>
     AgvMoving,
 
     /// <summary>検証で問題が見つかった（公開していない）。装置やステーションの受け渡しパネルがない版も、ここに入る。</summary>
@@ -41,6 +41,43 @@ internal sealed record TransferPartnerPlace(string Kind, string SerialNumber, Pa
 /// <summary>マップを公開するときの確かめ（副作用のない計算）。</summary>
 internal static class MapPublishRules
 {
+    /// <summary>走っているか、途中で止まって指示が残っている AGV（ID の順）。いるあいだは、公開しない。</summary>
+    public static string[] AgvsOnTheWay(IReadOnlyList<AgvView> agvs)
+    {
+        ArgumentNullException.ThrowIfNull(agvs);
+        return [.. agvs.Where(a => a.State == AgvState.Moving || a.HasUnfinishedCommands).Select(a => a.Id.Value).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// AGV がいまいるパネルと、これから使うパネル（予約、行き先）が、新しい版にあるか。ないパネルごとに、問題の文を返す
+    /// （位置がわからない AGV は、確かめない）。
+    /// </summary>
+    public static string[] AgvProblems(MapSnapshot snapshot, IReadOnlyList<AgvView> agvs)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(agvs);
+        var panels = snapshot.Panels.Select(p => p.Id).ToHashSet();
+        return [.. agvs.OrderBy(a => a.Id.Value, StringComparer.Ordinal).SelectMany(ProblemsOf)];
+
+        IEnumerable<string> ProblemsOf(AgvView agv)
+        {
+            if (agv.Position is not KnownAgvPosition { Panel: var at })
+            {
+                yield break;
+            }
+
+            if (!panels.Contains(at))
+            {
+                yield return $"AGV {agv.Id} がいるパネル {at} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。";
+            }
+
+            foreach (var panel in agv.PanelsInUse.Where(p => p != at && !panels.Contains(p)))
+            {
+                yield return $"AGV {agv.Id} が使うことになっているパネル {panel}（行き先か、予約しているパネル）が、この版にありません。先に AGV を着かせるか、位置リセットするか、ロックして行き先をなくしてください。";
+            }
+        }
+    }
+
     /// <summary>
     /// 受け渡す相手の受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。そうでない相手ごとに、問題の文を返す。
     /// </summary>
@@ -65,7 +102,8 @@ internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, I
 /// マップの下書きを検証し、公開する（組み立て）。マップ、交通整理、配車、消耗品の管理にまたがるので、組み立てで行う。
 /// </summary>
 /// <remarks>
-/// 公開できるのは、運転状態が停止で、走っている AGV がないときだけ。公開したら、すぐにその版に切り替え、下書きを消す。
+/// 公開できるのは、運転状態が停止で、走っている AGV がないときだけ（途中で止まって、指示が残っている AGV も、走っているとみなす。残りの指示は、前の版のパネルとつながりのとおりに走るため）。
+/// 公開したら、すぐにその版に切り替え、下書きを消す。
 /// 装置・ステーション・ローダーの受け渡しパネルがない版と、AGV がいまいるパネルがない版は、検証の問題として断る
 /// （AGV の現物はそこにいるので、予約を外すと、ほかの AGV が入ってくるおそれがあるため。基本の原則1・2。2026-12-05 に決定）。
 /// 公開は1つずつ行い、配車は公開が終わるまで運転開始要求を断る。
@@ -131,7 +169,7 @@ internal sealed partial class MapPublisher(
 
     private async Task<MapPublishOutcome> PublishWhileStoppedAsync(MapDraft draft, CancellationToken cancellationToken)
     {
-        var moving = traffic.ListAgvs().Where(a => a.State == AgvState.Moving || a.CarrierMoving).Select(a => a.Id.Value).Order(StringComparer.Ordinal).ToArray();
+        var moving = MapPublishRules.AgvsOnTheWay(traffic.ListAgvs());
         if (moving.Length > 0)
         {
             return new MapPublishOutcome(MapPublishResult.AgvMoving, 0, [], moving);
@@ -159,15 +197,8 @@ internal sealed partial class MapPublisher(
         return new MapPublishOutcome(MapPublishResult.Published, version, [], []);
     }
 
-    /// <summary>AGV がいまいるパネルが、新しい版にあるか（位置がわからない AGV は、確かめない）。</summary>
-    private string[] AgvProblems(MapSnapshot snapshot)
-    {
-        var panels = snapshot.Panels.Select(p => p.Id).ToHashSet();
-        return [.. traffic.ListAgvs()
-            .Where(a => a.Position is KnownAgvPosition known && !panels.Contains(known.Panel))
-            .OrderBy(a => a.Id.Value, StringComparer.Ordinal)
-            .Select(a => $"AGV {a.Id} がいるパネル {((KnownAgvPosition)a.Position).Panel} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。")];
-    }
+    /// <summary>AGV がいまいるパネルと、これから使うパネル（予約、行き先）が、新しい版にあるか（位置がわからない AGV は、確かめない）。</summary>
+    private string[] AgvProblems(MapSnapshot snapshot) => MapPublishRules.AgvProblems(snapshot, traffic.ListAgvs());
 
     /// <summary>登録してある装置・ステーション・ローダーの受け渡しパネルが、新しい版の受け渡しパネルか（ローダーは 2026-12-09 に足した）。</summary>
     private string[] EquipmentProblems(MapSnapshot snapshot)

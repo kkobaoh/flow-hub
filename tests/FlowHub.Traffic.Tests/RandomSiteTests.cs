@@ -23,7 +23,7 @@ public class RandomSiteTests
     public async Task ふだん試す現場の中に確かめたいことがそれぞれいくつも起きる()
     {
         var counts = new Dictionary<string, int>();
-        foreach (var seed in Enumerable.Range(1, 30))
+        foreach (var seed in Enumerable.Range(1, 60))
         {
             using var site = await RandomSite.CreateAsync(seed);
             await site.RunAsync(MovesPerSite);
@@ -49,6 +49,9 @@ public class RandomSiteTests
                 ["切り替え：Manual"] = 20,
                 ["切り替え：Detached"] = 5,
                 ["マップへ戻した"] = 5,
+                ["十字を通り過ぎた"] = 5,
+                ["違うパネルに着いた"] = 5,
+                ["マップの差し替え"] = 10,
                 ["マニュアルの行き先：Started"] = 3,
                 ["マニュアルの動作：Accepted"] = 3,
                 ["キャリアを下げる"] = 3,

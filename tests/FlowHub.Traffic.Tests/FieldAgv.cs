@@ -12,6 +12,9 @@ namespace FlowHub.Traffic.Tests;
 internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, ExhaustiveRouter router, Action<bool, string> require)
 {
     private readonly Queue<FieldWork> _steps = [];
+
+    /// <summary>今のマップでできる動き（マップを差し替えたら替える。受け取り済みの指示は、受け取ったときのマップのまま走る）。</summary>
+    private ExhaustiveRouter _router = router;
     private long _sequence;
 
     /// <summary>AGV が覚えている位置（位置リセットで教わり、動いた分だけ変える）。本当の位置とずれたまま走ると、違うところへ行く。</summary>
@@ -19,6 +22,9 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
 
     /// <summary>先頭のキャリアの上げ下げを、もう始めたか。</summary>
     private bool _carrierStarted;
+
+    /// <summary>違うパネルに着いたと知らせて、緊急停止が来るのを待っているか。</summary>
+    private bool _awaitingStop;
 
     /// <summary>前回までに受け取ったコマンドの、一番大きい番号（再起動しても残す。同じ指示を2回受け取っていないかを確かめるため）。</summary>
     private long _largestReceived = -1;
@@ -50,6 +56,11 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
     /// <summary>まだ届いていない通知（送った順）。</summary>
     public List<AgvReport> Outgoing { get; } = [];
 
+    /// <summary>
+    /// システムの覚えと違うところにいるか（十字を見落として通り過ぎた、違うパネルに着いた）。人が見つけて位置リセットするまで、走ってはいけない。
+    /// </summary>
+    public bool Lost { get; private set; }
+
     /// <summary>まだ終えていない動作があるか。</summary>
     public bool HasWork => _steps.Count > 0;
 
@@ -74,7 +85,7 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
                     Report(new AgvMotionReceivedReport(motion.Number));
                     foreach (var step in motion.Steps)
                     {
-                        _steps.Enqueue(new FieldMove(motion.Number, step));
+                        _steps.Enqueue(new FieldMove(motion.Number, step, _router));
                     }
 
                     break;
@@ -107,7 +118,7 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
     /// <summary>現物を1つ進める：動き始めるか、動いていた動作を終えて知らせる。止まっていれば、何もしない。</summary>
     public void Progress()
     {
-        if (Alarm || CarriedAway || !_steps.TryPeek(out var work))
+        if (Alarm || CarriedAway || !_steps.TryPeek(out var work) || _awaitingStop)
         {
             return;
         }
@@ -118,6 +129,7 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
             return;
         }
 
+        require(!Lost, $"{Id} は、見失ったまま、{next} を走り出しました。");
         require(_believed == (Panel, Heading), $"{Id} は {Panel}（{Heading}度）にいるのに、{_believed} にいると思ったまま、{next} を渡されました。");
         require(Carrier == FieldCarrier.Up, $"{Id} は、キャリアが上がっていない（{Carrier}）のに、{next} を渡されました。");
         var (to, heading, direction) = next.Step switch
@@ -133,7 +145,7 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
         {
             // 特殊消耗品受け渡しパネルでは、着いたら決まった角度へ回る。マニュアルでは、どの角度へも回れる。ラインに沿わない向きもゴールの向きとして許す
             // （今の向きと同じ角度へ回る指示は、マニュアルでだけ来る）
-            var allowed = router.MovesFrom(Panel, Heading, new Trip(Panel, Heading, Panel, [heading], new HashSet<string>()))
+            var allowed = next.Router.MovesFrom(Panel, Heading, new Trip(Panel, Heading, Panel, [heading], new HashSet<string>()))
                 .Any(m => m.To == to && m.Heading == heading && (m.Score.Backwards == 1) == (direction == AgvMoveDirection.Backward));
             allowed |= next.Step is AgvRotateStep or AgvFreeRotateStep or AgvRotateSpecialStep && heading == Heading && ManualAllowed;
             require(allowed, $"{Id} は、{Panel}（{Heading}度）から {next} ができません。");
@@ -157,6 +169,24 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
         Report(new AgvErrorReport(kind));
     }
 
+    /// <summary>マップを差し替えた。</summary>
+    public void UseMap(ExhaustiveRouter changed) => _router = changed;
+
+    /// <summary>着くはずの十字を見落として通り過ぎ、その先のパネルで止まって、エラーを知らせる（動いている途中のときだけ）。</summary>
+    public void Overrun(string beyond)
+    {
+        (Panel, MovingTo, Lost) = (beyond, [], true);
+        Fail(AgvReportedError.CrossMissed);
+    }
+
+    /// <summary>指示と違うパネルに着いて、着いたところをそのまま知らせる。システムが緊急停止を送ってくるまで待つ（動いている途中のときだけ）。</summary>
+    public void ArriveAtWrongPanel(string wrong)
+    {
+        var move = (FieldMove)_steps.Peek();
+        (Panel, MovingTo, Lost, _awaitingStop) = (wrong, [], true, true);
+        Report(new AgvMovedReport(move.Number, move.Step is AgvBackwardStep ? AgvMoveDirection.Backward : AgvMoveDirection.Forward, new(wrong)));
+    }
+
     /// <summary>再起動する：指示、番号、まだ届いていない通知を忘れ、通知の連番を 1 から数え直す。</summary>
     public void Reboot()
     {
@@ -169,21 +199,21 @@ internal sealed class FieldAgv(AgvSerialNumber id, string panel, int heading, Ex
     public bool ManualAllowed { get; set; }
 
     /// <summary>人が、マップの外へ運び出す。</summary>
-    public void CarryAway() => (CarriedAway, MovingTo) = (true, []);
+    public void CarryAway() => (CarriedAway, MovingTo, Lost) = (true, [], false);
 
     /// <summary>人が、マップの上のパネルへ戻す。</summary>
     public void PutBack(string panel, int heading) => (CarriedAway, Panel, Heading) = (false, panel, heading);
 
     /// <summary>人が、AGV を手で十字の上へ動かし、向きをそろえる（間で止まっていれば、両側のどちらかへ）。</summary>
-    public void PushByHand(string to, int heading) => (Panel, Heading, MovingTo) = (to, heading, []);
+    public void PushByHand(string to, int heading) => (Panel, Heading, MovingTo, Lost) = (to, heading, [], false);
 
     public override string ToString() =>
-        $"{Id}：{(CarriedAway ? "マップの外" : Panel)}{string.Concat(MovingTo.Select(p => $"→{p}"))}（{Heading}度）、キャリア {Carrier}、残り {_steps.Count}、受信 {LastReceived}{(Alarm ? "、アラーム" : "")}{(Rebooted ? "、再起動" : "")}、届いていない通知 {Outgoing.Count}";
+        $"{Id}：{(CarriedAway ? "マップの外" : Panel)}{string.Concat(MovingTo.Select(p => $"→{p}"))}（{Heading}度）、キャリア {Carrier}、残り {_steps.Count}、受信 {LastReceived}{(Alarm ? "、アラーム" : "")}{(Rebooted ? "、再起動" : "")}{(Lost ? "、見失っている" : "")}、届いていない通知 {Outgoing.Count}";
 
     private void ForgetSteps()
     {
         _steps.Clear();
-        _carrierStarted = false;
+        (_carrierStarted, _awaitingStop) = (false, false);
     }
 
     /// <summary>キャリアの上げ下げを進める：動かし始めるか、終えて知らせる。</summary>
@@ -235,7 +265,8 @@ internal enum FieldCarrier
 internal abstract record FieldWork(long Number);
 
 /// <summary>動作コマンドの中の、1つの動作。</summary>
-internal sealed record FieldMove(long Number, AgvStep Step) : FieldWork(Number);
+/// <param name="Router">受け取ったときのマップでできる動き。</param>
+internal sealed record FieldMove(long Number, AgvStep Step, ExhaustiveRouter Router) : FieldWork(Number);
 
 /// <summary>キャリアを下げる。</summary>
 internal sealed record FieldLower(long Number, bool Measures) : FieldWork(Number);

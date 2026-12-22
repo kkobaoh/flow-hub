@@ -296,6 +296,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             StopsAt = travel.Position is null ? AgvPosition.Unknown : PositionOf(travel.PlanningStart),
             CanTravelSpecialTransfer = entry.CanTravelSpecialTransfer,
             CarrierMoving = travel.Carrier is CarrierState.Lowering or CarrierState.Raising,
+            HasUnfinishedCommands = travel.HasUnfinishedCommands,
+            PanelsInUse = PanelsInUseOf(id, entry),
             Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
             ChargingReport = entry.ChargingReport,
             Charging = _charging.ChargingOf(entry),
@@ -305,6 +307,13 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             Manual = entry.ManualActivity,
             Waiting = WaitGraphs.WaitOf(entry, _reservations, _fleet.PassingGate),
         };
+    }
+
+    /// <summary>予約しているパネルと、行き先（あれば）。</summary>
+    private PanelId[] PanelsInUseOf(AgvSerialNumber id, AgvEntry entry)
+    {
+        var reserved = _reservations.ReservedBy(id);
+        return entry.Destination is { } destination && !reserved.Contains(destination) ? [.. reserved, destination] : reserved.ToArray();
     }
 
     /// <summary>走る予定の経路（今のパネルから、渡した区間と、まだ渡していない区間をつないで行き先まで）。走る予定がなければ空。</summary>
@@ -583,6 +592,12 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         try
         {
             var start = BeginChange();
+            // まだ渡していない経路は、前の版のものなので捨てる（止まっている AGV は計画し直さないので、残すと、アラームクリアのあとに前の版の経路を渡してしまう）
+            foreach (var entry in _agvs.Values)
+            {
+                entry.Travel.DropRemainingRoute();
+            }
+
             _fleet.ReplanAll();
             await CompleteChangeAsync(start, null, dispatches: true, cancellationToken).ConfigureAwait(false);
         }
@@ -968,7 +983,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken, fromAgv: true);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, RequestReplan(Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id)))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvSerialNumber id, long number, int heightMm, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
