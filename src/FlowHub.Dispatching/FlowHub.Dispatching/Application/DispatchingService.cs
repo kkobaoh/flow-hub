@@ -1137,12 +1137,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
                 return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(_ => TravelDistance.Unreachable)]);
             }
 
-            // 始まりごとに1回だけ経路を調べる
+            // 始まりごとに1回だけ経路を調べる。キャリアを付けた AGV が特殊消耗品受け渡しパネルを走れるかも、キャリアごとに1回だけ交通整理に聞く
+            var specialTravel = new Dictionary<CarrierTypeId, bool>();
             var byStart = queries
                 .GroupBy(q => q.From)
                 .ToDictionary(
                     group => group.Key,
-                    group => StartOf(group.Key) is ({ } start, var canTravelSpecialTransfer)
+                    group => StartOf(group.Key, specialTravel) is ({ } start, var canTravelSpecialTransfer)
                         ? PathDistance.ShortestTo(map, start, [.. group.Select(q => q.To)], canTravelSpecialTransfer)
                         : null);
             return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(q =>
@@ -1151,14 +1152,26 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <summary>距離を測り始めるパネルと、特殊消耗品受け渡しパネルを走れるか（ロックの中で呼ぶ）。始まりがわからなければ、パネルは null。</summary>
-    private (PanelId? Start, bool CanTravelSpecialTransfer) StartOf(DistanceStart from) => from switch
+    /// <param name="specialTravel">キャリアごとの、付けている AGV の中に特殊消耗品受け渡しパネルを走れるものがあるか（聞いたものを覚える）。</param>
+    private (PanelId? Start, bool CanTravelSpecialTransfer) StartOf(DistanceStart from, Dictionary<CarrierTypeId, bool> specialTravel) => from switch
     {
-        DistanceFromPanel panel => (panel.Panel, _agvs.All.Where(agv => agv.Carrier == panel.Carrier).Any(agv => _traffic.GetAgv(agv.Id).CanTravelSpecialTransfer)),
+        DistanceFromPanel panel => (panel.Panel, CanTravelSpecialTransfer(panel.Carrier, specialTravel)),
         DistanceFromAgvHolding holding when _agvs.TryGetCargoHolder(holding.LoadedBy, out var holder)
             && _traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
         DistanceFromAgvHolding => (null, false),
         _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
     };
+
+    private bool CanTravelSpecialTransfer(CarrierTypeId carrier, Dictionary<CarrierTypeId, bool> known)
+    {
+        if (!known.TryGetValue(carrier, out var can))
+        {
+            can = _agvs.All.Where(agv => agv.Carrier == carrier).Any(agv => _traffic.GetAgv(agv.Id).CanTravelSpecialTransfer);
+            known[carrier] = can;
+        }
+
+        return can;
+    }
 
     // ---- 寄せておく頼み（先回り） ----
 

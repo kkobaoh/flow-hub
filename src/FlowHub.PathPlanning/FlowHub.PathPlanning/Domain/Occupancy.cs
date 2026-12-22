@@ -22,7 +22,7 @@ internal sealed class Occupancy
 
     /// <summary>
     /// 求めた、空いている時間帯。経路の探索が、AGV ごとに同じノードを何度も見るので、そのノードの予約が変わるまで覚えておく
-    /// （AGV が多いと、求め直しが計画の時間の半分を超えていた。2026-12-22 に測った）。
+    /// （AGV が多いと、求め直しが探索の手間の多くを占める。2026-12-22 に測った）。
     /// </summary>
     private readonly Dictionary<(string Node, bool IgnoreProvisional), IReadOnlyList<(long Start, long End)>> _free = [];
 
@@ -90,26 +90,37 @@ internal sealed class Occupancy
 
         if (!_free.TryGetValue((node, ignoreProvisional), out var free))
         {
-            free = FreeBetween(list.Where(r => !(ignoreProvisional && r.Provisional)).OrderBy(r => r.Start));
+            free = FreeBetween(list, ignoreProvisional);
             _free[(node, ignoreProvisional)] = free;
         }
 
         return free;
     }
 
-    /// <summary>使われている時間帯（開始の順）の間の、空いている時間帯。</summary>
-    private static List<(long Start, long End)> FreeBetween(IEnumerable<Reservation> busy)
+    /// <summary>使われている時間帯の間の、空いている時間帯。</summary>
+    private static List<(long Start, long End)> FreeBetween(List<Reservation> reservations, bool ignoreProvisional)
     {
+        // 経路の探索の中で一番多く呼ばれるので、予約そのものではなく、時刻だけを並べる
+        var busy = new List<(long Start, long End)>(reservations.Count);
+        foreach (var reservation in reservations)
+        {
+            if (!(ignoreProvisional && reservation.Provisional))
+            {
+                busy.Add((reservation.Start, reservation.End));
+            }
+        }
+
+        busy.Sort();
         var free = new List<(long, long)>();
         var cursor = 0L;
-        foreach (var reservation in busy)
+        foreach (var (start, end) in busy)
         {
-            if (reservation.Start > cursor)
+            if (start > cursor)
             {
-                free.Add((cursor, reservation.Start));
+                free.Add((cursor, start));
             }
 
-            cursor = Math.Max(cursor, reservation.End);
+            cursor = Math.Max(cursor, end);
             if (cursor == Forever)
             {
                 return free;
