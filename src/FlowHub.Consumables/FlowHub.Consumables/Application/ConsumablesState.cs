@@ -415,8 +415,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     /// <summary>置き場所の設定の品種の、消耗品の種類のプレートの種類。設定がないか空なら、わからない（null）。</summary>
     public PlateTypeId? PlateTypeOfSetting(DeviceSerialNumber device, int place) =>
-        Catalog.Settings.TryGetValue(device, out var setting)
-        && setting.Places.TryGetValue(place, out var placeSetting)
+        Catalog.TryGetPlaceSetting(device, place, out var placeSetting)
         && placeSetting.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
         && KindSettings(kind).Carriage is PlateCarriage carriage
             ? carriage.Plate
@@ -440,6 +439,21 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         {
             throw new ArgumentOutOfRangeException(nameof(slot), slot, $"装置 {device} に、そのスロットはありません。");
         }
+    }
+
+    public void EnsurePlace(DeviceSerialNumber device, int place)
+    {
+        if (!Layout(device).HasPlace(place))
+        {
+            throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+        }
+    }
+
+    /// <summary>置き場所にプレートがある記録にする（残してから、メモリーを変える）。</summary>
+    public void PutPlate(DeviceSerialNumber device, int place, PlateTypeId plateType)
+    {
+        Save(p => p.SavePlacedPlate(device, place, plateType));
+        PlatePlaces.Place(device, place, plateType);
     }
 
     /// <summary>その消耗品の種類の品種があるか。</summary>
@@ -468,15 +482,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public bool IsDeviceInUse(DeviceSerialNumber device)
     {
         ForgetInvalidDesignations();
-        return Ledger.Items.Any(c => c.Location switch
-            {
-                InStocker s => s.Device == device,
-                InProcessing p => p.Device == device,
-                AtTransferUnit u => u.Device == device,
-                LostInSlot u => u.Device == device,
-                OnPlate p => p.Device == device,
-                _ => false,
-            })
+        return Ledger.InDevice(device).Count > 0
             || PlatePlaces.HasPlacedAt(device)
             || PlatePlaces.HasNeedsCheckAt(device)
             || PlateRequests.All.Any(r => r.Device == device)
@@ -589,5 +595,5 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         _pendingHistory.AddRange(entries); // ロックの中で変えたものと同じ束で残す
     }
 
-    private static ConsumableState StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);
+    private static HistorySnapshot StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);
 }

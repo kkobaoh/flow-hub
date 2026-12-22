@@ -470,8 +470,7 @@ internal static class PlateNeedFinder
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(request);
-        return catalog.Settings.TryGetValue(request.Device, out var setting)
-            && setting.Places.TryGetValue(request.Place, out var place)
+        return catalog.TryGetPlaceSetting(request.Device, request.Place, out var place)
             && ContentsOf(place).SequenceEqual(request.Contents);
     }
 

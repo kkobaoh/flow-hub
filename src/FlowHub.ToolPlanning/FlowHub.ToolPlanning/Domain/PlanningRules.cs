@@ -135,28 +135,26 @@ internal static class CargoCounts
     }
 }
 
-/// <summary>プレートを頼む順（docs/domain/dispatching.md「搬送の優先度」）。</summary>
-internal static class PlateRequestOrder
+/// <summary>
+/// プレートの順：優先度、同じなら必要時刻（要るようになった時刻）、装置の ID、置き場所の番号。プレートを頼む順（docs/domain/dispatching.md「搬送の優先度」）と、
+/// 積んだまま止まったプレートの届け先を選ぶ順（docs/domain/dispatching.md「搬送の流れ」）で同じ。
+/// </summary>
+internal static class PlateSequence
 {
-    /// <summary>プレートの要る置き場所を、優先度の順（同じなら必要時刻、装置の ID、置き場所の番号の順）に並べる。</summary>
-    public static IReadOnlyList<PlateNeed> Sort(IEnumerable<PlateNeed> needs) =>
-        [.. needs
-            .OrderBy(n => TransportPriorities.Of(n.Priority), TransportPriorityOrder.Comparer)
-            .ThenBy(n => n.NeededBy)
-            .ThenBy(n => n.Device.Value, StringComparer.Ordinal)
-            .ThenBy(n => n.Place)];
-}
+    /// <summary>プレートの要る置き場所を、頼む順に並べる。</summary>
+    public static IReadOnlyList<PlateNeed> Sort(IEnumerable<PlateNeed> needs) => Sort(needs, n => (n.Priority, n.NeededBy, n.Device, n.Place));
 
-/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain/dispatching.md「搬送の流れ」）。</summary>
-internal static class PlateDestinationOrder
-{
-    /// <summary>届け先にできる置き場所を、プレートを頼む順と同じ順（優先度、要るようになった時刻、装置の ID、置き場所の番号）に並べる。</summary>
-    public static IReadOnlyList<PlateDestination> Sort(IEnumerable<PlateDestination> destinations) =>
-        [.. destinations
-            .OrderBy(d => TransportPriorities.Of(d.Priority), TransportPriorityOrder.Comparer)
-            .ThenBy(d => d.NeededBy)
-            .ThenBy(d => d.Device.Value, StringComparer.Ordinal)
-            .ThenBy(d => d.Place)];
+    /// <summary>届け先にできる置き場所を、選ぶ順に並べる。</summary>
+    public static IReadOnlyList<PlateDestination> Sort(IEnumerable<PlateDestination> destinations) => Sort(destinations, d => (d.Priority, d.NeededBy, d.Device, d.Place));
+
+    private static IReadOnlyList<T> Sort<T>(IEnumerable<T> places, Func<T, (DevicePriority Priority, DateTimeOffset NeededBy, DeviceSerialNumber Device, int Place)> keyOf) =>
+        [.. places
+            .Select(place => (Place: place, Key: keyOf(place)))
+            .OrderBy(p => TransportPriorities.Of(p.Key.Priority), TransportPriorityOrder.Comparer)
+            .ThenBy(p => p.Key.NeededBy)
+            .ThenBy(p => p.Key.Device.Value, StringComparer.Ordinal)
+            .ThenBy(p => p.Key.Place)
+            .Select(p => p.Place)];
 }
 
 /// <summary>積んだまま止まっている AGV のものの行き先。</summary>

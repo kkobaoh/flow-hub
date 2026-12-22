@@ -22,25 +22,7 @@ public static class InMemoryContainers
         TimeProvider timeProvider,
         string requester,
         CancellationToken cancellationToken) =>
-        OpenAsync(new MemoryStore(), consumables, dispatching, desk, publisher, timeProvider, requester, TimeSpan.FromSeconds(10), cancellationToken);
-
-    /// <summary>保存先を渡して、入れ物の記録の窓口を開く（残してある記録を読む。AGV の中だった入れ物は、所在不明にする）。</summary>
-    internal static async Task<ContainerLedger> OpenAsync(
-        IContainerStore store,
-        ConsumablesService consumables,
-        IDispatchingService dispatching,
-        ITransferDesk desk,
-        IEventPublisher publisher,
-        TimeProvider timeProvider,
-        string requester,
-        TimeSpan externalCallTimeout,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(consumables);
-        var ledger = new ContainerLedger(store, consumables.ContainerSetup, dispatching, desk, publisher, timeProvider, requester) { ExternalCallTimeout = externalCallTimeout };
-        ledger.LostOnRestart = await ledger.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return ledger;
-    }
+        ContainerLedger.OpenAsync(new MemoryStore(), consumables, dispatching, desk, publisher, timeProvider, requester, TimeSpan.FromSeconds(10), cancellationToken);
 
     /// <summary>メモリーにだけ持つ保存先（再起動すると消える）。</summary>
     private sealed class MemoryStore : IContainerStore

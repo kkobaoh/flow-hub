@@ -486,7 +486,7 @@ internal sealed class ConsumableLedger
     public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceSerialNumber device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
 
     /// <summary>その装置へ届けるように指名した、その品種の消耗品のうち、届ける予約をしていないもの（入庫した順）。</summary>
-    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceSerialNumber device, VarietyId variety) =>
+    public IReadOnlyList<ConsumableId> UnreservedDesignated(DeviceSerialNumber device, VarietyId variety) =>
         [.. _designations
             .Where(pair => pair.Value == device && _items[pair.Key].Variety == variety && !_deliveries.ContainsKey(pair.Key))
             .Select(pair => pair.Key)

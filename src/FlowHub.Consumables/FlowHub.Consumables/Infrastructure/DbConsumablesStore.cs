@@ -90,7 +90,7 @@ public static class ConsumablesDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return await InMemoryContainers.OpenAsync(
+        return await ContainerLedger.OpenAsync(
             new DbContainerStore(() => new ConsumablesDbContext(options)), consumables, dispatching, desk, publisher, timeProvider, requester, externalCallTimeout, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -548,8 +548,8 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     /// <inheritdoc cref="PlateLogistics.NotePlateDeliveryCanceled"/>
     public void NotePlateDeliveryCanceled(PlateRequestId request) => _plates.NotePlateDeliveryCanceled(request);
 
-    /// <inheritdoc cref="PlateLogistics.PlateMatchesSetting"/>
-    public bool PlateMatchesSetting(PlateRequestId request) => _plates.PlateMatchesSetting(request);
+    /// <inheritdoc cref="PlateLogistics.CanDeliverToRequestedPlace"/>
+    public bool CanDeliverToRequestedPlace(PlateRequestId request) => _plates.CanDeliverToRequestedPlace(request);
 
     /// <inheritdoc cref="PlateLogistics.BlockedPlateDeliveries"/>
     public IReadOnlyList<PlateRequestRecord> BlockedPlateDeliveries() => _plates.BlockedPlateDeliveries();

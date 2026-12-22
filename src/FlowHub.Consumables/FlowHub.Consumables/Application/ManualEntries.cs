@@ -211,6 +211,6 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
         state.Locked(() =>
         {
             state.ForgetInvalidDesignations();
-            return state.Ledger.DesignatedFor(device, variety);
+            return state.Ledger.UnreservedDesignated(device, variety);
         });
 }

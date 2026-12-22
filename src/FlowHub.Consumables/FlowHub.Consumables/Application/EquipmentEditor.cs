@@ -62,7 +62,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
                 }
 
                 var registered = await deviceRegistry.AddAsync(new DeviceRegistration(layout.Id, layout.TransferPanel, resolved), transferPanels, cancellationToken).ConfigureAwait(false);
-                if (DeviceRegistrations.Refusal(registered) is { } refusal)
+                if (RegistrationResults.Refusal(registered) is { } refusal)
                 {
                     return refusal;
                 }
@@ -76,7 +76,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             catch (Exception saveFailure) when (deviceRegistry is not null)
             {
                 // 消耗品の設定が書けなかった：登録を取り消す。取り消せなければ、登録だけが残る（戻さない。知らせて、人が設定し直すか消す）
-                var undoFailure = await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
+                var undoFailure = await TryWriteRegistrationAsync(() => deviceRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
                 if (undoFailure is null)
                 {
                     throw;
@@ -156,7 +156,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
                 var next = new DeviceRegistration(layout.Id, layout.TransferPanel, kind is KindGiven { Kind: var given } ? given : current.Kind);
                 var registered = await deviceRegistry.UpdateAsync(next, transferPanels, cancellationToken).ConfigureAwait(false);
-                if (DeviceRegistrations.Refusal(registered) is { } refusal)
+                if (RegistrationResults.Refusal(registered) is { } refusal)
                 {
                     return refusal;
                 }
@@ -172,7 +172,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             catch (Exception saveFailure) when (deviceRegistry is not null && registeredBefore is not null)
             {
                 // 登録をもとに戻す。戻せなければ、登録だけが変わったまま残る（知らせて、人が設定し直す）
-                var undoFailure = await UndoRegistrationAsync(
+                var undoFailure = await TryWriteRegistrationAsync(
                     () => deviceRegistry.UpdateAsync(registeredBefore, new HashSet<PanelId> { registeredBefore.TransferPanel }, CancellationToken.None)).ConfigureAwait(false);
                 if (undoFailure is null)
                 {
@@ -224,7 +224,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             state.Catalog.RemoveDevice(device);
             state.Catalog.RemoveSetting(device);
             if (deviceRegistry is not null
-                && await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
+                && await TryWriteRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
                 // 消耗品の設定は消えたが、登録から消せなかった（消耗品の設定のない装置として登録に残る。知らせて、人が消し直す）
                 return new DeviceRegistrationLeft(device, RegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
@@ -237,7 +237,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
     /// 装置の登録へ書く（取り消し、消すなど、消耗品の設定と揃えるための書き込み）。失敗したら、その例外を返す（成功なら null）。
     /// 書けたかどうかは、ずれとして呼んだ側が知らせる。
     /// </summary>
-    private static async Task<Exception?> UndoRegistrationAsync(Func<Task<RegistrationResult>> write)
+    private static async Task<Exception?> TryWriteRegistrationAsync(Func<Task<RegistrationResult>> write)
     {
         try
         {
@@ -271,7 +271,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             }
 
             if (stationRegistry is not null
-                && DeviceRegistrations.Refusal(await stationRegistry.AddAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
+                && RegistrationResults.Refusal(await stationRegistry.AddAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
             {
                 return refusal;
             }
@@ -283,7 +283,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             }
             catch (Exception saveFailure) when (stationRegistry is not null)
             {
-                var undoFailure = await UndoRegistrationAsync(() => stationRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
+                var undoFailure = await TryWriteRegistrationAsync(() => stationRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
                 if (undoFailure is null)
                 {
                     throw;
@@ -337,7 +337,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
 
             var registry = before.TransferPanel != layout.TransferPanel ? stationRegistry : null;
             if (registry is not null
-                && DeviceRegistrations.Refusal(await registry.UpdateAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
+                && RegistrationResults.Refusal(await registry.UpdateAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
             {
                 return refusal;
             }
@@ -349,7 +349,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             }
             catch (Exception saveFailure) when (registry is not null)
             {
-                var undoFailure = await UndoRegistrationAsync(
+                var undoFailure = await TryWriteRegistrationAsync(
                     () => registry.UpdateAsync(new StationRegistration(before.Id, before.TransferPanel), new HashSet<PanelId> { before.TransferPanel }, CancellationToken.None)).ConfigureAwait(false);
                 if (undoFailure is null)
                 {
@@ -386,7 +386,7 @@ internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEdito
             state.StationPlates.ForgetStation(station);
             state.Catalog.RemoveStation(station);
             if (stationRegistry is not null
-                && await UndoRegistrationAsync(() => stationRegistry.RemoveAsync(station, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
+                && await TryWriteRegistrationAsync(() => stationRegistry.RemoveAsync(station, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
                 return new StationRegistrationLeft(station, RegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
             }

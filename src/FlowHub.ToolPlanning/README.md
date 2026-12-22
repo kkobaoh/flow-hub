@@ -16,7 +16,7 @@ flowchart LR
     subgraph planning["FlowHub.ToolPlanning"]
         Contracts["FlowHub.ToolPlanning.Contracts<br/>TransportDescription、TransportPurpose、<br/>TransportMethod、TransportPlate、PlanningDecided"]
         Service["Application<br/>ToolPlanningService、ToolPlanningSubscriptions、<br/>PlateTransportPlanning、CarriedTransportPlanning、<br/>RequestCleanup、TransportRequests"]
-        Domain["Domain<br/>ConsumableNeeds、TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
+        Domain["Domain<br/>ConsumableNeeds、TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateSequence など）"]
     end
 
     Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesLayout、IConsumablesStock、<br/>IConsumableRecordDesk、IPlateTransports<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
@@ -287,7 +287,7 @@ classDiagram
 | `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
 | `NeedClock` | 不足と回収を最初に見つけた時刻。続いているあいだは変えない |
 | `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |
-| `PlateRequestOrder`、`PlateDestinationOrder` | プレートを頼む順、届け先を選ぶ順 |
+| `PlateSequence` | プレートを頼む順と、届け先を選ぶ順（同じ順） |
 | `CarriedPlanner`、`CarriedDecision` | 積んだまま止まった AGV のものを、届けるか返すか |
 | `PendingPicks` | ステーションに出す ID を頼んでいる途中の往復のぶんを、装置の不足から引く（同じ不足に二重に頼まない。2026-12-21 に Application から出した） |
 | `PlatePlanner`、`HeldPlateDecision`、`PlateRecoveryDecision` | プレートの届け先（頼む順で行ける最初の置き場所）、積んだまま止まったプレートを届けるか返すか待つか、頼むステーション（行けるところから選び方で）、回収するプレートを返すステーションと待つわけ |

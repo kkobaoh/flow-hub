@@ -199,13 +199,13 @@ public class ConsumableLedgerTests
         ledger.Designate(A2, Device);
         ledger.Designate(A1, Device);
 
-        Assert.Equal([A1, A2], ledger.DesignatedFor(Device, DrillA));
-        Assert.Empty(ledger.DesignatedFor(Other, DrillA));
-        Assert.Empty(ledger.DesignatedFor(Device, new VarietyId("DR-B")));
+        Assert.Equal([A1, A2], ledger.UnreservedDesignated(Device, DrillA));
+        Assert.Empty(ledger.UnreservedDesignated(Other, DrillA));
+        Assert.Empty(ledger.UnreservedDesignated(Device, new VarietyId("DR-B")));
         Assert.Equal(2, ledger.DesignatedTo(Device).Count);
 
         ledger.ReserveForDelivery(A1, Device);
-        Assert.Equal([A2], ledger.DesignatedFor(Device, DrillA));
+        Assert.Equal([A2], ledger.UnreservedDesignated(Device, DrillA));
     }
 
     [Fact]

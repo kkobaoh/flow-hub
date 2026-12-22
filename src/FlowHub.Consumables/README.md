@@ -466,7 +466,7 @@ classDiagram
 | `CompletedTransfers` | 完了を受けた搬送の覚え（新しいほうから 1,000 件。重なった知らせを見分ける） |
 | `HandledPermissionRequests` | 許可の頼みを受けた、搬送と積むか降ろすかの組の覚え（新しいほうから 1,000 件。同じ頼みが2回届いたら、2回目は何もしない。基本の原則3） |
 | `HistoryChanges` | 前と後の様子から、これまでの動きに残す変わり方を作る |
-| `DeviceKinds`、`DeviceRegistrations` | 装置の種類の決め方、登録の結果を構成の結果に写す |
+| `DeviceKinds`、`RegistrationResults` | 装置の種類の決め方、登録の結果を構成の結果に写す |
 
 ### Infrastructure と本体の直下
 

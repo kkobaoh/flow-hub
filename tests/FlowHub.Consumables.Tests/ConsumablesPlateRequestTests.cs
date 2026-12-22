@@ -326,7 +326,7 @@ public class ConsumablesPlateRequestTests
         await SetAsync(f, (1, DicingBladeA, 2));
 
         Assert.NotNull(f.Service.PlateRequest(id)); // 頼みは、そのまま
-        Assert.False(f.Service.PlateMatchesSetting(id));
+        Assert.False(f.Service.CanDeliverToRequestedPlace(id));
         Assert.Empty(f.Service.PlateNeeds()); // もとの置き場所は、頼んでいるまま
         Assert.Empty(f.Service.PlateDestinationsFor(id)); // できる前は、頼んだ中身（1個）で比べる。合う置き場所はない
 

@@ -70,13 +70,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
                 mismatched.Add(id);
             }
 
-            foreach (var other in state.AtSlot(device, slot).Where(c => c.Id != id).ToArray())
-            {
-                state.MarkLost(other.Id);
-                mismatched.Add(other.Id);
-            }
-
-            state.Put(state.Ledger[id] with { Location = new InStocker(device, slot) });
+            PutInSlot(device, id, slot, mismatched);
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -101,19 +95,27 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
                 mismatched.Add(id);
             }
 
-            foreach (var other in state.AtSlot(device, slot).Where(c => c.Id != id).ToArray())
-            {
-                state.MarkLost(other.Id);
-                mismatched.Add(other.Id);
-            }
-
-            state.Put(state.Ledger[id] with { Location = new InStocker(device, slot) });
+            PutInSlot(device, id, slot, mismatched);
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
         await outbound.PublishStockChangedAsync(CorrelationIds.Of("device", device), cancellationToken).ConfigureAwait(false);
         await outbound.PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
+    }
+
+    /// <summary>
+    /// 知らせのとおり、スロットに入れた記録にする（ロックの中で呼ぶ）。そのスロットに記録上別の消耗品があれば、所在不明にして、食い違いに足す。
+    /// </summary>
+    private void PutInSlot(DeviceSerialNumber device, ConsumableId id, SlotRef slot, List<ConsumableId> mismatched)
+    {
+        foreach (var other in state.AtSlot(device, slot).Where(c => c.Id != id).ToArray())
+        {
+            state.MarkLost(other.Id);
+            mismatched.Add(other.Id);
+        }
+
+        state.Put(state.Ledger[id] with { Location = new InStocker(device, slot) });
     }
 
     /// <summary>
@@ -127,10 +129,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
     {
         var (report, unrecorded, recorded) = await state.LockedAsync(() =>
         {
-            if (!state.Layout(device).HasPlace(place))
-            {
-                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
-            }
+            state.EnsurePlace(device, place);
 
             var consumable = state.Consumable(id);
             var mismatched = new List<ConsumableId>();
@@ -151,8 +150,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
                 }
 
                 // 装置の知らせを正として、プレートがあるものとして記録を直す
-                state.Save(p => p.SavePlacedPlate(device, place, plateType));
-                state.PlatePlaces.Place(device, place, plateType);
+                state.PutPlate(device, place, plateType);
             }
 
             state.Put(state.Ledger[id] with { Location = new OnPlate(device, place) });

@@ -24,7 +24,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
 
     public TransferEndpoint StationEndpoint(StationSerialNumber station) =>
         state.Locked(() => new TransferEndpoint(
-            state.Catalog.Stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
+            state.Station(station).TransferPanel,
             Endpoints.Station(station)));
 
     /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類と、プレートを運ぶキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
@@ -52,8 +52,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     public ContainerSetup ContainerSetup() => state.Locked(() => ContainerSites.Setup(state.Catalog, state.PlateCarrier));
 
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
-    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => state.Locked(() =>
-        state.Catalog.Stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
+    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => state.Locked(() => state.Catalog.StationsHandling(kind));
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
     public ConsumableOrigin OriginOf(ConsumableId id) => state.Locked(() =>

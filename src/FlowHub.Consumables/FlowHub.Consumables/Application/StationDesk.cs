@@ -439,7 +439,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
         ArgumentNullException.ThrowIfNull(need);
         return state.Locked(() =>
         {
-            var handling = state.Catalog.Stations.Values.Where(s => s.Handles(need.Kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
+            var handling = state.Catalog.StationsHandling(need.Kind);
             return PlateMaking.LackOf(need, handling);
         });
     }
