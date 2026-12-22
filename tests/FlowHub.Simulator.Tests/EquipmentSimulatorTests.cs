@@ -164,26 +164,6 @@ public class EquipmentSimulatorTests
         PlateUseDuration = TimeSpan.FromSeconds(300),
     };
 
-    /// <summary>シミュレーターがログに残したことを覚えておく。</summary>
-    private sealed class RecordingLogger : ILogger<EquipmentSimulator>
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            ArgumentNullException.ThrowIfNull(formatter);
-            lock (Entries)
-            {
-                Entries.Add((logLevel, formatter(state, exception)));
-            }
-        }
-    }
-
     private static (EquipmentSimulator Simulator, RecordingTarget Target, FakeTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null, ILogger<EquipmentSimulator>? logger = null)
     {
         var clock = new FakeTimeProvider(Start);
@@ -350,8 +330,8 @@ public class EquipmentSimulatorTests
     [Fact]
     public async Task ステーションが1つもなければ補充できないとわけをログに残し入庫の予定は出さない()
     {
-        var logger = new RecordingLogger();
-        var (simulator, target, clock, _) = Setup(logger: logger);
+        using var logs = new RecordingLoggerProvider();
+        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
         target.Stations = [];
         IUpstreamGateway upstream = simulator;
         await upstream.RequestReplenishmentAsync(Variety, 2, Token);
@@ -360,7 +340,7 @@ public class EquipmentSimulatorTests
         await simulator.WhenIdleAsync();
 
         Assert.Empty(target.Calls);
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("品種 V の補充（2 個）を入れるステーションがありません", entry.Message, StringComparison.Ordinal);
     }
@@ -542,8 +522,8 @@ public class EquipmentSimulatorTests
     [Fact]
     public async Task もうないプレートの受け渡しの許可には完了を知らせずログに残す()
     {
-        var logger = new RecordingLogger();
-        var (simulator, target, clock, afterNotified) = Setup(logger: logger);
+        using var logs = new RecordingLoggerProvider();
+        var (simulator, target, clock, afterNotified) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
 
         // 頼まれたプレートは、届け終えたか取りやめたかで、もうない
         await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new StationPlateTransferContents(Request), Token);
@@ -551,7 +531,7 @@ public class EquipmentSimulatorTests
 
         Assert.Empty(target.Calls);
         Assert.Empty(afterNotified);
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("プレート 3 は、もうありません", entry.Message, StringComparison.Ordinal);
     }
@@ -559,8 +539,8 @@ public class EquipmentSimulatorTests
     [Fact]
     public async Task 作れると応えたあとに在庫がなくなったら作ったと知らせず空のプレートも減らさずログに残す()
     {
-        var logger = new RecordingLogger();
-        var (simulator, target, clock, _) = Setup(logger: logger);
+        using var logs = new RecordingLoggerProvider();
+        var (simulator, target, clock, _) = Setup(logger: logs.LoggerOf<EquipmentSimulator>());
         target.Stock[Variety] = [new StationStock(C1, Station1)];
         target.Empty[(Station1, Plate)] = 1;
         IStationGateway stations = simulator;
@@ -576,7 +556,7 @@ public class EquipmentSimulatorTests
 
         Assert.Equal(["応答 3 CanMake"], target.Calls); // 作れないと知らせ直さない
         Assert.Equal(1, target.EmptyPlates(Station1, Plate));
-        var entry = Assert.Single(logger.Entries);
+        var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("プレート 3 を作れなくなりました", entry.Message, StringComparison.Ordinal);
     }

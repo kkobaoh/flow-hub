@@ -26,37 +26,12 @@ public sealed class ErrorWatchTests
     [Fact]
     public void もとのログの出し先にもそのまま出す()
     {
-        var inner = new RecordingFactory();
+        using var logs = new RecordingLoggerProvider();
+        using var inner = LoggerFactory.Create(builder => builder.AddProvider(logs));
         using var loggers = new WatchingLoggerFactory(inner, new ErrorWatch());
 
         loggers.CreateLogger("FlowHub.Test").Log(LogLevel.Information, default, "知らせ", null, (state, _) => state);
 
-        Assert.Equal(["FlowHub.Test:Information:知らせ"], inner.Lines);
-    }
-
-    private sealed class RecordingFactory : ILoggerFactory
-    {
-        public List<string> Lines { get; } = [];
-
-        public void AddProvider(ILoggerProvider provider)
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => new Recorder(categoryName, Lines);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Recorder(string category, List<string> lines) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                lines.Add($"{category}:{logLevel}:{formatter(state, exception)}");
-        }
+        Assert.Equal([new LogEntry(LogLevel.Information, "FlowHub.Test", "知らせ")], logs.Entries);
     }
 }

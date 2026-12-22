@@ -303,6 +303,7 @@ classDiagram
 | ファイル | 型 | 受け持ち |
 |---|---|---|
 | `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
+| `DelayedNotifications.cs` | `DelayedNotifications`（`public`） | 待ち時間のあとに知らせ、時刻が来た知らせを終えるまで待つ仕組み。閉じたら、待っている知らせは出さない。ワークの仮の相手（FlowHub.Api の `WorkEquipmentSimulator`）も使う |
 | `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
 | `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
 | `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼みと、入れ物の頼み） |
@@ -342,6 +343,7 @@ classDiagram
 
 - 消耗品の受け渡しでない中身（ワークなど）が届いたら、例外にします（振り分けの誤り）。
 - 通知が失敗したら、ログに残して、ほかの頼みは続けます。
+- 閉じたら（`Dispose`）、待っている通知は出しません（通知を返す先も閉じるため。2026-12-22）。
 - ステーションの在庫と空のプレートを読んで変える処理は、頼まれた順に1つずつ行います（同じ消耗品を2枚のプレートに載せないため）。
 - 空のプレートの知らせの番号は、最初が振り直しの印で、そのあと 1 から続けます。
 - 補充を入れるステーションは、設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目です。

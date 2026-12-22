@@ -25,31 +25,6 @@ public class WarningSubscriptionsTests
 {
     private static readonly TimeProvider Time = TimeProvider.System;
 
-    private sealed record LogEntry(LogLevel Level, string Category, string Message);
-
-    /// <summary>出したログを覚えておく。</summary>
-    private sealed class RecordingLoggerProvider : ILoggerProvider
-    {
-        public List<LogEntry> Entries { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => new RecordingLogger(this, categoryName);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class RecordingLogger(RecordingLoggerProvider provider, string category) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                provider.Entries.Add(new LogEntry(logLevel, category, formatter(state, exception)));
-        }
-    }
-
     private static async Task<(LogEntry Log, Notice Notice)> PublishAsync(IIntegrationEvent integrationEvent)
     {
         using var provider = new RecordingLoggerProvider();
