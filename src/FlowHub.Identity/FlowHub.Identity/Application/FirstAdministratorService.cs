@@ -24,7 +24,13 @@ internal sealed class FirstAdministratorService(IIdentityRepository repository) 
             var (result, next) = stored.State.Check(matches, now, failureLimit, lockDuration);
             if (next == stored.State || await repository.TrySaveSetupLoginAsync(next, stored.Version, cancellationToken).ConfigureAwait(false))
             {
-                return result;
+                return result switch
+                {
+                    LoginAttemptResult.Allowed => SetupLoginResult.Allowed,
+                    LoginAttemptResult.Denied => SetupLoginResult.Denied,
+                    LoginAttemptResult.Locked => SetupLoginResult.Locked,
+                    _ => throw new InvalidOperationException("未対応の初期設定のログイン結果です。"),
+                };
             }
 
             // 同時に届いた試行を取りこぼさず、新しい失敗回数と期限で判断し直す

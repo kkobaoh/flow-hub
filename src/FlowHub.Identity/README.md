@@ -45,7 +45,7 @@
 | Application | `IIdentityRepository`、`IIdentityWork` | 保存先の口。1つずつの読み書きと、管理の作業（1つのトランザクション）。 |
 | Application | `StoredUser`、`StoredRole`、`StoredAccount`、`StoredSession`、`StoredSessionExpiry`、`StoredSetupLogin` | 保存先とやり取りする形（`IIdentityRepository.cs`）。 |
 | Domain | `InitialRoles`（`InitialRoles.cs`） | 最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
-| Domain | `PermissionNames`（`UserSessions.cs`） | 付け外しできるパーミッション（`userAdmin` のほか）。一覧は Contracts の `PermissionName` の1つだけです。 |
+| Domain | `AssignablePermissions` | 付け外しできるパーミッション（`userAdmin` のほか）。一覧は Contracts の `PermissionName` の1つだけです。 |
 | Domain | `RoleKind`、`RoleRules` | ロールの種類（変えられる、管理者）と、決まり（利用者を管理できるか、デフォルトにできるか、ロールを変えてよいか、ログインしておける時間の読み方）。 |
 | Domain | `LoginAttempts` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
 | Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。業務の断りは `TryCreate` で判断します（例外を捕まえない。最初の管理者の使えない ID は `FirstAdministratorResult.InvalidId`）。 |
@@ -61,7 +61,7 @@ flowchart LR
     Browser["画面（ブラウザー）"]
 
     subgraph api["FlowHub.Api"]
-        Login["UserLoginEndpoints<br/>（ログイン、Cookie、CSRF、利用者とロールの窓口、<br/>RequirePage と RequireScreenCommand）"]
+        Login["UserLoginEndpoints<br/>（ログイン、Cookie、CSRF、利用者とロールの窓口、<br/>守り方は ScreenAuthorization）"]
         Setup["SetupEndpoints<br/>（初期設定のログインと、最初の管理者）"]
         Hub["ScreenHub、ScreenAccess<br/>（画面へ送る様子を、パーミッションで絞る）"]
         System["FlowHubSystem<br/>（起動のときに IdentityDatabase.OpenAsync）"]
@@ -70,7 +70,7 @@ flowchart LR
     subgraph identity["FlowHub.Identity"]
         Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、IOperationLog、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
         Service["Application<br/>UserLoginService（振り分け）→ UserAuthentication、<br/>PasswordChanges、UserAdministration、RoleAdministration<br/>FirstAdministratorService、RoleDirectoryService、<br/>IIdentityRepository、IIdentityWork"]
-        Domain["Domain<br/>InitialRoles、PermissionNames、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
+        Domain["Domain<br/>InitialRoles、AssignablePermissions、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
         Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
     end
 

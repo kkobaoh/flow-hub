@@ -37,7 +37,7 @@ internal sealed class RoleAdministration(IIdentityRepository repository)
             PermissionsNotGiven => null,
             _ => throw new ArgumentOutOfRangeException(nameof(permissions), permissions, "知らないパーミッションの指定です。"),
         };
-        if (given is not null && (target is ExistingRole || given.Any(p => !PermissionNames.Editable.Contains(p))))
+        if (given is not null && (target is ExistingRole || given.Any(p => !AssignablePermissions.All.Contains(p))))
             return SaveRoleResult.InvalidPermissions;
 
         if (existing is null)
@@ -63,7 +63,7 @@ internal sealed class RoleAdministration(IIdentityRepository repository)
         foreach (var change in changes)
         {
             if (change is null || string.IsNullOrEmpty(change.RoleId) || change.RoleId == InitialRoles.Administrator.Id
-                || !PermissionNames.Editable.Contains(change.Permission) || !cells.Add((change.RoleId, change.Permission)))
+                || !AssignablePermissions.All.Contains(change.Permission) || !cells.Add((change.RoleId, change.Permission)))
                 return SavePermissionsResult.Invalid;
         }
 

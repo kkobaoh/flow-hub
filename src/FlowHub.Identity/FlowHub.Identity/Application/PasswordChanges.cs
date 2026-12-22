@@ -30,9 +30,9 @@ internal sealed class PasswordChanges(IIdentityRepository repository)
             PasswordChangeResult outcome;
             switch (result)
             {
-                case SetupLoginResult.Locked: outcome = new PasswordChangeResult.Locked(); break;
-                case SetupLoginResult.Denied: outcome = new PasswordChangeResult.Incorrect(); break;
-                case SetupLoginResult.Allowed:
+                case LoginAttemptResult.Locked: outcome = new PasswordChangeResult.Locked(); break;
+                case LoginAttemptResult.Denied: outcome = new PasswordChangeResult.Incorrect(); break;
+                case LoginAttemptResult.Allowed:
                     if (current == password) outcome = new PasswordChangeResult.Unchanged();
                     else if (new StringInfo(password).LengthInTextElements < minimumLength) outcome = new PasswordChangeResult.TooShort();
                     else

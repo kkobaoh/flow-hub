@@ -21,12 +21,12 @@ internal static class Credentials
     public static string Hash(StoredUser user, string password) => Hasher.HashPassword(user, password);
 
     /// <summary>ログインの失敗の数え方を移す。ロックがかかったら、ロックの世代を進める（画面で見たロックと見分けるため）。</summary>
-    public static StoredUser WithLoginState(StoredUser user, LoginAttempts next, SetupLoginResult result) =>
+    public static StoredUser WithLoginState(StoredUser user, LoginAttempts next, LoginAttemptResult result) =>
         user with
         {
             Failures = next.Failures,
             LockedUntilTicks = next.LockedUntilTicks,
-            LockGeneration = result == SetupLoginResult.Locked ? user.LockGeneration + 1 : user.LockGeneration,
+            LockGeneration = result == LoginAttemptResult.Locked ? user.LockGeneration + 1 : user.LockGeneration,
         };
 
     /// <summary>新しい利用者（パスワードはまだない。<see cref="WithTemporaryPassword"/> で仮パスワードにする）。</summary>
