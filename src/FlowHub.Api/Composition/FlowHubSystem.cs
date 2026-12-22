@@ -70,6 +70,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private TransferDesk? _transferDesk;
 
     /// <summary>上位からの HTTP の窓口を守るキー（設定していなければ、窓口はすべて断る）。</summary>
+    private IOperationLog? _operationLog;
     private HostAccessKey _hostKey = HostAccessKey.NotConfigured;
 
     /// <summary>上位システムとの連携の判定（種類ごとのモードと、ワークのインテグレーテッドで上位とつなぐか。起動のときの設定で決まる）。</summary>
@@ -396,8 +397,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._hostLinkProfile = profile;
         // 受け付けられるか（/health/ready）で、つながるかを確かめる DB。上位との連携の DB は、開いたときだけ（上位への報告の帳面を開くのと同じとき）
 
-        // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
-        system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
+        // 消耗品のこれまでの動きと、画面の操作の記録の古いものを、起動したときと、1日に1回消す
+        system._operationLog = IdentityDatabase.OpenOperationLog(b => Configure(b, IdentityDatabase.Schema));
+        system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, system._operationLog, settings.OperationRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
+        await system._historyPurger.PurgeOperationsAsync(cancellationToken).ConfigureAwait(false);
 
         // 外の相手の知らせも、処理を終えたあとに後始末をする
         // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
@@ -690,9 +693,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         });
         _screen = screen;
 
+        var operationLog = _operationLog ?? throw new InvalidOperationException("操作の記録が組み立てられていません。");
+        var recorder = new OperationRecorder(operationLog, Notices, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<OperationRecorder>());
         app.Use(async (context, next) =>
         {
-            await next(context).ConfigureAwait(false);
+            // 画面の操作は、だれが何をしたかを残してから、答えを返し終える（docs/domain/system.md「操作の記録」）
+            await recorder.RunAsync(context, next).ConfigureAwait(false);
 
             // 死活監視の口は、何も変えないので後始末をしない（後始末が詰まっていても、生きているかに答えられるように）
             if (HealthEndpoints.IsHealthCheck(context.Request))
@@ -716,6 +722,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
         }).RequireAuthorization(UserLoginEndpoints.Ready);
         HealthEndpoints.Map(app, OpenedSchemas);
+        OperationLogEndpoints.Map(app, operationLog);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);

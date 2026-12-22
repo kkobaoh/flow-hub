@@ -38,6 +38,10 @@ public static class IdentityDatabase
     public static IRoleDirectory OpenRoles(Action<DbContextOptionsBuilder> configure) =>
         new RoleDirectoryService(new DbIdentityRepository(Options(configure)));
 
+    /// <summary>画面の操作の記録を開く。DB は、先に OpenAsync で使える状態にしておく。</summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static IOperationLog OpenOperationLog(Action<DbContextOptionsBuilder> configure) => new DbOperationLog(Options(configure));
+
     /// <summary>
     /// 最初の管理者の窓口を開く。DB を使える状態にし、ロールがまだなければ初期のロールを入れる。
     /// 管理者のロールの「操作がないままログインしておける時間」は、初期のロールの値にする。

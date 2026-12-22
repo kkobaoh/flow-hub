@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { byIdNumber } from '../shared/utils/listing';
@@ -62,12 +62,15 @@ type DirectoryProps = Pick<UsersPageProps, 'users' | 'roles'> & {
   readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<void> | void) | undefined;
   readonly onResetPassword?: UsersPageProps['onResetPassword'] | undefined;
   readonly onIssuedClosed?: () => void;
+  /** 操作の記録（管理者だけ）。渡さなければ、タブを出さない。 */
+  readonly operationLog?: ReactNode;
 };
 
 export function UsersPage(props: UsersPageProps | DirectoryProps) {
   const { users, roles } = props;
   const actions = 'readOnly' in props ? undefined : props;
-  const [tab, setTab] = useState<'users' | 'roles'>('users');
+  const operationLog = 'readOnly' in props ? props.operationLog : undefined;
+  const [tab, setTab] = useState<'users' | 'roles' | 'operations'>('users');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [issuing, setIssuing] = useState(false);
   const blocked = actions ? userAdminBlockedReason(actions.permissions) : props.onAddUser
@@ -135,6 +138,7 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
           [
             ['users', 'ユーザー'],
             ['roles', 'ロール'],
+            ...(operationLog ? [['operations', '操作の記録'] as const] : []),
           ] as const
         ).map(([key, label]) => (
           <button
@@ -150,7 +154,9 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
         ))}
       </div>
 
-      {tab === 'users' ? (
+      {tab === 'operations' && operationLog ? (
+        operationLog
+      ) : tab !== 'roles' ? (
         <section aria-label="ユーザー" className={section}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="m-0 max-w-[70ch] text-sm text-ink-muted">

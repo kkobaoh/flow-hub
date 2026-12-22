@@ -365,6 +365,7 @@ classDiagram
 | `Program.cs` | （トップレベル） | 設定を読み（現場ごとの設定のフォルダーも）、`AddScreenServices` → `StartAsync` → 画面のファイル → `MapEndpoints` の順に呼んで起動する。`--migrate` なら、DB の作り替えだけをして終える |
 | `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、前の起動とワークの搬送のモードを比べて、変えていたら前のモードの知らせの覚えを捨てて画面で1回知らせる（`HostLinkDatabase.SettleWorkModeAsync`。2026-12-19）、コンテキストを作る、購読をつなぐ、外の相手の組をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
 | `Composition/SettingsRevisions.cs` | `SettingsRevisions`・`TabRevisions`・`SettingsRevisionEndpoints` | 画面で直す設定の、タブごとの版（docs/domain/system.md「設定を2人が同時に保存したとき」。2026-12-19）。設定の保存の口のグループに `RequireRevision` で付け、ヘッダー `X-FlowHub-Revision` の版が今の版と違えば、何も変えずに `stale` で断る（版を添えなければ 400）。断ったことは、タブと添えた版・今の版をログに残す（2026-12-20）。保存して変えたとき（`saved`・`deleted`）だけ版を進める。版は、構成・AGV の登録・装置の様子のスナップショットに `revisions` として載せる。DB には残さず、起動ごとに違う印から数え直す。画面へ送る様子は `ReadConsistent` で、保存の途中には読まず、データと版をそろえて読む（2026-12-20） |
+| `Composition/OperationRecorder.cs`・`RecordedOperations.cs`・`OperationLogEndpoints.cs` | `OperationRecorder`・`RecordedOperations`・`OperationLogEndpoints` | 画面の操作を、HTTP の要求が通る所で1か所でまとめて記録する（秘密は除く）、操作の名前の表（窓口を足したら足す。足し忘れはテストが見つける）、管理者が読む窓口（docs/domain/system.md「操作の記録」） |
 | `Composition/LateTransportEndpoints.cs` | `LateTransportEndpoints` | 受け渡しの相手の登録（Equipment）に渡す、配車にある搬送の受け渡しの相手（`ITransportEndpoints`）。登録は配車より先に開くので、配車を作ったあとでつなぐ（つなぐ前は、搬送はない）。搬送がまだ終わっていない相手の受け渡しパネルを変えさせないため（2026-12-17） |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
 | `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
@@ -636,6 +637,7 @@ sequenceDiagram
 | `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか。1 より小さければ、起動を止める（数の設定。docs/domain/system.md「設定の誤りの基準」） | 200 |
 | `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
 | `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |
+| `Identity:OperationRetentionDays` | 画面の操作の記録を残す日数（1以上） | 365 |
 | `External:CallTimeout` | 外部との通信を待つ時間 | 10秒 |
 | `Station:PickTimeout` | ステーションが出す消耗品の ID を返すのを待つ時間 | 30秒 |
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |

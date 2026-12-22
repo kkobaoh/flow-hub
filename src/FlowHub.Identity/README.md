@@ -3,7 +3,7 @@
 ログイン、利用者、ロールとパーミッション、サーバーに残すログイン（セッション）、操作がないままログインしておける時間、最初の管理者（初期設定）を受け持ちます。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになります。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Identity`、公開の型 `FlowHub.Identity.Contracts`
-- DB：スキーマ `identity`（`users`、`roles`、`role_permissions`、`sessions`、`setup_completion`、`setup_login`）
+- DB：スキーマ `identity`（`users`、`roles`、`role_permissions`、`sessions`、`setup_completion`、`setup_login`、`operations`）
 - 参照：ほかのコンテキストも、BuildingBlocks も参照しません。イベントは公開も購読もしません。パスワードのハッシュには、.NET 公式の `Microsoft.AspNetCore.Identity`（`PasswordHasher`）を使います。
 - 画面の仕様（ロールとパーミッションの表、パスワードとログインの決まり）は [docs/screens.md](../../docs/screens.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
@@ -15,6 +15,7 @@
 |---|---|---|
 | `IUserLogins` | `FlowHub.Identity.Contracts/IdentityContracts.cs` | ログイン、パスワードの変更、セッション、利用者の管理、ロールの管理の窓口。 |
 | `IRoleDirectory` | 同上 | ロールの一覧の窓口（`ListAsync`）。 |
+| `IOperationLog` | `FlowHub.Identity.Contracts/OperationLog.cs` | 画面の操作の記録（監査ログ）を残す・絞って読む・古いものを消す窓口。何を残すかは組み立て（`OperationRecorder`）が決める。実装は Infrastructure の `DbOperationLog`（判断がないので Application は通らない）。 |
 | `IFirstAdministrator` | 同上 | 初期設定の窓口（初期設定のログインの数え方、済んだか、最初の管理者を作る）。 |
 | `UserSession` | 同上 | ログインの Cookie に入れる中身（利用者の ID、資格の印、仮パスワードか）。 |
 | `LoginSessionId` | 同上 | サーバーに残したセッションの番号（32桁の16進数。作るときに確かめます）。 |
@@ -51,7 +52,7 @@
 | Domain | `UserSessions` | 資格の印の作り方（パスワードのハッシュの SHA-256）。 |
 | Domain | `LoginSessions` | セッションの番号の作り方、最後に使った時刻を書き直す間隔（1分）、片付けてよいかの判断。 |
 | Infrastructure | `DbIdentityRepository`、`DbIdentityWork` | 保存先の実装（EF Core）。決まりごとは持ちません。 |
-| Infrastructure | `IdentityDbContext` と行の型（`UserRow`、`RoleRow`、`RolePermissionRow`、`SessionRow`、`SetupLoginRow`、`SetupCompletion`） | DbContext とテーブルの行。 |
+| Infrastructure | `IdentityDbContext` と行の型（`UserRow`、`RoleRow`、`RolePermissionRow`、`SessionRow`、`SetupLoginRow`、`SetupCompletion`、`OperationRow`） | DbContext とテーブルの行。 |
 
 ## システム構成
 
@@ -67,7 +68,7 @@ flowchart LR
     end
 
     subgraph identity["FlowHub.Identity"]
-        Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
+        Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、IOperationLog、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
         Service["Application<br/>UserLoginService（振り分け）→ UserAuthentication、<br/>PasswordChanges、UserAdministration、RoleAdministration<br/>FirstAdministratorService、RoleDirectoryService、<br/>IIdentityRepository、IIdentityWork"]
         Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>LoginAttempts、UserSessions、LoginSessions、UserId"]
         Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
@@ -278,6 +279,7 @@ classDiagram
 | `roles` | `Id`（主キー）、`Name`（重ならない）、`IsDefault`、`IdleTimeoutTicks`、`IdleTimeoutInitialized` | ロール。`IdleTimeoutInitialized` は、管理者のロールに最初の時間を入れたかの印です（入れるのは1回だけ）。 |
 | `role_permissions` | `RoleId` と `Permission`（2つで主キー） | ロールが持つパーミッションの名前（1行に1つ）。ロールを消すと、いっしょに消えます。 |
 | `sessions` | `Id`（主キー。32文字）、`UserId`（索引あり）、`LastSeenTicks` | サーバーに残したログイン。 |
+| `operations` | `Id`（主キー。自動で振る）、`AtUtcTicks`（索引あり）、`UserId`（`Id` と合わせた索引あり）、`Operation`、`Target`、`Detail`、`Succeeded`、`Result` | 画面の操作の記録。365日残す（docs/domain/system.md「操作の記録」）。 |
 | `setup_login` | `Id`（いつも 1）、`Failures`、`LockedUntilTicks`、`Version` | 初期設定のログインの失敗の数え方（1行だけ）。 |
 | `setup_completion` | `Id`（いつも 1） | 初期設定を終えた印。行があれば済んでいます。 |
 

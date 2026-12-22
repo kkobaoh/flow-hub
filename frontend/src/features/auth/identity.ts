@@ -1,3 +1,4 @@
+import { fetchOperations, type OperationFilter, type OperationPage } from '../user-management/operationLog';
 import { createContext, useContext } from 'react';
 import type { Permission } from './permissions';
 import { userLogin } from './userLogin';
@@ -36,6 +37,8 @@ export interface UserDirectoryClient {
   addUser(userId: string): Promise<string>;
   /** 仮のパスワードを出し直し、それを返す。 */
   resetUserPassword(userId: string): Promise<string>;
+  /** 画面の操作の記録を、新しい順に読む（管理者だけ）。before を渡すと、その番号より前（続き）。 */
+  loadOperations(filter: OperationFilter, signal: AbortSignal, before?: number): Promise<OperationPage>;
 }
 
 /** 本人とログインのポート。 */
@@ -66,7 +69,7 @@ export const realIdentity: IdentityClient = {
     }
     return (await response.json()) as AccountData;
   },
-  directory: { load: fetchUserDirectory, saveRole, savePermissions, deleteRole, setDefaultRole, changeUserRole, unlockUser, addUser, resetUserPassword },
+  directory: { load: fetchUserDirectory, saveRole, savePermissions, deleteRole, setDefaultRole, changeUserRole, unlockUser, addUser, resetUserPassword, loadOperations: fetchOperations },
   async logout() {
     const session = await userLogin.session();
     if (session) {

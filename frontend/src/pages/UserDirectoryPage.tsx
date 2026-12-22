@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { DirectoryAccessError, type UserDirectory } from '../features/user-management/userDirectory';
 import { useIdentity, type UserDirectoryClient } from '../features/auth/identity';
 import { plainButton } from '../shared/components/forms';
+import { OperationLogPanel } from './OperationLogPanel';
 import { UsersPage } from './UsersPage';
 
 type View = { kind: 'loading' | 'login' | 'failed' } | { kind: 'ready'; data: UserDirectory };
@@ -45,6 +46,7 @@ export function UserDirectoryPage({ load: loadOverride, canManage = true }: { re
     case 'failed': return <div role="alert"><p>ユーザーとロールを読み込めませんでした。</p>
       <button className={plainButton} onClick={() => { setView({ kind: 'loading' }); setAttempt(n => n + 1); }}>読み直す</button></div>;
     case 'ready': return <>{errorMessage && <p role="alert">{errorMessage}</p>}<UsersPage readOnly {...view.data}
+      operationLog={canManage && view.data.canAddUser ? <OperationLogPanel load={directory.loadOperations} /> : undefined}
       onSaveRole={editable ? async (id, role) => {
         await saveRole(id, role);
         setAttempt(n => n + 1);
