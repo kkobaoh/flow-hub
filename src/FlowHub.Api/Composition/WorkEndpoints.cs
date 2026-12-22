@@ -36,14 +36,16 @@ internal static class WorkEndpoints
     /// </param>
     public static void MapWorkEndpoints(
         this IEndpointRouteBuilder endpoints,
-        IWorkLedger ledger,
+        IWorkDesignationDesk designationDesk,
+        IWorkRecordDesk recordDesk,
         IWorkTransfers transfers,
         ILogger logger,
         bool hostRoleOnScreen,
         Func<WorkId, RecipeId, WorkSizeId, WorkPriority, CancellationToken, Task<DesignationResult>> designate)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(designationDesk);
+        ArgumentNullException.ThrowIfNull(recordDesk);
         ArgumentNullException.ThrowIfNull(transfers);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(designate);
@@ -68,19 +70,19 @@ internal static class WorkEndpoints
             }));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkPriority).MapPost("/{id}/priority", (string id, PriorityBody body, CancellationToken cancellationToken) =>
-            ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの優先度の変更", id, async () => Text(await ledger.ChangePriorityAsync(new WorkId(id), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの優先度の変更", id, async () => Text(await designationDesk.ChangePriorityAsync(new WorkId(id), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false))));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/rename", (string id, RenameBody body, CancellationToken cancellationToken) =>
-            ScreenOperation.RunAsync(logger, "ワークの仮の ID を直す", id, async () => Text(await ledger.ReplaceTemporaryIdAsync(new WorkId(id), new WorkId(body.Id ?? ""), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunAsync(logger, "ワークの仮の ID を直す", id, async () => Text(await recordDesk.ReplaceTemporaryIdAsync(new WorkId(id), new WorkId(body.Id ?? ""), cancellationToken).ConfigureAwait(false))));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
-            ScreenOperation.RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
+            ScreenOperation.RunAsync(logger, "ワークを取り除いた", id, async () => Text(await recordDesk.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
 
         // 上位の頼みで運ぶ（上位と連携している）ときは、所在だけを直す（レシピを持たないので、加工の段階と終わった工程の数は持たせない）
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
             ScreenOperation.RunAsync(logger, "ワークの所在の手直し", id, async () => await (hostRoleOnScreen
-                ? ledger.CorrectLocationAsync(new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken)
-                : ledger.CorrectPlaceAsync(new WorkId(id), PlaceOf(body), cancellationToken)).ConfigureAwait(false) switch
+                ? recordDesk.CorrectLocationAsync(new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken)
+                : recordDesk.CorrectPlaceAsync(new WorkId(id), PlaceOf(body), cancellationToken)).ConfigureAwait(false) switch
             {
                 LocationCorrectionResult.Corrected => "corrected",
                 LocationCorrectionResult.WorkNotFound => "notFound",

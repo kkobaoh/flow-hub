@@ -91,7 +91,7 @@ public class SimulatedPartnersTests
         var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
         var ledger = InMemoryWorks.CreateLedger(settings, unused, clock);
         var afterWork = 0;
-        partners.Attach(new ExternalPartnerTargets(consumables, desk, ledger, settings, _ =>
+        partners.Attach(new ExternalPartnerTargets(consumables, desk, ledger, ledger, settings, _ =>
         {
             Interlocked.Increment(ref afterWork);
             return Task.CompletedTask;

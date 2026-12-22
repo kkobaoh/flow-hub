@@ -44,7 +44,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private Targets? _targets;
     private Func<CancellationToken, Task> _afterNotified = _ => Task.CompletedTask;
 
-    private sealed record Targets(ITransferDesk Transfers, IWorkLedger Ledger, IWorkSettings Settings);
+    private sealed record Targets(ITransferDesk Transfers, IWorkRecords Works, IWorkSignals Signals, IWorkSettings Settings);
 
     /// <summary>
     /// ワークの搬送のモード（既定はインテグレーテッド）。仮の相手の動きを、現場の回し方に合わせる：
@@ -66,13 +66,14 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private bool HostDirectsProcessing => HostLinkProfile.IsConnected(WorkMode);
 
     /// <summary>知らせる先と、知らせたあとの後始末をつなぐ（受け渡しの窓口は、この相手を受け取って作るので、あとからつなぐ）。</summary>
-    public void Attach(ITransferDesk transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
+    public void Attach(ITransferDesk transfers, IWorkRecords works, IWorkSignals signals, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
     {
         ArgumentNullException.ThrowIfNull(transfers);
-        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(works);
+        ArgumentNullException.ThrowIfNull(signals);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(afterNotified);
-        _targets = new Targets(transfers, ledger, settings);
+        _targets = new Targets(transfers, works, signals, settings);
         _afterNotified = afterNotified;
     }
 
@@ -153,7 +154,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             }
 
             var serial = loader.Registration.SerialNumber;
-            var works = targets.Ledger.Works();
+            var works = targets.Works.Works();
             if (works.Count(w => w.Location is OnLoader { Loader: var at } && at == serial) >= capacity)
             {
                 continue;
@@ -166,7 +167,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             }
             while (works.Any(w => w.Id == id));
 
-            await targets.Ledger.ReportEnteredAsync(serial, ReadWorkId.Of(id), cancellationToken).ConfigureAwait(false);
+            await targets.Signals.ReportEnteredAsync(serial, ReadWorkId.Of(id), cancellationToken).ConfigureAwait(false);
             entered++;
         }
 
@@ -201,12 +202,12 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
         var targets = Targets_;
         foreach (var setting in targets.Settings.DeviceSettings())
         {
-            await targets.Ledger.ReportDeviceAcceptingAsync(setting.Device, cancellationToken).ConfigureAwait(false);
+            await targets.Signals.ReportDeviceAcceptingAsync(setting.Device, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var loader in targets.Settings.Loaders().Where(l => l.Setting is LoaderConfigured))
         {
-            await targets.Ledger.ReportLoaderAcceptingAsync(loader.Registration.SerialNumber, cancellationToken).ConfigureAwait(false);
+            await targets.Signals.ReportLoaderAcceptingAsync(loader.Registration.SerialNumber, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -227,12 +228,12 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             if (side == TransferSide.Load)
             {
                 // ワークを運び出したので、次のワークを受け入れられる
-                await targets.Ledger.ReportDeviceAcceptingAsync(device, token).ConfigureAwait(false);
+                await targets.Signals.ReportDeviceAcceptingAsync(device, token).ConfigureAwait(false);
             }
             else if (HostDirectsProcessing)
             {
                 // 上位が加工を頼む現場：降ろし終えたら、上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる
-                await Later(work.Value, _processingTime(device), (t, ct) => t.Ledger.ReportProcessingFinishedAsync(device, work, ct)).ConfigureAwait(false);
+                await Later(work.Value, _processingTime(device), (t, ct) => t.Signals.ReportProcessingFinishedAsync(device, work, ct)).ConfigureAwait(false);
             }
         });
 
@@ -246,15 +247,15 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
                 // 出庫したワークは、人があとで取り出す。取り出したら、次の出庫を受け入れられる
                 await Later(work.Value, _takeOutTime(loader), async (t, ct) =>
                 {
-                    await t.Ledger.ReportTakenOutAsync(loader, work, ct).ConfigureAwait(false);
-                    await t.Ledger.ReportLoaderAcceptingAsync(loader, ct).ConfigureAwait(false);
+                    await t.Signals.ReportTakenOutAsync(loader, work, ct).ConfigureAwait(false);
+                    await t.Signals.ReportLoaderAcceptingAsync(loader, ct).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
         });
 
     public async Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
     {
-        await Later(work.Value, _processingTime(device), (targets, token) => targets.Ledger.ReportProcessingFinishedAsync(device, work, token)).ConfigureAwait(false);
+        await Later(work.Value, _processingTime(device), (targets, token) => targets.Signals.ReportProcessingFinishedAsync(device, work, token)).ConfigureAwait(false);
         return ProcessingAnswer.Accepted;
     }
 

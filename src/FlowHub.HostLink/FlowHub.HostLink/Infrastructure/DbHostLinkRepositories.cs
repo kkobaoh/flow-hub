@@ -80,7 +80,8 @@ public static class HostLinkDatabase
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         HostReportChannel reports,
-        IWorkLedger ledger,
+        IWorkRecords works,
+        IWorkRecordDesk recordDesk,
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
@@ -101,7 +102,8 @@ public static class HostLinkDatabase
             new DbHostEquipmentRepository(Open),
             new DbHostProcessRepository(Open),
             reports.Book,
-            ledger,
+            works,
+            recordDesk,
             settings,
             equipment,
             dispatching,
@@ -126,7 +128,8 @@ public static class HostLinkDatabase
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         HostReportChannel reports,
-        IWorkLedger ledger,
+        IWorkRecords works,
+        IWorkDesignationDesk designationDesk,
         IWorkSettings settings,
         IHostOperationSwitch operation,
         IAgvDirectory agvs,
@@ -137,7 +140,7 @@ public static class HostLinkDatabase
         ArgumentNullException.ThrowIfNull(reports);
         var options = await PrepareAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
         var service = new HostCellLinkService(
-            new DbHostDesignationRepository(() => new HostLinkDbContext(options)), reports.Book, ledger, settings, operation, agvs, publisher, timeProvider);
+            new DbHostDesignationRepository(() => new HostLinkDbContext(options)), reports.Book, works, designationDesk, settings, operation, agvs, publisher, timeProvider);
         await service.LoadAsync(cancellationToken).ConfigureAwait(false);
         return service;
     }

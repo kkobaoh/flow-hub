@@ -72,7 +72,7 @@ internal sealed class WorkPlanningSite
         var events = new RecordingPublisher();
         var ledger = InMemoryWorks.CreateLedger(settings, events, time);
         var dispatching = new FakeDispatching();
-        var site = new WorkPlanningSite(new WorkPlanningService(ledger, settings, equipment, dispatching, events, time), ledger, settings, equipment, dispatching, events, time);
+        var site = new WorkPlanningSite(new WorkPlanningService(ledger, ledger, settings, equipment, dispatching, events, time), ledger, settings, equipment, dispatching, events, time);
 
         await site.AddDeviceAsync(Fr1, new PanelId("P1"), WorkForm.Bare, WorkForm.Framed, cancellationToken);
         await site.AddDeviceAsync(Dc1, new PanelId("P2"), WorkForm.Framed, WorkForm.Framed, cancellationToken);

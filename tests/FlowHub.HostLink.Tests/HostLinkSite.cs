@@ -143,7 +143,7 @@ internal sealed class HostLinkSite : IDisposable
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
         _book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, Heard, Processes, _book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
+        Link = new HostWorkLinkService(Commands, Heard, Processes, _book, Ledger, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
         HostLinkSubscriptions.Register(_subscriptions, Link);
         await _book.LoadAsync(cancellationToken); // 本物の組み立てと同じく、帳面は窓口より先に読み、窓口のあとで閉じる
         await Link.LoadAsync(cancellationToken);

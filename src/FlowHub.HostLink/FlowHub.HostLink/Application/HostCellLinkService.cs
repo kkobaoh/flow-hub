@@ -46,7 +46,8 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 {
     private readonly IHostDesignationRepository _repository;
     private readonly HostReportBook _reports;
-    private readonly IWorkLedger _ledger;
+    private readonly IWorkRecords _works;
+    private readonly IWorkDesignationDesk _designationDesk;
     private readonly IWorkSettings _settings;
     private readonly IHostOperationSwitch _operation;
     private readonly IAgvDirectory _agvs;
@@ -74,7 +75,8 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     internal HostCellLinkService(
         IHostDesignationRepository repository,
         HostReportBook reports,
-        IWorkLedger ledger,
+        IWorkRecords works,
+        IWorkDesignationDesk designationDesk,
         IWorkSettings settings,
         IHostOperationSwitch operation,
         IAgvDirectory agvs,
@@ -83,7 +85,8 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     {
         _repository = repository;
         _reports = reports;
-        _ledger = ledger;
+        _works = works;
+        _designationDesk = designationDesk;
         _settings = settings;
         _operation = operation;
         _agvs = agvs;
@@ -148,7 +151,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                         answer = await RememberAsync(request, cancellationToken).ConfigureAwait(false);
                         break;
                     case HostDesignationDecision.Apply:
-                        var result = await _ledger.DesignateAsUpstreamAsync(request.Work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
+                        var result = await _designationDesk.DesignateAsUpstreamAsync(request.Work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
                         switch (result)
                         {
                             case DesignationResult.Designated:
@@ -199,7 +202,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                         result = HostDesignationCancelResult.Canceled;
                         break;
                     case HostCancelDecision.Withdraw:
-                        result = HostDesignationRules.CancelResultOf(await _ledger.WithdrawDesignationAsync(work, cancellationToken).ConfigureAwait(false));
+                        result = HostDesignationRules.CancelResultOf(await _designationDesk.WithdrawDesignationAsync(work, cancellationToken).ConfigureAwait(false));
                         break;
                     default:
                         throw new InvalidOperationException($"知らない、指定の取り消しの判断です（{decision}）。");
@@ -214,7 +217,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(priority);
-        return await _ledger.ChangePriorityAsync(work, priority, cancellationToken).ConfigureAwait(false) switch
+        return await _designationDesk.ChangePriorityAsync(work, priority, cancellationToken).ConfigureAwait(false) switch
         {
             WorkChangeResult.Saved => HostPriorityChangeResult.Saved,
             WorkChangeResult.NotFound => HostPriorityChangeResult.WorkNotFound,
@@ -260,15 +263,15 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     // ---- 問い合わせ（ロックを取らずに、写しを読む） ----
 
-    public IReadOnlyList<HostCellWork> Works() => [.. _ledger.Works().Select(HostCellReports.WorkOf)];
+    public IReadOnlyList<HostCellWork> Works() => [.. _works.Works().Select(HostCellReports.WorkOf)];
 
     public IReadOnlyList<HostCellPendingDesignation> PendingDesignations() =>
         [.. _pendingSnapshot.Select(d => new HostCellPendingDesignation(d.Request.Command, d.Request.Work, d.Request.Recipe, d.Request.Size, d.Request.Priority))];
 
     public IReadOnlyList<HostCellDevice> Devices()
     {
-        var works = _ledger.Works();
-        var accepting = _ledger.Acceptances().Select(a => a.Acceptor).OfType<DeviceAcceptor>().Select(a => a.SerialNumber).ToHashSet();
+        var works = _works.Works();
+        var accepting = _works.Acceptances().Select(a => a.Acceptor).OfType<DeviceAcceptor>().Select(a => a.SerialNumber).ToHashSet();
         return
         [
             .. _settings.DeviceSettings()
@@ -317,15 +320,15 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                 how = ScreenDesignation();
                 result = how switch
                 {
-                    HostScreenDesignation.OnScreen => await _ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
-                    HostScreenDesignation.StandingIn => await _ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
+                    HostScreenDesignation.OnScreen => await _designationDesk.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
+                    HostScreenDesignation.StandingIn => await _designationDesk.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false),
                     HostScreenDesignation.ByHost => DesignationResult.DesignatedByUpstream,
                     _ => throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{how}）。"),
                 };
                 if (result == DesignationResult.DesignatedOnScreen)
                 {
                     // 判断のあとに、入庫の指定をするもとが「画面」に変わっていた：画面からの指定として頼み直す
-                    result = await _ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
+                    result = await _designationDesk.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (result == DesignationResult.Designated)
@@ -484,7 +487,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     private async Task<RememberedOutcome> ApplyRememberedAsync(HostDesignation pending, WorkId work, CancellationToken cancellationToken)
     {
         var request = pending.Request;
-        var result = await _ledger.DesignateAsUpstreamAsync(work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
+        var result = await _designationDesk.DesignateAsUpstreamAsync(work, request.Recipe, request.Size, request.Priority, cancellationToken).ConfigureAwait(false);
         switch (result)
         {
             case DesignationResult.Designated:
@@ -595,7 +598,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                 }
 
                 // 進み具合は、今の記録から読む（記録から外れていたら、所在の変化と搬送の様子だけを報告する）
-                var recipe = _ledger.Works().FirstOrDefault(w => w.Number == changed.Number) is { Stage: var stage }
+                var recipe = _works.Works().FirstOrDefault(w => w.Number == changed.Number) is { Stage: var stage }
                     ? HostCellReports.RecipeOf(stage)
                     : HostCellRecipeProgress.NotDesignated;
                 reports.AddRange(HostCellReports.OfMove(changed.Work, changed.Before, changed.After, recipe));
@@ -664,7 +667,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
 
     private HostDesignationFacts FactsFor(HostDesignationRequest request) => new(
         _designations.GetValueOrDefault(request.Command),
-        _ledger.Works().FirstOrDefault(w => w.Id == request.Work),
+        _works.Works().FirstOrDefault(w => w.Id == request.Work),
         PendingFor(request.Work),
         _settings.DesignationSource(),
         [.. _settings.Recipes().Select(r => r.Id)],

@@ -304,7 +304,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, consumables, consumables, consumables, dispatching, events, timeProvider));
-        var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
+        var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
         // 上位への報告の送り先と帳面は、上位とつなぐ窓口（ワークの搬送の頼みかセルとして、消耗品の搬送の頼み）があるときだけ、1つだけ開いて分け合う
         // （上位の URL は1つなので、どの窓口の報告も、1つにつながった連番で送る）
         HostReporting? hostReporting = null;
@@ -322,8 +322,8 @@ internal sealed partial class FlowHubSystem : IDisposable
             hostLink.Work,
             workHost,
             Reporting,
-            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
-            channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
+            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
 
         // 消耗品のスタンダードは、入れ物の記録と、上位との連携（消耗品）を組み込む（上位の頼みで、入れ物を1つずつの ID で運ぶ）。AGV の警報と運転の状態は、ワークの窓口があれば、ワークの窓口が報告する
@@ -392,7 +392,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // 外の相手の知らせも、処理を終えたあとに後始末をする
         // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
-        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
+        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
         // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
@@ -728,7 +728,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(
             Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, consumableHostRoleOnScreen: !_hostLinkProfile.ConsumableLinked);
-        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
+        app.MapWorkEndpoints(WorkLedger, WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
             (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), SettingsRevisions, WorkHostLink.HostRoleOnScreen, WorkHostLink.UpstreamDesignation);
     }

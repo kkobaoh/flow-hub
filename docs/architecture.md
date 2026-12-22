@@ -204,6 +204,7 @@ FlowHub.Dispatching/              コンテキストのディレクトリ
 - 相手の入り口や窓口を、Contracts のインターフェースで受け取る例（本物は組み立てが作って渡す）：
   - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
   - 消耗品の搬送計画は、消耗品の管理を、役割ごとに分けた4つの口で受け取る：構成（`IConsumablesLayout`）、不足と回収の判断・在庫・予約（`IConsumablesStock`）、人の操作（`IConsumableRecordDesk`）、プレート（`IPlateTransports`）。本物は、どれも `ConsumablesService`。
+  - ワークの記録も、役割ごとに分けた5つの口で受け取る：読むだけ（`IWorkRecords`）、装置とローダーの知らせ（`IWorkSignals`）、指定（`IWorkDesignationDesk`）、記録を直す（`IWorkRecordDesk`）、知らせの予約（`IWorkReservations`）。まとめた `IWorkLedger` は、作る側と組み立てだけが使う。
   - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
   - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
 

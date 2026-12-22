@@ -45,12 +45,14 @@ internal interface IExternalPartners : IDisposable
 /// <summary>外の相手からの知らせを渡す先。</summary>
 /// <param name="Consumables">消耗品の管理。</param>
 /// <param name="Transfers">Equipment の受け渡しの窓口（受け渡しの完了を渡す）。</param>
-/// <param name="WorkLedger">ワークの記録（装置とローダーの知らせを渡す）。</param>
+/// <param name="Works">ワークの記録（読むだけ）。</param>
+/// <param name="WorkSignals">ワークの、装置とローダーの知らせを受ける口。</param>
 /// <param name="WorkSettings">ワークの設定（知らせる装置とローダーを決める）。</param>
 /// <param name="AfterWork">知らせたあとの、組み立ての後始末。</param>
 internal sealed record ExternalPartnerTargets(
     ConsumablesService Consumables,
     ITransferDesk Transfers,
-    IWorkLedger WorkLedger,
+    IWorkRecords Works,
+    IWorkSignals WorkSignals,
     IWorkSettings WorkSettings,
     Func<CancellationToken, Task> AfterWork);
