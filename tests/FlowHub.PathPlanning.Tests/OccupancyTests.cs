@@ -106,4 +106,19 @@ public class OccupancyTests
 
         Assert.Equal([(0L, Forever)], occupancy.FreeIntervals("B", ignoreProvisional: false));
     }
+
+    [Fact]
+    public void 空きを求めたあとに予約を足したり外したりしたら求め直す()
+    {
+        var occupancy = Reserved(By("AG0001", 10, 20));
+        occupancy.FreeIntervals("A", ignoreProvisional: false);
+        occupancy.FreeIntervals("A", ignoreProvisional: true);
+
+        occupancy.Reserve("A", By("AG0002", 30, Forever, provisional: true));
+        Assert.Equal([(0L, 10L), (20L, 30L)], occupancy.FreeIntervals("A", ignoreProvisional: false));
+        Assert.Equal([(0L, 10L), (20L, Forever)], occupancy.FreeIntervals("A", ignoreProvisional: true));
+
+        occupancy.RemoveProvisional("AG0002");
+        Assert.Equal([(0L, 10L), (20L, Forever)], occupancy.FreeIntervals("A", ignoreProvisional: false));
+    }
 }

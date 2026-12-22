@@ -15,7 +15,16 @@ internal sealed class Occupancy
 {
     public const long Forever = long.MaxValue;
 
+    /// <summary>どの AGV も使わないノードの、空いている時間帯（ずっと空いている）。</summary>
+    private static readonly IReadOnlyList<(long Start, long End)> AlwaysFree = [(0, Forever)];
+
     private readonly Dictionary<string, List<Reservation>> _reservations = [];
+
+    /// <summary>
+    /// 求めた、空いている時間帯。経路の探索が、AGV ごとに同じノードを何度も見るので、そのノードの予約が変わるまで覚えておく
+    /// （AGV が多いと、求め直しが計画の時間の半分を超えていた。2026-12-22 に測った）。
+    /// </summary>
+    private readonly Dictionary<(string Node, bool IgnoreProvisional), IReadOnlyList<(long Start, long End)>> _free = [];
 
     public void Reserve(string node, Reservation reservation)
     {
@@ -26,6 +35,7 @@ internal sealed class Occupancy
         }
 
         list.Add(reservation);
+        ForgetFree(node);
     }
 
     /// <summary>
@@ -53,10 +63,19 @@ internal sealed class Occupancy
     /// <summary>その AGV の、仮の「ずっと塞いでいる」を外す。</summary>
     public void RemoveProvisional(string owner)
     {
-        foreach (var list in _reservations.Values)
+        foreach (var (node, list) in _reservations)
         {
-            list.RemoveAll(r => r.Provisional && r.Owner == owner);
+            if (list.RemoveAll(r => r.Provisional && r.Owner == owner) > 0)
+            {
+                ForgetFree(node);
+            }
         }
+    }
+
+    private void ForgetFree(string node)
+    {
+        _free.Remove((node, true));
+        _free.Remove((node, false));
     }
 
     /// <summary>
@@ -64,10 +83,23 @@ internal sealed class Occupancy
     /// </summary>
     public IReadOnlyList<(long Start, long End)> FreeIntervals(string node, bool ignoreProvisional)
     {
-        var busy = _reservations.TryGetValue(node, out var list)
-            ? list.Where(r => !(ignoreProvisional && r.Provisional)).OrderBy(r => r.Start).ToList()
-            : [];
+        if (!_reservations.TryGetValue(node, out var list))
+        {
+            return AlwaysFree;
+        }
 
+        if (!_free.TryGetValue((node, ignoreProvisional), out var free))
+        {
+            free = FreeBetween(list.Where(r => !(ignoreProvisional && r.Provisional)).OrderBy(r => r.Start));
+            _free[(node, ignoreProvisional)] = free;
+        }
+
+        return free;
+    }
+
+    /// <summary>使われている時間帯（開始の順）の間の、空いている時間帯。</summary>
+    private static List<(long Start, long End)> FreeBetween(IEnumerable<Reservation> busy)
+    {
         var free = new List<(long, long)>();
         var cursor = 0L;
         foreach (var reservation in busy)
