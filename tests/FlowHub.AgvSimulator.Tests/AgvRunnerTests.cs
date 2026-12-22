@@ -158,7 +158,7 @@ public sealed class AgvRunnerTests
     }
 
     [Fact]
-    public async Task アラームの間に受け取って動かさなかったコマンドの警告をログに出す()
+    public async Task アラームの間に受け取ってすぐには動かさないコマンドの警告をログに出す()
     {
         var logs = new RecordingLog();
         var (server, clock, run, cancel) = StartRunner(position: new AgvPosition("A", 0), log: logs.Write);
@@ -166,9 +166,9 @@ public sealed class AgvRunnerTests
         {
             server.Push(new CommandBatch([new EmergencyStopCommand(1), new MotionCommand(2, [new RotateStep(180)])], 2, []));
             await server.WaitForPollsAsync(2, clock);
-            await logs.WaitForAsync(l => l.Contains("動かしません", StringComparison.Ordinal));
+            await logs.WaitForAsync(l => l.Contains("アラームクリアのあとに動かします", StringComparison.Ordinal));
 
-            Assert.Contains(logs.Lines, l => l.StartsWith("AG0001：", StringComparison.Ordinal) && l.Contains("動作コマンド 2", StringComparison.Ordinal) && l.Contains("動かしません", StringComparison.Ordinal));
+            Assert.Contains(logs.Lines, l => l.StartsWith("AG0001：", StringComparison.Ordinal) && l.Contains("コマンド 2", StringComparison.Ordinal) && l.Contains("アラームクリアのあとに動かします", StringComparison.Ordinal));
         }
         finally
         {

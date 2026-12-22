@@ -5,7 +5,9 @@ namespace FlowHub.AgvSimulator;
 /// </summary>
 /// <remarks>
 /// - 動作コマンドは、受け取ったらすぐ受信を知らせ、動作ごとに、かかる時間のあとで完了を知らせる。次の動作は、前の動作を終えた時刻から始める。
-/// - 緊急停止は、すぐに残りの動作を捨て、アラームにしてエラーを知らせる（完了の通知はない）。アラームの間は、動作とキャリアのコマンドを動かさない。
+/// - 緊急停止は、その場で止まり、アラームにしてエラーを知らせる（完了の通知はない）。残りの動作は持ったままで、アラームクリアを受けたら、
+///   止まった地点から続きを再開する。アラームの間に受けた動作とキャリアのコマンドも持っておき、アラームクリアのあとに動かす。
+/// - 位置リセットは、残りの動作を捨て、アラームも解く。
 /// - 充電残量は、走った距離で減り、充電ピンのあるパネルに停車している間は増える。変わったときに知らせる。なくなったら、充電切れのエラーで止まる。
 /// - 位置リセットを終えたら、今の充電残量も知らせる（登録されたばかりの AGV の残量を、システムが知るため）。
 /// スレッドセーフではない（呼ぶ側が1つずつ呼ぶ）。
@@ -19,6 +21,9 @@ internal sealed class SimulatedAgv
 
     /// <summary>先頭の仕事を始めた時刻。</summary>
     private DateTimeOffset _startedAt;
+
+    /// <summary>アラームで止まったときに、先頭の仕事をどこまで進めていたか（アラームクリアで、ここから続ける）。</summary>
+    private TimeSpan _doneBeforeAlarm;
 
     /// <summary>停車して充電を数え始めた時刻（動いている間は null）。</summary>
     private DateTimeOffset? _idleSince;
@@ -49,7 +54,7 @@ internal sealed class SimulatedAgv
 
     /// <summary>次に知らせることがある時刻（なければ null）。</summary>
     public DateTimeOffset? NextDue =>
-        _queue.TryPeek(out var head) ? _startedAt + head.Duration
+        _queue.TryPeek(out var head) ? (Alarm ? null : _startedAt + head.Duration)
         : _idleSince is { } since && IsCharging ? since + ChargeInterval
         : null;
 
@@ -90,14 +95,11 @@ internal sealed class SimulatedAgv
             switch (command)
             {
                 case EmergencyStopCommand:
-                    _queue.Clear(); // 今の動作も、ここで止める（終えていない動作の完了は知らせない）
-                    Alarm = true;
+                    RaiseAlarm(now); // 今の動作も、ここで止める（終えていない動作の完了は知らせない）
                     output.Add(AgvNotification.Error(AgvErrorKind.ServerRequestedStop));
                     break;
-                case MotionCommand motion when Alarm:
-                    _warnings.Add($"アラームの間に動作コマンド {motion.Number} を受け取ったので、動かしません。");
-                    break;
                 case MotionCommand motion:
+                    WarnIfAlarm(command);
                     output.Add(AgvNotification.MotionReceived(motion.Number));
                     foreach (var step in motion.Steps)
                     {
@@ -105,31 +107,32 @@ internal sealed class SimulatedAgv
                     }
 
                     break;
-                case LowerCarrierCommand or RaiseCarrierCommand when Alarm:
-                    _warnings.Add($"アラームの間にキャリアのコマンド {command.Number} を受け取ったので、動かしません。");
-                    break;
                 case LowerCarrierCommand lower:
+                    WarnIfAlarm(command);
                     Enqueue(new Work(Seconds(_options.CarrierSeconds), Complete: () =>
                         lower.HeightMm is null
                             ? [AgvNotification.CarrierHeightMeasured(lower.Number, _options.MeasuredHeightMm), AgvNotification.CarrierLowered(lower.Number)]
                             : [AgvNotification.CarrierLowered(lower.Number)]), now);
                     break;
                 case RaiseCarrierCommand raise:
+                    WarnIfAlarm(command);
                     Enqueue(new Work(Seconds(_options.CarrierSeconds), Complete: () => [AgvNotification.CarrierRaised(raise.Number)]), now);
                     break;
                 case AlarmClearCommand clear:
-                    Enqueue(new Work(TimeSpan.Zero, Complete: () =>
+                    if (Alarm)
                     {
                         Alarm = false;
-                        return [AgvNotification.AlarmCleared(clear.Number)];
-                    }), now);
+                        _startedAt = now - _doneBeforeAlarm; // 止まった地点から続ける
+                    }
+
+                    output.Add(AgvNotification.AlarmCleared(clear.Number));
                     break;
                 case PositionResetCommand reset:
-                    Enqueue(new Work(TimeSpan.Zero, Complete: () =>
-                    {
-                        (Panel, Heading) = (reset.Panel, reset.Heading);
-                        return [AgvNotification.PositionResetCompleted(reset.Number), BatteryNotification()];
-                    }), now);
+                    _queue.Clear();
+                    Alarm = false;
+                    _idleSince = now;
+                    (Panel, Heading) = (reset.Panel, reset.Heading);
+                    output.AddRange([AgvNotification.PositionResetCompleted(reset.Number), BatteryNotification()]);
                     break;
                 default:
                     throw new ArgumentException($"知らないコマンドです（{command.GetType().Name}）。", nameof(commands));
@@ -169,12 +172,12 @@ internal sealed class SimulatedAgv
 
     private void AdvanceCore(DateTimeOffset now, List<AgvNotification> output)
     {
-        while (_queue.TryPeek(out var head) && _startedAt + head.Duration <= now)
+        while (!Alarm && _queue.TryPeek(out var head) && _startedAt + head.Duration <= now)
         {
             _queue.Dequeue();
             var finishedAt = _startedAt + head.Duration;
+            _startedAt = finishedAt; // 終えたときに充電切れで止まることがあるので、次の仕事の始まりを先に決める
             output.AddRange(head.Complete());
-            _startedAt = finishedAt;
             if (_queue.Count == 0)
             {
                 _idleSince = finishedAt;
@@ -206,6 +209,24 @@ internal sealed class SimulatedAgv
         Battery = Math.Min(100, Battery + gained);
         _idleSince = since + (gained * ChargeInterval);
         output.Add(BatteryNotification());
+    }
+
+    /// <summary>アラームにして止まる。先頭の仕事をどこまで進めたかを覚える（もうアラームなら、覚えは変えない）。</summary>
+    private void RaiseAlarm(DateTimeOffset at)
+    {
+        if (!Alarm)
+        {
+            Alarm = true;
+            _doneBeforeAlarm = _queue.Count > 0 ? at - _startedAt : TimeSpan.Zero;
+        }
+    }
+
+    private void WarnIfAlarm(AgvCommand command)
+    {
+        if (Alarm)
+        {
+            _warnings.Add($"アラームの間にコマンド {command.Number} を受け取ったので、アラームクリアのあとに動かします。");
+        }
     }
 
     private void Enqueue(Work work, DateTimeOffset now)
@@ -243,8 +264,7 @@ internal sealed class SimulatedAgv
             output.Add(BatteryNotification());
             if (Battery == 0)
             {
-                _queue.Clear(); // 残りの動作は捨てる（この動作は、終えたときに先頭から外してある）
-                Alarm = true;
+                RaiseAlarm(_startedAt); // 残りの動作は持ったまま止まる（この動作は、終えたときに先頭から外してある）
                 output.Add(AgvNotification.Error(AgvErrorKind.BatteryDepleted));
             }
         }
