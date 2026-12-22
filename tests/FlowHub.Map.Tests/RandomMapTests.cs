@@ -1,5 +1,3 @@
-using FlowHub.Map.Contracts;
-
 namespace FlowHub.Map.Tests;
 
 /// <summary>テストで使うランダムなマップ（<see cref="RandomMap"/>）が、本物の検証に通る、偏りのないマップになっていることのテスト。</summary>
@@ -7,29 +5,13 @@ public class RandomMapTests
 {
     public static TheoryData<int> Seeds() => [.. RandomMap.Seeds()];
 
-    private static Panel ToPanel(RandomPanel panel) => panel.Kind switch
-    {
-        RandomPanelKind.Normal => new Panel(new PanelId(panel.Id), PanelType.Normal, HasChargingPin: false),
-        RandomPanelKind.DeadEnd => new Panel(new PanelId(panel.Id), PanelType.Transfer, HasChargingPin: false),
-        RandomPanelKind.SpecialTransfer => new Panel(new PanelId(panel.Id), PanelType.SpecialTransfer, HasChargingPin: false)
-        {
-            CarrierLoweringHeading = LoweringHeading.At(new Heading(0)),
-        },
-        _ => throw new ArgumentOutOfRangeException(nameof(panel), panel.Kind, "知らない種類です。"),
-    };
-
-    private static MapSnapshotResult Validate(RandomMap map) => MapSnapshot.Create(
-        map.Panels.Select(ToPanel),
-        map.Lines.Select(line => new Connection(new PanelId(line.From), new PanelId(line.To), line.DistanceMm, new Heading(line.Heading), line.OneWay)),
-        new MapValidationOptions { RequireConnected = true });
-
     [Theory]
     [MemberData(nameof(Seeds))]
     public void どの種のマップも本物の検証に通り離れ島もない(int seed)
     {
         var map = RandomMap.Create(seed);
 
-        var errors = Validate(map).Errors;
+        var errors = map.ToSnapshot().Errors;
 
         Assert.True(errors.Count == 0, $"{string.Join(Environment.NewLine, errors.Select(e => e.Message))}{Environment.NewLine}{map}");
     }
@@ -44,7 +26,7 @@ public class RandomMapTests
         var map = RandomMap.Create(seed: 1, rows, columns);
 
         Assert.Equal(rows * columns, map.Panels.Count);
-        Assert.Empty(Validate(map).Errors);
+        Assert.Empty(map.ToSnapshot().Errors);
     }
 
     [Theory]

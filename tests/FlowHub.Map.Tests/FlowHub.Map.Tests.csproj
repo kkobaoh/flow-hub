@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <UseSharedRandomMaps>true</UseSharedRandomMaps>
+    <UseSharedRandomMapSnapshots>true</UseSharedRandomMapSnapshots>
   </PropertyGroup>
 
   <ItemGroup>

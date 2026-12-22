@@ -296,10 +296,10 @@ public class WaitCycleWatchTests
         clock.Advance(Delay); // AG0002 を S へ逃がす（区間はまだ取りに来ていない）
 
         Assert.True(await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("P2"), new Heading(90)), None));
+        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
         var reset = (await service.HandleCommandRequestAsync(Agv2, 1, None)).OfType<PositionResetCommand>().Single();
         await service.HandlePositionResetCompletedAsync(Agv2, reset.Number, None);
 
-        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
         Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv2, P("S"), MoveDeadline.None, "charge-2b", None));
         Assert.NotNull(await MotionOf(service, Agv2, reset.Number)); // 障害物のままにせず、実際に区間を渡す
     }

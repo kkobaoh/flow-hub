@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
 
 namespace FlowHub.Traffic.Application;
@@ -53,4 +54,16 @@ internal sealed class AgvEntry(AgvTravel travel, MotionProfile motion) : AgvOper
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>行き先に着いた：行き先と計画の結果を忘れ、着いたことを知らせる（マニュアルの行き先は知らせない）。</summary>
+    public void Arrive()
+    {
+        var (agv, destination) = (Travel.Id, Destination ?? throw new InvalidOperationException($"{Travel.Id} には行き先がありません。"));
+        Destination = null;
+        SetPlanResult(null, []);
+        if (Control != ControlStatus.Manual)
+        {
+            PendingEvents.Add(metadata => new AgvArrived(metadata, agv, destination));
+        }
+    }
 }

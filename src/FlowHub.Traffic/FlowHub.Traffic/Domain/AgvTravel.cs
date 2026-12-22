@@ -110,6 +110,11 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         : _active is not null || _remainingSections.Count > 0 ? AgvState.Moving
         : AgvState.Idle;
 
+    /// <summary>
+    /// 位置リセットの完了を待っているか。緊急停止していると <see cref="Status"/> には出ない（緊急停止中が先）が、完了するまでは走らせられない。
+    /// </summary>
+    public bool IsAwaitingPositionReset => _awaitingPositionReset is not null;
+
     // ---- 再起動しても戻す写し ----
 
     /// <summary>
@@ -255,7 +260,10 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// 経路は、渡した区間を終えた姿勢（<see cref="PlanningStart"/>）から始める。空なら、これ以上は走らない。
     /// 区間は、自分の番で、その区間のパネルを予約できたときに、1つずつ渡す。
     /// </summary>
-    /// <remarks>入れ替えるだけで、次の区間は渡さない（全台の経路を入れ替えてから、<see cref="TryDispatchNext"/> で渡すため）。</remarks>
+    /// <remarks>
+    /// 入れ替えるだけで、次の区間は渡さない（全台の経路を入れ替えてから、<see cref="TryDispatchNext"/> で渡すため）。
+    /// 渡す前に取り下げた区間のぶんの予約が残っていて、新しい経路で通らないなら、外す（使わないパネルを塞ぎ続けないように）。
+    /// </remarks>
     public void SetRoute(IReadOnlyList<TravelSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);
@@ -276,6 +284,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
         _remainingSections.Clear();
         _remainingSections.AddRange(sections);
+        ReleaseUnused();
     }
 
     /// <summary>
@@ -328,9 +337,14 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         ReleaseUnused();
     }
 
-    /// <summary>今いるパネルと、これから通るパネル以外の予約を外す。</summary>
+    /// <summary>今いるパネルと、これから通るパネル以外の予約を外す。異常のときは、本当にどこにいるかわからないので、位置リセットまで外さない。</summary>
     private void ReleaseUnused()
     {
+        if (_error)
+        {
+            return;
+        }
+
         var keep = RemainingPanels();
         keep.Add(new PanelId(Position!.NodeId));
         foreach (var panel in reservations.ReservedBy(Id).Where(panel => !keep.Contains(panel)).ToArray())
@@ -653,6 +667,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
         _awaitingAlarmClear = null;
         _stopped = false;
+        ReleaseUnused(); // 渡す前に取り下げた区間を、サーバーの再起動で忘れていたら、その予約が残っている
 
         if (_carrierToReissue is { } carrier)
         {
@@ -911,14 +926,14 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     }
 
     /// <summary>
-    /// まだ AGV に渡していない動作コマンドとキャリアのコマンドを取り下げる。渡したばかりで受け取ったかわからないものは、
-    /// 次の GET で受け取っていなかったとわかったときに取り下げる。
+    /// まだ AGV に渡していない動作コマンドとキャリアのコマンドとアラームクリアを取り下げる。渡したばかりで受け取ったかわからないものは、
+    /// 次の GET で受け取っていなかったとわかったときに取り下げる。アラームクリアは渡し直さない（前の停止を人が確かめたもので、次の停止を解いてよいとは限らない）。
     /// </summary>
     /// <param name="reissueLater">取り下げたものを、アラームクリアのあとに渡し直すか。</param>
     private void WithdrawPending(bool reissueLater)
     {
         var withdrawable = _outbox
-            .Where(item => item.Command is MotionCommand or LowerCarrierCommand or RaiseCarrierCommand)
+            .Where(item => item.Command is MotionCommand or LowerCarrierCommand or RaiseCarrierCommand or AlarmClearCommand)
             .ToArray();
 
         foreach (var item in withdrawable)
@@ -948,6 +963,11 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
                 if (reissueLater)
                 {
                     _remainingSections.Insert(0, _active.Section);
+                }
+                else
+                {
+                    // 残りの経路は、取り下げた区間を終えた姿勢から求めてある。今の姿勢には合わないので捨てる（呼ぶ側が求め直す）
+                    _remainingSections.Clear();
                 }
 
                 _active = null;

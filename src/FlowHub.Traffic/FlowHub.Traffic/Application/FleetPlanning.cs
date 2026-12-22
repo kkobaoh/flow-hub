@@ -101,9 +101,10 @@ internal sealed class FleetPlanning(
             IReadOnlyList<TravelSection> sections = plan.Status == PlanStatus.Planned
                 ? TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions.Skip(travel.CommittedCommands.Count)), specialPanels)
                 : [];
-            if (sections.Count > 0 || travel.RemainingSections.Count > 0)
+            travel.SetRoute(sections);
+            if (plan.Status == PlanStatus.Planned && entry.NeedsRoute && travel.Position!.NodeId == entry.Destination!.Value)
             {
-                travel.SetRoute(sections);
+                entry.Arrive(); // もう行き先にいて、走ることがない（行き先のパネルへ位置リセットした、順番待ちの間に今いるパネルへ頼み直した）
             }
         }
 

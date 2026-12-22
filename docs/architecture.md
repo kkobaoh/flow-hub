@@ -277,7 +277,7 @@ flowchart LR
 - サーバーサイドは **ASP.NET（.NET 10）** です。
 - テストフレームワークは **xUnit v3** を使います。テストの実行基盤は **Microsoft Testing Platform** です（`global.json` で指定）。`dotnet test` で全テストを実行します。
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**
-- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。イベントの公開先（`IEventPublisher`）の偽物は `tests/Shared/EventPublishers.cs` にあり、csproj で `UseSharedEventPublishers` を `true` にしたテストが取り込みます。ランダムなマップの生成器は `tests/Shared/RandomMaps.cs` にあり、同じように `UseSharedRandomMaps` で取り込みます（種から決まる、必ず正しいマップ。どのコンテキストの型も使わない）。ふだんは種 60 個で、多く試すときは環境変数 `FLOWHUB_RANDOM_MAPS` で数を決めます（例：`FLOWHUB_RANDOM_MAPS=2000 dotnet test --project tests/FlowHub.Routing.Tests`）。失敗したら、文に出る種とマップを、固定のテストに書き写します。
+- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。イベントの公開先（`IEventPublisher`）の偽物は `tests/Shared/EventPublishers.cs` にあり、csproj で `UseSharedEventPublishers` を `true` にしたテストが取り込みます。ランダムなマップの生成器は `tests/Shared/RandomMaps.cs` にあり（本物のマップの型にするのは `RandomMapSnapshots.cs`。`UseSharedRandomMapSnapshots`）、同じように `UseSharedRandomMaps` で取り込みます（種から決まる、必ず正しいマップ。どのコンテキストの型も使わない）。ふだんは種 60 個で、多く試すときは環境変数 `FLOWHUB_RANDOM_MAPS` で数を決めます（例：`FLOWHUB_RANDOM_MAPS=2000 dotnet test --project tests/FlowHub.Routing.Tests`）。失敗したら、文に出る種とマップを、固定のテストに書き写します。
 - NuGet パッケージのバージョンは、`Directory.Packages.props` で **一元管理** します。各プロジェクトには、バージョンを書きません。
 - プロジェクトを足したり、依存の向きを変えたりしたときは、`ContextRules.cs` を直します（`src/` のプロジェクトがすべて載っていないと、アーキテクチャテストが落ちます）。
 - フロントエンドは React + TypeScript で作り、ほかのサードパーティーのライブラリは基本的に使いません（サーバー側と同じ方針）。画面のリアルタイム更新には SignalR を使います。画面の仕様は docs/screens.md にまとめます。

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <UseSharedEventPublishers>true</UseSharedEventPublishers>
+    <UseSharedRandomMaps>true</UseSharedRandomMaps>
+    <UseSharedRandomMapSnapshots>true</UseSharedRandomMapSnapshots>
   </PropertyGroup>
 
   <ItemGroup>

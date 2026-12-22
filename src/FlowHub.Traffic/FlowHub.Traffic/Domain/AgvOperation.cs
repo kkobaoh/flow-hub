@@ -140,10 +140,10 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     // ---- 全台の計画での扱い ----
 
     /// <summary>
-    /// 計画で動かせない障害物にする：位置リセット待ち、異常、緊急停止が長引いた（設定の時間を過ぎた）もの。
+    /// 計画で動かせない障害物にする：位置リセット待ち（その間に緊急停止したものも）、異常、緊急停止が長引いた（設定の時間を過ぎた）もの。
     /// 障害物は、予約しているパネル（止まった区間）を塞ぐ。
     /// </summary>
-    public bool IsObstacle => Travel.Status switch
+    public bool IsObstacle => Travel.IsAwaitingPositionReset || Travel.Status switch
     {
         AgvState.ResettingPosition or AgvState.Error => true,
         AgvState.EmergencyStopped => StoppedLong,
@@ -167,6 +167,12 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
     public bool CanBeMovedAside(bool onChargingPin) =>
         !HasTransport && Destination is null && Travel.Status == AgvState.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
+
+    /// <summary>
+    /// 行き先があるのに、走る経路を持たずに待機しているか（位置リセットで経路を捨てたあと）。塞がれて待っている AGV も含む。
+    /// 計画を立て直せば、また走り出せるかもしれない。
+    /// </summary>
+    public bool NeedsRoute => Destination is not null && Travel.Status == AgvState.Idle;
 
     // ---- 行き先 ----
 
