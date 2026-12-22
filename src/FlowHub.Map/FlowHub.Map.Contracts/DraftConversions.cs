@@ -1,11 +1,11 @@
 namespace FlowHub.Map.Contracts;
 
 /// <summary>
-/// パネルとつながりの、値の型と下書きの形（届いたままの文字と数）との写し。写し方は、ここにだけ置く。
+/// パネルとつながりの、値の型と下書きの形（届いたままの文字と数）との変換。変え方は、ここにだけ置く。
 /// 下書きから公開するとき（<see cref="MapDraft.ToSnapshot"/>）、公開中の版から下書きを作るとき（<see cref="MapDraft.FromSnapshot"/>）、
 /// DB に残した版を読み書きするとき（DB の行とは、下書きの形で行き来する）に使う。
 /// </summary>
-internal static class DraftCopies
+internal static class DraftConversions
 {
     public static DraftPanel ToDraft(Panel panel, PanelPlacement placement) => new(
         panel.Id.Value,

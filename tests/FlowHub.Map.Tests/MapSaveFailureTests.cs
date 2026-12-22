@@ -109,7 +109,7 @@ public class MapSaveFailureTests
         var service = new MapService(repository);
         var first = WithTransfer();
         service.Publish(first);
-        service.SetCarrierHeight(T, 120, T0);
+        service.SetMeasuredCarrierHeight(T, 120, T0);
 
         repository.FailSaveCarrierHeight = true;
         Assert.Throws<InvalidOperationException>(() => service.Publish(Single())); // T は受け渡しパネルでなくなる
@@ -131,10 +131,10 @@ public class MapSaveFailureTests
         var repository = new FailingRepository();
         var service = new MapService(repository);
         service.Publish(WithTransfer());
-        service.SetCarrierHeight(T, 120, T0);
+        service.SetMeasuredCarrierHeight(T, 120, T0);
 
         repository.FailSaveCarrierHeight = true;
-        Assert.Throws<InvalidOperationException>(() => service.SetCarrierHeight(T, 135, T0.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => service.SetMeasuredCarrierHeight(T, 135, T0.AddMinutes(1)));
 
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), service.CarrierHeightOf(T));
     }
@@ -147,7 +147,7 @@ public class MapSaveFailureTests
         service.Publish(WithTransfer());
 
         repository.FailSaveCarrierHeight = true;
-        Assert.Throws<InvalidOperationException>(() => service.SetCarrierHeight(T, 120, T0));
+        Assert.Throws<InvalidOperationException>(() => service.SetMeasuredCarrierHeight(T, 120, T0));
         Assert.Throws<InvalidOperationException>(() => service.SetManualCarrierHeight(T, 150, T0));
 
         Assert.Equal(CarrierHeightState.None, service.CarrierHeightOf(T));
@@ -173,7 +173,7 @@ public class MapSaveFailureTests
     {
         var repository = new FailingRepository();
         var service = new MapService(repository);
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), service.SaveDraft(0, Draft(), T0));
+        Assert.Equal(new MapDraftSaveOutcome(MapDraftSaveResult.Saved, 1), service.SaveDraft(0, Draft(), T0));
 
         repository.FailWriteDraft = true;
         Assert.Throws<InvalidOperationException>(() => service.SaveDraft(1, Draft(), T0.AddMinutes(1)));
@@ -183,6 +183,6 @@ public class MapSaveFailureTests
         Assert.Equal(T0, Assert.IsType<SavedMapDraft>(after.Saved).SavedAt);
 
         repository.FailWriteDraft = false;
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 2), service.SaveDraft(1, Draft(), T0.AddMinutes(2)));
+        Assert.Equal(new MapDraftSaveOutcome(MapDraftSaveResult.Saved, 2), service.SaveDraft(1, Draft(), T0.AddMinutes(2)));
     }
 }

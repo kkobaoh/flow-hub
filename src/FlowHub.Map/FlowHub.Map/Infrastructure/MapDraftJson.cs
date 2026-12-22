@@ -5,10 +5,10 @@ using FlowHub.Map.Contracts;
 namespace FlowHub.Map.Infrastructure;
 
 /// <summary>
-/// 下書きを DB に残す形（<c>{"format":版,"draft":下書き}</c>）。下書きの形を変えたら版を上げ、前の版を読む道を足す。
+/// 下書きと、DB に残す JSON（<c>{"format":版,"draft":下書き}</c>）との変換。下書きの形を変えたら版を上げ、前の版を読む道を足す。
 /// 版の印のない形（2026-12-21 より前）は、版1として読む。知らない版は、推測で読まずに例外にする（推奨で決定。2026-12-21。覆せます）。
 /// </summary>
-internal static class StoredDraft
+internal static class MapDraftJson
 {
     /// <summary>今の形の版。</summary>
     public const int CurrentFormat = 1;

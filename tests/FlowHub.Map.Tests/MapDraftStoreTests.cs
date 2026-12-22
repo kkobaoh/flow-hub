@@ -40,7 +40,7 @@ public sealed class MapDraftStoreTests : SqliteMapTests
 
         var result = store.SaveDraft(expectedRevision: 0, Draft(), T0);
 
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), result);
+        Assert.Equal(new MapDraftSaveOutcome(MapDraftSaveResult.Saved, 1), result);
         var reread = (await OpenAsync()).ReadDraft();
         Assert.Equal(1, reread.Revision);
         var saved = Assert.IsType<SavedMapDraft>(reread.Saved);
@@ -95,7 +95,7 @@ public sealed class MapDraftStoreTests : SqliteMapTests
 
         var stale = store.SaveDraft(1, Draft("P3"), T0.AddMinutes(2));
 
-        Assert.Equal(new MapDraftSave(MapDraftSaveResult.Stale, 2), stale);
+        Assert.Equal(new MapDraftSaveOutcome(MapDraftSaveResult.Stale, 2), stale);
         Assert.Equal("P2", ((SavedMapDraft)store.ReadDraft().Saved).Draft.Panels[0].Id);
     }
 

@@ -17,5 +17,5 @@ public interface ICarrierHeights
     /// <see cref="CarrierHeightSaveResult.NotTransferPanel"/> を返し、保存しない。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
-    CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+    CarrierHeightSaveResult SetMeasuredCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 }

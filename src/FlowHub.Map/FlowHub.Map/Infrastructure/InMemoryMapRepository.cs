@@ -41,7 +41,7 @@ internal sealed class InMemoryMapRepository : IMapRepository
                 case KeptCarrierHeight kept:
                     _heights[panel] = kept;
                     break;
-                case CarrierHeightCleared:
+                case CarrierHeightForgotten:
                     _heights.Remove(panel);
                     break;
                 default:

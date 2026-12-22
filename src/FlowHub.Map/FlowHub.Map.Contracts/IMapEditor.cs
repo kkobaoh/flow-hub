@@ -23,7 +23,7 @@ public interface IMapEditor : IMapReader, ICarrierHeights
     /// <summary>
     /// 下書きを保存する（検証しない）。読んだときの番号が今の番号と違えば（ほかの人が保存したか消した）、上書きせずに断る。
     /// </summary>
-    MapDraftSave SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt);
+    MapDraftSaveOutcome SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt);
 
     /// <summary>下書きを消す（公開したとき）。番号は進める（消す前に読んだ人の保存を断るため）。</summary>
     void DeleteDraft();

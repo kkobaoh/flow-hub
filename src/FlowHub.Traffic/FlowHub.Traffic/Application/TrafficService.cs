@@ -990,7 +990,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             if (outcome == NotificationOutcome.Accepted)
             {
                 var panel = new PanelId(entry.Travel.Position!.NodeId);
-                switch (_carrierHeights.SetCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
+                switch (_carrierHeights.SetMeasuredCarrierHeight(panel, heightMm, _timeProvider.GetUtcNow()))
                 {
                     case CarrierHeightSaveResult.Saved:
                     case CarrierHeightSaveResult.Superseded:

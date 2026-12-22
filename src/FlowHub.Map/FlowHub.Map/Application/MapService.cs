@@ -47,7 +47,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 else
                 {
                     // 版を残してから高さを消すまでのあいだに落ちたときの残り。今の版の受け渡しパネルでないので消す
-                    repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
+                    repository.SaveCarrierHeight(panel, new CarrierHeightForgotten());
                 }
             }
 
@@ -69,7 +69,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             // 消せたぶんの高さは戻さない（測り直せばよい。2026-12-10 に決定）
             foreach (var panel in _state.Heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
             {
-                Change(panel, new CarrierHeightCleared());
+                Change(panel, new CarrierHeightForgotten());
             }
 
             var version = _state.Version + 1;
@@ -84,7 +84,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     /// <summary>
     /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使い、使うことにしたら残す。人が空にした時刻より古い測定は捨てる（同じ時刻なら使う）。
     /// </summary>
-    public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
+    public CarrierHeightSaveResult SetMeasuredCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
         return ChangeHeight(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Measured, setAt)), IsSuperseded);
@@ -148,7 +148,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     /// <summary>
     /// 下書きを保存する（検証しない）。読んだときの番号が今の番号と違えば（ほかの人が保存したか消した）、上書きせずに断る。
     /// </summary>
-    public MapDraftSave SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt)
+    public MapDraftSaveOutcome SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt)
     {
         ArgumentNullException.ThrowIfNull(draft);
         lock (_draftLock)
@@ -156,12 +156,12 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             var current = repository.ReadDraft().Revision;
             if (current != expectedRevision)
             {
-                return new MapDraftSave(MapDraftSaveResult.Stale, current);
+                return new MapDraftSaveOutcome(MapDraftSaveResult.Stale, current);
             }
 
             var next = new MapDraftState(current + 1, new SavedMapDraft(draft, savedAt));
             repository.WriteDraft(next);
-            return new MapDraftSave(MapDraftSaveResult.Saved, next.Revision);
+            return new MapDraftSaveOutcome(MapDraftSaveResult.Saved, next.Revision);
         }
     }
 
@@ -189,7 +189,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             Heights = change switch
             {
                 KeptCarrierHeight kept => _state.Heights.SetItem(panel, kept),
-                CarrierHeightCleared => _state.Heights.Remove(panel),
+                CarrierHeightForgotten => _state.Heights.Remove(panel),
                 _ => throw new InvalidOperationException($"想定していないキャリアの高さの変え方です：{change}"),
             },
         };

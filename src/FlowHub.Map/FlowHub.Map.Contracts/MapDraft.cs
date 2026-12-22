@@ -20,8 +20,8 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
         var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップからは、下書きを作れません。", nameof(snapshot));
         return new MapDraft(
             drawing.PanelSizeMm,
-            [.. snapshot.Panels.Select(p => DraftCopies.ToDraft(p, drawing.Placements[p.Id]))],
-            [.. snapshot.Connections.Select(DraftCopies.ToDraft)]);
+            [.. snapshot.Panels.Select(p => DraftConversions.ToDraft(p, drawing.Placements[p.Id]))],
+            [.. snapshot.Connections.Select(DraftConversions.ToDraft)]);
     }
 
     /// <summary>
@@ -69,11 +69,11 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
                 continue; // 値の型にできないものがあれば、この先は作らない
             }
 
-            var panel = DraftCopies.ToPanel(draft);
+            var panel = DraftConversions.ToPanel(draft);
             panels.Add(panel);
 
             // 同じ ID のパネルは、検証で重複として返す（描く情報は、先のものを使う）
-            placements.TryAdd(panel.Id, DraftCopies.ToPlacement(draft));
+            placements.TryAdd(panel.Id, DraftConversions.ToPlacement(draft));
         }
 
         var connections = new List<Connection>();
@@ -91,7 +91,7 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
                 continue;
             }
 
-            connections.Add(DraftCopies.ToConnection(draft));
+            connections.Add(DraftConversions.ToConnection(draft));
         }
 
         return invalid.Count > 0
@@ -259,4 +259,4 @@ public enum MapDraftSaveResult
 }
 
 /// <summary>下書きを保存した結果と、今の下書きの番号。</summary>
-public sealed record MapDraftSave(MapDraftSaveResult Result, int Revision);
+public sealed record MapDraftSaveOutcome(MapDraftSaveResult Result, int Revision);

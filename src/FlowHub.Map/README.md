@@ -22,7 +22,7 @@ flowchart LR
     end
 
     subgraph map["FlowHub.Map"]
-        Contracts["FlowHub.Map.Contracts<br/>IMapReader、ICarrierHeights、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftCopies（internal。値の型 ⇔ 下書きの形）"]
+        Contracts["FlowHub.Map.Contracts<br/>IMapReader、ICarrierHeights、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftConversions（internal。値の型 ⇔ 下書きの形）"]
         Entry["入り口<br/>MapDatabase.OpenAsync / InMemoryMap.Create"]
         Service["Application<br/>MapService、IMapRepository（ポート）"]
         Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository、<br/>MapRows（下書きの形 ⇔ DB の行）"]
@@ -142,7 +142,7 @@ classDiagram
         bool IsValid
         MapValidationError[] 違反
     }
-    class DraftCopies {
+    class DraftConversions {
         <<写し：Contracts の internal>>
         ToDraft(Panel, PanelPlacement) DraftPanel
         ToPanel(DraftPanel) Panel
@@ -174,7 +174,7 @@ classDiagram
     Panel --> PanelType
     MapDraftState "1" *-- "0..1" MapDraft
     MapDraft ..> MapSnapshotResult : ToSnapshot
-    MapDraft ..> DraftCopies : 値の型との写し
+    MapDraft ..> DraftConversions : 値の型との変換
     MapSnapshotResult ..> MapSnapshot : 違反がなければ持つ
     MapSnapshot ..> MapValidator : 作るときに必ず通る
     CurrentMap ..> MapSnapshot : 公開中なら持つ
@@ -258,10 +258,10 @@ classDiagram
 | Application | `IMapRepository`（internal のポート） | 残す先。決まりごとは `MapService` が受け持ち、ここは読み書きだけです。 |
 | Infrastructure | `DbMapRepository`、`InMemoryMapRepository`、`MapDbContext` | 残す先の実装（internal）。 |
 | Contracts | `MapValidator`、`MapDrawingValidator`（internal） | 検証。`MapSnapshot.Create` から呼びます。 |
-| Contracts | `DraftCopies`（internal） | パネル・描き方・つながりの、値の型と下書きの形（`DraftPanel`、`DraftConnection`）との写し。`MapDraft.FromSnapshot`・`ToSnapshot` と、DB の読み書きが使います。 |
+| Contracts | `DraftConversions`（internal） | パネル・描き方・つながりの、値の型と下書きの形（`DraftPanel`、`DraftConnection`）との変換。`MapDraft.FromSnapshot`・`ToSnapshot` と、DB の読み書きが使います。 |
 | Infrastructure | `MapRows`（internal） | 下書きの形と DB の行（`PanelRow`、`ConnectionRow`）との写し。 |
 
-- 写しは、向きごとに1つの関数にまとめています。値の型 ⇔ 下書きの形は `DraftCopies`、下書きの形 ⇔ DB の行は `MapRows` だけが受け持ち、DB に残した版は「値の型 → 下書きの形 → 行」「行 → 下書きの形 → 値の型」と通します。パネルの項目を足すときは、`Panel`（か `PanelPlacement`）、`DraftPanel`、`PanelRow` と、この2つの型の写しの関数（4つ）を直します。全項目の往復は `MapCopyTests` で確かめます。
+- 変換は、向きごとに1つの関数にまとめています。値の型 ⇔ 下書きの形は `DraftConversions`、下書きの形 ⇔ DB の行は `MapRows` だけが受け持ち、DB に残した版は「値の型 → 下書きの形 → 行」「行 → 下書きの形 → 値の型」と通します。パネルの項目を足すときは、`Panel`（か `PanelPlacement`）、`DraftPanel`、`PanelRow` と、この2つの型の写しの関数（4つ）を直します。全項目の往復は `MapCopyTests` で確かめます。
 
 ## 公開しているインターフェース
 
@@ -269,14 +269,14 @@ classDiagram
   - `Current`：今の版（`NoPublishedMap` か `PublishedMap`）。`CurrentVersion`：版の番号（まだなら 0）。
 - **`ICarrierHeights`**（受け渡しパネルごとのキャリアの高さの窓口。交通整理だけ）
   - `CarrierHeightOf(panel)`：キャリアの高さ（`NoCarrierHeight` か `CarrierHeightSetting`）。
-  - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`。2026-12-21 に手入力とそろえた）。
+  - `SetMeasuredCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。結果は `CarrierHeightSaveResult`（`Saved`、古い測定で使わなかった `Superseded`、`NotTransferPanel`、`NoMap`。2026-12-21 に手入力とそろえた）。
 - **`IMapEditor`**（編集する側。組み立てだけ。`IMapReader` と `ICarrierHeights` を含みます）
   - `Publish(snapshot)`：次の番号の版として残し、今の版にします。
   - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`。人が入れたものは、いつも使う）。
   - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
 - **値の型**：`PanelId`、`Heading`、`Panel`、`Connection`、`MapSnapshot`、`MapDrawing`、`MapDraft` と下書きの部品、`MapValidationOptions`、`MapValidationError`（`MapValidationErrorCode` は21種類）。
 - 時刻は、呼ぶ側が引数（`setAt`、`savedAt`）で渡します。マップは時計を持ちません。
-- 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。DB には、形の版の印を付けて残します（`{"format":1,"draft":…}`。`Infrastructure/StoredDraft.cs`）。印のない前の形は版1として読み、知らない版は推測で読まずに例外にします（推奨で決定。2026-12-21。覆せます）。項目の名前を変えるときは、版を上げて、前の版を読む道を足します。
+- 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。DB には、形の版の印を付けて残します（`{"format":1,"draft":…}`。`Infrastructure/MapDraftJson.cs`）。印のない前の形は版1として読み、知らない版は推測で読まずに例外にします（推奨で決定。2026-12-21。覆せます）。項目の名前を変えるときは、版を上げて、前の版を読む道を足します。
 
 ## DB のテーブル（スキーマ `map`）
 
