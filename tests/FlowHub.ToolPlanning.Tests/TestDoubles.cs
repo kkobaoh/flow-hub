@@ -163,13 +163,13 @@ internal sealed class NoStations : IStationGateway
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationSerialNumber Station, PlateOrder Order)> PlateOrders { get; } = [];
 
-    private IConsumablesPlanning? _records;
+    private IConsumablesStock? _records;
 
     /// <summary>出す消耗品を頼まれたもの（頼まれた順）。</summary>
     public List<(StationSerialNumber Station, StationPickOrder Order)> Picks { get; } = [];
 
     /// <summary>出す消耗品の頼みに、記録の在庫から先入れ先出しで答えるようにする（つながなければ、何も返さない）。</summary>
-    public void PickFrom(IConsumablesPlanning records) => _records = records;
+    public void PickFrom(IConsumablesStock records) => _records = records;
 
     /// <summary>設定すると、出す消耗品の頼みに、これを返す。</summary>
     public IReadOnlyList<ConsumableId>? Answer { get; set; }

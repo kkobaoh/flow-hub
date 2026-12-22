@@ -19,7 +19,7 @@ flowchart LR
         Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
     end
 
-    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
+    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesLayout、IConsumablesStock、<br/>IConsumableRecordDesk、IPlateTransports<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
     Dispatching["FlowHub.Dispatching.Contracts<br/>IDispatchingService<br/>（搬送を頼む・取りやめる、距離、運転状態）"]
     Equipment["FlowHub.Equipment.Contracts<br/>（シリアルナンバー）"]
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
@@ -309,7 +309,7 @@ classDiagram
 
 `tests/FlowHub.ToolPlanning.Tests` にあります。
 
-- 搬送計画には、本物の消耗品の管理を `Interceptor`（テストの道具。.NET 標準の `DispatchProxy`）で包んで渡します。差し替えなければ本物と同じに動き、決めた口だけを失敗させたり、違う答えを返させたりできます（口の多い `IConsumablesPlanning` を、手で全部写さずに済む。R3。2026-12-21）。
+- 搬送計画には、本物の消耗品の管理を `Interceptor`（テストの道具。.NET 標準の `DispatchProxy`）で包んで渡します。差し替えなければ本物と同じに動き、決めた口だけを失敗させたり、違う答えを返させたりできます（口を手で全部写さずに済む。R3。2026-12-21）。包むのは、在庫と予約の口（`Intercept`）とプレートの口（`InterceptPlates`）です。
 
 ```
 dotnet test --project tests/FlowHub.ToolPlanning.Tests

@@ -130,7 +130,7 @@ flowchart TD
 - **1つのコンテキストを、1つのディレクトリ（`src/FlowHub.<コンテキスト>/`）と、その下の2つのプロジェクト** にします。
   - **本体（`FlowHub.<コンテキスト>`）**：`Domain`、`Application`、`Infrastructure` と、直下の入り口。中の型を置きます。
   - **Contracts（`FlowHub.<コンテキスト>.Contracts`）**：ほかのコンテキストに見せる型だけを置きます。本体を参照しません。
-  - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesPlanning`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
+  - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesStock`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
   - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。名前から決まる相手（自分のテストと、Contracts なら本体）は `src/Directory.Build.props` がまとめて付けます。csproj に書くのは、ほかに見せる相手（統合テストなど）だけです。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
 - コンテキストの中は、**`Contracts`（Contracts のプロジェクト）と、`Domain`、`Application`、`Infrastructure`（本体のプロジェクトのフォルダ）の名前空間** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
@@ -203,7 +203,7 @@ FlowHub.Dispatching/              コンテキストのディレクトリ
 
 - 相手の入り口や窓口を、Contracts のインターフェースで受け取る例（本物は組み立てが作って渡す）：
   - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
-  - 消耗品の搬送計画は、消耗品の管理を `IConsumablesPlanning` で受け取る（本物は `ConsumablesService`）。
+  - 消耗品の搬送計画は、消耗品の管理を、役割ごとに分けた4つの口で受け取る：構成（`IConsumablesLayout`）、不足と回収の判断・在庫・予約（`IConsumablesStock`）、人の操作（`IConsumableRecordDesk`）、プレート（`IPlateTransports`）。本物は、どれも `ConsumablesService`。
   - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
   - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
 

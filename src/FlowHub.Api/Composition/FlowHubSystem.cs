@@ -303,7 +303,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
-        var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
+        var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, consumables, consumables, consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
         // 上位への報告の送り先と帳面は、上位とつなぐ窓口（ワークの搬送の頼みかセルとして、消耗品の搬送の頼み）があるときだけ、1つだけ開いて分け合う
         // （上位の URL は1つなので、どの窓口の報告も、1つにつながった連番で送る）
@@ -574,7 +574,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// AGV に付けるキャリアの種類の候補：消耗品の管理のキャリアの種類（専用 AGV 搬送とプレート）と、ワークの形ごとのキャリアの種類（重ねず、名前の順）。
     /// </summary>
-    internal static IReadOnlyList<CarrierTypeId> CarrierTypes(IConsumablesPlanning consumables, IWorkSettings works) =>
+    internal static IReadOnlyList<CarrierTypeId> CarrierTypes(IConsumablesLayout consumables, IWorkSettings works) =>
         [.. consumables.CarrierTypes
             .Concat(new[] { WorkForm.Framed, WorkForm.Bare }.Select(works.CarrierFor).OfType<WorkCarrierSet>().Select(c => c.Carrier))
             .Distinct()

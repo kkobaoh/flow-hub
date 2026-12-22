@@ -101,7 +101,7 @@ public class ToolPlanningPlateRequestTests
         await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, null));
         var reads = 0;
-        f.Intercept.Override("get_" + nameof(IConsumablesPlanning.PlateCarrier), _ =>
+        f.InterceptPlates.Override("get_" + nameof(IPlateTransports.PlateCarrier), _ =>
         {
             reads++;
             return f.Consumables.PlateCarrier;

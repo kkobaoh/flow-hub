@@ -199,19 +199,20 @@ public class ConsumablesPlateTransferTests
     public async Task 搬送計画に見せる窓口で消耗品の所在と品種と種類と頼んだプレートを読む()
     {
         var f = await RequestedAsync();
-        IConsumablesPlanning planning = f.Service;
+        IConsumablesStock stock = f.Service;
+        IPlateTransports plates = f.Service;
         var unknown = new ConsumableId("X-9");
 
-        Assert.Equal(new AtStation(Station), planning.LocationOf(A1));
-        Assert.Equal(ConsumableVariety.Of(DicingBladeA), planning.VarietyOrUnknown(A1));
-        Assert.Equal(ConsumableVariety.Unknown, planning.VarietyOrUnknown(unknown)); // 登録されていなければ、わからないとする
-        Assert.Equal([ConsumableKind.DicingBlade, ConsumableKind.DicingBlade], planning.KindsOf([A1, A2]));
-        Assert.ThrowsAny<Exception>(() => planning.LocationOf(unknown));
-        Assert.ThrowsAny<Exception>(() => planning.KindsOf([unknown]));
+        Assert.Equal(new AtStation(Station), stock.LocationOf(A1));
+        Assert.Equal(ConsumableVariety.Of(DicingBladeA), stock.VarietyOrUnknown(A1));
+        Assert.Equal(ConsumableVariety.Unknown, stock.VarietyOrUnknown(unknown)); // 登録されていなければ、わからないとする
+        Assert.Equal([ConsumableKind.DicingBlade, ConsumableKind.DicingBlade], stock.KindsOf([A1, A2]));
+        Assert.ThrowsAny<Exception>(() => stock.LocationOf(unknown));
+        Assert.ThrowsAny<Exception>(() => stock.KindsOf([unknown]));
 
-        Assert.True(planning.TryGetPlateRequest(f.Request, out var record));
+        Assert.True(plates.TryGetPlateRequest(f.Request, out var record));
         Assert.Equal(f.Request, record.Id);
-        Assert.False(planning.TryGetPlateRequest(new PlateRequestId(999), out _));
+        Assert.False(plates.TryGetPlateRequest(new PlateRequestId(999), out _));
         Assert.Equal(ConsumablesService.Requester, ConsumablesTransports.Requester);
     }
 

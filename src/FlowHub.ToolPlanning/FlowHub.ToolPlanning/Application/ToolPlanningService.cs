@@ -17,8 +17,15 @@ namespace FlowHub.ToolPlanning.Application;
 /// やり直すときは、割り当て前の要求をいったん取りやめ、予約を解いてから判断し直して、要求を出し直す。
 /// 不足を見つけた時刻と回収が必要だと判断した時刻は、続いているあいだ保つので、出し直しても必要時刻は変わらない。
 /// </remarks>
+/// <param name="layout">消耗品の管理の口：構成。</param>
+/// <param name="stock">消耗品の管理の口：不足と回収の判断、在庫、予約。</param>
+/// <param name="records">消耗品の管理の口：人の操作（指名、手入力、出庫）。</param>
+/// <param name="plates">消耗品の管理の口：プレート。</param>
 public sealed class ToolPlanningService(
-    IConsumablesPlanning consumables,
+    IConsumablesLayout layout,
+    IConsumablesStock stock,
+    IConsumableRecordDesk records,
+    IPlateTransports plates,
     IDispatchingService dispatching,
     IEventPublisher publisher,
     TimeProvider timeProvider) : IDisposable
@@ -73,17 +80,17 @@ public sealed class ToolPlanningService(
     /// </remarks>
     public IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports()
     {
-        var (trips, plates) = Volatile.Read(ref _tripsView);
+        var (trips, plateTrips) = Volatile.Read(ref _tripsView);
 
         // もう記録にない消耗品も、品種のわからないものとして数える
         var descriptions = trips.ToDictionary(
             t => t.Transport,
-            t => new TransportDescription(t.Purpose, t.Method, CargoCounts.ByVariety(t.Cargo.Select(consumables.VarietyOrUnknown)), [.. t.Cargo]) { Plate = t.Plate });
-        foreach (var (id, request) in plates)
+            t => new TransportDescription(t.Purpose, t.Method, CargoCounts.ByVariety(t.Cargo.Select(stock.VarietyOrUnknown)), [.. t.Cargo]) { Plate = t.Plate });
+        foreach (var (id, request) in plateTrips)
         {
-            if (consumables.TryGetPlateRequest(request, out var plate))
+            if (plates.TryGetPlateRequest(request, out var plate))
             {
-                descriptions[id] = CargoCounts.OfPlate(plate, consumables.VarietyOrUnknown);
+                descriptions[id] = CargoCounts.OfPlate(plate, stock.VarietyOrUnknown);
             }
         }
 
@@ -110,7 +117,7 @@ public sealed class ToolPlanningService(
                 return ShipmentResult.InAssignedTransport;
             }
 
-            var result = await consumables.RequestShipmentAsync(id, by, work.Outbox, cancellationToken).ConfigureAwait(false);
+            var result = await records.RequestShipmentAsync(id, by, work.Outbox, cancellationToken).ConfigureAwait(false);
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             return result;
         }, cancellationToken);
@@ -121,14 +128,14 @@ public sealed class ToolPlanningService(
     /// <returns>直したか。割り当て済みの要求に入っていれば、直さずに断る。</returns>
     public Task<ManualEntryResult> EditManuallyAsync(
         ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => consumables.EditManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
+        ChangeRecordAsync(id, () => records.EditManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
 
     /// <summary>
     /// ユーザーが、消耗品の記録を手入力で消した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから消し、判断をやり直す。
     /// </summary>
     /// <returns>消したか。割り当て済みの要求に入っていれば、消さずに断る。</returns>
     public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
+        ChangeRecordAsync(id, () => records.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
 
     private Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken) =>
         LockedAsync(async work =>
@@ -151,7 +158,7 @@ public sealed class ToolPlanningService(
     public Task<DesignationResult> DesignateAsync(DeviceSerialNumber device, ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
         LockedAsync(async work =>
         {
-            var result = consumables.Designate(device, id, by);
+            var result = records.Designate(device, id, by);
             if (result == DesignationResult.Designated)
             {
                 await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
@@ -172,7 +179,7 @@ public sealed class ToolPlanningService(
                 return DesignationCancelResult.InAssignedTransport;
             }
 
-            consumables.CancelDesignation(id, by);
+            records.CancelDesignation(id, by);
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             return DesignationCancelResult.Canceled;
         }, cancellationToken);
@@ -193,7 +200,7 @@ public sealed class ToolPlanningService(
             return false;
         }
 
-        consumables.ReleaseReservations(request.Trip.Cargo);
+        stock.ReleaseReservations(request.Trip.Cargo);
         _trips.ForgetRequest(request.Transport);
         return true;
     }
@@ -215,13 +222,13 @@ public sealed class ToolPlanningService(
         var now = timeProvider.GetUtcNow();
 
         // プレートを運ぶキャリアの種類は、判断の最初に1回だけ読む（判断の途中で変わっても、この回は同じものを使う。R1。もと #90）
-        var plateCarrier = consumables.PlateCarrier;
+        var plateCarrier = plates.PlateCarrier;
 
         // AGV が積んだまま止まっているものを、ステーションの在庫より先に使う
         await PlanCarriedAsync(plateCarrier, now, cancellationToken).ConfigureAwait(false);
 
         // 判断に要る装置ごとの様子は、1回で写す（装置ごとに消耗品の管理のロックを取り直さないため。R1。もと #89）
-        var snapshot = consumables.ReadPlanningSnapshot();
+        var snapshot = stock.ReadPlanningSnapshot();
         var distances = new DistanceCache(dispatching);
         var shortages = new List<Shortage>();
         var recoveries = new List<Recovery>();
@@ -276,14 +283,14 @@ public sealed class ToolPlanningService(
         }
 
         _clock.KeepRecoveries(recovering);
-        await consumables.NotifyStockerJamsAsync(jams, cancellationToken).ConfigureAwait(false);
+        await stock.NotifyStockerJamsAsync(jams, cancellationToken).ConfigureAwait(false);
         if (unreturnable.Count > 0)
         {
-            await consumables.NotifyTransportWaitingAsync(unreturnable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
+            await stock.NotifyTransportWaitingAsync(unreturnable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
         }
         if (noStation.Count > 0)
         {
-            await consumables.NotifyTransportWaitingAsync(noStation, TransportWaitReason.NoStationForKind, cancellationToken).ConfigureAwait(false);
+            await stock.NotifyTransportWaitingAsync(noStation, TransportWaitReason.NoStationForKind, cancellationToken).ConfigureAwait(false);
         }
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
@@ -310,13 +317,13 @@ public sealed class ToolPlanningService(
         var deliveries = TripPlanner.PlanDeliveries(
             shortages,
             freeSlots,
-            variety => [.. consumables.GetStationStock(variety).Where(s => !picking.Contains(s.Consumable))],
-            (device, variety) => [.. consumables.GetDesignated(device, variety)
+            variety => [.. stock.GetStationStock(variety).Where(s => !picking.Contains(s.Consumable))],
+            (device, variety) => [.. stock.GetDesignated(device, variety)
                 .Where(id => !picking.Contains(id))
-                .Select(id => (Id: id, Location: consumables.LocationOf(id)))
+                .Select(id => (Id: id, Location: stock.LocationOf(id)))
                 .Where(c => c.Location is AtStation)
                 .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))],
-            consumables.StationSelection,
+            layout.StationSelection,
             (station, shortage) => supply.GetValueOrDefault((station, shortage.Device, shortage.Load.Kind)));
 
         // 回収（必要時刻の順）は、プレートの搬送と一緒に、判断の終わりにまとめて1回で頼む（配車は、頼まれるたびに全台の割り当てをやり直すため。R17。2026-12-21 にユーザーが決定）。
@@ -333,12 +340,12 @@ public sealed class ToolPlanningService(
 
         if (deliveries.UnreachableDesignated.Count > 0)
         {
-            await consumables.NotifyTransportWaitingAsync(deliveries.UnreachableDesignated, TransportWaitReason.DesignatedStationUnreachable, cancellationToken).ConfigureAwait(false);
+            await stock.NotifyTransportWaitingAsync(deliveries.UnreachableDesignated, TransportWaitReason.DesignatedStationUnreachable, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var (variety, quantity) in deliveries.Lacking)
         {
-            await consumables.RequestReplenishmentAsync(variety, quantity, work.Outbox, cancellationToken).ConfigureAwait(false);
+            await stock.RequestReplenishmentAsync(variety, quantity, work.Outbox, cancellationToken).ConfigureAwait(false);
         }
 
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
@@ -359,28 +366,28 @@ public sealed class ToolPlanningService(
         var requests = new List<PlannedRequest>();
         if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
-            foreach (var waiting in consumables.PlatesToRecover())
+            foreach (var waiting in plates.PlatesToRecover())
             {
-                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             }
 
             return requests;
         }
 
         // 加工部に取り込んでいるものが戻るまで、回収は頼まない。待っていることは知らせる
-        foreach (var (device, place) in consumables.PlateRecoveriesWaitingForProcessing())
+        foreach (var (device, place) in plates.PlateRecoveriesWaitingForProcessing())
         {
-            await consumables.NotifyPlateWaitingAsync(device, place, PlateWaitReason.ItemsInProcessing, cancellationToken).ConfigureAwait(false);
+            await plates.NotifyPlateWaitingAsync(device, place, PlateWaitReason.ItemsInProcessing, cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var recovery in consumables.PlatesToRecover())
+        foreach (var recovery in plates.PlatesToRecover())
         {
-            var source = consumables.DeviceEndpoint(recovery.Device);
+            var source = layout.DeviceEndpoint(recovery.Device);
             var distance = new Dictionary<StationSerialNumber, int?>();
-            await distances.PrefetchAsync(DistanceStart.FromPanel(source.Panel, carrier), recovery.Handling.Select(c => consumables.StationEndpoint(c).Panel), cancellationToken).ConfigureAwait(false);
+            await distances.PrefetchAsync(DistanceStart.FromPanel(source.Panel, carrier), recovery.Handling.Select(c => layout.StationEndpoint(c).Panel), cancellationToken).ConfigureAwait(false);
             foreach (var candidate in recovery.Handling)
             {
-                distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel, carrier), consumables.StationEndpoint(candidate).Panel, cancellationToken).ConfigureAwait(false);
+                distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel, carrier), layout.StationEndpoint(candidate).Panel, cancellationToken).ConfigureAwait(false);
             }
 
             StationChoice returnTo;
@@ -391,14 +398,14 @@ public sealed class ToolPlanningService(
                     break;
                 case PlateRecoveryDecision.Wait { Reason: var reason }:
                     // 行けるようになったら、次の判断で頼む。待っていることは知らせる
-                    await consumables.NotifyPlateWaitingAsync(recovery.Device, recovery.Place, reason, cancellationToken).ConfigureAwait(false);
+                    await plates.NotifyPlateWaitingAsync(recovery.Device, recovery.Place, reason, cancellationToken).ConfigureAwait(false);
                     continue;
                 case var other:
                     throw new InvalidOperationException($"知らない回収の行き先です（{other}）。");
             }
 
             var station = returnTo.Station;
-            var destination = consumables.StationEndpoint(station);
+            var destination = layout.StationEndpoint(station);
             requests.Add(new PlannedRequest(
                 new TransportOrder(
                     ConsumablesTransports.Requester,
@@ -413,7 +420,7 @@ public sealed class ToolPlanningService(
                 id =>
                 {
                     _trips.NoteRequested(id, new PlateRecoveryTrip(recovery.Device, recovery.Place, recovery.PlateType, recovery.Cargo));
-                    consumables.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
+                    plates.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
                 })
             {
                 Decision = new RequestDecision(Text($"{recovery.Device} の置き場所{recovery.Place} のプレート（{recovery.PlateType}）を {station} へ回収する"), returnTo.Reason),
@@ -442,19 +449,19 @@ public sealed class ToolPlanningService(
     /// </summary>
     private async Task CancelStalePlateDeliveriesAsync(CancellationToken cancellationToken)
     {
-        foreach (var stale in consumables.StalePlateDeliveries())
+        foreach (var stale in plates.StalePlateDeliveries())
         {
             if (stale.Delivery is PlateDeliveryRequested { Transport: var transport }
                 && await CancelBeforeAssignmentAsync(transport, cancellationToken).ConfigureAwait(false))
             {
                 _trips.ForgetPlateTrip(transport);
-                consumables.NotePlateDeliveryCanceled(stale.Id);
+                plates.NotePlateDeliveryCanceled(stale.Id);
             }
         }
 
         // 届け先の置き場所に、もうプレートがある（装置から、記録にないプレートの指示が来た）。届けるのを止める。
         // AGV を割り当てたあとでも取りやめる（積んでいれば、積んだまま止まったプレートとして、ほかの置き場所へ届けるか、ステーションへ返す）
-        foreach (var blocked in consumables.BlockedPlateDeliveries())
+        foreach (var blocked in plates.BlockedPlateDeliveries())
         {
             if (blocked.Delivery is not PlateDeliveryRequested { Transport: var transport } || !_trips.PlateTrips.Any(t => t.Transport == transport))
             {
@@ -464,7 +471,7 @@ public sealed class ToolPlanningService(
             if (await CancelBeforeAssignmentAsync(transport, cancellationToken).ConfigureAwait(false))
             {
                 _trips.ForgetPlateTrip(transport);
-                consumables.NotePlateDeliveryCanceled(blocked.Id);
+                plates.NotePlateDeliveryCanceled(blocked.Id);
             }
             else
             {
@@ -485,19 +492,19 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        foreach (var plate in consumables.PlatesToDeliver().Where(p => p.Stage == PlateRequestStage.Made && !consumables.PlateMatchesSetting(p.Id)))
+        foreach (var plate in plates.PlatesToDeliver().Where(p => p.Stage == PlateRequestStage.Made && !plates.PlateMatchesSetting(p.Id)))
         {
-            var source = consumables.StationEndpoint(plate.Station);
-            var destinations = consumables.PlateDestinationsFor(plate.Id);
+            var source = layout.StationEndpoint(plate.Station);
+            var destinations = plates.PlateDestinationsFor(plate.Id);
             var reachable = await ReachableDevicesAsync(DistanceStart.FromPanel(source.Panel, carrier), destinations, distances, cancellationToken).ConfigureAwait(false);
             var chosen = PlatePlanner.ChooseDestination(destinations, reachable.Contains);
             if (chosen is null)
             {
-                consumables.ReleaseMadePlate(plate.Id);
+                plates.ReleaseMadePlate(plate.Id);
             }
             else
             {
-                consumables.RedirectPlate(plate.Id, chosen.Device, chosen.Place);
+                plates.RedirectPlate(plate.Id, chosen.Device, chosen.Place);
             }
         }
     }
@@ -508,23 +515,23 @@ public sealed class ToolPlanningService(
         var requests = new List<PlannedRequest>();
         if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
-            foreach (var waiting in consumables.PlatesToDeliver())
+            foreach (var waiting in plates.PlatesToDeliver())
             {
-                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             }
 
             return requests;
         }
 
-        foreach (var plate in consumables.PlatesToDeliver())
+        foreach (var plate in plates.PlatesToDeliver())
         {
-            if (!consumables.PlateMatchesSetting(plate.Id))
+            if (!plates.PlateMatchesSetting(plate.Id))
             {
                 continue; // 頼んだあとで、置き場所の設定が変わった。できるまで待つ（できたら、SettleChangedPlatesAsync が届け先を決め直す）
             }
 
-            var source = consumables.StationEndpoint(plate.Station);
-            var destination = consumables.DeviceEndpoint(plate.Device);
+            var source = layout.StationEndpoint(plate.Station);
+            var destination = layout.DeviceEndpoint(plate.Device);
             requests.Add(new PlannedRequest(
                 new TransportOrder(
                     ConsumablesTransports.Requester,
@@ -539,7 +546,7 @@ public sealed class ToolPlanningService(
                 id =>
                 {
                     _trips.NotePlateRequested(id, plate.Id);
-                    consumables.NotePlateDeliveryRequested(plate.Id, id);
+                    plates.NotePlateDeliveryRequested(plate.Id, id);
                 }));
         }
 
@@ -553,41 +560,41 @@ public sealed class ToolPlanningService(
     /// </summary>
     private async Task RequestPlatesAsync(PlateCarrier plateCarrier, DistanceCache distances, OutboundCalls outbox, CancellationToken cancellationToken)
     {
-        foreach (var (device, place) in consumables.PlatePlacesAwaitingCheck())
+        foreach (var (device, place) in plates.PlatePlacesAwaitingCheck())
         {
-            await consumables.NotifyPlateWaitingAsync(device, place, PlateWaitReason.PlaceNeedsCheck, cancellationToken).ConfigureAwait(false);
+            await plates.NotifyPlateWaitingAsync(device, place, PlateWaitReason.PlaceNeedsCheck, cancellationToken).ConfigureAwait(false);
         }
 
         if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
-            foreach (var waiting in consumables.PlateNeeds())
+            foreach (var waiting in plates.PlateNeeds())
             {
-                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             }
 
             return;
         }
 
-        var rule = consumables.StationSelection;
+        var rule = layout.StationSelection;
         var plan = new List<(StationSerialNumber Station, PlateNeed Need)>();
         var reasons = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, int Place), string>();
-        foreach (var need in PlateRequestOrder.Sort(consumables.PlateNeeds()))
+        foreach (var need in PlateRequestOrder.Sort(plates.PlateNeeds()))
         {
-            var candidates = consumables.PlateStationCandidates(need);
+            var candidates = plates.PlateStationCandidates(need);
             if (candidates.Count == 0)
             {
-                await consumables.NotifyPlateShortageAsync(need, consumables.PlateLackOf(need), outbox, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateShortageAsync(need, plates.PlateLackOf(need), outbox, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
             var measured = new List<(PlateStationCandidate Candidate, int? Distance)>();
-            var needPanel = consumables.DeviceEndpoint(need.Device).Panel;
+            var needPanel = layout.DeviceEndpoint(need.Device).Panel;
             await distances.PrefetchAsync(
-                candidates.Select(c => new DistanceRequest(DistanceStart.FromPanel(consumables.StationEndpoint(c.Station).Panel, carrier), needPanel)), cancellationToken).ConfigureAwait(false);
+                candidates.Select(c => new DistanceRequest(DistanceStart.FromPanel(layout.StationEndpoint(c.Station).Panel, carrier), needPanel)), cancellationToken).ConfigureAwait(false);
             foreach (var candidate in candidates)
             {
                 measured.Add((candidate, await distances.GetAsync(
-                    DistanceStart.FromPanel(consumables.StationEndpoint(candidate.Station).Panel, carrier), consumables.DeviceEndpoint(need.Device).Panel, cancellationToken).ConfigureAwait(false)));
+                    DistanceStart.FromPanel(layout.StationEndpoint(candidate.Station).Panel, carrier), layout.DeviceEndpoint(need.Device).Panel, cancellationToken).ConfigureAwait(false)));
             }
 
             if (PlatePlanner.ChooseMakingStation(rule, measured) is { } chosen)
@@ -599,10 +606,10 @@ public sealed class ToolPlanningService(
 
         foreach (var group in plan.GroupBy(p => (p.Station, p.Need.Device)))
         {
-            foreach (var request in await consumables.RequestPlatesAsync(group.Key.Station, [.. group.Select(p => p.Need)], outbox, cancellationToken).ConfigureAwait(false))
+            foreach (var request in await plates.RequestPlatesAsync(group.Key.Station, [.. group.Select(p => p.Need)], outbox, cancellationToken).ConfigureAwait(false))
             {
                 // 頼めたものだけ、選んだわけを残す（頼んでから作れなくなったものは、頼んでいない）
-                if (consumables.TryGetPlateRequest(request, out var record) && reasons.TryGetValue((group.Key.Station, record.Device, record.Place), out var reason))
+                if (plates.TryGetPlateRequest(request, out var record) && reasons.TryGetValue((group.Key.Station, record.Device, record.Place), out var reason))
                 {
                     await DecidedAsync(
                         CorrelationIds.Of("plate", request),
@@ -628,26 +635,26 @@ public sealed class ToolPlanningService(
         await LockedAsync(async work =>
         {
             var cancellation = _trips.Cancel(canceled.Transport, canceled.Loaded);
-            consumables.ReleaseReservations(cancellation.Released);
+            stock.ReleaseReservations(cancellation.Released);
 
             if (canceled.CargoLost)
             {
                 // 受け渡しの途中で中断した：判断し直す前に、その受け渡しのものを所在不明にしてもらう（消耗品の管理の購読と、どちらが先に届いても同じ結果にするため）。
                 // システムからは、また届けにも回収にも行かない（docs/domain/consumables.md「ステーション」の、回収の途中で中断したとき。装置の指示か人の確認を待つ）
-                await consumables.AbandonTransferAsync(canceled.Transport, cancellationToken).ConfigureAwait(false);
+                await stock.AbandonTransferAsync(canceled.Transport, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
                 if (cancellation.PlateToRedeliver is { } plate)
                 {
-                    consumables.NotePlateDeliveryCanceled(plate);
+                    plates.NotePlateDeliveryCanceled(plate);
                 }
 
                 // プレートを回収する搬送を、積む前に取りやめたら、また頼む。積んだあとなら、積んだものをステーションへ返す
                 if (cancellation.PlateRecoveryToRetry is { } recovery)
                 {
-                    consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+                    plates.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
                 }
             }
 
@@ -676,17 +683,17 @@ public sealed class ToolPlanningService(
             }
 
             var cancellation = _trips.Cancel(canceled.Transport, loaded: false);
-            consumables.ReleaseReservations(cancellation.Released);
+            stock.ReleaseReservations(cancellation.Released);
 
             // プレートを届ける搬送と、プレートを回収する搬送は、また頼む（積む前に取りやめたときと同じ）
             if (cancellation.PlateToRedeliver is { } plate)
             {
-                consumables.NotePlateDeliveryCanceled(plate);
+                plates.NotePlateDeliveryCanceled(plate);
             }
 
             if (cancellation.PlateRecoveryToRetry is { } recovery)
             {
-                consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+                plates.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
             }
 
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
@@ -746,7 +753,7 @@ public sealed class ToolPlanningService(
         {
             foreach (var pick in picks)
             {
-                var result = await consumables.PickAtStationAsync(pick.Trip.Station, pick.Trip.Device, pick.Trip.PickOrder, cancellationToken).ConfigureAwait(false);
+                var result = await stock.PickAtStationAsync(pick.Trip.Station, pick.Trip.Device, pick.Trip.PickOrder, cancellationToken).ConfigureAwait(false);
                 await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
@@ -790,7 +797,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        var reserved = await consumables.ReservePickedAsync(planned.Station, planned.Device, planned.PickOrder, picked.Picked, cancellationToken).ConfigureAwait(false);
+        var reserved = await stock.ReservePickedAsync(planned.Station, planned.Device, planned.PickOrder, picked.Picked, cancellationToken).ConfigureAwait(false);
         var result = new StationPickResult(reserved.Picked, [.. picked.Refused, .. reserved.Refused]);
         if (result.Picked.Count == 0)
         {
@@ -843,7 +850,7 @@ public sealed class ToolPlanningService(
         {
             if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                consumables.ReleaseReservations(trip.Cargo);
+                stock.ReleaseReservations(trip.Cargo);
                 _trips.ForgetRequest(id);
             }
         }
@@ -852,7 +859,7 @@ public sealed class ToolPlanningService(
         {
             if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                consumables.ReleaseReservations(carried.Cargo);
+                stock.ReleaseReservations(carried.Cargo);
                 _trips.ForgetCarriedTrip(id);
             }
         }
@@ -876,7 +883,7 @@ public sealed class ToolPlanningService(
             // 割り当て前（出し直さずに残した届ける要求）なら、取りやめの知らせは来ないので、ここで予約を解いて忘れる
             if (await CancelBeforeAssignmentAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                consumables.ReleaseReservations(trip.Cargo);
+                stock.ReleaseReservations(trip.Cargo);
                 _trips.ForgetRequest(id);
             }
             else
@@ -901,7 +908,7 @@ public sealed class ToolPlanningService(
     /// <param name="checkStage">積み込んだあとの回収と、降ろし終えた届ける要求を、取りやめないものとするか（<see cref="UnneededRequests.Check"/>）。</param>
     private bool IsUnneeded(TripKind kind, DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo, bool checkStage)
     {
-        var view = consumables.EvaluateWithoutRequest(device, cargo);
+        var view = stock.EvaluateWithoutRequest(device, cargo);
         RequestCargoState StateOf(ConsumableId id) => view.Cargo.First(c => c.Id == id);
         if (checkStage && UnneededRequests.Check(kind, cargo, id => StateOf(id).Location) != RequestCheck.Evaluate)
         {
@@ -924,13 +931,13 @@ public sealed class ToolPlanningService(
                 continue; // 割り当て済みの要求がある
             }
 
-            if (consumables.TryGetPlateLoadedBy(loadedBy, out var plate))
+            if (plates.TryGetPlateLoadedBy(loadedBy, out var plate))
             {
                 await PlanHeldPlateAsync(plateCarrier, loadedBy, plate, now, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
-            var carried = consumables.GetCarried(loadedBy).Where(c => c.ReservedFor is NoDeviceTarget).ToArray();
+            var carried = stock.GetCarried(loadedBy).Where(c => c.ReservedFor is NoDeviceTarget).ToArray();
             if (carried.Length == 0)
             {
                 _trips.ReleaseHeld(loadedBy);
@@ -938,7 +945,7 @@ public sealed class ToolPlanningService(
             }
 
             // 前の AGV のぶんの予約で変わるので、AGV ごとに写す
-            var snapshot = consumables.ReadPlanningSnapshot();
+            var snapshot = stock.ReadPlanningSnapshot();
             var shortages = new List<Shortage>();
             var freeSlots = new Dictionary<DeviceSerialNumber, int>();
             foreach (var view in snapshot.Devices)
@@ -953,12 +960,12 @@ public sealed class ToolPlanningService(
                 // 返す先の候補は、積んでいるものの種類をすべて扱うステーション（種類のわからないものは、候補を狭めない）。
                 // そのうち、積んでいるものをいちばん多く出したステーション。同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近いところ。
                 // 運ぶのは積んでいる AGV なので、距離はその AGV で測る（消耗品の種類がわからなくても、キャリアの種類を推し量らない）
-                var kinds = consumables.KindsOf([.. carried.Select(c => c.Id)]).Distinct().ToArray();
+                var kinds = stock.KindsOf([.. carried.Select(c => c.Id)]).Distinct().ToArray();
                 var handling = StationsHandlingAll(kinds, snapshot);
                 if (kinds.Length > 0 && handling.Count == 0)
                 {
                     // 積んでいる種類（1種類でも）をすべて扱うステーションがないので、積んだまま待つ（2026-12-10 に推奨で決定）
-                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.NoStationForAllKinds, cancellationToken).ConfigureAwait(false);
+                    await stock.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.NoStationForAllKinds, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -972,7 +979,7 @@ public sealed class ToolPlanningService(
                 if (station is null)
                 {
                     // 行けるステーションがないので、積んだまま待つ
-                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
+                    await stock.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -980,7 +987,7 @@ public sealed class ToolPlanningService(
                     is not AgvTransportRequestResult.Requested { Transport: var returned })
                 {
                     // どこで止まるかわからないと、配車が断った。積んだまま待つ（わかったら、次の判断で頼む）
-                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+                    await stock.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -997,13 +1004,13 @@ public sealed class ToolPlanningService(
                 throw new InvalidOperationException($"知らない行き先の決め方です（{decision}）。");
             }
 
-            consumables.ReserveForDelivery(deliver.Device, deliver.Picks);
+            stock.ReserveForDelivery(deliver.Device, deliver.Picks);
             var trip = new CarriedTrip(loadedBy, deliver.Picks, new CarriedDestination.Deliver(deliver.Device, deliver.CargoRemains));
             if (await RequestCarriedAsync(trip, snapshot.Devices.Single(d => d.Device == deliver.Device).Endpoint, deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
             {
                 // どこで止まるかわからないと、配車が断った。届ける予約を戻して、積んだまま待つ（わかったら、次の判断で頼む）
-                consumables.ReleaseReservations(deliver.Picks);
-                await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+                stock.ReleaseReservations(deliver.Picks);
+                await stock.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -1017,24 +1024,24 @@ public sealed class ToolPlanningService(
     {
         if (plateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
-            await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+            await plates.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         var distances = new DistanceCache(dispatching);
         var from = DistanceStart.FromAgvHolding(loadedBy);
         string[] cargo = [PlateCargo.Of(plate.Id)];
-        var destinations = consumables.PlateDestinationsFor(plate.Id);
+        var destinations = plates.PlateDestinationsFor(plate.Id);
         var reachable = await ReachableDevicesAsync(from, destinations, distances, cancellationToken).ConfigureAwait(false);
-        var station = consumables.StationEndpoint(plate.Station);
+        var station = layout.StationEndpoint(plate.Station);
         var stationReachable = await distances.GetAsync(from, station.Panel, cancellationToken).ConfigureAwait(false) is not null;
         switch (PlatePlanner.DecideHeld(destinations, reachable.Contains, stationReachable))
         {
             case HeldPlateDecision.DeliverTo { Destination: var destination }:
-                consumables.RedirectPlate(plate.Id, destination.Device, destination.Place);
+                plates.RedirectPlate(plate.Id, destination.Device, destination.Place);
                 await WaitIfRefusedAsync(await RequestCarriedAsync(
                     new CarriedTrip(loadedBy, plate.Made, new CarriedDestination.Deliver(destination.Device, CargoRemains: false)),
-                    consumables.DeviceEndpoint(destination.Device),
+                    layout.DeviceEndpoint(destination.Device),
                     destination.NeededBy,
                     cancellationToken,
                     cargo).ConfigureAwait(false)).ConfigureAwait(false);
@@ -1044,7 +1051,7 @@ public sealed class ToolPlanningService(
                 return;
             case HeldPlateDecision.Wait { Reason: var reason }:
                 // 行けるようになるまで、積んだまま待つ。待っていることは知らせる
-                await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, reason, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateWaitingAsync(plate.Device, plate.Place, reason, cancellationToken).ConfigureAwait(false);
                 return;
             case var other:
                 throw new InvalidOperationException($"知らない積んだままのプレートの行き先です（{other}）。");
@@ -1055,7 +1062,7 @@ public sealed class ToolPlanningService(
         {
             if (result is not AgvTransportRequestResult.Requested)
             {
-                await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
+                await plates.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.HoldingAgvStopUnknown, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -1065,10 +1072,10 @@ public sealed class ToolPlanningService(
         DistanceStart from, IReadOnlyList<PlateDestination> destinations, DistanceCache distances, CancellationToken cancellationToken)
     {
         var reachable = new HashSet<DeviceSerialNumber>();
-        await distances.PrefetchAsync(from, destinations.Select(d => consumables.DeviceEndpoint(d.Device).Panel), cancellationToken).ConfigureAwait(false);
+        await distances.PrefetchAsync(from, destinations.Select(d => layout.DeviceEndpoint(d.Device).Panel), cancellationToken).ConfigureAwait(false);
         foreach (var device in destinations.Select(d => d.Device).Distinct())
         {
-            if (await distances.GetAsync(from, consumables.DeviceEndpoint(device).Panel, cancellationToken).ConfigureAwait(false) is not null)
+            if (await distances.GetAsync(from, layout.DeviceEndpoint(device).Panel, cancellationToken).ConfigureAwait(false) is not null)
             {
                 reachable.Add(device);
             }
@@ -1146,8 +1153,8 @@ public sealed class ToolPlanningService(
     /// <summary>消耗品をキャリアで運ぶ往復の頼み。</summary>
     private PlannedRequest RequestOf(Trip trip)
     {
-        var deviceEnd = consumables.DeviceEndpoint(trip.Device);
-        var stationEnd = consumables.StationEndpoint(trip.Station);
+        var deviceEnd = layout.DeviceEndpoint(trip.Device);
+        var stationEnd = layout.StationEndpoint(trip.Station);
         var delivery = trip.Kind == TripKind.Delivery;
         var (source, destination) = delivery ? (stationEnd, deviceEnd) : (deviceEnd, stationEnd);
         return new PlannedRequest(
@@ -1163,7 +1170,7 @@ public sealed class ToolPlanningService(
                 trip.NeededBy),
             id => _trips.NoteRequested(id, trip))
         {
-            Reserve = delivery ? () => consumables.ReserveForDelivery(trip.Device, trip.Cargo) : () => consumables.ReserveForRecovery(trip.Cargo),
+            Reserve = delivery ? () => stock.ReserveForDelivery(trip.Device, trip.Cargo) : () => stock.ReserveForRecovery(trip.Cargo),
             Reserved = trip.Cargo,
             Decision = new RequestDecision(Text($"{source.Endpoint} から {destination.Endpoint} へ {trip.Cargo.Count}個を{(delivery ? "届ける" : "回収する")}"), trip.Reason),
         };
@@ -1194,7 +1201,7 @@ public sealed class ToolPlanningService(
         {
             // 予約を残せなかったか、配車が受け付けていない（受け付けたあとの割り当ての失敗は、配車が成功として返す）。
             // 予約を戻して（ステーションに出す ID を頼んだときに付けた予約も）、例外はそのまま返す（推奨で決定。2026-12-21）
-            consumables.ReleaseReservations([.. requests.SelectMany(r => r.Reserved)]);
+            stock.ReleaseReservations([.. requests.SelectMany(r => r.Reserved)]);
             throw;
         }
 
