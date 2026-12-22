@@ -24,13 +24,13 @@ public class ConsumablesEquipmentConfigurationTests
     /// <summary>公開中のマップの受け渡しパネル。</summary>
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PD1"), new("PS1"), new("PD2"), new("PS2") };
 
-    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events);
 
     /// <summary>装置 D1（受け渡しパネル PD1、ストッカー2つ、スロット 2 と 2）、ステーション S1（PS1）。品種 A は加工の種類 P。</summary>
     private static Fixture Setup()
     {
         var saved = new RecordingPersistence();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(publisher: events, persistence: saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), SlotsPerStocker: [2, 2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.GrinderWheel]));
@@ -102,7 +102,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var registry = InMemoryEquipment.Create();
         var saved = new RecordingPersistence();
-        var service = ConsumablesFixture.Create(publisher: new EventRecorder(), persistence: saved, deviceRegistry: registry);
+        var service = ConsumablesFixture.Create(publisher: new RecordingPublisher(), persistence: saved, deviceRegistry: registry);
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.GrinderWheel]));
         return (service, registry, saved);
     }
@@ -248,11 +248,11 @@ public class ConsumablesEquipmentConfigurationTests
         public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) => inner.KindConflicts(device, kind);
     }
 
-    private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, EventRecorder Events) SetupWithFailingRegistry()
+    private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()
     {
         var registry = new FailingRegistry(InMemoryEquipment.Create());
         var saved = new RecordingPersistence();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(publisher: events, persistence: saved, deviceRegistry: registry);
         return (service, registry, saved, events);
     }
@@ -292,7 +292,7 @@ public class ConsumablesEquipmentConfigurationTests
         var (service, registry, _, events) = SetupWithFailingRegistry();
         await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
         registry.FailRemove = true;
-        events.Published.Clear();
+        events.Clear();
 
         await Assert.ThrowsAsync<IOException>(() => service.DeleteDeviceAsync(Dr1, None));
 
@@ -336,11 +336,11 @@ public class ConsumablesEquipmentConfigurationTests
     }
 
     /// <summary>ステーションの登録（Equipment）につないだ消耗品の管理。登録には、まだ何もない。</summary>
-    private static (ConsumablesService Service, FailingStationRegistry Registry, RecordingPersistence Saved, EventRecorder Events) SetupWithStationRegistry()
+    private static (ConsumablesService Service, FailingStationRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithStationRegistry()
     {
         var registry = new FailingStationRegistry(InMemoryEquipment.Create());
         var saved = new RecordingPersistence();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(publisher: events, persistence: saved, stationRegistry: registry);
         return (service, registry, saved, events);
     }

@@ -23,7 +23,7 @@ public class ConsumablesPlateRequestTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingUpstream Upstream, EventRecorder Events, FakeTimeProvider Time);
+    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingUpstream Upstream, RecordingPublisher Events, FakeTimeProvider Time);
 
     /// <summary>装置 D1（置き場所2枚）。ステーション S1 と S2 はダイシングブレードを扱う。ダイシングブレードは PL（5個載る）。品種 DA と DB はダイシングブレード。</summary>
     private static Fixture Setup()
@@ -31,17 +31,17 @@ public class ConsumablesPlateRequestTests
         var time = new FakeTimeProvider(T0);
         var stations = new RecordingStations();
         var upstream = new RecordingUpstream();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(stations: stations, upstream: upstream, publisher: events, time: time);
         return Setup(service, time, stations, upstream, events);
     }
 
     /// <summary>渡した窓口に、<see cref="Setup()"/> と同じ構成を登録する。</summary>
-    private static Fixture Setup(ConsumablesService service, FakeTimeProvider time, RecordingStations? stations = null, RecordingUpstream? upstream = null, EventRecorder? events = null)
+    private static Fixture Setup(ConsumablesService service, FakeTimeProvider time, RecordingStations? stations = null, RecordingUpstream? upstream = null, RecordingPublisher? events = null)
     {
         stations ??= new RecordingStations();
         upstream ??= new RecordingUpstream();
-        events ??= new EventRecorder();
+        events ??= new RecordingPublisher();
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Near, new PanelId("P1"), [ConsumableKind.DicingBlade]));
         service.RegisterStation(new StationLayout(Far, new PanelId("P2"), [ConsumableKind.DicingBlade]));

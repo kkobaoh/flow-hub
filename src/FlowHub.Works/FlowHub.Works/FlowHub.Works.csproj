@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Works.Tests" />
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 

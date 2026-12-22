@@ -78,12 +78,6 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
     }
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     private async Task<FlowHubSystem> StartAsync(string? workMode, Action<ConfigurationManager>? configure = null)
     {
         var configuration = new ConfigurationManager();

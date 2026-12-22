@@ -1,10 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Consumables.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
     <ProjectReference Include="..\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Dispatching\FlowHub.Dispatching.Contracts\FlowHub.Dispatching.Contracts.csproj" />

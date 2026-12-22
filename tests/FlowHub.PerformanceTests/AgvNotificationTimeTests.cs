@@ -23,12 +23,6 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
     private static readonly TimeSpan ReplanTarget = TimeSpan.FromSeconds(1);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>走らせている AGV の様子（最後に受け取ったコマンドの番号と、まだ終えたと知らせていない動作）。</summary>
     private sealed class Driven(AgvSerialNumber id, PanelId goal)
     {

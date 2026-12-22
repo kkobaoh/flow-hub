@@ -82,12 +82,6 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal(WorkSettingChangeResult.Saved, await works.SetDesignationSourceAsync(source, Token));
     }
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>インテグレーテッドで起動する。<paramref name="workHost"/> が null なら、上位とつなぐかを書かない（スタンドアロン）。</summary>
     private async Task<FlowHubSystem> StartAsync(string? workHost = "Linked", Action<ConfigurationManager>? configure = null)
     {

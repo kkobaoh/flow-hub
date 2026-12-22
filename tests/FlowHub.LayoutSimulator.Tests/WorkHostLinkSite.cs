@@ -382,12 +382,6 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
         }
     }
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>
     /// 切り離しの AGV を、決めた場所に置いてオートに戻す（位置リセットのコマンドが AGV に届き、終えると充電残量も知らせる）。搬送を割り当てられる AGV になるまで流す。
     /// </summary>

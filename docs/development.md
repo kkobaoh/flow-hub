@@ -235,6 +235,7 @@ src/
 clients/                 （配る DLL。netstandard2.0。既存の決まりのまま）
   FlowHub.Client/          （まだ取り込んでいない。置き場とビルドの設定だけを用意している）
 tests/
+  Shared/                  （いくつかのテストで使う偽物。プロジェクトではなく、ソースを取り込む）
   FlowHub.Api.Tests/
   FlowHub.BuildingBlocks.Tests/
   FlowHub.Map.Tests/

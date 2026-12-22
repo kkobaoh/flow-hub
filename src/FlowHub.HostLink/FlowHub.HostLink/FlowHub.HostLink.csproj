@@ -2,7 +2,6 @@
 
   <!-- 上位との連携（上位からの搬送の頼みの受け付けと、上位への報告） -->
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.HostLink.Tests" />
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 

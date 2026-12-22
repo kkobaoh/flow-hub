@@ -125,7 +125,7 @@ public class TrafficTimerFailureTests
     public async Task タイマーのあとのロックの中の後始末が途中で失敗しても知らせたあとに組み立ての後始末を呼ぶ()
     {
         var clock = new FakeTimeProvider(Start);
-        var publisher = new WaitCycleFailingPublisher();
+        var publisher = new FailingPublisher<WaitCycleDetected>();
         var service = TrafficFactory.Create(Line(), publisher, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new CrossingPlanner(Agv1, Agv2));
         using var _1 = service;
         await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
@@ -199,14 +199,6 @@ public class TrafficTimerFailureTests
         Assert.Equal(afterFailure, afterRecheck);
         Assert.True(planner.Calls > afterRecheck);
     }
-}
-
-/// <summary>待ちの輪の知らせ（<see cref="WaitCycleDetected"/>）だけを、公開できずに例外にする（タイマーの後始末の失敗のテスト用）。</summary>
-internal sealed class WaitCycleFailingPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent =>
-        integrationEvent is WaitCycleDetected ? throw new InvalidOperationException("公開できません（テストの偽物）。") : Task.CompletedTask;
 }
 
 /// <summary>計画の部品の包み。<see cref="Fails"/> のあいだは、計画せずに例外にする（タイマーの処理の失敗のテスト用）。</summary>

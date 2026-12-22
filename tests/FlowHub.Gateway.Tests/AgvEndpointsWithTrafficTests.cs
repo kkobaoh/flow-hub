@@ -59,18 +59,6 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
         }
     }
 
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         if (_host is not null)

@@ -73,12 +73,6 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
     }
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>コネクテッドで起動する（上位は仮の上位。仮の装置の加工の時間は 0.8 秒）。</summary>
     /// <param name="processingDelay">仮の装置の加工の時間。</param>
     /// <param name="timeProvider">時計（既定は、本物）。</param>

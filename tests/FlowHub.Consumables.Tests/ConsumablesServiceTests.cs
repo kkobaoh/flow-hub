@@ -28,7 +28,7 @@ public class ConsumablesServiceTests
 
     private static readonly DateTimeOffset FixedNow = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingTransferDesk Devices, RecordingStations Stations, RecordingPublisher Events);
 
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
@@ -38,7 +38,7 @@ public class ConsumablesServiceTests
         var dispatching = new NoDispatching();
         var devices = new RecordingTransferDesk();
         var stations = new RecordingStations();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(dispatching: dispatching, transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));

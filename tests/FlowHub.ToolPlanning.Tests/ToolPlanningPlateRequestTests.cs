@@ -146,7 +146,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task どこでも作れなければ1回知らせて頼まず停止中とキャリアを決めていないときは何もしない()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await SetupAsync(publisher: publisher);
         Stock(f, S1, "A-1");
         await SetAsync(f, Device, (1, 2, null));
@@ -375,7 +375,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 積んだままのプレートが届け先にも出したステーションにも行けなければ待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var (f, _, _) = await HeldAsync(
             (fixture, loadedBy) =>
             {
@@ -457,7 +457,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 加工部に取り込んでいるものがあるプレートの回収は戻るまで頼まず待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await PlacedAsync(publisher);
         await f.Consumables.ReportTakenIntoProcessingAsync(Device, new ConsumableId("A-1"), None);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
@@ -499,7 +499,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 回収するプレートを返すステーションにどこも行けなければ頼まずに待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await PlacedAsync(publisher);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
         f.Dispatching.Distances[(new PanelId("D"), P1)] = null;
@@ -517,7 +517,7 @@ public class ToolPlanningPlateRequestTests
     public async Task 回収するプレートの種類を扱うステーションがなければ頼まずに返す先が決まらないと1回知らせる()
     {
         // プリカットボードはプレート PB で運ぶ。S1 も S2 もプリカットボードを扱わないので、返す先の候補がない
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await SetupAsync(publisher: publisher);
         var precutBoard = new VarietyId("PA");
         f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PB"), 5));
@@ -626,7 +626,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task プレートを運ぶキャリアを決めていなければ頼まずに待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await SetupAsync(plateCarrier: false, publisher);
         Stock(f, S2, "A-1");
         await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, ReportNumbers.Next(), None);
@@ -643,7 +643,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task プレートの受け渡しの途中で中断した置き場所は人が解くまで頼まずに待っていることを1回知らせ解いたら頼む()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var (f, request) = await RequestedAsync(publisher);
         await f.Consumables.ReportPlateAnswerAsync(request, PlateAnswer.CanMake, None);
         await f.Planning.ReplanAsync(None);
@@ -717,7 +717,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task プレートを頼んだときと回収を頼んだときに選んだわけを公開する()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = await PlacedAsync(publisher);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
         f.Dispatching.Distances[(new PanelId("D"), P2)] = 700;

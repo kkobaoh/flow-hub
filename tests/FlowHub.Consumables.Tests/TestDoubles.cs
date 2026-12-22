@@ -140,35 +140,6 @@ internal sealed class RecordingUpstream : IUpstreamGateway
     }
 }
 
-/// <summary>公開したイベントを覚えておく。</summary>
-internal sealed class EventRecorder : IEventPublisher
-{
-    public List<IIntegrationEvent> Published { get; } = [];
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        Published.Add(integrationEvent);
-        return Task.CompletedTask;
-    }
-}
-
-/// <summary>その種類のイベントを公開しようとすると失敗する（ほかは捨てる）。</summary>
-internal sealed class FailingPublisher<TFailing> : IEventPublisher
-    where TFailing : IIntegrationEvent
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent =>
-        integrationEvent is TFailing ? throw new InvalidOperationException("公開に失敗しました（テスト）。") : Task.CompletedTask;
-}
-
-/// <summary>公開したイベントを捨てる。</summary>
-internal sealed class IgnoringPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent => Task.CompletedTask;
-}
-
 /// <summary>保存を頼まれたものを、文で残す。装置とステーションの保存は、失敗させられる。</summary>
 internal sealed class RecordingPersistence : IConsumablesPersistence
 {

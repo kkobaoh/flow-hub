@@ -2,11 +2,6 @@
 
   <!-- HostLink がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.HostLink）とテストにだけ見せる -->
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.HostLink" />
-    <InternalsVisibleTo Include="FlowHub.HostLink.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Traffic\FlowHub.Traffic.Contracts\FlowHub.Traffic.Contracts.csproj" />

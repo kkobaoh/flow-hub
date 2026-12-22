@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <UseSharedEventPublishers>true</UseSharedEventPublishers>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <!-- ローカルの PostgreSQL の接続文字列は、ユーザーシークレットに置く（secrets.template.json を参照） -->
     <UserSecretsId>flowhub-integration-tests</UserSecretsId>
 

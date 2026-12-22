@@ -21,12 +21,6 @@ public class WorkDemandTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class NoPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>作ったものと、後始末（やり取りが落ち着くのを待つ口）を呼んだ回数。</summary>
     private sealed class Fixture(IWorkLedger ledger, IWorkSettings settings)
     {
@@ -58,7 +52,7 @@ public class WorkDemandTests
         await settings.AddLoaderAsync(new LoaderRegistration(Ld2, new PanelId("L2")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), panels, Token);
         await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Fr1, new DeviceDataName("d"))])]), Token);
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
-        return new Fixture(InMemoryWorks.CreateLedger(settings, new NoPublisher(), new FakeTimeProvider(Start)), settings);
+        return new Fixture(InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), new FakeTimeProvider(Start)), settings);
     }
 
     /// <summary>LD0001 へ、10分ごとに入庫して、レシピ R1・12インチを指定する。</summary>

@@ -160,7 +160,6 @@ internal sealed class FakeDispatching : IDispatchingService
 
 internal sealed class NoStations : IStationGateway
 {
-
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationSerialNumber Station, PlateOrder Order)> PlateOrders { get; } = [];
 
@@ -248,31 +247,12 @@ internal sealed class RecordingReplenishment : IUpstreamGateway
     public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
-internal sealed class IgnoringPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent => Task.CompletedTask;
-}
-
 /// <summary>空のプレートの知らせに付ける番号を、1ずつ増やして出す（テストのあいだで重ならない）。</summary>
 internal static class ReportNumbers
 {
     private static long _last;
 
     public static EmptyPlatesReportNumber Next() => EmptyPlatesReportNumber.From(Interlocked.Increment(ref _last));
-}
-
-/// <summary>公開したイベントを覚える。</summary>
-internal sealed class RecordingEvents : IEventPublisher
-{
-    public List<IIntegrationEvent> Published { get; } = [];
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        Published.Add(integrationEvent);
-        return Task.CompletedTask;
-    }
 }
 
 /// <summary>消耗品の管理が出した受け渡しの許可を覚える、受け渡しの窓口（Equipment）の代わり。完了は、テストが消耗品の管理に直接渡す。</summary>

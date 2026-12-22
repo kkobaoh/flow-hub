@@ -8,26 +8,6 @@ using FlowHub.Works.Domain;
 
 namespace FlowHub.Works.Tests;
 
-/// <summary>公開されたイベントを、出た順に覚える。</summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    public List<IIntegrationEvent> Published { get; } = [];
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        Published.Add(integrationEvent);
-        return Task.CompletedTask;
-    }
-}
-
-/// <summary>公開されたイベントを捨てる。</summary>
-internal sealed class IgnoringPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent => Task.CompletedTask;
-}
-
 /// <summary>
 /// 保存したものを覚えておく、ワークの記録の保存先（再起動で戻るかを確かめる）。1つの判断で書くものを、1回の保存（<see cref="Batches"/> の1つ）として覚える。
 /// <see cref="FailSaves"/> なら、保存に失敗する（何も残さない）。

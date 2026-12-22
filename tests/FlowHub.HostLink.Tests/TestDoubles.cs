@@ -38,34 +38,6 @@ internal sealed class RecordingBus(InProcessEvents bus) : IEventPublisher
     public Task FlushAsync(CancellationToken cancellationToken) => bus.FlushAsync(cancellationToken);
 }
 
-/// <summary>公開されたイベントを、出た順に覚える（届けない）。</summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    private readonly List<IIntegrationEvent> _published = [];
-
-    public IReadOnlyList<IIntegrationEvent> Published
-    {
-        get
-        {
-            lock (_published)
-            {
-                return [.. _published];
-            }
-        }
-    }
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        lock (_published)
-        {
-            _published.Add(integrationEvent);
-        }
-
-        return Task.CompletedTask;
-    }
-}
-
 /// <summary>頼まれた搬送と取りやめを覚える配車。</summary>
 internal sealed class FakeDispatching : IDispatchingService
 {

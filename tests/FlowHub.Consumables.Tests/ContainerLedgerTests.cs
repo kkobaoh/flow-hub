@@ -30,7 +30,7 @@ public sealed class ContainerLedgerTests
     private readonly MemoryContainerStore _store = new();
     private readonly NoDispatching _dispatching = new();
     private readonly RecordingTransferDesk _desk = new();
-    private readonly EventRecorder _events = new();
+    private readonly RecordingPublisher _events = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

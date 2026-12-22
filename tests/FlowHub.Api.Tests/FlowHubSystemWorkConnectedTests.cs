@@ -75,12 +75,6 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
     }
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>コネクテッドで起動する（上位は仮の上位。仮の装置の加工の時間は、渡した長さ）。</summary>
     private async Task<FlowHubSystem> StartAsync(string processingDelay = "00:01:00", string? consumableMode = null, string? holdLimit = null)
     {

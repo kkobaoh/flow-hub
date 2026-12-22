@@ -23,13 +23,13 @@ public class ConsumablesManualEntryTests
     private static readonly DateTimeOffset T0 = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, FakeTimeProvider Time, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, FakeTimeProvider Time, RecordingPublisher Events);
 
     /// <summary>装置 D1（ストッカー1つ、スロット2つ）と、ステーション S1。品種 A、B は加工の種類 P。</summary>
     private static Fixture Setup()
     {
         var time = new FakeTimeProvider(T0);
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));

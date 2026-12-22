@@ -7,28 +7,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Dispatching.Tests;
 
-/// <summary>公開されたイベントを、公開された順に覚える。</summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    public List<IIntegrationEvent> Published { get; } = [];
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        Published.Add(integrationEvent);
-        return Task.CompletedTask;
-    }
-
-    public IEnumerable<T> Of<T>() => Published.OfType<T>();
-}
-
-/// <summary>公開されたイベントを捨てる（イベントを確かめないテストのため）。</summary>
-internal sealed class IgnoringPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent => Task.CompletedTask;
-}
-
 /// <summary>
 /// 交通整理の偽物。複数台の AGV を置ける。頼まれたこと（移動、キャリアの上げ下げ、停止、切り替え）を記録する。
 /// 移動コストは決めておける（決めていなければ 10秒）。

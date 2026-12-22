@@ -2,8 +2,6 @@
 
   <!-- Map がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Map）とテストにだけ見せる -->
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Map" />
-    <InternalsVisibleTo Include="FlowHub.Map.Tests" />
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 

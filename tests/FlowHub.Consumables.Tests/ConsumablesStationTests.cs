@@ -24,7 +24,7 @@ public class ConsumablesStationTests
 
     private static readonly DateTimeOffset FixedNow = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, EventRecorder Publisher);
+    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingPublisher Publisher);
 
     /// <summary>
     /// 装置 D1（スロット3つ）と、ステーション S1。品種 A は加工の種類 P。
@@ -32,7 +32,7 @@ public class ConsumablesStationTests
     private static Fixture Setup()
     {
         var stations = new RecordingStations();
-        var publisher = new EventRecorder();
+        var publisher = new RecordingPublisher();
         var service = ConsumablesFixture.Create(stations: stations, publisher: publisher, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));

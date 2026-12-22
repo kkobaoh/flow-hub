@@ -22,12 +22,6 @@ public class WorkEquipmentSimulatorTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     private sealed class NoDesk : ITransferDesk
     {
         public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => Task.CompletedTask;

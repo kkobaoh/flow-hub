@@ -19,12 +19,6 @@ public class EquipmentAndWorksDatabaseTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     private static Task<IEquipmentRegistry> OpenEquipmentAsync(DatabaseOptions options) =>
         EquipmentDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, EquipmentDatabase.Schema),

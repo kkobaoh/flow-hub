@@ -27,14 +27,14 @@ public class ConsumablesPlateTransferTests
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("D") };
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
+    private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingStations Stations, RecordingPublisher Events, PlateRequestId Request);
 
     /// <summary>装置 D1（置き場所2枚）の置き場所1に DA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
     private static async Task<Fixture> RequestedAsync()
     {
         var devices = new RecordingTransferDesk();
         var stations = new RecordingStations();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(T0));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]));

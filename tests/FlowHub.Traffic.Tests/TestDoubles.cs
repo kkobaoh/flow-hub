@@ -7,54 +7,6 @@ using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
-/// <summary>
-/// 公開されたイベントを残す。タイマーの処理は別のスレッドでも公開するので、ロックで守り、写しを返す。
-/// </summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    private readonly Lock _lock = new();
-    private readonly List<IIntegrationEvent> _published = [];
-
-    /// <summary>公開されたイベントの、今の時点の写し（公開された順）。</summary>
-    public IReadOnlyList<IIntegrationEvent> Published
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _published];
-            }
-        }
-    }
-
-    /// <summary>ここまでに残したイベントを捨てる（準備のあいだのイベントを、確かめる対象から外す）。</summary>
-    public void Clear()
-    {
-        lock (_lock)
-        {
-            _published.Clear();
-        }
-    }
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        lock (_lock)
-        {
-            _published.Add(integrationEvent);
-        }
-
-        return Task.CompletedTask;
-    }
-}
-
-/// <summary>公開されたイベントを捨てる（イベントを確かめないテスト用）。</summary>
-internal sealed class IgnoringPublisher : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent => Task.CompletedTask;
-}
-
 /// <summary>全台の経路の計画の頼みを残す。計画は本物に任せる。</summary>
 /// <summary>本物の1台の経路探索に、頼まれた回数を数えるのを足したもの。</summary>
 internal sealed class CountingRoutePlanner : IRoutePlanner

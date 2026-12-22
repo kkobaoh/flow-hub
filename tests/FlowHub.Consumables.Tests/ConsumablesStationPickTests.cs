@@ -28,13 +28,13 @@ public class ConsumablesStationPickTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, EventRecorder Events, FakeTimeProvider Time);
+    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingPublisher Events, FakeTimeProvider Time);
 
     /// <summary>装置 D1・D2、ステーション S1・S2。S1 に A-1、A-2、A-3（品種 A）と B-1（品種 B）。</summary>
     private static Fixture Setup()
     {
         var stations = new RecordingStations();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var time = new FakeTimeProvider(T0);
         var service = ConsumablesFixture.Create(stations: stations, publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
@@ -210,7 +210,7 @@ public class ConsumablesStationPickTests
     public async Task 判断し直すまでの時間を変えられる()
     {
         var stations = new RecordingStations { FailPick = true };
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var time = new FakeTimeProvider(T0);
         var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, new IgnoringReplenishment(), events, time) { PickRetryAfter = TimeSpan.FromMinutes(5) };
         var f = new Fixture(service, stations, events, time);

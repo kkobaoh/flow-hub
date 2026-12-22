@@ -131,7 +131,7 @@ flowchart TD
   - **本体（`FlowHub.<コンテキスト>`）**：`Domain`、`Application`、`Infrastructure` と、直下の入り口。中の型を置きます。
   - **Contracts（`FlowHub.<コンテキスト>.Contracts`）**：ほかのコンテキストに見せる型だけを置きます。本体を参照しません。
   - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesPlanning`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
-  - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。
+  - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。名前から決まる相手（自分のテストと、Contracts なら本体）は `src/Directory.Build.props` がまとめて付けます。csproj に書くのは、ほかに見せる相手（統合テストなど）だけです。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
 - コンテキストの中は、**`Contracts`（Contracts のプロジェクト）と、`Domain`、`Application`、`Infrastructure`（本体のプロジェクトのフォルダ）の名前空間** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
   - **`Contracts`**：ほかのコンテキストに見せる型（ID などの値の型、公開する形、窓口のインターフェース、イベント、ポート）。ドメインの型のうち、外に渡すと決めたものだけを置き、軽々しく変えません。
@@ -277,7 +277,7 @@ flowchart LR
 - サーバーサイドは **ASP.NET（.NET 10）** です。
 - テストフレームワークは **xUnit v3** を使います。テストの実行基盤は **Microsoft Testing Platform** です（`global.json` で指定）。`dotnet test` で全テストを実行します。
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**
-- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。
+- 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。イベントの公開先（`IEventPublisher`）の偽物は `tests/Shared/EventPublishers.cs` にあり、csproj で `UseSharedEventPublishers` を `true` にしたテストが取り込みます。
 - NuGet パッケージのバージョンは、`Directory.Packages.props` で **一元管理** します。各プロジェクトには、バージョンを書きません。
 - プロジェクトを足したり、依存の向きを変えたりしたときは、`ContextRules.cs` を直します（`src/` のプロジェクトがすべて載っていないと、アーキテクチャテストが落ちます）。
 - フロントエンドは React + TypeScript で作り、ほかのサードパーティーのライブラリは基本的に使いません（サーバー側と同じ方針）。画面のリアルタイム更新には SignalR を使います。画面の仕様は docs/screens.md にまとめます。

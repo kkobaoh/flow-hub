@@ -19,13 +19,13 @@ public class ConsumablesReplenishmentWaitTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, EventRecorder Events, FakeTimeProvider Time);
+    private sealed record Fixture(ConsumablesService Service, RecordingPublisher Events, FakeTimeProvider Time);
 
     /// <summary>ステーション S1。品種 A と B はグラインダーホイール。</summary>
     private static Fixture Setup(TimeSpan? overdueAfter = null)
     {
         var time = new FakeTimeProvider(T0);
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = overdueAfter is { } after
             ? new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new RecordingStations(), new IgnoringReplenishment(), events, time) { ReplenishmentOverdueAfter = after }
             : ConsumablesFixture.Create(publisher: events, time: time);
@@ -129,7 +129,7 @@ public class ConsumablesReplenishmentWaitTests
     public async Task 待ちの数を0に戻したら知らせず次はまた足りない数だけ頼み判断のやり直しを知らせる()
     {
         var upstream = new RecordingUpstream();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var time = new FakeTimeProvider(T0);
         var service = ConsumablesFixture.Create(upstream: upstream, publisher: events, time: time);
         service.RegisterProcessType(Process);
@@ -153,7 +153,7 @@ public class ConsumablesReplenishmentWaitTests
     public async Task 再起動したらDBから戻したまだ入庫されていない数のある品種は頼んだ時刻から数える()
     {
         var time = new FakeTimeProvider(T0);
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(publisher: events, time: time);
         var requestedAt = T0.AddMinutes(-50); // 再起動の 50分前に頼んだ（DB に残した待ちはじめの時刻）
         service.LoadConfiguration(new ConsumablesConfiguration([], [], [Process], [new VarietyConfiguration(VarietyA, ConsumableKind.GrinderWheel), new VarietyConfiguration(VarietyB, ConsumableKind.GrinderWheel)], [], [])

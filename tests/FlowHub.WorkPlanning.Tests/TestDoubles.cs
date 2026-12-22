@@ -6,19 +6,6 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.WorkPlanning.Tests;
 
-/// <summary>公開されたイベントを、出た順に覚える。</summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    public List<IIntegrationEvent> Published { get; } = [];
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        Published.Add(integrationEvent);
-        return Task.CompletedTask;
-    }
-}
-
 /// <summary>頼まれた搬送を覚える配車。距離は、載せていなければ 1000 mm、null なら行けない。</summary>
 internal sealed class FakeDispatching : IDispatchingService
 {

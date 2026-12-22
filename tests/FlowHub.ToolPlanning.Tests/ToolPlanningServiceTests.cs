@@ -394,7 +394,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 届ける搬送を頼んだら届ける元を選んだわけと往復のまとめ方を公開する()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = Setup(publisher: publisher);
         AtStation(f, "A-1", VarietyA);
         await SetAsync(f, (VarietyA, 1));
@@ -633,7 +633,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 回収するものの種類を扱うステーションがなければ頼まずに扱うステーションがないと知らせる()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(consumablesPublisher: events);
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Consumables.UpdateStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]), new HashSet<PanelId> { new("D"), new("S") }, None)); // グラインダーホイールを扱うステーションがない
         InStocker(f, "Z-1", VarietyZ, 1);
@@ -901,7 +901,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 不足があるのに空きがなく空きを作る回収もなければ届けられない品種を添えて1回知らせる()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(consumablesPublisher: events);
         AtStation(f, "A-9", VarietyA);
         InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
@@ -920,7 +920,7 @@ public class ToolPlanningServiceTests
     [Fact]
     public async Task 廃棄リクエストで空きを作る回収があれば知らせない()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(consumablesPublisher: events);
         InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
         InStocker(f, "U-2", VarietyA, 2, ConsumableCondition.Used);

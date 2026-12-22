@@ -22,7 +22,7 @@ public class ConsumablesConfigurationTests
     private static readonly VarietyId VarietyB = new("B");
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, EventRecorder Events, RecordingUpstream Upstream);
+    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events, RecordingUpstream Upstream);
 
     /// <summary>
     /// 装置 D1（スロット4つ）、ステーション S1、加工の種類 P と Q、プレートの種類 PL（4個）。
@@ -31,7 +31,7 @@ public class ConsumablesConfigurationTests
     private static Fixture Setup()
     {
         var saved = new RecordingPersistence();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var upstream = new RecordingUpstream();
         var service = ConsumablesFixture.Create(upstream: upstream, publisher: events, persistence: saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [4]));

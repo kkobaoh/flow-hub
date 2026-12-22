@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Api.Tests" />
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
     <InternalsVisibleTo Include="FlowHub.PerformanceTests" />
     <InternalsVisibleTo Include="FlowHub.LayoutSimulator" />

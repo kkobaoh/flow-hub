@@ -1,5 +1,11 @@
 <Project>
 
+  <!-- csproj で UseSharedEventPublishers を true にしたプロジェクトだけに、イベントの公開先の偽物を取り込む。 -->
+  <ItemGroup Condition="'$(UseSharedEventPublishers)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/EventPublishers.cs" Link="Shared/EventPublishers.cs" />
+    <Using Include="FlowHub.Tests.Shared" />
+  </ItemGroup>
+
   <!--
     テストがまだない（0件の）テストプロジェクトを、失敗扱いにしないための設定。
     csproj で AllowNoTests を true にしたプロジェクトだけに効く。

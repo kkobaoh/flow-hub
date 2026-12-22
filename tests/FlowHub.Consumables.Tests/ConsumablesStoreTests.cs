@@ -535,7 +535,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal([new PlacedPlateConfiguration(Device, 1, new PlateTypeId("PL"))], configuration.PlacedPlates);
 
         var time = new FakeTimeProvider(requestedAt.AddMinutes(4));
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         using var service = ConsumablesFixture.Create(publisher: events, time: time, persistence: store, deviceRegistry: _devices, stationRegistry: _devices);
         service.LoadConfiguration(configuration);
         time.Advance(TimeSpan.FromMinutes(1));

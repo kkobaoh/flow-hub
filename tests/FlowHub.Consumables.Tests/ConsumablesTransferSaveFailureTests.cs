@@ -38,7 +38,7 @@ public class ConsumablesTransferSaveFailureTests
         }
     }
 
-    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingPersistence Saved, MemoryHistory History, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingPersistence Saved, MemoryHistory History, RecordingPublisher Events);
 
     /// <summary>ステーション S1 に C-1、C-2 があり、搬送 1 でステーションから積む許可を出してある。</summary>
     private static async Task<Fixture> PermittedAsync()
@@ -46,7 +46,7 @@ public class ConsumablesTransferSaveFailureTests
         var dispatching = new NoDispatching();
         var saved = new RecordingPersistence();
         var history = new MemoryHistory();
-        var events = new EventRecorder();
+        var events = new RecordingPublisher();
         var service = ConsumablesFixture.Create(dispatching: dispatching, publisher: events, time: new FakeTimeProvider(Now), persistence: saved, history: history);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
@@ -59,7 +59,7 @@ public class ConsumablesTransferSaveFailureTests
             None);
         saved.SavedConsumables.Clear();
         history.Entries.Clear();
-        events.Published.Clear();
+        events.Clear();
         return new Fixture(service, dispatching, saved, history, events);
     }
 

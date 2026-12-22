@@ -13,21 +13,13 @@ namespace FlowHub.Dispatching.Tests;
 /// </summary>
 public class DispatchingTimerFailureTests
 {
-    /// <summary>受け渡しが終わらないという知らせ（<see cref="TransferOverdue"/>）だけを、公開できずに例外にする。</summary>
-    private sealed class OverdueFailingPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent =>
-            integrationEvent is TransferOverdue ? throw new InvalidOperationException("公開できません（テストの偽物）。") : Task.CompletedTask;
-    }
-
     /// <summary>搬送元で受け渡しを始めたところまで進める（受け渡しが終わらないかを確かめるタイマーが走る）。</summary>
     private static async Task<(DispatchingService Service, FakeTimeProvider Time, TransportId Id)> TransferringAsync()
     {
         var time = new FakeTimeProvider(Now);
         var traffic = new FakeTraffic();
         traffic.SetAgv(A);
-        var service = new DispatchingService(traffic, MapStore(), new OverdueFailingPublisher(), time) { TransferOverdueAfter = TimeSpan.FromMinutes(5) };
+        var service = new DispatchingService(traffic, MapStore(), new FailingPublisher<TransferOverdue>(), time) { TransferOverdueAfter = TimeSpan.FromMinutes(5) };
         service.RegisterAgv(Agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         await TestSetup.ReportFullBatteryAsync(service, Agv, Now);
         var id = await service.RequestTransportAsync(Order(), None);

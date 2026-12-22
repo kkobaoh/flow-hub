@@ -6,35 +6,6 @@ using FlowHub.Equipment.Domain;
 
 namespace FlowHub.Equipment.Tests;
 
-/// <summary>公開されたイベントを、公開された順に覚える（同時に公開されても崩れない）。</summary>
-internal sealed class RecordingPublisher : IEventPublisher
-{
-    private readonly Lock _lock = new();
-    private readonly List<IIntegrationEvent> _published = [];
-
-    public IReadOnlyList<IIntegrationEvent> Published
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _published];
-            }
-        }
-    }
-
-    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-        where TEvent : IIntegrationEvent
-    {
-        lock (_lock)
-        {
-            _published.Add(integrationEvent);
-        }
-
-        return Task.CompletedTask;
-    }
-}
-
 /// <summary>受け渡しの相手に許可を出すポートの偽物。出した許可を覚える。送れないことにもできる。</summary>
 internal sealed class RecordingGateway : ITransferGateway
 {

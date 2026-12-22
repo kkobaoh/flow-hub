@@ -203,7 +203,7 @@ public class ToolPlanningCancelTests
     [Fact]
     public async Task 積んだまま止まったAGVがどこで止まるかわからないと配車に断られたら届ける予約を戻しわけを知らせて待つ()
     {
-        var events = new RecordingEvents();
+        var events = new RecordingPublisher();
         var f = Setup(events);
         await SetAsync(f, (VarietyA, 1));
         Carried(f, "A-1", VarietyA);
@@ -275,7 +275,7 @@ public class ToolPlanningCancelTests
     [Fact]
     public async Task 積んだままのものを返すステーションへ行けなければ積んだまま待ち待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = Setup(publisher);
         Carried(f, "A-1", VarietyA);
         var here = new PanelId("X");
@@ -371,7 +371,7 @@ public class ToolPlanningCancelTests
     [Fact]
     public async Task 積んでいる種類をすべて扱うステーションがなければ積んだまま待ち待っていることを1回知らせる()
     {
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = SetupMixedCarried(publisher, bothHandled: false);
 
         await CanceledAsync(f, Held, loaded: true);
@@ -387,7 +387,7 @@ public class ToolPlanningCancelTests
     public async Task 積んでいるものが1種類でもその種類を扱うステーションがなければ積んだまま待ち種類をすべて扱うステーションがないと知らせる()
     {
         // 前は「返すステーションに、どこも行けない」と知らせていた（FX-8。推奨で決定。2026-12-10）。S1 はグラインダーホイールだけを扱う
-        var publisher = new RecordingEvents();
+        var publisher = new RecordingPublisher();
         var f = Setup(publisher);
         var plate = new PlateTypeId("PL");
         f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
