@@ -37,8 +37,13 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     /// </summary>
     internal int ReportedKept { get; init; } = 1000;
 
-    internal TransferDesk(ITransferGateway gateway, IEventPublisher publisher, TimeProvider timeProvider)
+    /// <param name="gateway">受け渡しの相手に、許可を出すポート。</param>
+    /// <param name="publisher">完了を、許可を出した要求元へ届ける（<see cref="TransferReported"/>）。</param>
+    public TransferDesk(ITransferGateway gateway, IEventPublisher publisher, TimeProvider timeProvider)
     {
+        ArgumentNullException.ThrowIfNull(gateway);
+        ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         _gateway = gateway;
         _publisher = publisher;
         _timeProvider = timeProvider;

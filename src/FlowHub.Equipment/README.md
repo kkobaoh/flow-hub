@@ -35,7 +35,7 @@ flowchart LR
 
     Consumables -->|"IDeviceRegistry、IStationRegistry、<br/>IEquipmentDirectory、ITransferDesk"| Contracts
     Works -->|"IEquipmentRegistry、ITransferDesk"| Contracts
-    Api -->|"EquipmentDatabase.OpenAsync、<br/>InMemoryEquipment.CreateTransferDesk"| Repo
+    Api -->|"EquipmentDatabase.OpenAsync、<br/>TransferDesk"| Repo
     Others --> Contracts
     Registry -.実装.-> Contracts
     Desk -.実装.-> Contracts
@@ -271,7 +271,7 @@ classDiagram
 | `loaders` | ローダーのシリアルナンバー（キー）、受け渡しパネル |
 
 - 入り口は `EquipmentDatabase.OpenAsync`（`Infrastructure`）です。DB を使える状態にしてから、残してある登録を読みます。
-- DB を使わない登録と、窓口は、`InMemoryEquipment`（本体の直下）で作ります。窓口は、DB を使う組み立てでも `InMemoryEquipment.CreateTransferDesk` で作ります。
+- DB を使わない登録は、`InMemoryEquipment`（本体の直下）で作ります。窓口（`TransferDesk`）は、DB を使っても使わなくても、組み立てが直接作ります（出した許可は、メモリーにだけ持ちます）。
 - マイグレーションは `Infrastructure/Migrations` にあります（作り方は [AGENTS.md](../../AGENTS.md)）。
 
 ## オブジェクト

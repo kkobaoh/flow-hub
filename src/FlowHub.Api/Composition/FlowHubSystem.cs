@@ -279,7 +279,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var partners = createPartners();
 
         // 受け渡しの窓口（Equipment）：許可を外の相手へ出し、完了を要求元へ届ける
-        var transferDesk = InMemoryEquipment.CreateTransferDesk(partners.Transfers, events, timeProvider);
+        var transferDesk = new TransferDesk(partners.Transfers, events, timeProvider);
 
         var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
         var traffic = new TrafficService(map, map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);

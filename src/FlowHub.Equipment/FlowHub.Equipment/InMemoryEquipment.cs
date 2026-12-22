@@ -23,17 +23,6 @@ public static class InMemoryEquipment
         return new EquipmentRegistry(new InMemoryEquipmentRepository(), transports);
     }
 
-    /// <summary>受け渡しの窓口を作る（出した許可はメモリーにだけ持つ。DB を使う組み立てでも、これを使う）。</summary>
-    /// <param name="gateway">受け渡しの相手に、許可を出すポート。</param>
-    /// <param name="publisher">完了を、許可を出した要求元へ届ける（<see cref="TransferReported"/>）。</param>
-    public static TransferDesk CreateTransferDesk(ITransferGateway gateway, IEventPublisher publisher, TimeProvider timeProvider)
-    {
-        ArgumentNullException.ThrowIfNull(gateway);
-        ArgumentNullException.ThrowIfNull(publisher);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        return new TransferDesk(gateway, publisher, timeProvider);
-    }
-
     /// <summary>何も残さない保存先（登録は、<see cref="EquipmentRegistry"/> がメモリに持つ）。</summary>
     private sealed class InMemoryEquipmentRepository : IEquipmentRepository
     {
