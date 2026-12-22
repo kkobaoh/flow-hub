@@ -83,18 +83,9 @@ internal sealed class TransportQueue(long nextId = 1)
         }
 
         var assigned = _transports.Values.Where(t => t != released).ToArray();
-        return assigned.Count(t => IsBoundForSource(t.Stage) && t.Request.Source.Panel == transport.Request.Source.Panel) >= MaxAgvsPerSource
-            || assigned.Count(t => IsBoundForDestination(t.Stage) && t.Request.Destination.Panel == transport.Request.Destination.Panel) >= MaxAgvsPerDestination;
+        return assigned.Count(t => TransportStages.Of(t.Stage).IsBoundForSource && t.Request.Source.Panel == transport.Request.Source.Panel) >= MaxAgvsPerSource
+            || assigned.Count(t => TransportStages.Of(t.Stage).IsBoundForDestination && t.Request.Destination.Panel == transport.Request.Destination.Panel) >= MaxAgvsPerDestination;
     }
-
-    /// <summary>搬送元へ向かっているか、搬送元で受け渡し中（積み終えてキャリアを上げるまで）。</summary>
-    private static bool IsBoundForSource(TransportStage stage) =>
-        stage is TransportStage.MovingToSource or TransportStage.LoweringAtSource or TransportStage.TransferringAtSource or TransportStage.RaisingAtSource;
-
-    /// <summary>これから搬送先へ行くか、搬送先で受け渡し中（割り当ててから、降ろし終えてキャリアを上げるまで）。</summary>
-    private static bool IsBoundForDestination(TransportStage stage) =>
-        IsBoundForSource(stage)
-        || stage is TransportStage.MovingToDestination or TransportStage.LoweringAtDestination or TransportStage.TransferringAtDestination or TransportStage.RaisingAtDestination;
 
     /// <summary>
     /// 割り当て待ちの搬送に、並べた順に AGV を割り当てる。1台の AGV には1つの搬送だけを割り当てる。
@@ -132,8 +123,7 @@ internal sealed class TransportQueue(long nextId = 1)
             }
 
             var source = transport.Request.Source.Panel;
-            var special = isSpecialTransfer is not null && (isSpecialTransfer(source) || isSpecialTransfer(transport.Request.Destination.Panel));
-            var request = new AssignmentRequest(source, transport.Request.Carrier, special);
+            var request = AssignmentRequest.For(transport.Request, isSpecialTransfer ?? (_ => false));
             if (IsCrowded(transport) || AgvAssigner.Choose(request, available, candidate => costOf(candidate, source)) is not { } agv)
             {
                 // 待機中の AGV で割り当てられなければ、まだ積んでいない AGV を付け替えられるか確かめる

@@ -173,7 +173,7 @@ internal sealed class ApproachCoordinator(
     /// <summary>寄せている途中なら、AGV を止める（渡した区間を走り終えたところで止まる）。システムが動かせない AGV は、交通整理がもう行き先を捨てている。</summary>
     private async Task StopIfOnTheWayAsync(AgvApproach approach, CancellationToken cancellationToken)
     {
-        if (!approach.Arrived && agvs.TryGet(approach.Agv, out _) && traffic.GetAgv(approach.Agv).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused)
+        if (!approach.Arrived && agvs.TryGet(approach.Agv, out _) && traffic.GetAgv(approach.Agv).Control.IsSystemControlled())
         {
             await traffic.StopAgvAsync(approach.Agv, CorrelationIds.Of("approach", approach.Id), cancellationToken).ConfigureAwait(false);
         }

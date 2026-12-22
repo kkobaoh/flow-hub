@@ -60,9 +60,9 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// <summary>寄せておく頼みの調整（空の AGV を、受け渡しパネルの手前のパネルへ寄せる）。</summary>
     private readonly ApproachCoordinator _approaches;
 
-    /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
     private readonly TimeProvider _timeProvider;
 
+    /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
     public DispatchingService(ITrafficService traffic, IMapReader mapReader, IEventPublisher publisher, TimeProvider timeProvider, ITransportNumberStore? transportNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(traffic);
@@ -453,7 +453,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <summary>システムの判断で動かせる（運転状態がスタートで、AGV がオートか割り当て停止）か。</summary>
-    private bool IsSystemControlled(AgvSerialNumber id) => _running && _traffic.GetAgv(id).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+    private bool IsSystemControlled(AgvSerialNumber id) => _running && _traffic.GetAgv(id).Control.IsSystemControlled();
 
     // ---- 運転状態 ----
 
@@ -1062,7 +1062,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         foreach (var transport in waiting)
         {
             var source = transport.Request.Source.Panel;
-            var request = new AssignmentRequest(source, transport.Request.Carrier, specialPanels.Contains(source) || specialPanels.Contains(transport.Request.Destination.Panel));
+            var request = AssignmentRequest.For(transport.Request, specialPanels.Contains);
             var agvs = fleet.Select(agv => new AgvReach(
                 agv.Id,
                 agv.Carrier,
