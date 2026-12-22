@@ -39,7 +39,10 @@ public enum PlanStatus
     /// <summary>マップの上に、そもそも経路がない（別の島にいる、一方通行で行けないなど）。</summary>
     NoRoute,
 
-    /// <summary>今は、ほかの AGV（障害物）に塞がれていて行けない。計画を立て直すたびに、また試す。</summary>
+    /// <summary>
+    /// 今は、ほかの AGV（障害物）に塞がれていて行けない。計画を立て直すたびに、また試す。
+    /// ほかの AGV を塞いでいるので待機パネルへ退かせるときは、そこまでの動作がある（<see cref="DetourVia"/>）。
+    /// </summary>
     Blocked,
 }
 
@@ -51,6 +54,7 @@ public sealed record NoDetour : PlanDetour;
 
 /// <summary>
 /// 互いを塞いで行けない AGV を解くために、この AGV を待機パネルに寄り道させてから、行き先へ向かわせる。
+/// 行き先へ行けないまま（<see cref="PlanStatus.Blocked"/>）なら、ほかの AGV を通すために退かせるだけで、待機パネルで待つ。
 /// </summary>
 /// <param name="Standby">寄り道する待機パネル。</param>
 /// <param name="Reason">この AGV と待機パネルを選んだ理由（ログに出す）。</param>

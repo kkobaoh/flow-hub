@@ -196,6 +196,7 @@ flowchart TD
 - `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます（`FleetPlanOrder.RoleOf`）。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番（`FleetPlanOrder.Order`）は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、必要時刻のない移動はそのあと、同じなら頼まれた順、それも同じなら ID の順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
 - `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
 - 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
+- 行き先へ行けないまま（`Blocked`）ほかの AGV を塞いでいる AGV には、計画が待機パネルまでの動作を返すので、それを渡して退かせます（`MayYield`。オートか割り当て停止の AGV だけ）。退き終えたら計画を立て直し、行けるようになっていれば行き先へ向かわせます（2026-12-22）。
 - 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabledAsync` と `SetHasTransportAsync` で止められます。
 
 ### 待ちの輪の見張りの段階（`WaitCycleWatch` の `WaitCycleStage`）

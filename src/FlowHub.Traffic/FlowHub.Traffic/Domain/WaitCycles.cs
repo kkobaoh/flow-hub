@@ -162,7 +162,8 @@ internal static class WaitGraphs
         foreach (var agv in agvs)
         {
             var id = agv.Travel.Id;
-            if (agv.PlanStatus == PlanStatus.Blocked && !agv.IsFixedInPlan && agv.BlockedBy.Count > 0)
+            // 塞がれていても、待機パネルへ退く途中で順番を待っていれば、下の決まりで、その区間のパネルの相手を待っている
+            if (agv.PlanStatus == PlanStatus.Blocked && !agv.IsFixedInPlan && agv.BlockedBy.Count > 0 && agv.Travel.WaitingPanels.Count == 0)
             {
                 graph[id] = agv.BlockedBy;
                 continue;

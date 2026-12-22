@@ -231,6 +231,11 @@ public sealed record PlanningAgent(
     /// その AGV が入れないノード（走れないパネル）。経路にも、待機パネルへどかす先にも使わない。今いるノードからは出られる。
     /// </summary>
     public IReadOnlySet<string> ForbiddenNodes { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// 行き先へ行けないまま、ほかの AGV を塞いでいたら、待機パネルへ退かせてよいか（行き先は変えず、行けるようになったら向かわせる）。
+    /// </summary>
+    public bool MayYield { get; init; }
 }
 
 /// <summary>
