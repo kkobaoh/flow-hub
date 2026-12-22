@@ -268,7 +268,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 前の起動とワークの搬送のモードが違えば、前のモードの知らせの覚えを捨てる（装置やローダーの知らせを受けはじめる前に。どのモードでも、上位との連携の DB に印を残す）
         var workModeChange = await HostLinkDatabase.SettleWorkModeAsync(
             b => Configure(b, HostLinkDatabase.Schema), Initialize, WorkModeMark.Of(hostLink.Work, workHost == WorkHostChoice.Linked), workLedger.ForgetAcceptancesAsync, cancellationToken).ConfigureAwait(false);
-        await WarnWorkModeChangedAsync(workModeChange, WorkModeMark.Of(hostLink.Work, workHost == WorkHostChoice.Linked), notices, logger, cancellationToken).ConfigureAwait(false);
+        var warnings = new StartupWarnings(notices, logger);
+        await warnings.WorkModeChangedAsync(workModeChange, WorkModeMark.Of(hostLink.Work, workHost == WorkHostChoice.Linked), cancellationToken).ConfigureAwait(false);
+        await warnings.SettingsAsync(settings, profile, cancellationToken).ConfigureAwait(false);
         if (settings.InitialDataPath is { } initialData)
         {
             await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, workSettings, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
@@ -281,11 +283,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
-        await WarnRejectedSettingAsync(settings.AgvContactLoss, notices, logger, cancellationToken).ConfigureAwait(false);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider, dispatchingStore) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         transportEndpoints.Attach(dispatching);
-        await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
-        await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
+        await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, warnings, cancellationToken).ConfigureAwait(false);
 
         var consumables = new ConsumablesService(dispatching, transferDesk, partners.Stations, partners.Upstream, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry, consumablesStore)
         {
@@ -295,20 +295,9 @@ internal sealed partial class FlowHubSystem : IDisposable
             PickRetryAfter = settings.StationPickRetry.Timeout,
             PlateAnswerTimeout = settings.PlateAnswerTimeout.Timeout,
         };
-        await WarnRejectedSettingAsync(settings.PlateAnswerTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
-        foreach (var trafficTimeout in settings.TrafficTimeoutSettings)
-        {
-            await WarnRejectedSettingAsync(trafficTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
-        }
-
-        await WarnUnusedKeysAsync(settings.UnusedKeys, notices, logger, cancellationToken).ConfigureAwait(false);
-        await WarnRejectedSettingAsync(settings.ExternalCallTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
-        await WarnRejectedSettingAsync(settings.StationPickTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
-        await WarnRejectedSettingAsync(settings.StationPickRetry, notices, logger, cancellationToken).ConfigureAwait(false);
-        await WarnRejectedSettingAsync(settings.ReplenishmentOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         var lostOnRestart = consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
-        await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
-        await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
+        await warnings.LostOnRestartAsync(lostOnRestart, cancellationToken).ConfigureAwait(false);
+        await warnings.PlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, cancellationToken).ConfigureAwait(false);
         // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, consumables, consumables, consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
@@ -349,20 +338,9 @@ internal sealed partial class FlowHubSystem : IDisposable
                 timeProvider,
                 workHostLink.ReportsSystemEvents ? HostSystemReporting.LeftToWorkLink : HostSystemReporting.Reports,
                 cancellationToken)).ConfigureAwait(false);
-        await WarnContainersLostOnRestartAsync(consumableHostLink.LostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
-        if (hostReporting is not null)
-        {
-            await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
-            await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
-            if (profile.WorkConnected)
-            {
-                await WarnRejectedSettingAsync(settings.HostPrepositionGiveUp, notices, logger, cancellationToken).ConfigureAwait(false);
-                await WarnRejectedSettingAsync(settings.HostHoldLimit, notices, logger, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
+        await warnings.ContainersLostOnRestartAsync(consumableHostLink.LostOnRestart, cancellationToken).ConfigureAwait(false);
         // 上位とつながないインテグレーテッド（スタンドアロン）なのに、入庫の指定をするもとが「上位」：だれも指定できなくなるので、設定の誤りとして知らせ、画面で指定できるようにして動かす
-        await WarnDesignationSourceWithoutHostAsync(profile, workHostLink, workSettings.DesignationSource(), notices, logger, cancellationToken).ConfigureAwait(false);
+        await warnings.DesignationSourceWithoutHostAsync(profile, workHostLink.ScreenDesignation(workSettings.DesignationSource()), cancellationToken).ConfigureAwait(false);
 
         var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
@@ -407,29 +385,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
         partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
 
-        // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
-        // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
-        traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        dispatching.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        consumables.AttachAfterBackgroundWork(system.AfterWorkAsync);
-
-        // 上位への報告を裏で送り終えたあとも同じ（送れなくなったことなどの知らせを届ける）
-        hostReporting?.Channel.AttachAfterBackgroundWork(system.AfterWorkAsync);
-        workHostLink.AttachAfterBackgroundWork(system.AfterWorkAsync);
-
-        // 仮の上位を使うなら、上位の代わりに頼みを出す入り口を、上位との連携の窓口につなぐ（頼みのあとも、後始末をする）
-        (workHostLink as WorkHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
-        (workHostLink as WorkHostLinkPart.CellLinked)?.AttachSimulatedHost(system.AfterWorkAsync);
-        (consumableHostLink as ConsumableHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
-
-        // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
-        Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
-        traffic.AttachTimerFailures(ReportTimerFailureAsync);
-        dispatching.AttachTimerFailures(ReportTimerFailureAsync);
-        // 配車が搬送を受け付けたあとの割り当ての失敗も、ログと画面で知らせる（頼んだ側へは、受け付けたことを成功として返す）
-        dispatching.AttachAssignmentFailures((work, exception) => AfterWorkFailures.ReportAssignmentFailureAsync(work, exception, notices, logger));
-        consumables.AttachTimerFailures(ReportTimerFailureAsync);
-        workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（コネクテッド）
+        // タイマーや報告など、頼まれずに裏で動く処理のあとも後始末をし、失敗したらログと画面で知らせる
+        BackgroundWork.ReportingTo(notices, logger, system.AfterWorkAsync)
+            .AttachTo(traffic, dispatching, consumables, hostReporting, workHostLink, consumableHostLink);
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
@@ -785,8 +743,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ITrafficStore trafficStore,
         DispatchingService dispatching,
         IDispatchingRegistry dispatchingStore,
-        INoticeBoard notices,
-        ILogger logger,
+        StartupWarnings warnings,
         CancellationToken cancellationToken)
     {
         var inTraffic = await trafficStore.LoadAgvsAsync(cancellationToken).ConfigureAwait(false);
@@ -796,8 +753,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             if (!inDispatching.Remove(agv.Id, out var dispatchingAgv))
             {
-                LogMissingIn(logger, agv.Id.ToString(), "配車");
-                await PostMismatchAsync(notices, agv.Id.ToString(), "走行", cancellationToken).ConfigureAwait(false);
+                await warnings.AgvOnlyInTrafficAsync(agv.Id, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -807,8 +763,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         foreach (var id in inDispatching.Keys.OrderBy(id => id.Value, StringComparer.Ordinal))
         {
-            LogMissingIn(logger, id.ToString(), "交通整理");
-            await PostMismatchAsync(notices, id.ToString(), "配車", cancellationToken).ConfigureAwait(false);
+            await warnings.AgvOnlyInDispatchingAsync(id, cancellationToken).ConfigureAwait(false);
         }
 
         // 自動で登録して、種類が決まっていない AGV は、切り離しの AGV と同じに答える
@@ -818,14 +773,6 @@ internal sealed partial class FlowHubSystem : IDisposable
         }
     }
 
-    /// <summary>登録の食い違いを画面で知らせる。</summary>
-    /// <param name="registeredIn">登録されている側（画面の言葉で「走行」か「配車」）。</param>
-    private static Task<Notice> PostMismatchAsync(INoticeBoard notices, string agv, string registeredIn, CancellationToken cancellationToken) =>
-        notices.PostAsync(
-            "AGV の登録が食い違っています",
-            $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
-            NoticeAudience.WithPermission(PermissionName.ViewAgvs), cancellationToken);
-
     /// <summary>運転状態を、画面で停止にした（配車は知らせてこないので、上位とつなぐ窓口へ伝える。上位へ報告するのは、AGV の警報と同じく1つの窓口だけ）。</summary>
     private async Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken)
     {
@@ -833,183 +780,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         await ConsumableHostLink.NoticeOperationStoppedAsync(wasRunning, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>再起動したときに、記録で AGV の中にあったので所在不明にした入れ物（消耗品のスタンダード）を、ログと画面で知らせる（基本の原則5）。</summary>
-    private static async Task WarnContainersLostOnRestartAsync(IReadOnlyList<ContainerRecord> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        if (lost.Count == 0)
-        {
-            return;
-        }
-
-        var ids = string.Join("、", lost.Select(c => c.Id.Value));
-        LogContainersLostOnRestart(logger, ids);
-        await notices.PostAsync(
-            "再起動したので、AGV の中にあった入れ物を所在不明にしました",
-            $"{ids} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。現物を確かめて、消耗品の検索と手入力の画面の入れ物の一覧で、所在を直してください。",
-            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV の中にあった入れ物 {Ids} を所在不明にしました（積んだ搬送が残らないため）。")]
-    private static partial void LogContainersLostOnRestart(ILogger logger, string ids);
-
-    /// <summary>再起動したときに、記録で AGV の中にあったので所在不明にした消耗品を、ログと画面で知らせる（基本の原則5）。</summary>
-    private static async Task WarnLostOnRestartAsync(IReadOnlyList<ConsumableId> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        if (lost.Count == 0)
-        {
-            return;
-        }
-
-        var ids = string.Join("、", lost.Select(id => id.Value));
-        LogLostOnRestart(logger, ids);
-        await notices.PostAsync(
-            "再起動したので、AGV の中にあった消耗品を所在不明にしました",
-            $"{ids} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。現物を確かめて、消耗品の検索と手入力で直してください。",
-            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV の中にあった消耗品 {Ids} を所在不明にしました（積んだ搬送が残らないため）。")]
-    private static partial void LogLostOnRestart(ILogger logger, string ids);
-
-    /// <summary>
-    /// 再起動したときに、AGV が積んでいたので頼みを終えたプレートを、ログと画面で知らせる（docs/domain/system.md「外部とのやり取りと、再起動の決まり」。D9。基本の原則5）。
-    /// </summary>
-    private static async Task WarnPlatesLostOnRestartAsync(IReadOnlyList<PlateRequestRecord> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        foreach (var plate in lost)
-        {
-            var where = $"{plate.Device} の置き場所{plate.Place}";
-            LogPlateLostOnRestart(logger, plate.Id.ToString(), where);
-            await notices.PostAsync(
-                "再起動したので、AGV が積んでいたプレートを所在不明にしました",
-                $"{where} へ届ける途中だったプレート {plate.Id} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。頼みを終えました。現物を確かめてください。",
-                NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV が積んでいたプレート {Plate}（{Where} へ届ける途中）を所在不明にし、頼みを終えました（積んだ搬送が残らないため）。")]
-    private static partial void LogPlateLostOnRestart(ILogger logger, string plate, string where);
-
-    /// <summary>待つ時間の設定が誤っていたら、既定の時間で動くことを、ログと画面で知らせる。</summary>
-    private static async Task WarnRejectedSettingAsync(TimeoutSetting setting, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        if (setting is not TimeoutSetting.Rejected { Written: var written })
-        {
-            return;
-        }
-
-        var effect = setting.EffectText();
-        LogRejectedTimeout(logger, setting.Key, written, effect);
-        await notices.PostAsync(
-            "設定の誤り",
-            $"{setting.Key} の「{written}」は使えないので、{effect}。0 より長い時間を \"00:00:10\" の形で書いてください。",
-            NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} の「{Written}」は使えないので、既定の時間で動きます（{Effect}）。0 より長い時間を \"00:00:10\" の形で書いてください。")]
-    private static partial void LogRejectedTimeout(ILogger logger, string key, string written, string effect);
-
-    /// <summary>書いてあっても読まないキーを、ログと画面（管理者へ）で知らせる（起動は止めない。docs/domain/system.md「設定の誤りの基準」）。</summary>
-    private static async Task WarnUnusedKeysAsync(IReadOnlyList<string> keys, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        foreach (var key in keys)
-        {
-            LogUnusedKey(logger, key);
-            await notices.PostAsync(
-                "設定の誤り",
-                $"{key} は使わないキーなので、読みません。AGV との通信が切れたとみなす時間は {TimeoutSetting.AgvContactLossKey} に書いてください（今は {TimeoutSetting.AgvContactLossKey} の値で動いています）。",
-                NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} は使わないキーなので、読みません（AGV との通信が切れたとみなす時間は Traffic:ContactLossAfter に書く）。")]
-    private static partial void LogUnusedKey(ILogger logger, string key);
-
-    /// <summary>モードを変えて再起動して、前のモードの知らせの覚えを捨てたときの、画面のメッセージの題。</summary>
-    internal const string WorkModeChangedTitle = "ワークの搬送のモードが変わったので、前のモードの知らせの覚えを捨てました";
-
-    /// <summary>前の起動のモードがわからないまま、残っていた知らせの覚えを捨てたときの、画面のメッセージの題。</summary>
-    internal const string WorkModeUnrecordedTitle = "前の起動のワークの搬送のモードがわからないので、残っていた知らせの覚えを捨てました";
-
-    /// <summary>
-    /// モードを変えて再起動して前のモードの知らせの覚えを捨てたら、ログと画面で1回知らせる（docs/domain/host-link.md「モードを変えたとき」。基本の原則5）。
-    /// 前の起動のモードがわからない（初めての起動か、印を残す前の DB）ときは、捨てたものがあるときだけ知らせる。
-    /// </summary>
-    private static async Task WarnWorkModeChangedAsync(WorkModeChange change, WorkModeMark current, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        const string Kept = "ワークの記録（所在、レシピ、終わった工程の数など）は残しています。装置とローダーの知らせは「まだ受けていない」から始めます。";
-        switch (change)
-        {
-            case WorkModeChange.Same:
-                return;
-            case WorkModeChange.Changed(var previous, var signals, var designations):
-                LogWorkModeChanged(logger, LabelOf(previous), LabelOf(current), signals, designations);
-                await notices.PostAsync(
-                    WorkModeChangedTitle,
-                    $"前の起動は{LabelOf(previous)}、今の起動は{LabelOf(current)}です。前のモードで覚えていた、装置とローダーの知らせの覚え（{signals} 件）と、まだ当てていない入庫の前の指定（{designations} 件）を捨てました。{Kept}",
-                    NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken).ConfigureAwait(false);
-                return;
-            case WorkModeChange.Unrecorded(var signals, var designations):
-                if (signals == 0 && designations == 0)
-                {
-                    return;
-                }
-
-                LogWorkModeUnrecorded(logger, LabelOf(current), signals, designations);
-                await notices.PostAsync(
-                    WorkModeUnrecordedTitle,
-                    $"今の起動は{LabelOf(current)}です。どのモードで覚えたかわからない、装置とローダーの知らせの覚え（{signals} 件）と、まだ当てていない入庫の前の指定（{designations} 件）を捨てました。{Kept}",
-                    NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken).ConfigureAwait(false);
-                return;
-            default:
-                throw new InvalidOperationException($"知らない、モードを比べた結果です（{change}）。");
-        }
-    }
-
-    /// <summary>画面とログに出す、ワークの搬送のモードの名前。</summary>
-    private static string LabelOf(WorkModeMark mark) => (mark.Work, mark.IntegratedLinked) switch
-    {
-        (HostLinkMode.Standard, _) => "スタンダード",
-        (HostLinkMode.Connected, _) => "コネクテッド",
-        (HostLinkMode.Integrated, false) => "インテグレーテッド（上位とつながない）",
-        (HostLinkMode.Integrated, true) => "インテグレーテッド（上位とつなぐ）",
-        _ => throw new InvalidOperationException($"知らないモードです（{mark.Work}）。"),
-    };
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "ワークの搬送のモードが {Previous} から {Current} に変わったので、前のモードの知らせの覚え {Signals} 件と、まだ当てていない入庫の前の指定 {Designations} 件を捨てました。")]
-    private static partial void LogWorkModeChanged(ILogger logger, string previous, string current, int signals, int designations);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "前の起動のワークの搬送のモードがわからないので（今は {Current}）、残っていた知らせの覚え {Signals} 件と、まだ当てていない入庫の前の指定 {Designations} 件を捨てました。")]
-    private static partial void LogWorkModeUnrecorded(ILogger logger, string current, int signals, int designations);
-
-    /// <summary>起動のときに、上位とつながないのに入庫の指定をするもとが「上位」になっていることを知らせる、画面のメッセージの文。</summary>
-    internal const string DesignationSourceWithoutHost =
-        "入庫の指定をするもとが「上位システム」になっていますが、上位システムとつなぐ設定（HostLink:WorkHost）になっていません。だれも入庫の指定をできなくなるので、画面で指定できるようにして動いています。上位システムとつなぐか、消耗品の構成の「レシピ」タブで、入庫の指定をするもとを「画面」に直してください。";
-
-    /// <summary>
-    /// 上位とつながないインテグレーテッド（スタンドアロン）なのに、入庫の指定をするもとが「上位」なら、設定の誤りとして、ログと画面で知らせる
-    /// （起動は止めない。画面で指定できるようにして動かす。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
-    /// </summary>
-    private static async Task WarnDesignationSourceWithoutHostAsync(
-        HostLinkProfile profile, WorkHostLinkPart workHostLink, DesignationSource source, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
-    {
-        if (!profile.WorkStandalone || workHostLink.ScreenDesignation(source) != HostScreenDesignation.StandingIn)
-        {
-            return;
-        }
-
-        LogDesignationSourceWithoutHost(logger);
-        await notices.PostAsync("設定の誤り", DesignationSourceWithoutHost, NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "入庫の指定をするもとが「上位システム」ですが、上位システムとつなぐ設定（HostLink:WorkHost）になっていません。だれも指定できなくなるので、画面で指定できるようにして動きます。")]
-    private static partial void LogDesignationSourceWithoutHost(ILogger logger);
-
     private const string MissingSetupPassword = "初期設定が完了していません。Identity:SetupPassword を設定してから起動してください。";
 
     [LoggerMessage(Level = LogLevel.Error, Message = MissingSetupPassword)]
     private static partial void LogMissingSetupPassword(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} は {Missing} に登録されていないので、登録しませんでした。交通整理と配車の両方に登録してください。")]
-    private static partial void LogMissingIn(ILogger logger, string agv, string missing);
 }

@@ -65,6 +65,9 @@ internal abstract class ConsumableHostLinkPart : IDisposable
     /// <summary>入れ物の記録と、上位との連携（消耗品）が購読するイベントを登録する。</summary>
     public abstract void Subscribe(IEventSubscriptions subscriptions);
 
+    /// <summary>仮の上位を使っているなら、入れ物の頼みを渡す先と、頼みのあとの後始末をつなぐ（報告の帳面の後始末は、持ち主の組み立てがつなぐ）。</summary>
+    public abstract void Attach(BackgroundWork background);
+
     /// <summary>画面の現場の操作（入れ物の所在を直す、取り除いた）の窓口を開く（組み込まなければ、開かない）。</summary>
     public abstract void MapEndpoints(IEndpointRouteBuilder endpoints, ILogger logger);
 
@@ -93,6 +96,11 @@ internal abstract class ConsumableHostLinkPart : IDisposable
         public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 入れ物の記録も上位との連携もないので、購読するものがない
+        }
+
+        public override void Attach(BackgroundWork background)
+        {
+            // 裏で動く処理がない
         }
 
         public override void MapEndpoints(IEndpointRouteBuilder endpoints, ILogger logger)
@@ -132,12 +140,11 @@ internal abstract class ConsumableHostLinkPart : IDisposable
         /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenReportsIdleAsync() => service.WhenReportsIdleAsync();
 
-        /// <summary>仮の上位を使っているなら、入れ物の頼みを渡す先と、頼みのあとの後始末をつなぐ。</summary>
-        public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
+        public override void Attach(BackgroundWork background)
         {
             if (reports.Simulated)
             {
-                reports.SimulatedHost.AttachConsumables(service, afterWork);
+                reports.SimulatedHost.AttachConsumables(service, background.AfterWork);
             }
         }
 

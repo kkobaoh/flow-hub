@@ -154,7 +154,7 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/publish');
     expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
     const moving = await publishMapDraft('', 3, draft, 1000);
-    expect(mapPublishNotice(moving)).toBe('AG0001 が走っているので、公開しませんでした（何も変えていません）。止まってから、公開してください。');
+    expect(mapPublishNotice(moving)).toBe('AG0001 が走っているか、途中で止まって指示が残っているので、公開しませんでした（何も変えていません）。走り終えるか、位置リセットしてから、公開してください。');
     expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('公開しませんでした。P1 がつながっていません。');
     expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません（何も変えていません）。表示を確かめてください。');
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });

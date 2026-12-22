@@ -213,11 +213,14 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// まだ渡していないコマンドを取り下げる。完了の通知を受けるまで、出発できない。キャリアの状態は保つ。
     /// 指定のパネルをほかの AGV が予約していたら、何も変えない。
     /// </summary>
+    /// <param name="returning">
+    /// 切り離した AGV をマップへ戻すところか。人が運び出して置き直しているので、動作中ではない（切り離す前の動作の完了の通知は、もう届かないことがある）。
+    /// </param>
     /// <exception cref="InvalidOperationException">AGV が動作中（走行中やキャリアの上げ下げ中）のとき。AGV は動作中に位置リセットを受け取らないため。</exception>
-    public PositionResetResult ResetPosition(Pose position)
+    public PositionResetResult ResetPosition(Pose position, bool returning = false)
     {
         ArgumentNullException.ThrowIfNull(position);
-        if (IsAgvInMotion())
+        if (!returning && IsAgvInMotion())
         {
             throw new InvalidOperationException($"{Id} は動作中のため、位置リセットできません。先に緊急停止してください。");
         }
@@ -285,6 +288,16 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         _remainingSections.Clear();
         _remainingSections.AddRange(sections);
         ReleaseUnused();
+    }
+
+    /// <summary>まだ渡していない区間を捨てる（渡した区間はそのまま）。位置がわからないときや、位置リセットを待っているときも呼べる。</summary>
+    public void DropRemainingRoute()
+    {
+        _remainingSections.Clear();
+        if (Position is not null && _awaitingPositionReset is null)
+        {
+            ReleaseUnused();
+        }
     }
 
     /// <summary>
@@ -407,6 +420,11 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
 
     /// <summary>渡した区間のうち、まだ終えていない動作（取り消せない）。</summary>
     public IReadOnlyList<TravelCommand> CommittedCommands => _active?.Remaining ?? [];
+
+    /// <summary>
+    /// 渡した指示（走る、キャリアを上げ下げする）を、まだ終えていないか。渡す前に取り下げて、アラームクリアのあとに渡し直すキャリアの指示も含む。
+    /// </summary>
+    public bool HasUnfinishedCommands => CommittedCommands.Count > 0 || _carrierInFlight is not null || _carrierToReissue is not null;
 
     /// <summary>まだ渡していない区間。</summary>
     public IReadOnlyList<TravelSection> RemainingSections => _remainingSections;
@@ -672,6 +690,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         if (_carrierToReissue is { } carrier)
         {
             _carrierToReissue = null;
+            _remainingSections.Clear(); // 止まっているあいだに求めた経路は、キャリアが上がっている前提のもの。上げてから求め直す（残すと、走行中のままになる）
+            ReleaseUnused();
             IssueCarrierCommand(n => carrier switch
             {
                 LowerCarrierCommand lower => new LowerCarrierCommand(n, lower.HeightMm),

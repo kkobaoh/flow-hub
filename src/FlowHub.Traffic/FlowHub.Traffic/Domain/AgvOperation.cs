@@ -222,7 +222,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// </summary>
     public PositionResetResult ResetPosition(Pose position)
     {
-        var result = Travel.ResetPosition(position);
+        var result = Travel.ResetPosition(position, returning: Control == ControlStatus.Detached);
         if (result.Succeeded)
         {
             Escapes = 0; // 人が現物を動かしたので、数え直す

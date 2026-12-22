@@ -64,6 +64,15 @@ public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState 
     /// <summary>キャリアを上げている途中か、下げている途中か。</summary>
     public bool CarrierMoving { get; init; }
 
+    /// <summary>
+    /// 渡した指示（走る、キャリアを上げ下げする）を、まだ終えていないか。緊急停止や異常で、途中で止まっているときも含む
+    /// （アラームクリアで続きを始めるか、位置リセットで捨てるまで残る）。
+    /// </summary>
+    public bool HasUnfinishedCommands { get; init; }
+
+    /// <summary>これから使うことになっているパネル：予約しているパネルと、向かっている（塞がれて待っているときも）行き先。</summary>
+    public IReadOnlyList<PanelId> PanelsInUse { get; init; } = [];
+
     /// <summary>最後に AGV から届いた充電残量（起動してから一度も届いていないこともある）。</summary>
     public BatteryLevel Battery { get; init; } = BatteryLevel.NotReported;
 

@@ -169,14 +169,11 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// </summary>
     public abstract HostWorkWatchState Watch();
 
-    /// <summary>タイマーの処理（先回りの見直し）で起きた例外を渡す口をつなぐ（ログと画面で知らせる）。</summary>
-    public abstract void AttachTimerFailures(Func<string, Exception, Task> onFailure);
-
     /// <summary>上位との連携が購読するイベントを登録する。</summary>
     public abstract void Subscribe(IEventSubscriptions subscriptions);
 
-    /// <summary>報告を裏で送り終えたあとの、組み立ての後始末をつなぐ。</summary>
-    public abstract void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork);
+    /// <summary>裏で動く処理（報告を送る、先回りの見直し）のあとの後始末と、失敗の知らせをつなぐ。仮の上位を使っているなら、頼みを渡す先もつなぐ。</summary>
+    public abstract void Attach(BackgroundWork background);
 
     /// <summary>運転状態を、画面で停止にした（配車は知らせてこないので、停止を受けた窓口が伝える）。</summary>
     /// <param name="wasRunning">停止にする前に、スタートしていたか（もう停止だったなら、上位へは報告しない）。</param>
@@ -216,19 +213,14 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
 
-        public override void AttachTimerFailures(Func<string, Exception, Task> onFailure)
-        {
-            // タイマーがない
-        }
-
         public override void Subscribe(IEventSubscriptions subscriptions)
         {
             // 上位との連携がないので、購読するものがない
         }
 
-        public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork)
+        public override void Attach(BackgroundWork background)
         {
-            // 裏で送るものがない
+            // 裏で動く処理がない
         }
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -271,12 +263,13 @@ internal abstract class WorkHostLinkPart : IDisposable
         /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenReportsIdleAsync() => _service.WhenReportsIdleAsync();
 
-        /// <summary>仮の上位を使っているなら、指定を渡す先と、頼みのあとの後始末をつなぐ。</summary>
-        public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
+        /// <summary>タイマーは持たない（報告を送り直すタイマーは、報告の帳面が持つ）。</summary>
+        public override void Attach(BackgroundWork background)
         {
+            _service.AttachAfterBackgroundWork(background.AfterWork);
             if (_reports.Simulated)
             {
-                _reports.SimulatedHost.AttachCell(_service, afterWork);
+                _reports.SimulatedHost.AttachCell(_service, background.AfterWork);
             }
         }
 
@@ -317,14 +310,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
 
-        public override void AttachTimerFailures(Func<string, Exception, Task> onFailure)
-        {
-            // タイマーがない（報告を送り直すタイマーは、報告の帳面が持つ）
-        }
-
         public override void Subscribe(IEventSubscriptions subscriptions) => HostCellSubscriptions.Register(subscriptions, _service);
-
-        public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _service.AttachAfterBackgroundWork(afterBackgroundWork);
 
         public override Task NoticeOperationStoppedAsync(bool wasRunning, CancellationToken cancellationToken) => _service.NoticeStoppedOnScreenAsync(wasRunning, cancellationToken);
 
@@ -363,12 +349,13 @@ internal abstract class WorkHostLinkPart : IDisposable
         /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenReportsIdleAsync() => _service.WhenReportsIdleAsync();
 
-        /// <summary>仮の上位を使っているなら、頼みを渡す先と、頼みのあとの後始末をつなぐ。</summary>
-        public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
+        public override void Attach(BackgroundWork background)
         {
+            _service.AttachAfterBackgroundWork(background.AfterWork);
+            _service.AttachTimerFailures(background.TimerFailed); // 先回りを見直すタイマー（コネクテッド）
             if (_reports.Simulated)
             {
-                _reports.SimulatedHost.Attach(_service, afterWork);
+                _reports.SimulatedHost.Attach(_service, background.AfterWork);
             }
         }
 
@@ -395,14 +382,10 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack()) { Timing = _service.TimingWatch() };
 
-        public override void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _service.AttachTimerFailures(onFailure);
-
         /// <summary>先回りを見直すタイマーの処理を、終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
         public Task WhenPrepositionIdleAsync() => _service.WhenPrepositionIdleAsync();
 
         public override void Subscribe(IEventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
-
-        public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _service.AttachAfterBackgroundWork(afterBackgroundWork);
 
         /// <summary>上位と連携しているときは、上位の役割の操作を画面から受けないので、ここには来ない（来ても、画面からの指定として、ワークの記録に渡す）。</summary>
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => HostScreenDesignation.OnScreen;

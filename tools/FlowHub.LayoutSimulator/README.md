@@ -710,7 +710,7 @@ dotnet test --project tests/FlowHub.LayoutSimulator.Tests
 
 | テスト | 確かめること |
 |---|---|
-| `SimulationRunTests` | 本物と同じシステムを、初期データの構成で早送りして流します（搬送が終わる、同じ結果になる、需要とワークの動き、使わないステーション、失敗した案）。ほかのテストより時間がかかります。 |
+| `SimulationRunTests`、`SimulationDemandRunTests`、`SimulationWorkRunTests`、`SimulationRepeatTests` | 本物と同じシステムを、初期データの構成で早送りして流します（搬送が終わる、同じ結果になる、使わないステーション、失敗した案、装置が使う動き、ワークの動き）。ほかのテストより時間がかかるので、並べて流せるようにクラスを分け、同じ流しは `TwoAgvsRuns` で使い回します。 |
 | `RunMetricsTests` | 数字の数え方。`Observation` を手で作って見せるだけで、システムなしに試します。AGV の使われ方の分け方も、ここです。 |
 | `VirtualClockTests` | 仮の時刻（タイマーを呼ぶ順、繰り返し、待ち、戻せないこと）。 |
 | `ScenarioVariantTests` | 案に広げること、シナリオのファイルを読むこと、もとの構成を読むこと。一時フォルダにファイルを作ります。 |
