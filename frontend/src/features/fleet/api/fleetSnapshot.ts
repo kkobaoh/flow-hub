@@ -3,8 +3,9 @@ import { forbiddenText, invalidText, postSessionOperation, refusalNotice, revisi
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
-import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvs';
+import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvRegistration';
 import type { ControlStatus } from '../controlStatus';
+import { isRecord, oneOf, optionalText, records, text } from '../../../shared/api/wire';
 
 /** サーバーから届く、AGV と AGV の種類の登録。変わるたびに番号が進む。 */
 export interface FleetSnapshot extends Versioned {
@@ -27,36 +28,11 @@ export type FleetTab = (typeof FLEET_TABS)[number];
 const CONTROLS: readonly ControlStatus[] = ['auto', 'assignmentPaused', 'manual', 'locked', 'detached'];
 const REGISTRATIONS: readonly Registration[] = ['both', 'trafficOnly', 'dispatchOnly', 'unconfigured'];
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-const optionalText = (value: unknown, what: string): string | null => (value === null ? null : text(value, what));
-
 function number(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
   }
   return value;
-}
-
-function records(value: unknown, what: string): readonly Record<string, unknown>[] {
-  if (!Array.isArray(value) || !value.every(isRecord)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value;
-}
-
-function oneOf<T extends string>(value: unknown, choices: readonly T[], what: string): T {
-  if (typeof value !== 'string' || !(choices as readonly string[]).includes(value)) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value as T;
 }
 
 /** サーバーから届いた値を検証して、AGV と AGV の種類の登録にする。形が正しくなければ例外にする。 */

@@ -2,6 +2,7 @@ import { agvId } from '../../fleet/agv';
 import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapshots';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
+import { isRecord, positive, text } from '../../../shared/api/wire';
 
 /** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work、消耗品の入れ物の搬送（消耗品のスタンダード）は container。 */
 export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work' | 'container';
@@ -120,22 +121,6 @@ export interface TransportsSnapshot extends Versioned {
 const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work', 'container'];
 const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
 const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function positive(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
 
 function parseTransport(value: unknown): TransportData {
   if (!isRecord(value)) {

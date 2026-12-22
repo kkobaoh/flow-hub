@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatus } from './agv';
+import { LIGHT_BACKGROUND, CARDINALS, indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatus } from './agv';
 import type { Heading } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -71,13 +71,6 @@ export interface AgvCardProps {
   readonly onBack?: (() => void) | undefined;
 }
 
-const LIGHT_BG = {
-  moving: 'bg-light-moving',
-  waiting: 'bg-light-waiting',
-  charging: 'bg-light-charging',
-  chargeFailed: 'bg-light-charge-failed',
-} as const;
-
 const OPERATION_LABEL: Record<Exclude<AgvOperation, 'idle'>, string> = {
   traveling: '走行動作中',
   emergencyStopped: '緊急停止中',
@@ -86,10 +79,8 @@ const OPERATION_LABEL: Record<Exclude<AgvOperation, 'idle'>, string> = {
   positionUnknown: '位置がわからない',
 };
 
-const CARDINAL: Partial<Record<number, string>> = { 0: '北', 90: '東', 180: '南', 270: '西' };
-
 function headingText(h: Heading): string {
-  const cardinal = CARDINAL[h];
+  const cardinal = CARDINALS.find(([degrees]) => degrees === h)?.[1];
   return cardinal ? `${h}°（${cardinal}）` : `${h}°`;
 }
 
@@ -227,7 +218,7 @@ export function AgvCard({
 
       <div className="flex flex-col gap-3 px-5 py-4">
         <div className="flex items-center gap-2 text-base font-bold">
-          <span aria-hidden="true" className={`size-3.5 rounded-full ring-1 ring-graphite ${LIGHT_BG[light.color]}${light.blinking ? ' animate-agv-blink' : ''}`} />
+          <span aria-hidden="true" className={`size-3.5 rounded-full ring-1 ring-graphite ${LIGHT_BACKGROUND[light.color]}${light.blinking ? ' animate-agv-blink' : ''}`} />
           {stateText}
         </div>
         <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">

@@ -179,7 +179,7 @@ flowchart LR
 
 1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
 2. `App.tsx` が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
-3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。
    - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
    - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
 4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。
@@ -191,7 +191,7 @@ flowchart LR
 - つながっていない（`offline`）あいだは、操作を押せなくして、理由を出します。
 - 確かめる画面と入力の画面は、相手（搬送、消耗品、AGV、ワーク、ロール、構成の項目など）を ID だけで持ち、描くたびと送るときに今の様子から引き直します。相手がなくなっていたら、送らずに閉じて知らせます（docs/screens.md「どの画面にも共通の決まり」）。ステーションの在庫で補充の待ちを 0 に戻す確かめる画面は、品種の名前だけを持ち、待ちの数を引き直して出し、待ちがなくなっていたら閉じて知らせます。消耗品の構成のタブでは、`tool-settings/parts.tsx` の `useEditDialog`（入力の画面）と `useDeleteConfirm`（消す確かめる画面）を使います。
 - マップの下書きの POST（キャリアの高さ、保存、検証、公開）も、ほかの操作と同じ送り口（`sendPost`）を通り、400・403・404 はそれぞれの文にします。
-- 送り口（`shared/api/postCommand.ts`）は、200 の `{ "result": "notFound" }` も 404 と同じ「知らない相手」として読みます。AGV の操作（`postOperation`）は、200 の `notAllowed` を「今の状態では受け付けられない（refused）」として読みます。運転のスタートは、200 の `started` で受け付け、断りのわけ（`mapPublishing` など）も 200 で届きます（サーバーの断りの形を上位の窓口にそろえた。2026-12-21）。
+- 送り口（`shared/api/postCommand.ts`）は、200 の `{ "result": "notFound" }` も 404 と同じ「知らない相手」として読みます。AGV の操作（`features/fleet/api/agvCommands.ts`）は、200 の `notAllowed` を「今の状態では受け付けられない（refused）」として読みます。運転のスタートは、200 の `started` で受け付け、断りのわけ（`mapPublishing` など）も 200 で届きます（サーバーの断りの形を上位の窓口にそろえた。2026-12-21）。
 - 利用者の管理（`features/user-management/userDirectory.ts`）と初期設定（`features/auth/setupRequests.ts`）の送り口も、成功と断りを 200 の `result` で読みます（`duplicate`・`notFound`・`lastAdministrator`・`completed` など。2026-12-21）。
 
 #### モックの作り

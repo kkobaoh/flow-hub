@@ -13,7 +13,7 @@ import type { StationInventory } from '../../features/tool/station';
 import type { Transport } from '../../features/dispatch/transports';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../features/routing/api/mapDraft';
-import type { AgvEntry, AgvType } from '../../features/fleet/agvs';
+import type { AgvEntry, AgvType } from '../../features/fleet/agvRegistration';
 import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
 import type { ConsumableLocation, ConsumableRecord } from '../../features/tool/consumables';
 import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';

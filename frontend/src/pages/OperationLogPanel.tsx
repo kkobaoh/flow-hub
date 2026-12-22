@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type OperationEntry, type OperationFilter, type OperationPage, noFilter, resultLabel } from '../features/user-management/operationLog';
 import { field, note, plainButton, section, td, th } from '../shared/components/forms';
-import { clockOf } from '../shared/utils/dateTime';
-
-const two = (value: number) => String(value).padStart(2, '0');
-
-/** 日時を「2026/12/22 09:05」の形にする（1年ぶん残るので、年も出す）。 */
-function fullTimeOf(time: Date): string {
-  return `${time.getFullYear()}/${two(time.getMonth() + 1)}/${two(time.getDate())} ${clockOf(time)}`;
-}
+import { fullDateTimeOf } from '../shared/utils/dateTime';
 
 type State = { readonly entries: readonly OperationEntry[]; readonly hasMore: boolean; readonly loading: boolean; readonly error: string };
 
@@ -73,7 +66,7 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
           <tbody>
             {state.entries.map((entry) => (
               <tr key={entry.id} className="border-b border-disabled-border">
-                <td className={`${td} whitespace-nowrap`}>{fullTimeOf(entry.at)}</td>
+                <td className={`${td} whitespace-nowrap`}>{fullDateTimeOf(entry.at)}</td>
                 <td className={td}>{entry.user}</td>
                 <td className={td}>{entry.operation}</td>
                 <td className={`${td} break-all`}>{entry.target === '' ? '－' : entry.target}</td>

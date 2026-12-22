@@ -6,6 +6,7 @@ import type { Permissions } from '../features/auth/permissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -84,23 +85,14 @@ const PRIORITY_PROBLEM = '優先度は、1 以上の整数で入れてくださ�
 /** ワーク（docs/screens.md の「10 ワーク」）。入庫したワークに指定し、所在と進み具合を見て、手直しする。 */
 export function WorksPage(props: WorksPageProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const close = () => setDialog(null);
   // 入庫の指定を、この画面でするか（画面で指定する現場か、上位の代わり）。上位の役割を上位に任せていれば（スタンダード・コネクテッド）、しない
   const designatesOnScreen = !props.hostRole && props.screenDesignation !== 'byHost';
   const standingIn = !props.hostRole && props.screenDesignation === 'standingIn';
+  const { sending, notice, setNotice, send: sendCommand } = useCommand();
   const enabled = !props.offline && !sending;
   const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry') => enabled && props.permissions.has(permission);
-  const send = async (command: WorkCommand) => {
-    setSending(true);
-    setNotice(null);
-    try {
-      setNotice(await props.onOperate(command));
-    } finally {
-      setSending(false);
-    }
-  };
+  const send = (command: WorkCommand) => sendCommand(() => props.onOperate(command));
   // パーミッションがなくて押せない操作（押せない理由として、まとめて出す）
   // 上位に任せている操作は、この画面に出さないので、理由にも並べない
   const missing = (

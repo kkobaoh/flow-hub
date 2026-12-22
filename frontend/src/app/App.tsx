@@ -14,7 +14,7 @@ import { fixProblem } from '../features/tool/station';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, type LocalMessage } from '../features/alarm/messageList';
-import type { CommandResult, StartRefusal } from '../shared/api/postCommand';
+import type { RunCommandResult, StartRefusal } from '../features/system/api/runCommands';
 import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
@@ -272,7 +272,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   /** 運転の切り替えを送る。表示は、サーバーから届いた様子で変える。送れなかったら知らせる（やり直さない）。 */
   const sendRun = async (kind: 'start' | 'stop') => {
     setSending(true);
-    let result: CommandResult;
+    let result: RunCommandResult;
     try {
       result = await (kind === 'start' ? link.startSystem() : link.stopSystem());
     } finally {

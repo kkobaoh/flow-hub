@@ -14,6 +14,7 @@ import {
   type TransportStage,
 } from '../features/dispatch/transports';
 import { placeText, waitingReasonText, type WaitingRequest } from '../features/work/api/workWatch';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface DispatchPageProps {
   readonly transports: readonly Transport[];
@@ -190,8 +191,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
   // 確かめる画面を出している、待たせている上位の頼みの取りやめ（コマンド ID）
   const [pendingHeld, setPendingHeld] = useState<string | null>(null);
   // 送って結果を待っているあいだは、取りやめを押せなくする。結果の知らせは、一覧の上に出す（次に送ったら消す）
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending, notice, setNotice, send } = useCommand();
   const current = TABS.find((t) => t.stage === stage) ?? TABS[1]!;
   const rows = transportsOf(transports, stage);
   const noPermission = permissionNote(permissions);
@@ -217,13 +217,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
     }
     const { commandId } = heldTarget;
     setPendingHeld(null);
-    setSending(true);
-    setNotice(null);
-    try {
-      setNotice(await onCancelHeld(commandId));
-    } finally {
-      setSending(false);
-    }
+    await send(() => onCancelHeld(commandId));
   };
 
   const confirm = async () => {
@@ -233,15 +227,9 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
     const { action } = pending;
     const transport = target;
     setPending(null);
-    setSending(true);
-    setNotice(null);
-    try {
-      const suspended = transport.status.stage === 'suspended';
-      const send = action === 'retry' ? onRetry : action === 'retryPermission' ? onRetryPermission : suspended ? onCancelInterrupted : onCancel;
-      setNotice(await send(transport.number));
-    } finally {
-      setSending(false);
-    }
+    const suspended = transport.status.stage === 'suspended';
+    const operate = action === 'retry' ? onRetry : action === 'retryPermission' ? onRetryPermission : suspended ? onCancelInterrupted : onCancel;
+    await send(() => operate(transport.number));
   };
 
   return (

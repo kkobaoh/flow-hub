@@ -14,13 +14,14 @@ import {
   type AgvType,
   type ChargeDefaults,
   type TypeDraft,
-} from '../features/fleet/agvs';
+} from '../features/fleet/agvRegistration';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { controlStatusLabel } from '../features/fleet/controlStatus';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import type { Permissions } from '../features/auth/permissions';
 import type { FleetTab } from '../features/fleet/api/fleetSnapshot';
 import type { Revisions } from '../shared/realtime/revisions';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface FleetPageProps {
   readonly entries: readonly AgvEntry[];
@@ -82,20 +83,14 @@ export function FleetPage(props: FleetPageProps) {
   const agvBlocked = props.offline ? 'サーバーとつながっていないので、AGV を加えたり変えたりできません。' : null;
   const typeBlocked = props.offline ? 'サーバーとつながっていないので、種類を加えたり変えたりできません。' : null;
   // 種類の操作は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<{ readonly about: 'agv' | 'type'; readonly text: string } | null>(null);
+  const { sending, notice, setNotice, send: run } = useCommand<{ readonly about: 'agv' | 'type'; readonly text: string }>();
   const close = () => setDialog(null);
   /** 送って、断られたら、その欄（AGV か種類）に理由を出す。 */
-  const send = async (about: 'agv' | 'type', operation: () => Promise<string | null>) => {
-    setSending(true);
-    setNotice(null);
-    try {
+  const send = (about: 'agv' | 'type', operation: () => Promise<string | null>) =>
+    run(async () => {
       const text = await operation();
-      setNotice(text === null ? null : { about, text });
-    } finally {
-      setSending(false);
-    }
-  };
+      return text === null ? null : { about, text };
+    });
   // 確かめている・入れているあいだも、AGV と種類は今の様子から引き直す（開いた時点の写しで送らない）。消えていたら、送らずに閉じて知らせる
   const onAgv = dialog?.kind === 'changeAgv' || dialog?.kind === 'alignAgv' || dialog?.kind === 'deleteAgv' ? dialog : null;
   const onType = dialog?.kind === 'changeType' || dialog?.kind === 'deleteType' ? dialog : null;

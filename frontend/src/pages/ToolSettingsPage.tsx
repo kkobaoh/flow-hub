@@ -14,6 +14,7 @@ import { DeviceWorkTab } from './tool-settings/DeviceWorkTab';
 import { LoaderTab } from './tool-settings/LoaderTab';
 import { RecipeTab } from './tool-settings/RecipeTab';
 import { NamesTab } from './tool-settings/NamesTab';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface ToolSettingsPageProps extends ToolSettingsData {
   readonly permissions: Permissions;
@@ -84,17 +85,8 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   const actions = tabActions(tab, permissions);
   const blocked = actions.allowed ? null : NO_PERMISSION;
   // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const send = async (command: ConfigurationCommand, revision: string) => {
-    setSending(true);
-    setNotice(null);
-    try {
-      setNotice(await onOperate(command, revision));
-    } finally {
-      setSending(false);
-    }
-  };
+  const { sending, notice, setNotice, send: run } = useCommand();
+  const send = (command: ConfigurationCommand, revision: string) => run(() => onOperate(command, revision));
   const context: TabContext = {
     actions,
     permissions,

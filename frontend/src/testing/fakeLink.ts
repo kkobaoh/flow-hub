@@ -1,5 +1,5 @@
 import type { HistoryPage } from '../features/tool/api/consumableHistory';
-import type { CommandResult } from '../shared/api/postCommand';
+import type { RunCommandResult } from '../features/system/api/runCommands';
 import type { ConnectionState, ServerHandlers, ServerLink, SnapshotKind } from '../app/realtime/link';
 import type { AgvId } from '../features/fleet/agv';
 import { handlerName, snapshotHandler, snapshotKinds, type SnapshotTypes } from '../app/realtime/snapshotKinds';
@@ -46,7 +46,7 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
   /** 今つないでいるか。 */
   readonly connected: boolean;
   /** 操作の結果を決める（既定は ok）。 */
-  respondWith(result: CommandResult): void;
+  respondWith(result: RunCommandResult): void;
   /** 操作の結果を、release を呼ぶまで返さずにおく。 */
   holdResponses(): void;
   /** 返さずにおいた操作の結果を返す。 */
@@ -125,7 +125,7 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
  */
 export function createFakeLink(initial?: { readonly connection: ConnectionState } & InitialSnapshots): FakeLink {
   let handlers: ServerHandlers | null = null;
-  let result: CommandResult = 'ok';
+  let result: RunCommandResult = 'ok';
   let holding = false;
   let held: (() => void)[] = [];
   const sent: Command[] = [];
@@ -151,7 +151,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   const seenMarks: number[] = [];
   const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved', resetReplenishment: 'reset', resolvePlaceCheck: 'resolved' } as const;
 
-  const send = (command: Command): Promise<CommandResult> => {
+  const send = (command: Command): Promise<RunCommandResult> => {
     sent.push(command);
     const answer = result;
     if (!holding) {

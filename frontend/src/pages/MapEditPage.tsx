@@ -26,6 +26,7 @@ import type { Permissions } from '../features/auth/permissions';
 import { dateTimeOf } from '../shared/utils/dateTime';
 
 import type { CarrierHeight } from '../features/routing/api/mapDraft';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface MapEditPageProps {
   /** 保存してある下書き（なければ、公開中の版の写し）。 */
@@ -99,24 +100,11 @@ export function MapEditPage(props: MapEditPageProps) {
   const [confirming, setConfirming] = useState(false);
   const [confirmingReload, setConfirmingReload] = useState(false);
   // 保存と公開は、送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending, notice, send: run } = useCommand();
   const canSend = allowed && !props.offline && !sending;
   const dirty = isDraftChanged(baseline, draft);
   /** 送って、受け付けられたら、送った下書きを保存済みにする。 */
-  const send = async (sent: MapDraft, operation: () => Promise<string | null>) => {
-    setSending(true);
-    setNotice(null);
-    try {
-      const text = await operation();
-      setNotice(text);
-      if (text === null) {
-        setBaseline(sent);
-      }
-    } finally {
-      setSending(false);
-    }
-  };
+  const send = (sent: MapDraft, operation: () => Promise<string | null>) => run(operation, () => setBaseline(sent));
   const { onDirtyChange } = props;
 
   useEffect(() => {
@@ -519,17 +507,8 @@ function PanelEditor({
   const links = draft.layout.connections.filter((c) => c.from === id || c.to === id);
   const heightOk = heightText.trim() === '' || (/^\d+$/.test(heightText.trim()) && Number(heightText) >= 1);
   // 高さは、送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
-  const [heightSending, setHeightSending] = useState(false);
-  const [heightNotice, setHeightNotice] = useState<string | null>(null);
-  const saveHeight = async (mm: number | null) => {
-    setHeightSending(true);
-    setHeightNotice(null);
-    try {
-      setHeightNotice(await onSaveHeight(id, mm));
-    } finally {
-      setHeightSending(false);
-    }
-  };
+  const { sending: heightSending, notice: heightNotice, send: sendHeight } = useCommand();
+  const saveHeight = (mm: number | null) => sendHeight(() => onSaveHeight(id, mm));
 
   return (
     <>

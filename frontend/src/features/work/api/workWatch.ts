@@ -1,6 +1,7 @@
 import { parseVersion, type SnapshotView, type Versioned } from '../../../shared/realtime/versioned';
 import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
 import type { WorkLocation } from './worksSnapshot';
+import { date, flag, isRecord, text } from '../../../shared/api/wire';
 
 /**
  * ワークのコネクテッドの見える化（docs/domain/host-link.md「コネクテッドの中身」の「見える化」）。
@@ -94,8 +95,6 @@ export interface WorkWatchSnapshot extends Versioned, WorkWatch {}
 /** 何も見ていない（コネクテッドでない。まだ届いていない）。 */
 export const EMPTY_WORK_WATCH: WorkWatch = { devices: [], loaders: [], waiting: [], prepositions: [] };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
 function record(value: unknown, what: string): Record<string, unknown> {
   if (!isRecord(value)) {
     throw new TypeError(`${what}の形が正しくありません。`);
@@ -108,28 +107,6 @@ function list(value: unknown, what: string): readonly unknown[] {
     throw new TypeError(`${what}がありません。`);
   }
   return value;
-}
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function flag(value: unknown, what: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function date(value: unknown, what: string): Date {
-  const parsed = typeof value === 'string' ? new Date(value) : null;
-  if (parsed === null || Number.isNaN(parsed.getTime())) {
-    throw new TypeError(`${what}が読めません（${String(value)}）。`);
-  }
-  return parsed;
 }
 
 function seconds(value: unknown, what: string): number {

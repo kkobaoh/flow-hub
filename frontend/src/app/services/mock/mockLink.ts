@@ -3,7 +3,7 @@ import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
 import { COMMAND_TIMEOUT_MS, type ServerHandlers, type ServerLink } from '../../realtime/link';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
-import { postCommand } from '../../../shared/api/postCommand';
+import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult, type ManualRecord } from '../../../features/tool/api/consumableCommands';
 import {
@@ -96,8 +96,8 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       publish();
       return () => listeners.delete(handlers);
     },
-    startSystem: () => postCommand(serve(() => { world.running = true; return 'started'; }, () => true), '/system/start', TIMEOUT_MS),
-    stopSystem: () => postCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), '/system/stop', TIMEOUT_MS),
+    startSystem: () => sendRunCommand(serve(() => { world.running = true; return 'started'; }, () => true), 'start', TIMEOUT_MS),
+    stopSystem: () => sendRunCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
       const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);

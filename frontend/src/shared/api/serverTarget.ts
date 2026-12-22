@@ -21,6 +21,24 @@ export async function getFrom(target: ServerTarget, path: string, init: RequestI
   return typeof target === 'string' ? screenFetch(`${target}${path}`, init) : target({ method: 'GET', path });
 }
 
+/**
+ * GET で読み、parse で確かめる。timeoutMs を過ぎても応答がないか、断られたか、形が正しくなければ failed（やり直さない）。
+ * what は、コンソールに出す、読むものの名前。
+ */
+export async function getParsed<T>(target: ServerTarget, path: string, timeoutMs: number, parse: (value: unknown) => T, what: string, init: RequestInit = {}): Promise<T | 'failed'> {
+  try {
+    const response = await getFrom(target, path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) {
+      console.warn(`${what}を読めませんでした（${response.status}）。`);
+      return 'failed';
+    }
+    return parse(await response.json());
+  } catch (error) {
+    console.warn(`${what}を読めませんでした。`, error);
+    return 'failed';
+  }
+}
+
 /** 本物のサーバーと同じ形の、JSON の答え。 */
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

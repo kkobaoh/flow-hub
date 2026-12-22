@@ -19,6 +19,8 @@ import {
   type StationItem,
   type StockSummary,
 } from '../features/tool/station';
+import { useCommand } from '../shared/utils/useCommand';
+import { darkButton, plainButton, section } from '../shared/components/forms';
 
 export interface StationPageProps {
   readonly stations: readonly StationInventory[];
@@ -42,12 +44,7 @@ type NoticeArea = 'summary' | 'items';
 
 const OFFLINE = 'サーバーとつながっていないので、出庫も、要確認を直すこともできません。';
 
-const section = 'flex flex-col gap-3 rounded-[10px] border border-line bg-paper p-5';
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
-const button =
-  'min-h-11 rounded-lg px-3.5 text-sm font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
-const plainButton = `${button} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`;
-const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`;
 
 /** 出す ステーション：指定したものがあればそれ、なければ番号がいちばん小さいもの。 */
 function chooseStation(stations: readonly StationInventory[], wanted: string | null): StationInventory | null {
@@ -63,18 +60,12 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   // 待ちを 0 に戻す品種も名前だけ持ち、描くたびと送るときに今の待ちの数を引き直す
   const [resetting, setResetting] = useState<string | null>(null);
   // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を操作した一覧の上に出す（次に送ったら消す）
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<{ readonly area: NoticeArea; readonly text: string } | null>(null);
-  const send = async (area: NoticeArea, operation: () => Promise<string | null>) => {
-    setSending(true);
-    setNotice(null);
-    try {
+  const { sending, notice, setNotice, send: run } = useCommand<{ readonly area: NoticeArea; readonly text: string }>();
+  const send = (area: NoticeArea, operation: () => Promise<string | null>) =>
+    run(async () => {
       const text = await operation();
-      setNotice(text === null ? null : { area, text });
-    } finally {
-      setSending(false);
-    }
-  };
+      return text === null ? null : { area, text };
+    });
   const noticeOf = (area: NoticeArea) =>
     notice !== null && notice.area === area ? (
       <p role="alert" className="m-0 text-sm font-bold text-attention">

@@ -23,6 +23,8 @@ import {
   type SlotContent,
 } from '../features/tool/devices';
 import type { Permissions } from '../features/auth/permissions';
+import { useCommand } from '../shared/utils/useCommand';
+import { wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
 
 export interface DevicesPageProps {
   readonly devices: readonly DeviceInside[];
@@ -44,11 +46,6 @@ export interface DevicesPageProps {
   readonly onResolvePlaceCheck: (id: EquipmentId, place: number) => Promise<string | null>;
 }
 
-const section = 'flex flex-col gap-4 rounded-[10px] border border-line bg-paper p-5';
-const button =
-  'min-h-11 rounded-lg px-4 text-sm font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
-const plainButton = `${button} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`;
-const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`;
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
@@ -116,23 +113,14 @@ function Inside({
 }) {
   // 確かめる画面を出している置き場所。送って結果を待つあいだは、ほかも押せない。断られたら、理由を装置の中の上に出す（次に送ったら消す）
   const [confirming, setConfirming] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending, notice, send } = useCommand();
   const blocked = placeCheckBlockedReason(permissions, offline);
   const anyCheck = device.stockers.some((s) => s.layout === 'plate' && s.places.some((p) => p.needsCheck));
   // 確かめる画面を出しているあいだも、置き場所は今の様子から引き直す。もう確かめてくださいでなければ閉じる
   if (confirming !== null && !device.places.some((p) => p.number === confirming && p.needsCheck)) {
     setConfirming(null);
   }
-  const resolve = async (place: number) => {
-    setSending(true);
-    setNotice(null);
-    try {
-      setNotice(await onResolveCheck(place));
-    } finally {
-      setSending(false);
-    }
-  };
+  const resolve = (place: number) => send(() => onResolveCheck(place));
   const check = {
     disabled: blocked !== null || sending,
     onCheck: (place: number) => setConfirming(place),
@@ -321,24 +309,10 @@ function SettingSection({
   // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
   const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending: saving, notice, setNotice, send } = useCommand();
   const allowed = permissions.has('stockerSetting');
   const blocked = !allowed ? 'ストッカーの設定は、操作権限が必要です。' : offline ? 'サーバーとつながっていないので、設定を変えられません。' : null;
-  const save = async (rows: readonly SavedRow[]) => {
-    setSaving(true);
-    setNotice(null);
-    try {
-      const refused = await onSave(rows, opened);
-      if (refused === null) {
-        setDraft(null);
-      } else {
-        setNotice(refused);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
+  const save = (rows: readonly SavedRow[]) => send(() => onSave(rows, opened), () => setDraft(null));
   const capacity = slotCapacity(device);
   const problem = draft === null ? null : settingProblem(draft, capacity);
   const addable = draft === null ? [] : varieties.filter((v) => !draft.some((r) => r.variety === v));
@@ -535,8 +509,7 @@ function PlaceSettingSection({
   // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
   const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState<Readonly<Record<number, string>>>({});
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending: saving, notice, setNotice, send } = useCommand();
   const blocked = !permissions.has('stockerSetting')
     ? 'ストッカーの設定は、操作権限が必要です。'
     : offline
@@ -545,20 +518,7 @@ function PlaceSettingSection({
   const problem = draft === null ? null : placeProblem(draft);
 
   const editPlace = (number: number, change: (p: PlaceDraft) => PlaceDraft) => setDraft((d) => d?.map((p) => (p.number === number ? change(p) : p)) ?? null);
-  const save = async (places: readonly SavedPlace[]) => {
-    setSaving(true);
-    setNotice(null);
-    try {
-      const refused = await onSave(places, opened);
-      if (refused === null) {
-        setDraft(null);
-      } else {
-        setNotice(refused);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
+  const save = (places: readonly SavedPlace[]) => send(() => onSave(places, opened), () => setDraft(null));
 
   return (
     <section aria-labelledby="place-setting-title" className={section}>

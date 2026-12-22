@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
 import type { ManualOutcome } from '../manual';
 import type { ControlStatus } from '../controlStatus';
@@ -43,7 +43,7 @@ export type AgvCommandResult =
   | Rejection
   | 'failed';
 
-const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed' | Rejection>> = new Set([
+const SERVER_RESULTS: readonly Exclude<AgvCommandResult, 'refused' | 'failed' | Rejection>[] = [
   'accepted',
   'alreadyThere',
   'noRoute',
@@ -51,7 +51,7 @@ const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed'
   'arrivalHeadingNotAllowed',
   'notAllowed',
   'reserved',
-]);
+];
 
 /** 知らない AGV（200 と notFound）で断られたときの知らせ。 */
 export const UNKNOWN_AGV = notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
@@ -90,10 +90,11 @@ export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly pa
   }
 }
 
-/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
-export function sendAgvCommand(baseUrl: ServerTarget, id: AgvId, command: AgvCommand, timeoutMs: number): Promise<AgvCommandResult> {
+/** 操作を送る。今の状態では受け付けられなければ refused。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
+export async function sendAgvCommand(baseUrl: ServerTarget, id: AgvId, command: AgvCommand, timeoutMs: number): Promise<AgvCommandResult> {
   const { path, body } = agvCommandRequest(id, command);
-  return postOperation(baseUrl, path, body, timeoutMs, SERVER_RESULTS);
+  const result = await postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
+  return result === 'notAllowed' ? 'refused' : result; // 今の状態では受け付けられない（200 と notAllowed）
 }
 
 /** カードに出す、操作の結果の知らせ（受け付けたときは null）。マニュアル操作は、マニュアル操作の欄が出す。 */

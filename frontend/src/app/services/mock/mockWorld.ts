@@ -5,7 +5,7 @@ import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/wor
 import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/hostLink';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
-import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
+import type { AgvEntry, AgvType } from '../../../features/fleet/agvRegistration';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ServerMessage } from '../../../features/alarm/api/messages';

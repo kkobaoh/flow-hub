@@ -8,17 +8,6 @@ import type { ServerTarget } from './serverTarget';
  */
 export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 
-/**
- * 画面からの操作の結果。応答がない・思わない応答のときは failed（やり直さない）。断られたときは、そのわけ（Rejection）。
- * スタートは、わけを付けて断られることがある（マップを公開中、公開中のマップが今の検証の決まりに合わない、マップをまだ公開していない）。
- */
-export type CommandResult = 'ok' | 'failed' | 'forbidden' | StartRefusal;
-
-/** スタートを断られたわけ。 */
-export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish' | 'mapNotPublished';
-
-const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish', 'mapNotPublished'];
-
 /** 断りの文の、ふつうの次にすること。 */
 const CHECK_DISPLAY = '表示を確かめてください。';
 
@@ -121,7 +110,7 @@ async function notFoundIn(response: Response): Promise<boolean> {
 }
 
 /** 応答の `{ "result": "…" }` から、知っている結果を引く（知らなければ failed）。 */
-async function resultOf<T extends string>(response: Response, path: string, known: (result: string) => result is T): Promise<T | 'failed'> {
+export async function resultOf<T extends string>(response: Response, path: string, known: (result: string) => result is T): Promise<T | 'failed'> {
   const result: unknown = ((await response.json()) as { result?: unknown } | null)?.result;
   if (typeof result === 'string' && known(result)) {
     return result;
@@ -144,40 +133,4 @@ export async function postSessionOperation<T extends string>(
     }
     return resultOf(response, path, (result): result is T => (results as readonly string[]).includes(result));
   }, extraHeaders);
-}
-
-/** HTTP の窓口へ POST で送る（運転状態の切り替え）。応答がない・つながらないときは failed にして、やり直さない。 */
-export async function postCommand(baseUrl: ServerTarget, path: string, timeoutMs: number): Promise<CommandResult> {
-  const result = await sendPost<'ok' | StartRefusal>(baseUrl, path, timeoutMs, undefined, async (response) => {
-    if (path === '/system/start' && response.ok) {
-      // スタートは、200 と結果（started か、断ったわけ。上位の窓口と同じ形。2026-12-21）
-      const result = await resultOf(response, path, (r): r is 'started' | StartRefusal => r === 'started' || (START_REFUSALS as readonly string[]).includes(r));
-      return result === 'started' ? 'ok' : result;
-    }
-    return response.ok ? 'ok' : 'failed';
-  });
-  // 運転状態の切り替えは、知らない相手も入力の誤りもない。そう返ってきたら、思わない応答（届いたかわからない）
-  return result === 'notFound' || result === 'invalid' ? 'failed' : result;
-}
-
-/**
- * HTTP の窓口へ JSON を POST で送り、返ってきた `{ "result": "…" }` を受け取る（応答を待つのは timeoutMs まで。やり直さない）。
- * - `notAllowed`（今の状態では受け付けられない。200 と result。2026-12-21）は refused。400・403・404 と notFound は、断ったわけ（Rejection）。
- * - results にない結果、ほかの応答、応答がない・つながらないときは failed（届いたかわからない）。
- */
-export async function postOperation<T extends string>(
-  baseUrl: ServerTarget,
-  path: string,
-  body: unknown,
-  timeoutMs: number,
-  results: ReadonlySet<T>,
-): Promise<T | 'refused' | Rejection | 'failed'> {
-  return sendPost<T | 'refused'>(baseUrl, path, timeoutMs, body, async (response) => {
-    if (!response.ok) {
-      console.warn(`${path} は受け付けられませんでした（${response.status}）。`);
-      return 'failed';
-    }
-    const result = await resultOf(response, path, (r): r is T | 'notAllowed' => r === 'notAllowed' || (results as ReadonlySet<string>).has(r));
-    return result === 'notAllowed' ? 'refused' : result;
-  });
 }

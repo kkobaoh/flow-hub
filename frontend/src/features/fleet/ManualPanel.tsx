@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
 import { heading as toHeading, type Heading, type PanelId } from '../routing/model';
 import { manualAvailability, outcomeMessage, type ManualInput, type ManualOutcome } from './manual';
+import { CARDINALS } from './agv';
 
 export type ManualStepCommand =
   | { readonly kind: 'forward' }
@@ -34,13 +35,6 @@ export interface ManualPanelProps {
   /** サーバーとつながっていないか（どれも送れなくする）。 */
   readonly offline: boolean;
 }
-
-const CARDINALS = [
-  [0, '北'],
-  [90, '東'],
-  [180, '南'],
-  [270, '西'],
-] as const;
 
 const button =
   'min-h-11 rounded-lg border border-control-border bg-white px-3 text-sm font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text';

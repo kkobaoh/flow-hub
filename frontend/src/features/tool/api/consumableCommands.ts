@@ -81,7 +81,8 @@ export type ConsumableCommandResult =
   | 'stale'
   | 'failed';
 
-const conditionText = (condition: Condition) => (condition === '新品' ? 'new' : 'used');
+/** 新品・中古品を、サーバーへ送る文字にする。 */
+const conditionCode = (condition: Condition): 'new' | 'used' => (condition === '新品' ? 'new' : 'used');
 
 /** 手入力の所在を、サーバーへ送る形にする。ステーションとストッカーのスロットのほかは、送れない（呼ぶ側の誤り）。 */
 function locationBody(location: ConsumableLocation): Record<string, unknown> {
@@ -108,7 +109,7 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
     case 'correct':
       return {
         path: `/consumables/${encodeURIComponent(command.consumable)}/correct`,
-        body: { variety: command.variety, condition: conditionText(command.condition) },
+        body: { variety: command.variety, condition: conditionCode(command.condition) },
       };
     case 'designate':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/designate`, body: { deviceSerialNumber: command.device } };
@@ -117,12 +118,12 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
     case 'register':
       return {
         path: '/consumables',
-        body: { id: command.record.id, variety: command.record.variety, condition: conditionText(command.record.condition), location: locationBody(command.record.location) },
+        body: { id: command.record.id, variety: command.record.variety, condition: conditionCode(command.record.condition), location: locationBody(command.record.location) },
       };
     case 'edit':
       return {
         path: `/consumables/${encodeURIComponent(command.record.id)}/edit`,
-        body: { variety: command.record.variety, condition: conditionText(command.record.condition), location: locationBody(command.record.location) },
+        body: { variety: command.record.variety, condition: conditionCode(command.record.condition), location: locationBody(command.record.location) },
       };
     case 'delete':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/delete`, body: {} };

@@ -11,7 +11,7 @@ import {
   type AgvEntry,
   type AgvType,
   type TypeDraft,
-} from './agvs';
+} from './agvRegistration';
 
 function entry(id: string, overrides: Partial<AgvEntry> = {}): AgvEntry {
   return { id: agvId(id), type: '[種類A]', carrier: '[キャリアA]', control: 'detached', registration: 'both', ...overrides };

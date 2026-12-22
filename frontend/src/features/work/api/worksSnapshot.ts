@@ -1,6 +1,7 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+import { count, date, isRecord, text, texts } from '../../../shared/api/wire';
 
 /** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
 export type WorkForm = 'framed' | 'bare';
@@ -159,37 +160,6 @@ export interface CorrectedPlaceOnly {
   readonly serialNumber: string;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function texts(value: unknown, what: string): readonly string[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value.map((v: unknown) => text(v, what));
-}
-
-function count(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new TypeError(`${what}が正しくありません。`);
-  }
-  return value;
-}
-
-function time(value: unknown, what: string): Date {
-  const parsed = new Date(text(value, what));
-  if (Number.isNaN(parsed.getTime())) {
-    throw new TypeError(`${what}が読めません。`);
-  }
-  return parsed;
-}
-
 function form(value: unknown, what: string): WorkForm {
   if (value !== 'framed' && value !== 'bare') {
     throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
@@ -260,8 +230,8 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
             completedSteps: count(value.completedSteps, `ワーク ${id} の終わった工程の数`),
             totalSteps: count(value.totalSteps, `ワーク ${id} の工程の数`),
           },
-    enteredAt: time(value.enteredAt, `ワーク ${id} を入庫した時刻`),
-    waitingSince: time(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
+    enteredAt: date(value.enteredAt, `ワーク ${id} を入庫した時刻`),
+    waitingSince: date(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
   };
 }
 

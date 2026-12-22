@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
-import { indicatorLight, lightLabel, type AgvId } from '../fleet/agv';
+import { LIGHT_BACKGROUND, indicatorLight, lightLabel, type AgvId } from '../fleet/agv';
 import { attentionTag, type EquipmentId } from '../tool/equipment';
 import type { PanelId } from './model';
 import type { AgvDetail } from '../fleet/AgvCard';
@@ -50,13 +50,6 @@ const TABS: readonly (readonly [Tab, string, string])[] = [
   ['consumable', '消耗品', '消耗品の ID で探す'],
 ];
 
-const LIGHT_BG = {
-  moving: 'bg-light-moving',
-  waiting: 'bg-light-waiting',
-  charging: 'bg-light-charging',
-  chargeFailed: 'bg-light-charge-failed',
-} as const;
-
 interface Row {
   readonly key: string;
   readonly ref: ListItemRef;
@@ -87,7 +80,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
               title: a.id,
               sub: `${lightLabel(light.color)}（${controlStatusLabel[a.control]}）${a.contactMaybeLost ? '・通信が切れているおそれ' : ''}`,
               right: a.batteryPercent === null ? '不明' : `${a.batteryPercent}%`,
-              dot: `ring-1 ring-graphite ${LIGHT_BG[light.color]}`,
+              dot: `ring-1 ring-graphite ${LIGHT_BACKGROUND[light.color]}`,
             };
           });
       case 'device':
