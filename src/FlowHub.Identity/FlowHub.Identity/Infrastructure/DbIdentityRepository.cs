@@ -15,6 +15,18 @@ public static class IdentityDatabase
     public const string Schema = "identity";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<IdentityDbContext>();
+        configure(builder);
+        return new IdentityDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// ログインと、利用者とロールの管理の窓口を開く。DB は、先に <see cref="OpenAsync(Action{DbContextOptionsBuilder}, Func{DbContext, CancellationToken, Task}, CancellationToken)"/> で使える状態にしておく。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>

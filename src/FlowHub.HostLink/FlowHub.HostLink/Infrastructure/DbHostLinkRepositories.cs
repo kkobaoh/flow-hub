@@ -24,6 +24,18 @@ public static class HostLinkDatabase
     public const string Schema = "hostlink";
 
     /// <summary>
+    /// DB の作り（マイグレーションを当てたか）だけを見る・当てるために開く。中の記録は読まない。使い終えたら Dispose する。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static DbContext OpenSchema(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<HostLinkDbContext>();
+        configure(builder);
+        return new HostLinkDbContext(builder.Options);
+    }
+
+    /// <summary>
     /// 起動のときに、前の起動のワークの搬送のモードと比べ、変えていたら前のモードの知らせの覚えを捨てて、今のモードの印を残す
     /// （docs/domain/host-link.md「モードを変えたとき」）。ワークの搬送の窓口を開く前に、どのモードでも呼ぶ。
     /// </summary>

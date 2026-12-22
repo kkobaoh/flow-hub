@@ -20,6 +20,7 @@
 | [docs/design-checklist.md](docs/design-checklist.md) | 設計の観点のくわしい中身（副作用の分離、契約による設計、抽象化、安全側、再起動と永続化）。コードを書く前とレビューの前に読みます |
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、確かめ、初期データ、シミュレーター、新しい機能をどこに置くか、ディレクトリ） |
 | [scripts/backup/README.md](scripts/backup/README.md) | DB のバックアップの手順（はじめの設定、毎日の取り方、戻し方、試し方） |
+| [docs/update.md](docs/update.md) | 版の更新と DB の作り替えの手順（はじめて入れる、更新する、前の版に戻す、本番に入れたあとのマイグレーションの足し方） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
 | [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |
 | 各プロジェクトの README.md（`src/FlowHub.<名前>/README.md`、`tools/FlowHub.<名前>/README.md`、`frontend/README.md`） | そのプロジェクトのくわしい説明と、4つの図（システム構成、ユースケース、ドメインモデル、オブジェクト）。一覧は [docs/diagrams/README.md](docs/diagrams/README.md#プロジェクトごとの図)。**プロジェクトの中を変えたら、その README の図と説明も直します** |
@@ -146,9 +147,9 @@ flowchart LR
 - ほかのコンテキストと、つなぎ（Gateway、Simulator）は、**相手の Contracts だけ** を参照します。公開するもの以外は `internal` にします。
 - **安全（衝突の防止）は、ルーティングに頼りません。** 交通整理が、経路上のパネルをすべて予約できたときだけ走行の指示を出します。
 - **頼みごとは呼び出し、結果の知らせはイベント** です。イベントは最小限にし、過去形の名前の `record`（C# の `event` は使わない）、購読は `IEventSubscriber<T>` を実装して `Subscriptions.cs` に明示的に登録、公開は Application の層だけ、購読は冪等、イベントを受けて別のイベントを連鎖させません。
-- **DB**：コンテキストごとに PostgreSQL のスキーマを分け、EF Core を使います。本番は PostgreSQL、テストとデバッグは SQLite です。マイグレーションは PostgreSQL 用だけで、本番に入れるまでは **ふだんの作業では作りません**（コンテキストごとに最初の1本だけ。PostgreSQL の統合テストを流す前と本番に入れる前に、今のモデルから作り直す。本番に入れたあとは足すだけ。作り方は docs/architecture.md）。
+- **DB**：コンテキストごとに PostgreSQL のスキーマを分け、EF Core を使います。本番は PostgreSQL、テストとデバッグは SQLite です。マイグレーションは PostgreSQL 用だけで、本番に入れるまでは **ふだんの作業では作りません**（コンテキストごとに最初の1本だけ。PostgreSQL の統合テストを流す前と本番に入れる前に、今のモデルから作り直す。本番に入れたあとは足すだけ。作り方は docs/architecture.md と docs/update.md）。起動では当てず、`FlowHub.Api --migrate` で当てます。
 - **テスト**：xUnit v3（Microsoft Testing Platform）。`dotnet test` で全体、`dotnet test --project tests/FlowHub.<名前>.Tests` で1つ。警告はエラーです。NuGet のバージョンは `Directory.Packages.props` で一元管理します。
-  - PostgreSQL の統合テスト（DB の部分を変えたとき、push の前。モデルとマイグレーションのずれも確かめる）：`dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true`
+  - PostgreSQL の統合テスト（DB の部分を変えたとき、push の前。モデルとマイグレーションのずれも確かめる）：`scripts/integration-tests.ps1`（使い捨ての PostgreSQL を作って流す）か、動いている DB で `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true`
   - 応答時間のテスト（全台の計画や AGV・画面の処理を変えたとき、push の前）：`dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true`
 - **プルリクエストの前に `scripts/check.ps1` を流します。**
 - **画面** は `frontend/`（React + TypeScript、Vite、Tailwind CSS、Vitest、Playwright、Storybook。リアルタイム更新は SignalR）。仕様は docs/screens.md、使い方は `frontend/README.md` です。デザインの試作は Artifact「FlowHub 画面デザイン」（https://claude.ai/artifact/WCtJNB5UUes8dXfkJBKxXf）。

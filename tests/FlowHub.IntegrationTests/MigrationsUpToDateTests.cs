@@ -44,7 +44,7 @@ public class MigrationsUpToDateTests
         Assert.NotEmpty(context.Database.GetMigrations());
         Assert.False(
             context.Database.HasPendingModelChanges(),
-            $"{contextName} のモデルが、マイグレーションとずれています。最初の1本を作り直してください（docs/architecture.md「ルール」）。");
+            $"{contextName} のモデルが、マイグレーションとずれています。本番に入れる前なら最初の1本を作り直し（docs/architecture.md「ルール」）、入れたあとなら新しい1本を足してください（docs/update.md）。");
     }
 
     /// <summary>アセンブリの中の、ただ1つの設計時のファクトリー（internal）で DbContext を作る。</summary>

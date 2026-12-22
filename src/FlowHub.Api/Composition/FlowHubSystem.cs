@@ -221,7 +221,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var database = settings.Database;
         void Configure(DbContextOptionsBuilder builder, string schema) => Databases.Configure(builder, database, schema);
-        Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
+        // PostgreSQL の作り替え（マイグレーション）は、起動では当てない（--migrate で当てる。下の EnsureUpToDateAsync で確かめ終えている）
+        Task Initialize(DbContext context, CancellationToken token) =>
+            database.Provider == DatabaseProvider.Sqlite ? Databases.InitializeAsync(context, database, token) : Task.CompletedTask;
 
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
         // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「インテグレーテッド」では動かさない）
@@ -232,6 +234,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var profile = new HostLinkProfile(hostLink, workHost == WorkHostChoice.Linked);
         // 上位と連携するのに（インテグレーテッドで上位とつなぐときも）、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
         var hostConnection = HostConnectionCheck.Require(hostLink, workHost, settings.HostConnection, settings.Simulator.UseHost, logger);
+        // DB の作りがプログラムと合わなければ、DB に触らずに止める（docs/domain/system.md「版の更新と、DB の作り替え」）
+        await DatabaseMigrations.EnsureUpToDateAsync(database, logger, cancellationToken).ConfigureAwait(false);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
