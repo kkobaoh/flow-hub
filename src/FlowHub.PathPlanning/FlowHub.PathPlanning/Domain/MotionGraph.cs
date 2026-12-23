@@ -19,7 +19,7 @@ internal sealed class MotionGraph
     private readonly Dictionary<string, List<Traversal>> _traversals;
     private readonly Dictionary<string, HashSet<int>> _headings;
 
-    /// <summary>ノードの番号（0 から。経路の探索は、ID の文字ではなく番号で引く）。</summary>
+    /// <summary>ノードの番号（0 から、ID の順。経路の探索は、ID の文字ではなく番号で引く）。</summary>
     private readonly Dictionary<string, int> _indexes = [];
     private readonly IndexedNode[] _indexed;
 
@@ -51,12 +51,14 @@ internal sealed class MotionGraph
             _headings[edge.To].UnionWith([edge.Heading, reverse]);
         }
 
-        foreach (var id in _nodes.Keys)
+        // 番号は ID の順に振る（同じよさの経路の決め手に、番号の順を ID の順として使う）
+        string[] ids = [.. _nodes.Keys.Order(StringComparer.Ordinal)];
+        foreach (var id in ids)
         {
             _indexes[id] = _indexes.Count;
         }
 
-        _indexed = [.. _nodes.Keys.Select(ToIndexed)];
+        _indexed = [.. ids.Select(ToIndexed)];
     }
 
     /// <summary>探索の作業領域（このグラフを使う計画の中で使い回す）。</summary>

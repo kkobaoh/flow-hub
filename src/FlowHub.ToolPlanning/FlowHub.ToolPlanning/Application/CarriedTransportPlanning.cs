@@ -113,11 +113,11 @@ internal sealed class CarriedTransportPlanning(
         }
     }
 
-    /// <summary>積んだまま止まった AGV のものを返すステーションを選ぶ（<see cref="StationChooser.ReturnCarriedTo"/>）。</summary>
+    /// <summary>積んだまま止まった AGV のものを返すステーションを選ぶ（<see cref="StationChooser.ReturnToMostIssued"/>）。</summary>
     private static async Task<StationChoice?> CarriedReturnStationAsync(
         IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyList<StationSerialNumber> handling, PlanningSnapshot snapshot, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
     {
         await distances.PrefetchAsync(from, handling.Select(station => snapshot.StationEndpoint(station).Panel), cancellationToken).ConfigureAwait(false);
-        return StationChooser.ReturnCarriedTo(origins, handling, station => distances.Of(from, snapshot.StationEndpoint(station).Panel));
+        return StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, origins, handling, station => distances.Of(from, snapshot.StationEndpoint(station).Panel));
     }
 }

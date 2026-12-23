@@ -727,7 +727,7 @@ public class ToolPlanningPlateRequestTests
         var decided = publisher.Published.OfType<PlanningDecided>().ToArray();
         Assert.Contains(decided, d => d.Decision.StartsWith("プレート ", StringComparison.Ordinal) && d.Reason.StartsWith("S2 に頼む（選び方は近い順。装置まで 200mm", StringComparison.Ordinal));
         var recovery = Assert.Single(decided, d => d.Decision.Contains("を S2 へ回収する", StringComparison.Ordinal));
-        Assert.Equal("S2 へ（出したステーション。700mm）", recovery.Reason);
+        Assert.Equal("S2 へ（載っている 1個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。700mm）", recovery.Reason);
         Assert.StartsWith("transport:", recovery.Metadata.CorrelationId, StringComparison.Ordinal);
     }
 }
