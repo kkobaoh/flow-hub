@@ -21,7 +21,7 @@ flowchart LR
         Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録の窓口。ロックと後始末）、<br/>WorkTransferService（受け渡し、加工のリクエスト）、<br/>WorksSubscriptions"]
         Domain["Domain<br/>RecipeRules、<br/>WorkEntries・WorkDesignations・WorkCorrections・<br/>WorkSignals・WorkMovements（ワークの記録の判断）、<br/>WorkLedgerSnapshot・LedgerDecision（記録と、決めたこと）、<br/>AcceptorKind（受け入れる相手の種類ごとの扱い）"]
         Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase（入り口）"]
-        Entry["直下<br/>InMemoryWorks（DB を使わない窓口と、<br/>受け渡しの窓口を作る）"]
+        Entry["直下<br/>InMemoryWorks（DB を使わない窓口を作る）、<br/>WorkTransfers（受け渡しの窓口を作る）"]
     end
 
     Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentRegistry：装置とローダーの登録、<br/>使っている相手、同じ種類の組。<br/>ITransferDesk：受け渡しの許可を送る）"]
@@ -438,7 +438,8 @@ classDiagram
 | 型 | 場所 | 役割 |
 |---|---|---|
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
-| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口は `WorkTransfers.Create` で作る |
+| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`） |
+| `WorkTransfers` | 直下 | 受け渡しの窓口を作る（`Create`。DB に残すワークの記録にも、残さない記録にも使う）。`HostDirectedTransports` を受け取るほうは、上位の頼みの搬送の受け渡しも扱う窓口を作る |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
 | `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`）、指定の取り消し（`WithdrawDesignationAsync`）、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける。ワークの記録は、受け渡しに使う口（`IWorkTransferLedger`。internal）だけを通して使う |

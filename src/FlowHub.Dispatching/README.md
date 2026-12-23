@@ -19,7 +19,7 @@ flowchart LR
     subgraph dispatching["FlowHub.Dispatching"]
         Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>IDispatchingStore、ITransportNumberStore、<br/>IAgvApproaches（寄せておく頼み）、<br/>ITransportPartnerUsage、TransportOrder、AgvTransportOrder、TransportId、<br/>ApproachOrder、ApproachId、<br/>TransportPriority、TransferReadiness、イベント"]
         Service["Application<br/>DispatchingService（窓口とロック）、<br/>ChargingCoordinator、ApproachCoordinator、<br/>TransferOverdueTimers、<br/>DispatchingNotices、DispatchingRegistry、<br/>DispatchingSubscriptions"]
-        Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、<br/>ChargingPortSelector、DispatchingListings、PathDistance、<br/>AgvApproachRules、AgvApproachBook"]
+        Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、LowestBatteryFirst、<br/>ChargingPortSelector、DispatchingListings、PathDistance、<br/>AgvApproachRules、AgvApproachBook"]
         Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository、<br/>DbTransportNumberStore"]
     end
 
@@ -369,7 +369,8 @@ classDiagram
 | 画面への一覧（割り当て、搬送）と、許可を出してよいか | `DispatchingListings` |
 | AGV の割り当て・搬送の終わり・キャリアと充電の値の置き換え | `AgvDispatch` のメソッド（外から状態を書き換えない） |
 | 停止にしたときに止める先 | `ParkingPlanner` |
-| 一時停止の外し方 | `TransportResumption.Resume` |
+| 一時停止の外し方 | `TransportResumption.Resume`（理由を外す `Transport.RemovePause` のあと、要れば、もう一度行き先へ向かわせる） |
+| 近い順、充電残量が少ない順（取り合うとき） | `AgvAssigner.NearestFirst`、`LowestBatteryFirst.Order` |
 | 経路の距離（目安） | `PathDistance`（マップの版ごとに、つながりを1回だけ組み立てる） |
 
 ### ロックと後始末

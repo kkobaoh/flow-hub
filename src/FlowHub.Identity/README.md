@@ -47,7 +47,7 @@
 | Domain | `InitialRoles`（`InitialRoles.cs`） | 最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
 | Domain | `AssignablePermissions` | 付け外しできるパーミッション（`userAdmin` のほか）。一覧は Contracts の `PermissionName` の1つだけです。 |
 | Domain | `RoleKind`、`RoleRules` | ロールの種類（変えられる、管理者）と、決まり（利用者を管理できるか、デフォルトにできるか、ロールを変えてよいか、ログインしておける時間の読み方）。 |
-| Domain | `LoginAttempts` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
+| Domain | `LoginAttempts`、`LoginAttemptResult` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果（合った、違う、締め出し中）と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
 | Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。業務の断りは `TryCreate` で判断します（例外を捕まえない。最初の管理者の使えない ID は `FirstAdministratorResult.InvalidId`）。 |
 | Domain | `UserSessions` | 資格の印の作り方（パスワードのハッシュの SHA-256）。 |
 | Domain | `LoginSessions` | セッションの番号の作り方、最後に使った時刻を書き直す間隔（1分）、片付けてよいかの判断。 |

@@ -25,7 +25,7 @@ flowchart LR
         Rules["Domain<br/>EquipmentRegistrations<br/>（登録のまとまりと、純粋な決まり）"]
         Desk["Application<br/>TransferDesk、EquipmentSubscriptions"]
         Repo["Infrastructure<br/>DbEquipmentRepository、EquipmentDatabase"]
-        InMemory["InMemoryEquipment<br/>（DB に残さない登録と、窓口を作る）"]
+        InMemory["InMemoryEquipment<br/>（DB に残さない登録を作る）"]
     end
 
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
@@ -41,7 +41,6 @@ flowchart LR
     Desk -.実装.-> Contracts
     InMemory --> Registry
     Registry --> Rules
-    InMemory --> Desk
     Contracts --> Map
     Contracts --> Dispatching
     Registry --> Repo --> DB
@@ -334,7 +333,7 @@ dotnet test --project tests/FlowHub.Equipment.Tests
 
 | ファイル | 確かめること |
 |---|---|
-| `SerialNumberTests`、`DeviceSerialNumberTests`、`StationSerialNumberTests`、`LoaderSerialNumberTests`、`DeviceKindTests` | 値の型の検証と、シリアルナンバーの形 |
+| `DeviceSerialNumberTests`、`StationSerialNumberTests`、`LoaderSerialNumberTests`、`DeviceKindTests` | 値の型の検証と、シリアルナンバーの形 |
 | `DeviceRegistryTests`、`StationRegistryTests`、`LoaderRegistryTests` | 加える・変える・消す、受け渡しパネルの重なり（DB に残さない登録を使う） |
 | `DeviceHoldTests` | 使っている相手がいる装置は消せない |
 | `TransferDeskTests` | 窓口（許可を覚えて送る、完了を届ける、重なった完了、送れなかったとき、取りやめ） |

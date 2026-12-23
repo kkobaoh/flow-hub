@@ -444,7 +444,7 @@ classDiagram
 | `StatusReader` | 画面に出す様子（`ReadStatuses`、`ReadConsumables`、`ReadConfiguration`）と、これまでの動き |
 | `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
 | `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
-| `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveChanged`）から受け取る。起動のときに戻した数は、起動した時刻から待ちはじめる（`Restored`。待ちはじめた時刻は DB に残さない） |
+| `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveNow`。DB に残せたあと）から受け取る。待ちはじめた時刻は DB に残し、起動のときに戻した数は、その時刻から数える（`Restored`。もう過ぎていれば、すぐ知らせる） |
 | `PickRetry` | ステーションが出す ID を返さなかった（この回は届けないとした）品種の判断し直し。ステーションと品種ごとに、`PickRetryAfter`（既定 1分）のあとに1回だけ `StockChanged` を公開する（搬送計画が判断をやり直す）。それでもだめなら、そのステーションと品種でうまくいくまで、もう判断し直さない（ほかの変化を待つ）。うまくいったら止め、また1回判断し直せるようにする。覚えはメモリーにだけ持つ |
 | `ConsumablesTimers` | タイマー（プレートの応答待ち、補充の待ち、出す ID の判断し直し）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
 
@@ -506,7 +506,7 @@ classDiagram
 - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）、`discarded_consumables`（「廃棄した」記録。たまり続けるので起動では読まず、メモリーに持たない。要るときに `IDiscardedConsumableStore` で読む）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
 - 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。2026-12-17）
-- 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）
+- 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `InitialConsumables`）
 
 マイグレーションは `Infrastructure/Migrations` にあります（PostgreSQL 用だけ）。
 
@@ -561,5 +561,5 @@ dotnet test --project tests/FlowHub.Consumables.Tests
 - 値の型と参照：`ConsumableIdsTests`、`LocationsTests`、`TransferEndpointNamesTests`
 - 窓口（偽物のポートと `ConsumablesService`）：`ConsumablesServiceTests`（受け渡し）、`ConsumablesPlanningTests`、`ConsumablesStationTests`、`ConsumablesStationKindTests`、`ConsumablesStationPickTests`、`ConsumablesDeviceNotificationsTests`、`ConsumablesDesignationTests`、`ConsumablesManualEntryTests`、`ConsumablesStatusTests`、`ConsumablesHistoryTests`、`ConsumablesConfigurationTests`、`ConsumablesEquipmentConfigurationTests`、`ConsumablesPlatePlaceTests`、`ConsumablesPlateRequestTests`、`ConsumablesPlateTransferTests`
 - 購読と DB：`ConsumablesSubscriptionsTests`、`ConsumablesStoreTests`
-- 共通の偽物：`TestDoubles.cs`（`EventRecorder`、`IgnoringPublisher`、`IgnoringReplenishment`）、`RecordingTransferDesk.cs`。時刻は公式の `FakeTimeProvider`（進めるとタイマーも動く）。準備は `ConsumablesFixture.cs`
+- 共通の偽物：`TestDoubles.cs`（`NoDispatching`、`RecordingStations`、`RecordingUpstream`、`IgnoringReplenishment`、`RecordingPersistence` など）、`RecordingTransferDesk.cs`。時刻は公式の `FakeTimeProvider`（進めるとタイマーも動く）。準備は `ConsumablesFixture.cs`
 - マイグレーションやテーブルの作りを変えたときは、PostgreSQL の統合テスト（`tests/FlowHub.IntegrationTests`）も流します。流し方は [AGENTS.md](../../AGENTS.md) にあります。
