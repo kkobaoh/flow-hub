@@ -6,6 +6,8 @@ export interface AccountData {
   readonly userId: string;
   readonly roleName: string;
   readonly permissions: readonly Permission[];
+  /** サーバーの地域（IANA の名前。例：Asia/Tokyo）。わからなければ null。 */
+  readonly timeZone: string | null;
 }
 
 /**
@@ -20,5 +22,6 @@ export function parseAccount(value: unknown): AccountData {
     userId: text(value.userId, 'ユーザー ID'),
     roleName: text(value.roleName, 'ロールの名前'),
     permissions: texts(value.permissions, 'パーミッション').filter(isPermission),
+    timeZone: value.timeZone === null || value.timeZone === undefined ? null : text(value.timeZone, 'サーバーの地域'),
   };
 }

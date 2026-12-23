@@ -593,7 +593,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           searchConsumables={(query) => hits.filter((c) => matchesQuery(c.id, query))}
           onOpenEquipment={(screen, id) => navigate(screen, id)}
           onOpenConsumable={(id) => navigate('consumables', id)}
-          runSwitchDisabled={server.connection !== 'connected' || sending}
+          runSwitchBlocked={offline ? 'offline' : sending ? 'sending' : null}
           onStart={() => void sendRun('start')}
           onStop={() => void sendRun('stop')}
           offline={offline}

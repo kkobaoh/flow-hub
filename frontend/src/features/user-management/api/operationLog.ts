@@ -1,4 +1,5 @@
 import { screenFetch } from '../../../shared/api/screenSession';
+import { startOfDay } from '../../../shared/utils/dateTime';
 
 /** 画面の操作の1件（だれが、いつ、何をしたか。docs/screens.md の「9 ユーザーとロールの管理」の「操作の記録」）。 */
 export interface OperationEntry {
@@ -27,19 +28,13 @@ export interface OperationFilter {
 
 export const noFilter: OperationFilter = { user: '', text: '', fromDay: '', untilDay: '' };
 
-/** 日付の 0 時（見ている PC の時刻）。days を足すと、その日数だけあと。 */
-function startOf(day: string, days = 0): string {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
-  return new Date(year, month - 1, date + days).toISOString();
-}
-
 /** サーバーへ送る絞り込み。終わりの日は、その日の終わりまでを含む。before を渡すと、その番号より前（続き）を読む。 */
 export function queryOf(filter: OperationFilter, before?: number): string {
   const query = new URLSearchParams();
   if (filter.user.trim() !== '') query.set('user', filter.user.trim());
   if (filter.text.trim() !== '') query.set('text', filter.text.trim());
-  if (filter.fromDay !== '') query.set('from', startOf(filter.fromDay));
-  if (filter.untilDay !== '') query.set('until', startOf(filter.untilDay, 1));
+  if (filter.fromDay !== '') query.set('from', startOfDay(filter.fromDay).toISOString());
+  if (filter.untilDay !== '') query.set('until', startOfDay(filter.untilDay, 1).toISOString());
   if (before !== undefined) query.set('before', String(before));
   return query.toString();
 }

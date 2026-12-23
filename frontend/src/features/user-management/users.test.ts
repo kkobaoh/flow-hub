@@ -77,7 +77,7 @@ describe('表示', () => {
 
   it('ユーザーの状態を文にする', () => {
     expect(stateLabel({ kind: 'active' })).toBe('使える');
-    expect(stateLabel({ kind: 'locked', until: new Date('2026-11-22T10:15:00') })).toBe('ロック中（ログインの失敗が続いたため。10:15 まで）');
+    expect(stateLabel({ kind: 'locked', until: new Date('2026-11-22T10:15:00') })).toBe('ロック中（ログインの失敗が続いたため。11/22 10:15 まで）');
     expect(stateLabel({ kind: 'mustChangePassword' })).toBe('仮のパスワード（次のログインで変更を求める）');
   });
 });

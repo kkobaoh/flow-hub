@@ -5,8 +5,8 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 export interface RunSwitchProps {
   /** 運転状態。わからないときは、どちらも押されていない形にして、押せなくする。 */
   readonly run: RunIndicator;
-  /** 押せなくするか（サーバーとつながっていない、送っている途中など）。 */
-  readonly disabled: boolean;
+  /** 押せなくするわけ：サーバーとつながっていない、操作を送って結果を待っている。なければ null。 */
+  readonly blocked: 'offline' | 'sending' | null;
   readonly canStart?: boolean;
   readonly canStop?: boolean;
   /** 確かめたうえで、スタートにする。 */
@@ -35,24 +35,26 @@ const confirmTexts = {
 const side = 'min-h-11 rounded-md px-4 disabled:cursor-not-allowed disabled:opacity-60 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 /** 運転のスタート・停止の切り替え。システム全体に効くので、確かめる画面を出してから切り替える。 */
-export function RunSwitch({ run, disabled, canStart = true, canStop = true, onStart, onStop }: RunSwitchProps) {
+export function RunSwitch({ run, blocked, canStart = true, canStop = true, onStart, onStop }: RunSwitchProps) {
   const [asking, setAsking] = useState<Asking>(null);
-  const locked = disabled || run === 'unknown';
+  const locked = blocked !== null || run === 'unknown';
   // 確かめている途中で押せなくなったら（つながりが切れた、パーミッションを失った、ほかの人が先に切り替えた）、確かめる画面も閉じる
   if (asking !== null && (locked || (asking === 'start' ? !canStart || run !== 'stopped' : !canStop || run !== 'running'))) {
     setAsking(null);
   }
   const texts = asking ? confirmTexts[asking] : null;
   const running = run === 'running';
-  // パーミッションがなくて押せないときは、そのわけを切り替えのそばに出す
-  const permissionNote =
-    !canStart && !canStop
-      ? '運転の切り替えには、操作権限が必要です。'
-      : !canStart
-        ? 'スタートには、操作権限が必要です。'
-        : !canStop
-          ? '停止には、操作権限が必要です。'
+  // 押せないときは、そのわけを切り替えのそばに出す。どちらの操作権限もなければ、待っても押せるようにならないので、それを先に出す
+  const lockedNote =
+    blocked === 'offline'
+      ? 'サーバーとつながっていないので、切り替えられません。'
+      : blocked === 'sending'
+        ? '切り替えを送って、結果を待っています。'
+        : run === 'unknown'
+          ? '運転状態を確かめているので、まだ切り替えられません。'
           : null;
+  const permissionNote = !canStart ? 'スタートには、操作権限が必要です。' : !canStop ? '停止には、操作権限が必要です。' : null;
+  const note = !canStart && !canStop ? '運転の切り替えには、操作権限が必要です。' : (lockedNote ?? permissionNote);
 
   return (
     <>
@@ -77,7 +79,7 @@ export function RunSwitch({ run, disabled, canStart = true, canStop = true, onSt
           停止
         </button>
       </div>
-      {permissionNote !== null && <p className="m-0 mt-1 max-w-60 rounded-md bg-paper/90 px-2 py-1 text-right text-xs text-graphite">{permissionNote}</p>}
+      {note !== null && <p className="m-0 mt-1 max-w-60 rounded-md bg-paper/90 px-2 py-1 text-right text-xs text-graphite">{note}</p>}
       {asking && texts && (
         <ConfirmDialog
           title={texts.title}

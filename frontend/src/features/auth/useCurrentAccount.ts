@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIdentity } from './identity';
 import type { Permissions } from './permissions';
+import { showTimesIn } from '../../shared/utils/dateTime';
 
 export interface Account {
   readonly userId: string;
@@ -33,6 +34,7 @@ export function useCurrentAccount(screen: string, target: string | null, connect
       try {
         const data = await identity.loadAccount(controller.signal);
         if (!controller.signal.aborted) {
+          showTimesIn(data.timeZone);
           const account = { ...data, permissions: new Set(data.permissions) };
           setLastAccount(account);
           setState({ kind: 'ready', account });
