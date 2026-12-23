@@ -254,6 +254,15 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     public Task LoadedAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken) =>
         ChangeByNumberAsync(work, (current, id) => WorkMovements.Loaded(current, id, transport), false, cancellationToken);
 
+    /// <summary>上位の頼みの搬送で積んだ：ワークをその搬送の AGV の中にし、形を、積んだところの設定に合わせる。</summary>
+    public Task LoadedAsDirectedByHostAsync(WorkNumber work, TransportId transport, WorkAcceptor from, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(
+            work,
+            (current, id) => WorkMovements.LoadedAsDirectedByHost(
+                current, id, transport, from, settings.DeviceSettings().ToDictionary(d => d.Device), settings.ConfiguredLoaders()),
+            false,
+            cancellationToken);
+
     /// <summary>降ろした：装置なら「装置の上で加工中」、ローダーなら「ローダーの上（出庫した）」にし、予約した知らせを使い切る（消す）。</summary>
     public Task UnloadedAsync(WorkNumber work, WorkAcceptor partner, CancellationToken cancellationToken) =>
         ChangeByNumberAsync(work, (current, id) => WorkMovements.Unloaded(current, id, partner), false, cancellationToken);

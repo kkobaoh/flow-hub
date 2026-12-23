@@ -5,6 +5,7 @@ import { change, click, render } from '../testing/render';
 import type { MapDraft } from '../features/routing/mapEdit';
 import { MapEditPage, type MapEditPageProps } from './MapEditPage';
 import { initialRoles } from '../features/auth/permissions';
+import { byText } from '../testing/queries';
 
 const panel = (id: string, column: number, row: number, overrides: Partial<Panel> = {}): Panel => ({
   id: panelId(id),
@@ -53,7 +54,6 @@ function setup(overrides: Partial<MapEditPageProps> = {}) {
   return { ...view, ...handlers };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const tool = (c: HTMLElement, name: string) => c.querySelector<HTMLButtonElement>(`[aria-label="置くもの"] button[data-tool="${name}"]`)!;
 const cell = (c: HTMLElement, column: number, row: number) => c.querySelector(`[data-cell="${column},${row}"]`)!;
 const target = (c: HTMLElement, id: string) => c.querySelector(`[data-edit-panel="${id}"]`)!;

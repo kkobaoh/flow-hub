@@ -6,6 +6,7 @@ import { ToolSettingsPage, type ToolSettingsPageProps } from './ToolSettingsPage
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import { initialRoles } from '../features/auth/permissions';
 import { configurationRevisions } from '../testing/revisions';
+import { byText, clickAndWait, input, queryByText, queryInput, queryRow, row, select, tab } from '../testing/queries';
 
 const processKinds: ProcessKind[] = [{ name: '[加工A]' }, { name: '[加工B]' }];
 const kinds: ConsumableKindConfig[] = [
@@ -195,26 +196,14 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
   return { ...view, ...handlers, page };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
-const tab = (c: HTMLElement, name: string) => [...c.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === name)!;
-const row = (c: HTMLElement, first: string) => [...c.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent === first)!;
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;
-const input = (root: Element, label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-const select = (root: Element, label: string) => root.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
 
 /** ボタンを押し、送った結果を待つ。 */
-async function clickAndWait(button: Element) {
-  await act(async () => {
-    click(button);
-    await Promise.resolve();
-  });
-}
-
 describe('ToolSettingsPage（ワークのサイズとフレームの種類）', () => {
   it('ワークのサイズは名前だけを入れて加え、同じ名前は保存できず、消すときは確かめる', async () => {
     const { container, onAddWorkSize, onDeleteWorkSize } = setup();
     click(tab(container, 'ワークのサイズ'));
-    expect(row(container, '12インチ')).toBeDefined();
+    expect(queryRow(container, '12インチ')).toBeDefined();
 
     click(byText(container, 'ワークのサイズを加える'));
     const d = dialog(container);
@@ -438,7 +427,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     const { container } = setup({ permissions: new Set(['processTypeDelete']) });
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     const row1 = row(container, '[加工A]');
-    expect(byText(row1, '変える')).toBeUndefined();
+    expect(queryByText(row1, '変える')).toBeUndefined();
     expect(row1.textContent).toContain('グラインダーホイール');
   });
 
@@ -450,7 +439,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(input(d, '加工の種類の名前'), '[加工A]');
     expect(d.textContent).toContain('[加工A] は、もう登録してあります。');
     change(input(d, '加工の種類の名前'), '[加工C]');
-    expect(input(d, 'キャリアの種類')).toBeNull();
+    expect(queryInput(d, 'キャリアの種類')).toBeNull();
     await clickAndWait(byText(d, '加工の種類を保存する'));
 
     expect(onAddProcessKind).toHaveBeenCalledWith('[加工C]');
@@ -594,8 +583,8 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     const { container, onSaveKind } = setup();
 
     click(tab(container, '消耗品の種類'));
-    expect(byText(container, '消耗品の種類を加える')).toBeUndefined();
-    expect(byText(row(container, 'ダイシングブレード'), '消す')).toBeUndefined();
+    expect(queryByText(container, '消耗品の種類を加える')).toBeUndefined();
+    expect(queryByText(row(container, 'ダイシングブレード'), '消す')).toBeUndefined();
     expect(row(container, 'プリカットボード').textContent).toContain('まだ決めていない');
     click(byText(row(container, 'プリカットボード'), '決める'));
     const d = dialog(container);
@@ -748,7 +737,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(tab(container, '装置'));
     click(byText(row(container, 'AA0001'), '変える'));
     const d = dialog(container);
-    expect(input(d, '装置のシリアルナンバー')).toBeNull();
+    expect(queryInput(d, '装置のシリアルナンバー')).toBeNull();
     change(input(d, 'ストッカー2 のスロットの数'), '2');
 
     expect(byText(d, '装置を保存する').disabled).toBe(true);

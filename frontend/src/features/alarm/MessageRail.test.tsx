@@ -1,20 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { click, render } from '../../testing/render';
 import { MessageRail, MessageTab, type Message } from './MessageRail';
+import { byText } from '../../testing/queries';
 
 const messages: Message[] = [
   { id: 'm3', time: '10:42', title: '予約が取れずに止まっている', detail: 'AG0001 が、パネル P4 へ向かう予約を待っています。', unread: true },
   { id: 'm2', time: '10:31', title: '行ける充電ポートがない', detail: 'AG0002 は、充電ポートが空いたら向かいます。', unread: true },
   { id: 'm1', time: '09:12', title: '補充を頼んだ', detail: '[品種A] を 2個、上位システムに頼みました。', unread: false },
 ];
-
-function byText(root: ParentNode, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
-  if (!found) {
-    throw new Error(`「${text}」のボタンがありません`);
-  }
-  return found;
-}
 
 const titles = (c: HTMLElement) => [...c.querySelectorAll('[data-message]')].map((e) => e.getAttribute('data-message'));
 

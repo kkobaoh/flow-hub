@@ -6,6 +6,7 @@ import { change, click, render } from '../testing/render';
 import type { DeviceInside } from '../features/tool/devices';
 import { DevicesPage, type DevicesPageProps } from './DevicesPage';
 import { initialRoles } from '../features/auth/permissions';
+import { byText } from '../testing/queries';
 
 const dev1: DeviceInside = {
   id: equipmentId('AA0001'),
@@ -147,7 +148,6 @@ describe('DevicesPage（置き場所の確かめてください）', () => {
   });
 });
 
-const byText = (c: HTMLElement, text: string) => [...c.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const flush = () =>
   act(async () => {
     await Promise.resolve();

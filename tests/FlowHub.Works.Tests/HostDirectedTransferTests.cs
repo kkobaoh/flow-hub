@@ -78,14 +78,14 @@ public class HostDirectedTransferTests
 
     private sealed record Fixture(WorkTransferService Transfers, WorkLedger Ledger, FakeGateway Gateway, FakeDispatching Dispatching, RecordingPublisher Events);
 
-    private static async Task<Fixture> SetupAsync(bool hostDirected = true)
+    private static async Task<Fixture> SetupAsync(bool hostDirected = true, WorkForm deliveredForm = WorkForm.Bare)
     {
         var time = new FakeTimeProvider(Start);
         var site = await WorkSite.StandardAsync(Token);
         var events = new RecordingPublisher();
         var (ledger, _) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()),
+                new WorkRecord(TestWorkNumbers.Of(W2), W2, deliveredForm, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()),
                 new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()),
             ],
             events,
@@ -133,6 +133,44 @@ public class HostDirectedTransferTests
         Assert.Equal(["#2 Load W-3"], f.Gateway.Grants);
         Assert.Equal(new InAgv(T2), Work(f, W3).Location);
         Assert.Empty(f.Events.Published.OfType<WorkTransferNotGranted>());
+    }
+
+    [Fact]
+    public async Task 上位の頼みの搬送で積んだら形を搬送元の設定に合わせ降ろしても変えない()
+    {
+        var f = await SetupAsync();
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(Host, T2, W3, "device:FR0001", TransferSide.Load), Token);
+        Assert.Equal(WorkForm.Bare, Work(f, W3).Form); // 積むまでは変えない
+        await f.Transfers.ReportTransferCompletedAsync(T2, W3, Token);
+        Assert.Equal(WorkForm.Framed, Work(f, W3).Form); // FR0001 の出す形
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(Host, T2, W3, "device:DC0001", TransferSide.Unload), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T2, W3, Token);
+        Assert.Equal(WorkForm.Framed, Work(f, W3).Form);
+    }
+
+    [Fact]
+    public async Task 上位の頼みの搬送でローダーから積んだら入庫する形に合わせる()
+    {
+        var f = await SetupAsync(deliveredForm: WorkForm.Framed); // 出庫する形のまま、ローダーの上にいる
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(Host, T1, W2, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal(WorkForm.Bare, Work(f, W2).Form);
+    }
+
+    [Fact]
+    public async Task このシステムが頼んだ搬送で積んでも形は変えない()
+    {
+        var f = await SetupAsync(deliveredForm: WorkForm.Framed);
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(WorkTransportRequests.Requester, T1, W2, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+        Assert.Equal(WorkForm.Framed, Work(f, W2).Form);
     }
 
     [Fact]

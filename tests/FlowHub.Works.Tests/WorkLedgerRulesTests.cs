@@ -707,6 +707,22 @@ public class WorkLedgerRulesTests
     }
 
     [Fact]
+    public void 上位の頼みで積んだ形は設定がなければ推測せず今のままにする()
+    {
+        var current = Ledger(Designated(W1, new OnDevice(Fr1, DeviceWorkPhase.Processing)));
+        var none = new Dictionary<DeviceSerialNumber, DeviceWorkSetting>();
+        var loaders = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>();
+
+        var kept = WorkMovements.LoadedAsDirectedByHost(current, W1, new TransportId(4), WorkAcceptor.Device(Fr1), none, loaders);
+        var followed = WorkMovements.LoadedAsDirectedByHost(
+            current, W1, new TransportId(4), WorkAcceptor.Device(Fr1), new Dictionary<DeviceSerialNumber, DeviceWorkSetting> { [Fr1] = new(Fr1, WorkForm.Bare, WorkForm.Framed, 1) }, loaders);
+
+        Assert.Equal(current.Works[0] with { Location = new InAgv(new TransportId(4)) }, Assert.Single(kept.Next.Works));
+        Assert.Equal(WorkForm.Framed, Assert.Single(followed.Next.Works).Form);
+        Assert.Equal([new LedgerWrite.SaveWork(followed.Next.Works[0])], followed.Writes);
+    }
+
+    [Fact]
     public void 所在不明にすると予約を解き待っているワークが変わったと知らせる()
     {
         var current = Ledger(Designated(W1, new InAgv(new TransportId(1)))) with { Reservations = [new WorkReservation(W1, WorkAcceptor.Device(Fr1))] };

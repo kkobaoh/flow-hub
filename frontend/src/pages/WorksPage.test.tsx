@@ -1,4 +1,3 @@
-import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { WorksPage, type WorksPageProps } from './WorksPage';
@@ -6,6 +5,7 @@ import { initialRoles } from '../features/auth/permissions';
 import { workNotice, type WorkView } from '../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../features/work/api/workWatch';
 import { ClockContext } from '../shared/utils/clock';
+import { byText, clickAndWait, input, queryByText, row, select } from '../testing/queries';
 
 const entered = new Date('2026-12-08T09:00:00Z');
 const awaiting: WorkView = { id: 'TMP-000001', temporary: true, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered };
@@ -28,18 +28,7 @@ function setup(overrides: Partial<WorksPageProps> = {}) {
   return { ...view, onOperate };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
-const row = (c: HTMLElement, first: string) => [...c.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent?.startsWith(first))!;
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;
-const input = (root: Element, label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-const select = (root: Element, label: string) => root.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-
-async function clickAndWait(button: Element) {
-  await act(async () => {
-    click(button);
-    await Promise.resolve();
-  });
-}
 
 describe('WorksPage（ワーク）', () => {
   it('ワークを並べ、指定を待っているワークと仮の ID と進み具合と順位なしを出す', () => {
@@ -90,7 +79,7 @@ describe('WorksPage（ワーク）', () => {
     await clickAndWait(byText(dialog(container), '優先度を保存する'));
     expect(onOperate).toHaveBeenCalledWith({ kind: 'priority', work: 'W-1', priority: 1 });
 
-    expect(byText(row(container, 'W-1'), 'ID を直す')).toBeUndefined();
+    expect(queryByText(row(container, 'W-1'), 'ID を直す')).toBeUndefined();
     click(byText(row(container, 'TMP-000001'), 'ID を直す'));
     change(input(dialog(container), '本当の ID'), 'W-1');
     expect(dialog(container).textContent).toContain('W-1 のワークが、もうあります。');
@@ -193,14 +182,14 @@ describe('WorksPage（ワーク）', () => {
 describe('WorksPage（上位システムが指定する現場）', () => {
   it('指定するを出さず、上位システムが指定すると書く', () => {
     const { container } = setup({ screenDesignation: 'byHost' });
-    expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
+    expect(queryByText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(container.textContent).toContain('上位システムが行います');
     expect(container.querySelector('[data-standing-in]')).toBeNull();
   });
 
   it('上位とつないでいても、上位が指定するあいだは、指定するを出さない', () => {
     const { container } = setup({ screenDesignation: 'byHost', workHostLinked: true });
-    expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
+    expect(queryByText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(container.textContent).toContain('この現場では、入庫したワークへの指定は上位システムが行います。');
   });
 });
@@ -243,7 +232,7 @@ describe('WorksPage（上位システムが指定する現場で、上位の代�
     );
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
+    expect(queryByText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(standingIn(container)).toBeNull();
   });
 
@@ -371,7 +360,7 @@ describe('WorksPage（異常のワークの手直し）', () => {
 
   it('異常のワークだけに所在を直すを出し、所在と終わった工程の数を送る', async () => {
     const { container, onOperate } = setup({ works: [designated, lost] });
-    expect(byText(row(container, 'W-1'), '所在を直す')).toBeUndefined();
+    expect(queryByText(row(container, 'W-1'), '所在を直す')).toBeUndefined();
 
     click(byText(row(container, 'W-L'), '所在を直す'));
     const d = dialog(container);

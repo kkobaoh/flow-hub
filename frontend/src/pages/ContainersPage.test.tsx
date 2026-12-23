@@ -1,9 +1,9 @@
-import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { ContainersPage, type ContainersPageProps } from './ContainersPage';
 import { initialRoles } from '../features/auth/permissions';
 import type { ContainerData } from '../features/tool/api/containers';
+import { byText, clickAndWait, queryByText, row, select } from '../testing/queries';
 
 const atStation: ContainerData = { id: 'P-1', kind: 'BLADE', place: { kind: 'station', serialNumber: 'ST0001' } };
 const inAgv: ContainerData = { id: 'P-2', kind: 'BLADE', place: { kind: 'agv', transportId: 7 } };
@@ -17,17 +17,7 @@ function setup(overrides: Partial<ContainersPageProps> = {}) {
   return { ...view, onOperate };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text);
-const row = (c: HTMLElement, first: string) => [...c.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent?.startsWith(first))!;
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;
-const select = (root: Element, label: string) => root.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-
-async function clickAndWait(button: Element) {
-  await act(async () => {
-    click(button);
-    await Promise.resolve();
-  });
-}
 
 describe('ContainersPage（入れ物の一覧。消耗品のスタンダード）', () => {
   it('入れ物の ID、種類、所在を並べ、上位システムが受け持つことを出す', () => {
@@ -42,17 +32,17 @@ describe('ContainersPage（入れ物の一覧。消耗品のスタンダード�
 
   it('所在を直すのは、所在不明か AGV の中の入れ物だけ。ステーションか装置を選んで直す', async () => {
     const { container, onOperate } = setup();
-    expect(byText(row(container, 'P-1'), '所在を直す')).toBeUndefined();
-    expect(byText(row(container, 'P-2'), '所在を直す')).toBeDefined();
+    expect(queryByText(row(container, 'P-1'), '所在を直す')).toBeUndefined();
+    expect(queryByText(row(container, 'P-2'), '所在を直す')).toBeDefined();
 
-    click(byText(row(container, 'P-3'), '所在を直す')!);
+    click(byText(row(container, 'P-3'), '所在を直す'));
     const d = dialog(container);
     expect([...select(d, '所在の種類').options].map((o) => o.textContent)).toEqual(['選ぶ', 'ステーション', '装置']);
     expect(d.textContent).toContain('所在の種類を選んでください。');
     change(select(d, '所在の種類'), '装置');
     expect(d.textContent).toContain('装置を選んでください。');
     change(select(d, '装置'), 'BB0001');
-    await clickAndWait(byText(d, '所在を保存する')!);
+    await clickAndWait(byText(d, '所在を保存する'));
 
     expect(onOperate).toHaveBeenCalledWith({ kind: 'place', container: 'P-3', place: { kind: 'device', serialNumber: 'BB0001' } });
   });
@@ -61,8 +51,8 @@ describe('ContainersPage（入れ物の一覧。消耗品のスタンダード�
     const onOperate = vi.fn(() => Promise.resolve<string | null>('その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。'));
     const { container } = setup({ onOperate });
 
-    click(byText(row(container, 'P-1'), '取り除いた')!);
-    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '取り除いたにする')!);
+    click(byText(row(container, 'P-1'), '取り除いた'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '取り除いたにする'));
 
     expect(onOperate).toHaveBeenCalledWith({ kind: 'remove', container: 'P-1' });
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。');
@@ -71,14 +61,14 @@ describe('ContainersPage（入れ物の一覧。消耗品のスタンダード�
   it('修正の権限がなければ、押せず、わけを出す', () => {
     const { container } = setup({ permissions: initialRoles.閲覧のみ });
 
-    expect(byText(row(container, 'P-3'), '所在を直す')!.disabled).toBe(true);
+    expect(byText(row(container, 'P-3'), '所在を直す').disabled).toBe(true);
     expect(container.textContent).toContain('入れ物の手直しには、操作権限が必要です。');
   });
 
   it('つながっていなければ、押せず、わけを出す', () => {
     const { container } = setup({ offline: true });
 
-    expect(byText(row(container, 'P-1'), '取り除いた')!.disabled).toBe(true);
+    expect(byText(row(container, 'P-1'), '取り除いた').disabled).toBe(true);
     expect(container.textContent).toContain('サーバーとつながっていないので、入れ物を操作できません。');
   });
 

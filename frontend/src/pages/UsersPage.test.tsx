@@ -4,6 +4,7 @@ import { change, click, render } from '../testing/render';
 import { initialRoles } from '../features/auth/permissions';
 import type { Role, UserAccount } from '../features/user-management/users';
 import { UsersPage } from './UsersPage';
+import { byText, queryByText, row, tab } from '../testing/queries';
 
 const roles: Role[] = [
   { id: 'viewer', name: '閲覧のみ', permissions: initialRoles.閲覧のみ, timeout: { amount: 7, unit: 'days' }, isDefault: true, fixed: false },
@@ -31,9 +32,6 @@ function setup() {
   return { ...view, ...handlers };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
-const tab = (c: HTMLElement, name: string) => [...c.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === name)!;
-const row = (c: HTMLElement, first: string) => [...c.querySelectorAll('tbody tr')].find((r) => r.querySelector('td, th')?.textContent === first)!;
 const flush = () => act(() => Promise.resolve());
 
 describe('UsersPage（ユーザーとロールの管理）', () => {
@@ -82,8 +80,8 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     const choose = vi.fn();
     const view = render(<UsersPage users={users} roles={roles} onMakeDefault={choose} />);
     click(tab(view.container, 'ロール'));
-    expect(byText(row(view.container, '管理者'), 'デフォルトにする')).toBeUndefined();
-    expect(byText(row(view.container, '閲覧のみ'), 'デフォルトにする')).toBeUndefined();
+    expect(queryByText(row(view.container, '管理者'), 'デフォルトにする')).toBeUndefined();
+    expect(queryByText(row(view.container, '閲覧のみ'), 'デフォルトにする')).toBeUndefined();
     const button = byText(row(view.container, '運用'), 'デフォルトにする');
     expect(button.disabled).toBe(false);
     click(button);
@@ -117,7 +115,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(unlock.disabled).toBe(false);
     click(unlock);
     expect(onUnlock).toHaveBeenCalledWith('ops01');
-    expect(byText(row(view.container, 'admin01'), 'ロックを外す')).toBeUndefined();
+    expect(queryByText(row(view.container, 'admin01'), 'ロックを外す')).toBeUndefined();
   });
 
   it('仮のパスワードにする：確かめてから作り、一度だけ見せる', async () => {
