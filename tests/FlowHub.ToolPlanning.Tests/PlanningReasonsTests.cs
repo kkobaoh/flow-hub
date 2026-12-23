@@ -61,17 +61,17 @@ public class PlanningReasonsTests
     {
         int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
 
-        Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm）"), StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2], Distance));
+        Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm）"), StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2], Distance, _ => false));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（その種類を扱うステーションで一番近い。300mm。出したステーションはわからない）"),
-            StationChooser.ReturnTo(ConsumableOrigin.Unknown, [S1, S2], Distance));
+            StationChooser.ReturnTo(ConsumableOrigin.Unknown, [S1, S2], Distance, _ => false));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（その種類を扱うステーションで一番近い。300mm。出したステーション S2 は、この種類を扱わない）"),
-            StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1], Distance));
+            StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1], Distance, _ => false));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（その種類を扱うステーションで一番近い。300mm。出したステーション S3 へは行けない）"),
-            StationChooser.ReturnTo(ConsumableOrigin.From(new StationSerialNumber("S3")), [S1, new StationSerialNumber("S3")], Distance));
-        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationSerialNumber("S3")], Distance));
+            StationChooser.ReturnTo(ConsumableOrigin.From(new StationSerialNumber("S3")), [S1, new StationSerialNumber("S3")], Distance, _ => false));
+        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationSerialNumber("S3")], Distance, _ => false));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class PlanningReasonsTests
 
         Assert.Equal(
             new StationChoice(S2, "S2 へ（積んでいる 3個のうち 2個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
-            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.From(S2)], [S1, S2], Distance));
+            StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.From(S2)], [S1, S2], Distance));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class PlanningReasonsTests
 
         Assert.Equal(
             new StationChoice(S1, "S1 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。同じ数のステーションのうち AGV から一番近い。300mm）"),
-            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.Unknown], [S1, S2], Distance));
+            StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.Unknown], [S1, S2], Distance));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class PlanningReasonsTests
 
         Assert.Equal(
             new StationChoice(S2, "S2 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
-            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(s3), ConsumableOrigin.From(S2)], [S1, S2, s3], Distance));
+            StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.From(s3), ConsumableOrigin.From(s3), ConsumableOrigin.From(S2)], [S1, S2, s3], Distance));
     }
 
     [Fact]
@@ -145,11 +145,11 @@ public class PlanningReasonsTests
 
         Assert.Equal(
             new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーションはわからない）"),
-            StationChooser.ReturnCarriedTo([ConsumableOrigin.Unknown, ConsumableOrigin.Unknown], [S2, S1], Distance));
+            StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.Unknown, ConsumableOrigin.Unknown], [S2, S1], Distance));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーション S2、S3 は、積んでいる種類をすべて扱わないか、行けない）"),
-            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(S2), ConsumableOrigin.From(s3)], [S1, s3], Distance));
-        Assert.Null(StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3)], [s3], Distance));
+            StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.From(s3), ConsumableOrigin.From(S2), ConsumableOrigin.From(s3)], [S1, s3], Distance));
+        Assert.Null(StationChooser.ReturnToMostIssued(ReturnedLoad.OnAgv, [ConsumableOrigin.From(s3)], [s3], Distance));
     }
 
     [Fact]

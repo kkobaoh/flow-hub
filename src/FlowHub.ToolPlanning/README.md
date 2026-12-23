@@ -89,7 +89,7 @@ flowchart LR
 - システムの運転状態が停止のあいだは、判断をやり直しません（スタートしたらやり直します）。運転状態は、`ReplanCoreAsync` の最初に、ロックの中で確かめます（出庫の指示・手入力・指名・指名の取り消し・取りやめの後始末から呼ばれても、同じく止まります）。
 - 1回の判断（`ReplanCoreAsync`）は、次の順です。どの段も、様子を写す（聞く）→ Domain で決める → 実行する（予約して頼む、知らせる）の順に進めます。
   1. （`RequestCleanup`）割り当て前の要求を取りやめて予約を解く（届ける要求は残す）。まるごと要らなくなった要求を取りやめる。
-  2. （`CarriedTransportPlanning`）積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーションだけ。そのうち、積んでいるものをいちばん多く出したステーションへ返す（同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近い候補。`StationChooser.ReturnCarriedTo`）。そうしたステーションがなければ（1種類でも）、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう。扱うステーションはあるが行けないときは `ReturnStationUnreachable`（2026-12-10）。
+  2. （`CarriedTransportPlanning`）積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーションだけ。そのうち、積んでいるものをいちばん多く出したステーションへ返す（同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近い候補。`StationChooser.ReturnToMostIssued`）。そうしたステーションがなければ（1種類でも）、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう。扱うステーションはあるが行けないときは `ReturnStationUnreachable`（2026-12-10）。
   3. （`PlanConsumablesAsync`、`ConsumableNeeds`）装置ごとの様子を1回で写し、不足と回収と返す先を決める。詰まりと、返す先へ行けないもの（`ReturnStationUnreachable`）、回収するものの種類を扱うステーションがないもの（`NoStationForKind`。2026-12-10）を知らせてもらう。
   4. （`PlanConsumablesAsync`、`TripPlanner`）回収の往復を組み立てる（頼むのは、判断の終わりにプレートの搬送とまとめて1回で）。届ける往復を組み立てて、ステーションに出す ID を頼む列に入れる。足りないぶんは補充を頼む。
   5. （`PlateTransportPlanning`）プレート：設定が変わった搬送を取りやめる、できたプレートの届け先を決め直す、プレートを頼む、届ける搬送を頼む、回収する搬送を頼む。プレートを頼む前に、「確かめてください」の置き場所（消耗品の管理の `PlatePlacesAwaitingCheck`。プレートが所在不明になった）には頼まず、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせてもらう（人が装置の画面で解くまで。2026-12-11。RX-21）。
@@ -288,7 +288,7 @@ classDiagram
 |---|---|
 | `ConsumableNeeds`、`RecoveryPlan` | 1回で写した様子から、不足、回収と返す先（行けない・扱うステーションがないものは分けて挙げる）、詰まり、装置の空きを決める。要る距離の組も挙げる（2026-12-22 に Application から出した） |
 | `TripPlanner`（`PlanDeliveries`、`PlanRecoveries`、`TripReason`）、`StockPool` | 不足と回収から、1往復ぶんずつの要求を組み立てる。同じ装置・ステーション・消耗品の種類ごとに、キャリアに入る個数で分ける |
-| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnCarriedTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものは、候補のうちいちばん多く出したステーションへ（`ReturnCarriedTo`）。回収は、出したステーションが混んでいるときだけ、混んでいない一番近いところへ（`ReturnTo`） |
+| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnToMostIssued`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものと、回収するプレートは、候補のうちいちばん多く出したステーションへ（`ReturnToMostIssued`）。回収は、出したステーションが混んでいるときだけ、混んでいない一番近いところへ（`ReturnTo`） |
 | `StationTraffic` | ステーションごとの、これからそこで積むか降ろす消耗品の搬送。回収したものを返す先が混んでいるか（ほかの装置のぶんが2件以上）を答える（2026-12-23） |
 | `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
 | `NeedClock` | 不足と回収を最初に見つけた時刻。続いているあいだは変えない |
