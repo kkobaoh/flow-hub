@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Time.Testing;
 
@@ -195,6 +196,22 @@ public sealed class AgvRunnerTests
         }
     }
 
+    [Fact]
+    public async Task 応答のJSONが壊れていたらわけをログに出してそのAGVだけ止まる()
+    {
+        var logs = new RecordingLog();
+        var (server, clock, run, cancel) = StartRunner(position: null, log: logs.Write);
+        await server.WaitForAsync(1, clock);
+
+        server.PushBroken();
+        await run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken); // 例外にせずに終わる（ほかの AGV は動き続ける）
+
+        Assert.Contains(logs.Lines, l => l.StartsWith("AG0001：", StringComparison.Ordinal) && l.Contains("壊れた応答", StringComparison.Ordinal) && l.Contains("止めます", StringComparison.Ordinal));
+        Assert.Equal([-1L], server.Polled); // やり直さない
+        Assert.False(cancel.IsCancellationRequested);
+        cancel.Dispose();
+    }
+
     // ---- 準備と偽物 ----
 
     /// <summary>合図を待つ上限（実時間）。ふつうは合図ですぐ進む。来ないときに、テストを止めずに失敗させるためだけに使う。</summary>
@@ -326,7 +343,7 @@ public sealed class AgvRunnerTests
     /// </summary>
     private sealed class FakeServer(AgvPosition? position, int failFirstNotifications, int rejectFirstNotifications, int failFirstPolls) : IAgvServer
     {
-        private readonly Channel<CommandBatch> _batches = Channel.CreateUnbounded<CommandBatch>();
+        private readonly Channel<CommandBatch?> _batches = Channel.CreateUnbounded<CommandBatch?>();
         private readonly Lock _lock = new();
         private readonly List<AgvNotification> _attempted = [];
         private readonly List<AgvNotification> _notified = [];
@@ -387,6 +404,9 @@ public sealed class AgvRunnerTests
 
         public void Push(CommandBatch batch) => _batches.Writer.TryWrite(batch);
 
+        /// <summary>次の応答を、JSON が壊れているものにする。</summary>
+        public void PushBroken() => _batches.Writer.TryWrite(null);
+
         public async Task<CommandBatch> GetCommandsAsync(long lastReceived, CancellationToken cancellationToken)
         {
             bool fail;
@@ -407,7 +427,7 @@ public sealed class AgvRunnerTests
                 throw new HttpRequestException("つながらない");
             }
 
-            return await _batches.Reader.ReadAsync(cancellationToken);
+            return await _batches.Reader.ReadAsync(cancellationToken) ?? throw new JsonException("壊れた応答");
         }
 
         public Task<AgvPosition?> GetPositionAsync(CancellationToken cancellationToken) => Task.FromResult(position);

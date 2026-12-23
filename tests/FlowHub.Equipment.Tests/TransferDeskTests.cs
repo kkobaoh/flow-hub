@@ -104,7 +104,7 @@ public class TransferDeskTests
     [Fact]
     public async Task 届けた完了は決めた件数まで覚えそれより古いものは忘れる()
     {
-        var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 1 };
+        var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { TransfersKept = 1 };
         var t2 = new TransportId(2);
         await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
         await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
@@ -120,7 +120,7 @@ public class TransferDeskTests
     [Fact]
     public async Task 許可を出し直して届けた完了は新しい覚えとして古いものより後に忘れる()
     {
-        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 2 };
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { TransfersKept = 2 };
         var t2 = new TransportId(2);
         var t3 = new TransportId(3);
         await GrantAndReportAsync(desk, T1);
@@ -137,7 +137,7 @@ public class TransferDeskTests
     [Fact]
     public async Task 許可を出し直したまま完了が届いていない受け渡しは覚えの件数に数えない()
     {
-        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 2 };
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { TransfersKept = 2 };
         var t2 = new TransportId(2);
         var t3 = new TransportId(3);
         await GrantAndReportAsync(desk, T1);
@@ -148,6 +148,23 @@ public class TransferDeskTests
 
         Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("x"), Token));
         Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t3, TransferSide.Load, new Items("x"), Token));
+    }
+
+    [Fact]
+    public async Task 完了が届かない許可も決めた件数まで覚えそれより古いものは忘れる()
+    {
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { TransfersKept = 2 };
+        var t2 = new TransportId(2);
+        var t3 = new TransportId(3);
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("x"), Token);
+        await desk.GrantAsync("works", Loader, t2, TransferSide.Load, new Contents("x"), Token);
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("x"), Token); // 出し直したので、T1 のほうが新しい
+
+        await desk.GrantAsync("works", Loader, t3, TransferSide.Load, new Contents("x"), Token); // 3件めで、いちばん古い t2 を忘れる
+
+        Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.Delivered, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.Delivered, await desk.ReportTransferCompletedAsync(t3, TransferSide.Load, new Items("x"), Token));
     }
 
     private static async Task GrantAndReportAsync(TransferDesk desk, TransportId transport)

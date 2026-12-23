@@ -1,6 +1,12 @@
 using FlowHub.AgvSimulator;
+using FlowHub.Api.Composition;
+using FlowHub.Api.Database;
+using FlowHub.Gateway.Agv;
 using FlowHub.Map.Contracts;
+using FlowHub.Simulator;
+using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlowHub.LayoutSimulator.Tests;
 
@@ -45,6 +51,40 @@ public class AgvBridgeTests
     public void 充電しているかを知らせない充電残量は知らせていないとする()
     {
         Assert.Equal(new AgvBatteryReport(50) { Charging = AgvChargingReport.NotReported }, AgvBridge.ToReport(new AgvNotification("battery", Percent: 50)));
+    }
+
+    /// <summary>シナリオの確かめ（1つのパネルに1台）は通っても、システムが置くのを断ることはありうるので、置く処理だけを試す。</summary>
+    [Fact]
+    public async Task 置くのを断られたらどのAGVをどこに置けなかったかを添えてシナリオの誤りにする()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var clock = new VirtualClock(new DateTimeOffset(2026, 1, 5, 0, 0, 0, TimeSpan.Zero));
+        var directory = Directory.CreateTempSubdirectory("flowhub-agv-bridge-tests-").FullName;
+        try
+        {
+            var settings = new FlowHubSettings(
+                new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory },
+                new TrafficPlanningOptions(),
+                new AgvEndpointOptions(),
+                new SimulatorOptions(),
+                InitialDataPath: RepositoryFiles.InitialData,
+                StartOnLaunch: true,
+                HasSetupPassword: true);
+            using var system = await FlowHubSystem.StartAsync(settings, clock, NullLoggerFactory.Instance, _ => { }, token);
+            var link = new AgvLink(system.Traffic);
+            var placed = await AgvBridge.PlaceAsync(system, link, new AgvPlacement("AG0001", "SB", 270), new AgvSimulatorOptions(), clock.GetUtcNow(), token);
+
+            var refused = await Assert.ThrowsAsync<ScenarioMismatchException>(
+                () => AgvBridge.PlaceAsync(system, link, new AgvPlacement("AG0002", "SB", 270), new AgvSimulatorOptions(), clock.GetUtcNow(), token));
+
+            Assert.Equal(new AgvSerialNumber("AG0001"), placed.Id);
+            Assert.Contains("AG0002 をパネル SB に置けませんでした", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]

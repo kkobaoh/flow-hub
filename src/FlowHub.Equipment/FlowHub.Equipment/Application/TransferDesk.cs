@@ -19,23 +19,19 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと）。</summary>
-    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
+    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと。出した順）。完了が届かないまま搬送が終わることもあるので、古いものから忘れる。</summary>
+    private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
 
     /// <summary>
-    /// 完了を届けた受け渡しと、届けた要求元と相手（同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
-    /// 並び（<see cref="_reportedOrder"/>）の中の、その受け渡しの場所も持つ（許可を出し直したら、並びからも外すため）。
+    /// 完了を届けた受け渡しと、届けた要求元と相手（届けた順。同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
     /// </summary>
-    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner, LinkedListNode<(TransportId Transport, TransferSide Side)> Order)> _reported = [];
-
-    /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。覚え（<see cref="_reported"/>）にあるものだけを並べる。</summary>
-    private readonly LinkedList<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
+    private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _reported = [];
 
     /// <summary>
-    /// 完了を届けた受け渡しを覚えておく件数（既定 1000 件）。これより古いものは忘れる
-    /// （忘れた受け渡しの完了がまた届いたら、許可していない完了と同じに扱う）。
+    /// 覚えておく受け渡しの件数（既定 1000 件。出した許可と、届けた完了の、それぞれ）。これより古いものは忘れる
+    /// （忘れた受け渡しの完了が届いたら、許可していない完了と同じに扱う）。
     /// </summary>
-    internal int ReportedKept { get; init; } = 1000;
+    internal int TransfersKept { get; init; } = 1000;
 
     /// <param name="gateway">受け渡しの相手に、許可を出すポート。</param>
     /// <param name="publisher">完了を、許可を出した要求元へ届ける（<see cref="TransferReported"/>）。</param>
@@ -66,11 +62,8 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         try
         {
             // 覚えてから送る（送れなくても、届いたかわからないので残す。完了が届けば、そのまま届ける）
-            _granted[(transport, side)] = (requester, partner);
-            if (_reported.Remove((transport, side), out var reported))
-            {
-                _reportedOrder.Remove(reported.Order); // 並びにも古い場所を残さない（新しい覚えを先に消さないため）
-            }
+            Remember(_granted, (transport, side), (requester, partner));
+            _reported.Remove((transport, side));
         }
         finally
         {
@@ -92,20 +85,10 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
             if (_granted.Remove((transport, side), out granted))
             {
                 result = TransferReportResult.Delivered;
-                if (!_reported.ContainsKey((transport, side)))
-                {
-                    _reported.Add((transport, side), (granted.Requester, granted.Partner, _reportedOrder.AddLast((transport, side))));
-                }
-
-                while (_reported.Count > ReportedKept && _reportedOrder.First is { } oldest)
-                {
-                    _reportedOrder.RemoveFirst();
-                    _reported.Remove(oldest.Value);
-                }
+                Remember(_reported, (transport, side), granted);
             }
-            else if (_reported.TryGetValue((transport, side), out var reported))
+            else if (_reported.TryGetValue((transport, side), out granted))
             {
-                granted = (reported.Requester, reported.Partner);
                 result = TransferReportResult.Redelivered; // 同じ完了がもう一度届いた。届け先へ届け直す
             }
             else
@@ -137,6 +120,20 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>いちばん新しいものとして覚え、決めた件数を超えたら、いちばん古いものを忘れる。ロックの中で呼ぶ。</summary>
+    private void Remember(
+        OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> transfers,
+        (TransportId Transport, TransferSide Side) key,
+        (string Requester, TransferPartner Partner) value)
+    {
+        transfers.Remove(key); // 前からあれば、並びの場所も新しくする
+        transfers.Add(key, value);
+        while (transfers.Count > TransfersKept)
+        {
+            transfers.RemoveAt(0);
         }
     }
 }

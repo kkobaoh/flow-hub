@@ -1,4 +1,5 @@
 using FlowHub.AgvSimulator;
+using FlowHub.Api.Composition;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
@@ -13,6 +14,27 @@ namespace FlowHub.LayoutSimulator;
 internal sealed class AgvBridge(AgvSerialNumber id, AgvLink link, SimulatedAgv agv, Func<CancellationToken, Task> afterWork)
 {
     private long _lastReceived = -1;
+
+    /// <summary>切り離しの AGV を、決めた場所に置いてオートに戻し、つなぐ（位置リセットのコマンドが AGV に届き、終えると充電残量も知らせる）。</summary>
+    /// <exception cref="ScenarioMismatchException">その場所に置くのを断られたとき（マップにないパネル、合わない向き、ほかの AGV がいる）。1台少ないまま流すと、数字が案と違うものになるため。</exception>
+    public static async Task<AgvBridge> PlaceAsync(FlowHubSystem system, AgvLink link, AgvPlacement placement, AgvSimulatorOptions motion, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var id = new AgvSerialNumber(placement.SerialNumber);
+        var reset = PositionReset.To(new PanelId(placement.Panel), new Heading(placement.Heading));
+        bool accepted;
+        try
+        {
+            accepted = await system.Dispatching.ChangeControlStatusAsync(id, ControlStatus.Auto, reset, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ScenarioMismatchException($"agvs：{placement.SerialNumber} をパネル {placement.Panel} に置けませんでした（{e.Message}）。", e); // マップにないパネル、行き止まりに合わない向き
+        }
+
+        return accepted
+            ? new AgvBridge(id, link, new SimulatedAgv(motion, now), system.AfterWorkAsync)
+            : throw new ScenarioMismatchException($"agvs：{placement.SerialNumber} をパネル {placement.Panel} に置けませんでした（ほかの AGV が、そのパネルを予約しています）。");
+    }
 
     public AgvSerialNumber Id => id;
 
