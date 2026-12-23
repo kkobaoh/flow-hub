@@ -118,6 +118,22 @@ public class TransferDeskTests
     }
 
     [Fact]
+    public async Task 完了が届かない許可も決めた件数まで覚えそれより古いものは忘れる()
+    {
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { GrantedKept = 2 };
+        TransportId[] transports = [T1, new TransportId(2), new TransportId(3)];
+        await desk.GrantAsync("works", Loader, transports[0], TransferSide.Load, new Contents("x"), Token);
+        await desk.GrantAsync("works", Loader, transports[1], TransferSide.Load, new Contents("x"), Token);
+        await desk.GrantAsync("works", Loader, transports[0], TransferSide.Load, new Contents("x"), Token); // 出し直したので、T1 がいちばん新しい
+
+        await desk.GrantAsync("works", Loader, transports[2], TransferSide.Load, new Contents("x"), Token); // 3件めで、いちばん古い2番を忘れる
+
+        Assert.Equal(TransferReportResult.Delivered, await desk.ReportTransferCompletedAsync(transports[0], TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(transports[1], TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.Delivered, await desk.ReportTransferCompletedAsync(transports[2], TransferSide.Load, new Items("x"), Token));
+    }
+
+    [Fact]
     public async Task 許可を出し直して届けた完了は新しい覚えとして古いものより後に忘れる()
     {
         using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 2 };

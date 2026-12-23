@@ -30,6 +30,8 @@ var runners = options.Agvs.Select(id =>
 try
 {
     await Task.WhenAll(runners);
+    Log("すべての AGV が止まったので、終わります。");
+    return 1; // 止める合図がないのに、どの AGV も動いていない
 }
 catch (OperationCanceledException) when (stop.IsCancellationRequested)
 {

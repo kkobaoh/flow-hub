@@ -19,17 +19,19 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと）。</summary>
-    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
+    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと。出した順）。完了が届かないまま搬送が終わることがあるので、古いものから忘れる。</summary>
+    private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
 
     /// <summary>
-    /// 完了を届けた受け渡しと、届けた要求元と相手（同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
-    /// 並び（<see cref="_reportedOrder"/>）の中の、その受け渡しの場所も持つ（許可を出し直したら、並びからも外すため）。
+    /// 完了を届けた受け渡しと、届けた要求元と相手（届けた順。同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
     /// </summary>
-    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner, LinkedListNode<(TransportId Transport, TransferSide Side)> Order)> _reported = [];
+    private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _reported = [];
 
-    /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。覚え（<see cref="_reported"/>）にあるものだけを並べる。</summary>
-    private readonly LinkedList<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
+    /// <summary>
+    /// 完了がまだ届いていない許可を覚えておく件数（既定 1000 件）。これより古いものは忘れる
+    /// （忘れた受け渡しの完了が届いたら、許可していない完了と同じに扱う）。
+    /// </summary>
+    internal int GrantedKept { get; init; } = 1000;
 
     /// <summary>
     /// 完了を届けた受け渡しを覚えておく件数（既定 1000 件）。これより古いものは忘れる
@@ -66,11 +68,8 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         try
         {
             // 覚えてから送る（送れなくても、届いたかわからないので残す。完了が届けば、そのまま届ける）
-            _granted[(transport, side)] = (requester, partner);
-            if (_reported.Remove((transport, side), out var reported))
-            {
-                _reportedOrder.Remove(reported.Order); // 並びにも古い場所を残さない（新しい覚えを先に消さないため）
-            }
+            Remember(_granted, (transport, side), (requester, partner), GrantedKept);
+            _reported.Remove((transport, side));
         }
         finally
         {
@@ -92,20 +91,11 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
             if (_granted.Remove((transport, side), out granted))
             {
                 result = TransferReportResult.Delivered;
-                if (!_reported.ContainsKey((transport, side)))
-                {
-                    _reported.Add((transport, side), (granted.Requester, granted.Partner, _reportedOrder.AddLast((transport, side))));
-                }
-
-                while (_reported.Count > ReportedKept && _reportedOrder.First is { } oldest)
-                {
-                    _reportedOrder.RemoveFirst();
-                    _reported.Remove(oldest.Value);
-                }
+                Remember(_reported, (transport, side), granted, ReportedKept);
             }
             else if (_reported.TryGetValue((transport, side), out var reported))
             {
-                granted = (reported.Requester, reported.Partner);
+                granted = reported;
                 result = TransferReportResult.Redelivered; // 同じ完了がもう一度届いた。届け先へ届け直す
             }
             else
@@ -122,6 +112,18 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
             new TransferReported(EventMetadata.CreateRoot(CorrelationIds.Of("transport", transport), _timeProvider), transport, granted.Requester, granted.Partner, side, transferred),
             CancellationToken.None).ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>いちばん新しいものとして覚え（もうあれば、一番あとに移す）、決めた件数を超えたら、古いものから忘れる。</summary>
+    private static void Remember<TKey, TValue>(OrderedDictionary<TKey, TValue> remembered, TKey key, TValue value, int kept)
+        where TKey : notnull
+    {
+        remembered.Remove(key);
+        remembered.Add(key, value);
+        while (remembered.Count > kept)
+        {
+            remembered.RemoveAt(0);
+        }
     }
 
     /// <summary>搬送を取りやめた。その搬送に出した許可を忘れる（あとから完了が届いても、届けない）。</summary>

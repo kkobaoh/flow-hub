@@ -139,8 +139,7 @@ internal static partial class ModeRun
             foreach (var placement in scenario.Agvs)
             {
                 var id = new AgvSerialNumber(placement.SerialNumber);
-                await system.Dispatching.ChangeControlStatusAsync(
-                    id, ControlStatus.Auto, PositionReset.To(new PanelId(placement.Panel), new Heading(placement.Heading)), cancellationToken).ConfigureAwait(false);
+                await AgvPlacing.PlaceAsync(system.Dispatching.ChangeControlStatusAsync, placement, cancellationToken).ConfigureAwait(false);
                 agvs.Add(new AgvBridge(id, link, new SimulatedAgv(motion, clock.GetUtcNow()), system.AfterWorkAsync));
             }
 

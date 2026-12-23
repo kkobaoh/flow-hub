@@ -97,6 +97,21 @@ public class DispatchingChargingPortTests
     }
 
     [Fact]
+    public async Task 行ける充電ポートがないまま探し直してもまた知らせることはしない()
+    {
+        var (service, traffic, events) = Setup();
+        await LowBatteryAsync(service, Agv1, 15);
+        await LowBatteryAsync(service, Agv2, 10);
+
+        await ReleasedAsync(service, traffic, CP1); // AG0002 が使い、AG0001 は探し直して、また待つ
+        Assert.Single(events.Published.OfType<NoChargingPortAvailable>(), e => e.Agv == Agv1);
+
+        traffic.NextMoveResult = MoveResult.NoRoute; // 空いたポートへ行けなかったときも、待ったまま
+        await ReleasedAsync(service, traffic, CP2);
+        Assert.Single(events.Published.OfType<NoChargingPortAvailable>(), e => e.Agv == Agv1);
+    }
+
+    [Fact]
     public async Task 充電残量が同じなら空いた充電ポートに近いAGVから向かわせる()
     {
         var (service, traffic, _) = Setup();

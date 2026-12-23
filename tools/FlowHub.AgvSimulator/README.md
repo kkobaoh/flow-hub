@@ -291,7 +291,7 @@ dotnet run --project tools/FlowHub.AgvSimulator -- --config agv-sim.json   # 細
 | `AgvRunner` | 1台を動かします。コマンドを取りに行く、時刻を進めて動作を終える、通知を送る、の3つを並べて行います。 |
 | `SimulatedAgv` | 1台の動き。受け取ったコマンドを順に、時間をかけて行い、出す通知を返します。通信も待ちもせず、時刻は呼ぶ側が渡します。 |
 | `IAgvServer`、`HttpAgvServer` | システムとのやり取り。やり取りごとに時間切れを決めます（コマンドを取りに行くときは、システムが待つ 25秒より長い 40秒）。 |
-| `AgvWire` | JSON の読み書き。読めないコマンドと動作は、警告を残して飛ばします（番号は進めます）。 |
+| `AgvWire` | JSON の読み書き。読めないコマンドと動作は、警告を残して飛ばします（番号は進めます）。応答の JSON そのものが壊れていたら、`AgvRunner` がその AGV だけを止めて、ログに残します（すべて止まったら、終了コード 1 で終わります）。 |
 | `AgvMessages.cs` | コマンド（`AgvCommand`）、動作（`MotionStep`）、通知（`AgvNotification`）の型。 |
 
 ### 流れ
