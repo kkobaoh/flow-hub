@@ -23,6 +23,7 @@ import {
 } from '../features/tool/station';
 import { useCommand } from '../shared/utils/useCommand';
 import { darkButton, plainButton, section } from '../shared/components/forms';
+import { useEditing } from '../shared/utils/editing';
 
 export interface StationPageProps {
   readonly stations: readonly StationInventory[];
@@ -351,6 +352,7 @@ function FixDialog({ item, varieties, onSave, onCancel }: { readonly item: Stati
   const varietyId = useId();
   const [fix, setFix] = useState<Fix>({ variety: '', condition: null });
   const firstRef = useRef<HTMLSelectElement>(null);
+  useEditing();
   const problem = fixProblem(fix);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { heading as toHeading, type PanelId } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import type { DestinationOption } from './ManualPanel';
 import { CARDINALS } from './agv';
+import { useEditing } from '../../shared/utils/editing';
 
 export interface PositionDialogProps {
   readonly title: string;
@@ -28,6 +29,7 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
   const titleId = useId();
   const bodyId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  useEditing();
   const [panel, setPanel] = useState<string>(initial !== null && panels.some((p) => p.id === initial.panel) ? initial.panel : '');
   // 向きは、今わかっている向きが 0・90・180・270 度のどれかのときだけ選んでおく。斜めのときやわからないときは未選択（docs/screens.md）
   const [direction, setDirection] = useState<string>(initial !== null && initial.heading % 90 === 0 ? String(initial.heading) : '');

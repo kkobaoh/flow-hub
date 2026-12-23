@@ -320,7 +320,7 @@ flowchart LR
 #### 権限の扱い
 
 - **パーミッションの名前** は、`features/auth/permissions.ts` の `Permission` にまとめています（サーバーが返す名前と同じ言葉）。もとは、画面に出す名前と並べた一覧（`permissionLabels`）の1か所で、型はそこから引きます。サーバーの `PermissionName.cs` とそろっていることは、`permissions.test.ts` で確かめます。本人情報は `features/auth/account.ts` の `parseAccount` で確かめて受けます（この画面が知らないパーミッションは外す）。
-- **本人情報** は、`useCurrentAccount` が `IdentityClient.loadAccount` で読みます。読み直すのは、画面を移ったとき、つなぎ直したとき、操作が権限不足（403）で断られたときです。
+- **本人情報** は、`useCurrentAccount` が `IdentityClient.loadAccount` で読みます。読み直すのは、画面を移ったとき、つなぎ直したとき、操作が権限不足（403）で断られたときです。権限が変わったら画面を作り直しますが、編集中のもの（`shared/utils/editing.ts` の `useEditing` で知らせる。`FormDialog` は開いているだけで編集中）があれば、確かめるまで前の画面のままにします。
 - **画面を開けるか** は、`app/screens.ts` の `pagePermission`（画面のキー → `view…` のパーミッション）で決めます。メニューには、開ける画面だけを並べます。開けない画面の URL を開いたら、「この画面を閲覧する権限がありません」と、開ける画面のボタンを出します。
 - **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`features/tool/settings/tabs.ts` の `TAB_PERMISSIONS`）で持ち、`tabActions` で決めます。
 - 本人情報を読み直しているあいだは、メニューは前のパーミッションで出したまま、操作は押せなくします（前のパーミッションで操作を送らないため）。

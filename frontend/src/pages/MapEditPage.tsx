@@ -28,6 +28,7 @@ import { dateTimeOf } from '../shared/utils/dateTime';
 import type { CarrierHeight } from '../features/routing/api/mapDraft';
 import { useCommand } from '../shared/utils/useCommand';
 import { isPositiveWholeNumber } from '../shared/utils/numberInput';
+import { useEditing } from '../shared/utils/editing';
 
 export interface MapEditPageProps {
   /** 保存してある下書き（なければ、公開中の版の写し）。 */
@@ -104,6 +105,7 @@ export function MapEditPage(props: MapEditPageProps) {
   const { sending, notice, send: run } = useCommand();
   const canSend = allowed && !props.offline && !sending;
   const dirty = isDraftChanged(baseline, draft);
+  useEditing(dirty);
   /** 送って、受け付けられたら、送った下書きを保存済みにする。 */
   const send = (sent: MapDraft, operation: () => Promise<string | null>) => run(operation, () => setBaseline(sent));
   const { onDirtyChange } = props;

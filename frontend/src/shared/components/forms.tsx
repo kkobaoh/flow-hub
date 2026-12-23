@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEditing } from '../utils/editing';
 
 /** 入力の画面（設定の画面で使う、ボタンと入力欄の見た目と、入力用のダイアログ）。 */
 
@@ -24,6 +25,7 @@ export const wideSection = 'flex flex-col gap-4 rounded-[10px] border border-lin
 export function FormDialog({ title, onCancel, children }: { readonly title: string; readonly onCancel: () => void; readonly children: ReactNode }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
+  useEditing();
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input, select')?.focus();
   }, []);
