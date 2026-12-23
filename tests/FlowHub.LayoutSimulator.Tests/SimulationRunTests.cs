@@ -41,6 +41,19 @@ public sealed class SimulationRunTests(TwoAgvsRuns shared)
         Assert.Contains("操作のあとの処理に失敗しました。", failed.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("ない場所", 270)]
+    [InlineData("SB2", 270)] // 行き止まりなので、入ってくる向き（90度）でなければ断る
+    public async Task AGVを置けないパネルや向きならその案を失敗にしてどのAGVかを出す(string panel, int heading)
+    {
+        var misplaced = TwoAgvs(10) with { Agvs = [new AgvPlacement("AG0001", "SB", 270), new AgvPlacement("AG0002", panel, heading)] };
+
+        var failed = Assert.IsType<RunFailed>(await SimulationRun.RunAsync(misplaced, NullLoggerFactory.Instance, Token));
+
+        Assert.Equal(TimeSpan.Zero, failed.Simulated);
+        Assert.Contains($"AG0002 をパネル {panel} に置けませんでした", failed.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
