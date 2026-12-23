@@ -146,6 +146,7 @@ internal static partial class ModeRun
 
             var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
+            var time = new SimulatedTime(system, clock, agvs);
             var firstRefusal = "";
             while (true)
             {
@@ -194,14 +195,7 @@ internal static partial class ModeRun
                     break;
                 }
 
-                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(floor.NextDue(clock.GetUtcNow())).Append(role.NextDue(clock.GetUtcNow())).Where(due => due is not null).Min() ?? end;
-                var target = next < end ? next : end;
-                clock.AdvanceTo(target > clock.GetUtcNow() ? target : clock.GetUtcNow());
-                await system.WhenSimulatorIdleAsync().ConfigureAwait(false);
-                foreach (var agv in agvs)
-                {
-                    await agv.AdvanceAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-                }
+                await time.AdvanceToNextAsync(end, [floor.NextDue(clock.GetUtcNow()), role.NextDue(clock.GetUtcNow())], cancellationToken).ConfigureAwait(false);
             }
 
             return new ModeSummary(scenario.Name, mode, clock.GetUtcNow() - Start, floor.Entered, metrics.Finish(clock.GetUtcNow()), firstRefusal);

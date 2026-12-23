@@ -169,18 +169,30 @@ classDiagram
         <<interface：HostLink。セルとしての頼みを渡す先>>
     }
     class ISimulationTarget {
-        <<interface：通知を返す先>>
+        <<interface：通知を返す先。下の3つを合わせたもの>>
+    }
+    class ITransferTarget {
+        <<interface：受け渡しと装置>>
         ReportTransferCompletedAsync
         ReportContainerTransferredAsync
         ReportStoredInStockerAsync
-        ReportShippedFromStationAsync
+        ReportPlateRecoveryRequestedAsync
+        置き場所のプレートを読む
+    }
+    class IStationStockTarget {
+        <<interface：ステーションの在庫>>
         RegisterExpectedArrival
         ReportReadAtStationAsync
-        ReportEmptyPlatesAsync
+        ReportShippedFromStationAsync
+        ReportDiscardedFromStationAsync
+        ステーション・在庫・品種を読む
+    }
+    class IPlateTarget {
+        <<interface：プレート>>
         ReportPlateAnswerAsync
         ReportPlateMadeAsync
-        ReportPlateRecoveryRequestedAsync
-        在庫・空のプレート・頼まれたプレート・品種を読む
+        ReportEmptyPlatesAsync
+        頼まれたプレート・空のプレートを読む
     }
     class ITransferGateway {
         <<interface：Equipment>>
@@ -203,6 +215,9 @@ classDiagram
     ConsumablePartnersSimulator ..|> IUpstreamGateway
     ConsumablePartnersSimulator --> SimulatorOptions
     ConsumablePartnersSimulator --> ISimulationTarget
+    ISimulationTarget --|> ITransferTarget
+    ISimulationTarget --|> IStationStockTarget
+    ISimulationTarget --|> IPlateTarget
     HostSimulator ..|> IHostReportSink
     HostSimulator --> IHostWorkLink : どちらか片方だけ
     HostSimulator --> IHostCellLink : どちらか片方だけ
@@ -304,7 +319,8 @@ classDiagram
 |---|---|---|
 | `ConsumablePartnersSimulator.cs` | `ConsumablePartnersSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
 | `DelayedNotifications.cs` | `DelayedNotifications`（`public`） | 待ち時間のあとに知らせ、時刻が来た知らせを終えるまで待つ仕組み。閉じたら、待っている知らせは出さない。ワークの仮の相手（FlowHub.Api の `WorkEquipmentSimulator`）も使う |
-| `ConsumablePartnersSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
+| `ISimulationTarget.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。3つの役割（`ITransferTarget`：受け渡しと装置、`IStationStockTarget`：ステーションの在庫、`IPlateTarget`：プレート）を合わせたもの。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
+| `StationPicking.cs` | `StationPicking`（`internal`） | 出す・プレートに載せる消耗品を選ぶ決まり（指名したものが先、残りは入庫した順） |
 | `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
 | `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼みと、入れ物の頼み） |
 

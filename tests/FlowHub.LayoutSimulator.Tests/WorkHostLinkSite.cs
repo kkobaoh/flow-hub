@@ -566,15 +566,7 @@ internal sealed class WorkHostLinkSite : IAsyncDisposable
             .Concat(Reports.Select(r => $"報告 {r.Sequence}（{r.At:HH:mm:ss.fff}）：{r.Content}"))
             .Concat(LogMessages.TakeLast(60).Select(m => $"ログ：{m}")));
 
-    private async Task AdvanceToAsync(DateTimeOffset target)
-    {
-        Clock.AdvanceTo(target > Now ? target : Now);
-        await Server.WhenSimulatorIdleAsync(); // 待ち時間が明けた知らせは、別のスレッドで続くので、終わるのを待つ
-        foreach (var bridge in _bridges)
-        {
-            await bridge.AdvanceAsync(Now, Token);
-        }
-    }
+    private Task AdvanceToAsync(DateTimeOffset target) => new SimulatedTime(Server, Clock, _bridges).AdvanceToAsync(target, Token);
 
     public async ValueTask DisposeAsync()
     {

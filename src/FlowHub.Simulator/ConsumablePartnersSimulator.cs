@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -6,61 +5,6 @@ using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Simulator;
-
-/// <summary>
-/// シミュレーターが通知を送る先（消耗品の管理）。テストで差し替えられるように、使う窓口だけを切り出す。
-/// </summary>
-public interface ISimulationTarget
-{
-    IReadOnlyList<StationSerialNumber> Stations { get; }
-
-    /// <summary>その品種の消耗品の種類を扱うステーション。</summary>
-    IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety);
-
-    /// <summary>受け渡しを終えた（積んだか降ろしたかと、出し入れした消耗品）。</summary>
-    Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
-
-    /// <summary>入れ物の受け渡しを終えた（積んだか降ろしたかと、受け渡した入れ物の ID。消耗品のスタンダード）。</summary>
-    Task ReportContainerTransferredAsync(TransportId transport, TransferSide side, ContainerId container, CancellationToken cancellationToken);
-
-    /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
-    Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
-
-    Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
-
-    /// <summary>そのステーションにある、廃棄品にしてよい消耗品か（中古品で、人の確認を待っていない）。</summary>
-    bool IsDiscardable(StationSerialNumber station, ConsumableId id);
-
-    /// <summary>ステーションが、消耗品を廃棄品として排出した。</summary>
-    Task ReportDiscardedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
-
-    void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
-
-    Task ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
-
-    /// <summary>ステーションにある、届けられるその品種の新品（入庫した順）。</summary>
-    IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
-
-    /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数。</summary>
-    int EmptyPlates(StationSerialNumber station, PlateTypeId plateType);
-
-    Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken);
-
-    Task ReportPlateAnswerAsync(PlateRequestId request, PlateAnswer answer, CancellationToken cancellationToken);
-
-    Task ReportPlateMadeAsync(PlateRequestId request, IReadOnlyList<ConsumableId> made, CancellationToken cancellationToken);
-
-    /// <summary>頼まれたプレート（届け終えた、取りやめたなどで、なければ false）。</summary>
-    bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);
-
-    /// <summary>装置の置き場所にあるプレートの種類（プレートがなければ false）。</summary>
-    bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [NotNullWhen(true)] out PlateTypeId? plateType);
-
-    Task ReportPlateRecoveryRequestedAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken);
-
-    /// <summary>消耗品の品種（記録にないか、品種がわからなければ false）。</summary>
-    bool TryGetVariety(ConsumableId id, [NotNullWhen(true)] out VarietyId? variety);
-}
 
 /// <summary>
 /// 装置・ステーション・上位システムのシミュレーター。本物の通信ができるまで、ポートの仮の実装として使う（src/FlowHub.Simulator/README.md）。
@@ -199,7 +143,7 @@ public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options
     }
 
     /// <summary>戻ってきた消耗品のうち、廃棄品にしてよいものを排出したと知らせる（待つあいだに出庫したものや、人の確認を待つものは、知らせない）。</summary>
-    private static async Task DiscardAsync(ISimulationTarget target, StationSerialNumber station, IReadOnlyList<ConsumableId> ids, CancellationToken cancellationToken)
+    private static async Task DiscardAsync(IStationStockTarget target, StationSerialNumber station, IReadOnlyList<ConsumableId> ids, CancellationToken cancellationToken)
     {
         foreach (var id in ids.Where(id => target.IsDiscardable(station, id)))
         {
@@ -321,18 +265,8 @@ public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options
     Task<IReadOnlyList<ConsumableId>> IStationGateway.PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
-        var target = Target;
-        var picked = new List<ConsumableId>(order.Designated);
-        foreach (var count in order.Counts)
-        {
-            var designated = order.Designated.Count(id => target.TryGetVariety(id, out var variety) && variety == count.Variety);
-            picked.AddRange(target.GetStationStock(count.Variety)
-                .Where(s => s.Station == station && !picked.Contains(s.Consumable) && !order.Excluded.Contains(s.Consumable))
-                .Select(s => s.Consumable)
-                .Take(Math.Max(0, count.Count - designated)));
-        }
-
-        return Task.FromResult<IReadOnlyList<ConsumableId>>(picked);
+        var picked = StationPicking.Pick(Target, station, order.Counts.Select(c => (c.Variety, c.Count)), order.Designated, order.Excluded);
+        return Task.FromResult(picked.Consumables);
     }
 
     /// <summary>
@@ -377,44 +311,24 @@ public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options
             await ChangeEmptyPlatesCoreAsync(target, station, order.PlateType, -1, cancellationToken).ConfigureAwait(false);
         });
 
-    /// <summary>
-    /// プレートに載せる消耗品を選ぶ。指名したものを先に、残りはそのステーションの在庫の入庫した順。在庫か空のプレートが足りなければ null。
-    /// </summary>
-    private static List<ConsumableId>? Pick(ISimulationTarget target, StationSerialNumber station, PlateOrder order)
+    /// <summary>プレートに載せる消耗品を選ぶ。在庫か空のプレートが足りなければ null（この中だけで使う）。</summary>
+    private static IReadOnlyList<ConsumableId>? Pick(ISimulationTarget target, StationSerialNumber station, PlateOrder order)
     {
         if (target.EmptyPlates(station, order.PlateType) < 1)
         {
             return null;
         }
 
-        var picked = new List<ConsumableId>(order.Designated);
-        foreach (var content in order.Contents)
-        {
-            // 指名したものは、その品種の個数に入っている
-            var designated = order.Designated.Count(id => target.TryGetVariety(id, out var variety) && variety == content.Variety);
-            var wanted = Math.Max(0, content.Count - designated);
-            var more = target.GetStationStock(content.Variety)
-                .Where(s => s.Station == station && !picked.Contains(s.Consumable))
-                .Select(s => s.Consumable)
-                .Take(wanted)
-                .ToArray();
-            if (more.Length < wanted)
-            {
-                return null;
-            }
-
-            picked.AddRange(more);
-        }
-
-        return picked;
+        var picked = StationPicking.Pick(target, station, order.Contents.Select(c => (c.Variety, c.Count)), order.Designated, excluded: []);
+        return picked.Complete ? picked.Consumables : null;
     }
 
     /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる。</summary>
-    private Task ChangeEmptyPlatesAsync(ISimulationTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken) =>
+    private Task ChangeEmptyPlatesAsync(IPlateTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken) =>
         OnStationAsync(() => ChangeEmptyPlatesCoreAsync(target, station, plateType, delta, cancellationToken));
 
     /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる（ステーションの処理の中で呼ぶ）。番号は、最初は振り直しの印、そのあと 1 から。</summary>
-    private async Task ChangeEmptyPlatesCoreAsync(ISimulationTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken)
+    private async Task ChangeEmptyPlatesCoreAsync(IPlateTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken)
     {
         var count = Math.Max(0, target.EmptyPlates(station, plateType) + delta);
         EmptyPlatesReportNumber number;
@@ -460,7 +374,7 @@ public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options
     /// 補充を散らす設定なら、頼まれた順に替える。ステーションが1つもなければ null。
     /// </summary>
     /// <param name="order">何番目の補充の頼みか（0 から）。</param>
-    private StationSerialNumber? ReplenishmentStation(ISimulationTarget target, VarietyId variety, int order)
+    private StationSerialNumber? ReplenishmentStation(IStationStockTarget target, VarietyId variety, int order)
     {
         if (options.ReplenishmentStation is { } configured)
         {
@@ -475,7 +389,7 @@ public sealed partial class ConsumablePartnersSimulator(SimulatorOptions options
     /// <summary>待ち時間のあとに通知する。頼んだ側は待たせない。</summary>
     private Task Later(TimeSpan delay, Func<ISimulationTarget, CancellationToken, Task> notify)
     {
-        var target = _target ?? throw new InvalidOperationException("シミュレーターの通知先がつながっていません。");
+        var target = Target;
         _notifications.After(delay, "消耗品の仮の相手の通知", async token =>
         {
             await notify(target, token).ConfigureAwait(false);

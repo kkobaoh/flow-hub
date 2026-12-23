@@ -200,16 +200,7 @@ internal sealed record RunReport(
     public TransportStats Of(TransportKind kind) => ByKind.GetValueOrDefault(kind, TransportStats.None);
 
     /// <summary>中身を、決まった順の文字にする（同じ結果かを比べるため）。</summary>
-    public string Describe() => string.Join('\n',
-        [
-            $"{Measured} {Delivered} {AverageWait} {LongestWait} {Canceled} {Reissued} {Interrupted} {Remaining} {BlockedWait} {WaitCycles} {Escapes}",
-            .. DeviceStopped.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
-            .. AgvTime.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key} {string.Join(' ', p.Value.OrderBy(a => a.Key).Select(a => $"{a.Key}={a.Value}"))}"),
-            .. PanelWaits.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
-            .. ByKind.OrderBy(p => p.Key).Select(p => $"{p.Key} {p.Value}"),
-            $"{WorksIncluded} {WorksShipped} {AverageLeadTime} {LongestLeadTime} {FinishedWaits} {AverageFinishedWait} {LongestFinishedWait}",
-            .. WorkDeviceIdle.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
-        ]);
+    public string Describe() => ReportFingerprint.Of(this);
 
     public bool Equals(RunReport? other) => other is not null && Describe() == other.Describe();
 

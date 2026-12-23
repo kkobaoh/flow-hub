@@ -58,7 +58,7 @@ internal static class LayoutSimulatorProgram
             }
 
             // 流す前に、すべてのシナリオを読んで確かめる（途中で書き間違いが見つかって、流したぶんが無駄にならないように）
-            var scenarios = arguments.Paths.SelectMany(path => arguments.Apply(Scenario.Load(path)).Expand()).ToArray();
+            var scenarios = arguments.Paths.SelectMany(path => ScenarioFile.Load(path).Expand()).Select(arguments.Apply).ToArray();
             if (arguments.WorkModes.Count > 0)
             {
                 return await CompareModesAsync(arguments, scenarios, loggers, stop.Token).ConfigureAwait(false);
