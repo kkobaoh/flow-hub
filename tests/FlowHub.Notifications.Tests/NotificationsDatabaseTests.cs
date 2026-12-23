@@ -63,4 +63,41 @@ public sealed class NotificationsDatabaseTests : IDisposable
 
         Assert.Equal(["知らせ3", "知らせ2"], reopened.Recent.Select(n => n.Title));
     }
+
+    [Fact]
+    public async Task 待ちの知らせは起きたことの知らせに押し出されずDBに残り開き直しても種類がわかる()
+    {
+        var board = await OpenAsync(capacity: 2);
+        await board.PostWaitingAsync("待ち1", string.Empty, NoticeAudience.Administrators, Token);
+        for (var i = 2; i <= 4; i++)
+        {
+            await board.PostAsync($"起きた{i}", string.Empty, NoticeAudience.Administrators, Token);
+        }
+
+        var reopened = await OpenAsync(capacity: 2);
+        await reopened.PostAsync("起きた5", string.Empty, NoticeAudience.Administrators, Token);
+        await reopened.PostWaitingAsync("待ち6", string.Empty, NoticeAudience.Administrators, Token);
+        await reopened.PostWaitingAsync("待ち7", string.Empty, NoticeAudience.Administrators, Token);
+
+        // 件数を増やして開き直しても、消したもの（起きた2〜3、待ち1）は戻らない
+        var widened = await OpenAsync(capacity: 10);
+        Assert.Equal(
+            [("待ち7", NoticeKind.Waiting), ("待ち6", NoticeKind.Waiting), ("起きた5", NoticeKind.Occurrence), ("起きた4", NoticeKind.Occurrence)],
+            widened.Recent.Select(n => (n.Title, n.Kind)));
+    }
+
+    [Fact]
+    public async Task 残す件数を減らして開き直すと超えたぶんは次に知らせたときにDBからも消す()
+    {
+        var board = await OpenAsync(capacity: 10);
+        for (var i = 1; i <= 4; i++)
+        {
+            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
+        }
+
+        var narrowed = await OpenAsync(capacity: 2);
+        await narrowed.PostAsync("知らせ5", string.Empty, NoticeAudience.Administrators, Token);
+
+        Assert.Equal(["知らせ5", "知らせ4"], (await OpenAsync(capacity: 10)).Recent.Select(n => n.Title));
+    }
 }

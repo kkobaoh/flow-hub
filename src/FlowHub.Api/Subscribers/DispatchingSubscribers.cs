@@ -87,7 +87,7 @@ internal sealed partial class LoadedAgvWaitingForChargeNotifier(ILogger<LoadedAg
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "積んだまま充電を待っています",
             $"{integrationEvent.Agv} は、ものを積んだまま止まっていますが、充電残量が少ないので、先に充電します。充電が済むまで、積んだものは運びません。",
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
@@ -198,7 +198,7 @@ internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUna
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Reason, "知らないわけです。"),
         };
         Log(logger, integrationEvent.Transport.Value, why, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             $"搬送 #{integrationEvent.Transport.Value} を運べる AGV がいません",
             $"{why}運べる AGV がそろうまで、割り当てを待ちます。AGV と AGV の種類の登録、コントロールステータス、マップを確かめてください。",
             NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
@@ -224,7 +224,7 @@ internal sealed partial class TransferOverdueNotifier(ILogger<TransferOverdueNot
         };
         var waited = WaitedText(integrationEvent.Waited);
         Log(logger, integrationEvent.Transport.Value, partner, side, waited, integrationEvent.Agv.Value, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             $"搬送 #{integrationEvent.Transport.Value} の受け渡しが終わりません",
             $"{partner} での{side}を始めてから{waited}たちましたが、完了の知らせがありません。{integrationEvent.Agv} はそのまま待ちます。{partner} の様子を確かめてください。",
             NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);

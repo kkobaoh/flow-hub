@@ -651,7 +651,7 @@ sequenceDiagram
 | `Simulator:UseHost` | 上位と連携するモードと、インテグレーテッドで上位とつなぐ設定で、上位の代わりに仮の上位（Simulator の `HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
 | `InitialData:Path` | 開発用の初期データのファイル（アプリのフォルダーからの場所） | なし（入れない） |
 | `System:StartOnLaunch` | 起動したらすぐスタートにするか（開発用）。マップが公開されていなくて断られたら、停止のまま、ログと画面（地図の閲覧。2026-12-16 に宛先をそろえた）で「マップを公開してください」と知らせる（`LaunchStart`） | `false`（停止から始める） |
-| `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか。1 より小さければ、起動を止める（数の設定。docs/domain/system.md「設定の誤りの基準」） | 200 |
+| `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか（起きたことの知らせと、待ちの知らせの、それぞれ）。1 より小さければ、起動を止める（数の設定。docs/domain/system.md「設定の誤りの基準」） | 200 |
 | `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
 | `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |
 | `Identity:OperationRetentionDays` | 画面の操作の記録を残す日数（1以上） | 365 |

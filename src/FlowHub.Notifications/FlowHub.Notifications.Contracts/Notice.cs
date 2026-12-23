@@ -1,5 +1,15 @@
 namespace FlowHub.Notifications.Contracts;
 
+/// <summary>知らせの種類。残す枠を分ける（ほかの種類の知らせには、押し出されない）。</summary>
+public enum NoticeKind
+{
+    /// <summary>起きたこと（届くたびに知らせる）。</summary>
+    Occurrence,
+
+    /// <summary>待ち（待ちはじめや、期限を過ぎたときに1回だけ知らせる）。</summary>
+    Waiting,
+}
+
 /// <summary>
 /// 画面で知らせるメッセージ（docs/screens.md「メッセージの列」）。番号は、知らせた順に 1 から付ける。
 /// </summary>
@@ -45,6 +55,9 @@ public sealed record Notice
 
     /// <summary>だれに見せるか。</summary>
     public NoticeAudience Audience { get; init; } = NoticeAudience.Administrators;
+
+    /// <summary>知らせの種類。</summary>
+    public NoticeKind Kind { get; init; } = NoticeKind.Occurrence;
 
     /// <summary>知らせた順の番号（1 から）。画面は、どこまで見たかをこの番号で覚える。</summary>
     public long Sequence { get; }

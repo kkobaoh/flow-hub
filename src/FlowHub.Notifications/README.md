@@ -1,6 +1,6 @@
 # 画面のメッセージ（FlowHub.Notifications）
 
-画面で知らせるメッセージを残し、新しいほうから決まった件数（既定 200件）を出します。何を知らせるか（イベントを文にすること）は、組み立て（FlowHub.Api）の購読者が決めます。2026-12-09 時点のコードから描いています。
+画面で知らせるメッセージを残し、新しいほうから決まった件数（既定 200件）を出します。**待ちの知らせ** は、起きたことの知らせに押し出されないように、別の枠に同じ件数まで残します。何を知らせるか（イベントを文にすること）は、組み立て（FlowHub.Api）の購読者が決めます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Notifications`、公開の型 `FlowHub.Notifications.Contracts`
 - DB：スキーマ `notifications`（`notices`、`seen_marks`）
@@ -11,8 +11,8 @@
 
 | 型 | 場所 | 公開 | 役割 |
 |---|---|---|---|
-| `INoticeBoard` | `FlowHub.Notifications.Contracts/INoticeBoard.cs` | public | メッセージの置き場の窓口。`PostAsync`（残す）と `Recent`（新しい順に読む）。 |
-| `Notice` | `FlowHub.Notifications.Contracts/Notice.cs` | public | 1つのメッセージ。番号（`Sequence`）、時刻（`At`）、見出し（`Title`）、くわしい中身（`Detail`）、見せる相手（`Audience`）。 |
+| `INoticeBoard` | `FlowHub.Notifications.Contracts/INoticeBoard.cs` | public | メッセージの置き場の窓口。`PostAsync`（起きたことを残す）、`PostWaitingAsync`（待ちを残す）、 `Recent`（新しい順に読む）。 |
+| `Notice`、`NoticeKind` | `FlowHub.Notifications.Contracts/Notice.cs` | public | 1つのメッセージ。種類（`Kind`。起きたこと `Occurrence` か、待ち `Waiting`）、番号（`Sequence`）、時刻（`At`）、見出し（`Title`）、くわしい中身（`Detail`）、見せる相手（`Audience`）。 |
 | `NoticeAudience`、`AdministratorsAudience`、`PermissionAudience` | `FlowHub.Notifications.Contracts/NoticeAudience.cs` | public | だれに見せるか。管理者だけか、そのパーミッションを持つ人か。 |
 | `INoticeSeenMarks`、`SeenAdvanceResult`、`NoticeReader` | `FlowHub.Notifications.Contracts/INoticeSeenMarks.cs` | public | 見る人（利用者の ID）ごとに、どこまで見たか（メッセージの番号）の窓口。`SeenUpToAsync`（読む。まだなければ 0）と `AdvanceAsync`（進める。前より小さければ戻さない。まだ知らせていない番号は `NotYetPosted`）。 |
 | `NotificationsDatabase` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | public | DB に残す置き場を開く入り口（`OpenAsync`）、どこまで見たかを開く入り口（`OpenSeenMarks`）と、スキーマ名（`Schema`）。 |
@@ -52,7 +52,7 @@ flowchart LR
     Browser["画面（メッセージの列）"]
 
     Events --> Subscribers
-    Subscribers -->|"PostAsync"| Contracts
+    Subscribers -->|"PostAsync、PostWaitingAsync"| Contracts
     Others -->|"PostAsync"| Contracts
     Feed -->|"Recent"| Contracts
     Feed --> Access
@@ -63,7 +63,8 @@ flowchart LR
 ```
 
 - 参照するのは組み立て（FlowHub.Api）だけです。コンテキストは、画面のメッセージを知らずにイベントを公開します。
-- 組み立て（`FlowHubSystem`）が、起動のときに `NotificationsDatabase.OpenAsync` で置き場を1つ開きます。残す件数は、設定の `Notifications:Capacity` です。
+- 組み立て（`FlowHubSystem`）が、起動のときに `NotificationsDatabase.OpenAsync` で置き場を1つ開きます。残す件数は、設定の `Notifications:Capacity` です（起きたことと待ちの、それぞれ）。
+- どの知らせを待ちにするかは、組み立ての購読者が決めます（決まりは docs/domain/system.md「搬送を頼めずに待っているときの知らせ」）。画面へ送る形には、種類を入れていません（混ぜて並べるだけなので）。
 - 誰に見せるか（`NoticeAudience`）は、管理者だけか、パーミッションを持つ人か、で決めます。見せてよい人だけに絞るのは、組み立ての `ScreenAccess` です（管理者だけのメッセージは、`userAdmin` のパーミッションを持つ人に見せます）。このプロジェクトは、利用者もロールも知りません。パーミッションは、名前の文字で受け取るだけです（名前のもとは [FlowHub.Identity](../FlowHub.Identity/README.md)）。使える名前の一覧を、組み立てが開くときに渡し、一覧にない名前で知らせようとしたら例外にします（だれにも見えない知らせを残さないため）。
 - メッセージを残しても、このプロジェクトからは何も知らせません。画面へ送るのは、組み立ての後始末（`ScreenFeed`）が `Recent` を読んで、変わっていたときです。
 
@@ -76,9 +77,9 @@ flowchart LR
     Screen["画面へ送る側（ScreenFeed）"]
 
     subgraph notifications["FlowHub.Notifications"]
-        U1(["メッセージを残す<br/>（見出し、くわしい中身、見せる相手）"])
-        U2(["新しいほうから決まった件数を読む"])
-        U3(["決まった件数を超えた古いものを消す"])
+        U1(["メッセージを残す<br/>（起きたことか待ちか、見出し、<br/>くわしい中身、見せる相手）"])
+        U2(["残っているものを新しい順に読む"])
+        U3(["同じ種類で、決まった件数を<br/>超えた古いものを消す"])
         U4(["置き場を開く<br/>（残っているものを読み、番号は続きから）"])
         U5(["次の番号と、今の時刻を付ける"])
     end
@@ -98,11 +99,12 @@ flowchart LR
 classDiagram
     class INoticeBoard {
         <<interface>>
-        PostAsync(見出し, くわしい中身, 見せる相手)
+        PostAsync(見出し, くわしい中身, 見せる相手) 起きたこと
+        PostWaitingAsync(見出し, くわしい中身, 見せる相手) 待ち
         Recent 新しい順
     }
     class NoticeBoard {
-        int 残す件数（Notifications:Capacity）
+        int 残す件数（種類ごと。Notifications:Capacity）
         long 最後に付けた番号
         LoadAsync() 開いたとき
     }
@@ -112,6 +114,12 @@ classDiagram
         string Title 見出し
         string Detail くわしい中身
         NoticeAudience Audience 見せる相手
+        NoticeKind Kind 種類
+    }
+    class NoticeKind {
+        <<enumeration>>
+        Occurrence 起きたこと
+        Waiting 待ち
     }
     class NoticeAudience {
         <<abstract>>
@@ -126,15 +134,16 @@ classDiagram
     }
     class INoticeRepository {
         <<interface>>
-        LoadRecentAsync(件数)
-        AddAsync(メッセージ, ここまでの番号を消す)
+        LoadRecentAsync(種類, 件数)
+        AddAsync(メッセージ, 同じ種類で、ここまでの番号を消す)
     }
     class DbNoticeRepository
     class InMemoryNoticeRepository
 
     NoticeBoard ..|> INoticeBoard
-    NoticeBoard "1" o-- "*" Notice : 新しいほうから N件
+    NoticeBoard "1" o-- "*" Notice : 種類ごとに新しいほうから N件
     Notice --> NoticeAudience
+    Notice --> NoticeKind
     NoticeAudience <|-- AdministratorsAudience
     NoticeAudience <|-- PermissionAudience
     NoticeBoard --> INoticeRepository
@@ -186,6 +195,7 @@ classDiagram
 | | `Title`（200文字まで。長ければ切り詰めて最後を「…」にする） | 見出し |
 | | `Detail`（1000文字まで。長ければ切り詰めて最後を「…」にする） | くわしい中身 |
 | | `RequiredPermission`（なくてもよい） | 見せるのに要るパーミッションの名前。ないときは、管理者だけ |
+| | `Waiting` | 待ちの知らせか（そうでなければ、起きたこと）。残す件数は、この種類ごとに数える |
 
 - マイグレーションは `FlowHub.Notifications/Infrastructure/Migrations` にあります（PostgreSQL 用だけ。SQLite は、今のモデルからテーブルを作ります）。
 - 文字数の上限は、DB の列の決まりです。`Notice` を作るときには確かめていません（SQLite は上限を見ません）。
@@ -195,19 +205,19 @@ classDiagram
 `NoticeBoard` は、手元の一覧と最後の番号を、1つの `Lock` で守ります。ロックを持ったまま DB を待ちません。
 
 1. ロックの中で、次の番号と今の時刻を付けて `Notice` を作ります（番号は、ここで進めます）。
-2. ロックを外して、残す先に書きます（`INoticeRepository.AddAsync`）。DB では、書いたあとに、番号が「今の番号 − 残す件数」以下の行を消します。
-3. 書けたら、ロックの中で手元の一覧に入れ、決まった件数より古いものを手元から捨てます。
+2. ロックを外して、残す先に書きます（`INoticeRepository.AddAsync`）。DB では、書いたあとに、**同じ種類で**、決まった件数を超えた古い行を消します（どこまで消すかの番号は、1 で手元の一覧から決めておく）。
+3. 書けたら、ロックの中で手元の一覧に入れ、同じ種類で決まった件数より古いものを手元から捨てます。
 
 - 手元には、残せたものだけを入れます。書くのに失敗したら、例外をそのまま返し、手元には入れません（その番号は欠番になります）。
 - 同時に残しても、番号は重なりません。手元の一覧は、番号の順に並べ直します。
 - `Recent` は、手元の一覧の写しを返します（外から書き換えられません）。
-- 再起動のとき：`OpenAsync` が、新しいほうから決まった件数を DB から読み、番号は続きから付けます。DB に残さない置き場（`InMemoryNotices`）は、再起動で空になります。
+- 再起動のとき：`OpenAsync` が、種類ごとに新しいほうから決まった件数を DB から読み、番号は続きから付けます。DB に残さない置き場（`InMemoryNotices`）は、再起動で空になります。
 - イベントは公開しないので、後始末はありません。
 
 ## テスト
 
 - 場所：`tests/FlowHub.Notifications.Tests`
-  - `NoticeBoardTests.cs`：番号と時刻、残す件数、値の検証（DB なし。`InMemoryNotices` を使います）
+  - `NoticeBoardTests.cs`：番号と時刻、残す件数、待ちの知らせが押し出されないこと、値の検証（DB なし。`InMemoryNotices` を使います）
   - `NotificationsDatabaseTests.cs`：開き直しても残ること、古いものを DB からも消すこと（メモリ上の SQLite）
 - 流し方：`dotnet test --project tests/FlowHub.Notifications.Tests`
 - 時刻は、公式の `FakeTimeProvider`（`NoticeBoardTests.cs`）で決めます。実時間の待ちは使いません。

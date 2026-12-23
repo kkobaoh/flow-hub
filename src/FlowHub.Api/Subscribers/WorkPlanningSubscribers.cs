@@ -35,7 +35,7 @@ internal sealed partial class WorkTransportWaitingNotifier(ILogger<WorkTransport
         var m = integrationEvent.Metadata;
         var reason = ReasonText(integrationEvent.Reason);
         Log(logger, integrationEvent.Work.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "ワークを運べません",
             $"ワーク {integrationEvent.Work} を運べずに待っています。{reason}",
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
