@@ -36,6 +36,16 @@ public sealed class ModeRunTests
     }
 
     [Fact]
+    public async Task AGVを置けないパネルならその回を失敗にしてどのAGVかを出す()
+    {
+        var misplaced = Short(1) with { Agvs = [new AgvPlacement("AG0001", "ない場所", 180)] };
+
+        var failed = Assert.IsType<ModeFailed>(await ModeRun.RunAsync(misplaced, HostLinkMode.Standard, new HostRoleSettings(TimeSpan.FromSeconds(5), checksVacancy: true), NullLoggerFactory.Instance, Token));
+
+        Assert.Contains("AG0001 をパネル ない場所 に置けませんでした", failed.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task スタンダードとコネクテッドの両方でワークが最後まで流れ比べる表が出る()
     {
         var host = new HostRoleSettings(TimeSpan.FromSeconds(5), checksVacancy: true);

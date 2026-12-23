@@ -197,16 +197,19 @@ public sealed class AgvRunnerTests
     }
 
     [Fact]
-    public async Task 応答のJSONが壊れていたらそのAGVだけ止めてわけをログに残す()
+    public async Task 応答のJSONが壊れていたらわけをログに出してそのAGVだけ止まる()
     {
         var logs = new RecordingLog();
-        var (server, _, run, cancel) = StartRunner(position: null, log: logs.Write);
-        using var _ = cancel;
+        var (server, clock, run, cancel) = StartRunner(position: null, log: logs.Write);
+        await server.WaitForAsync(1, clock);
 
         server.PushBroken();
-        await run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken); // 例外にせずに終わる（ほかの AGV を巻き込まない）
+        await run.WaitAsync(SignalTimeout, TestContext.Current.CancellationToken); // 例外にせずに終わる（ほかの AGV は動き続ける）
 
-        Assert.Contains(logs.Lines, l => l.StartsWith("AG0001：", StringComparison.Ordinal) && l.Contains("止めます", StringComparison.Ordinal) && l.Contains("壊れた JSON", StringComparison.Ordinal));
+        Assert.Contains(logs.Lines, l => l.StartsWith("AG0001：", StringComparison.Ordinal) && l.Contains("壊れた応答", StringComparison.Ordinal) && l.Contains("止めます", StringComparison.Ordinal));
+        Assert.Equal([-1L], server.Polled); // やり直さない
+        Assert.False(cancel.IsCancellationRequested);
+        cancel.Dispose();
     }
 
     // ---- 準備と偽物 ----
@@ -340,7 +343,7 @@ public sealed class AgvRunnerTests
     /// </summary>
     private sealed class FakeServer(AgvPosition? position, int failFirstNotifications, int rejectFirstNotifications, int failFirstPolls) : IAgvServer
     {
-        private readonly Channel<Func<CommandBatch>> _batches = Channel.CreateUnbounded<Func<CommandBatch>>();
+        private readonly Channel<CommandBatch?> _batches = Channel.CreateUnbounded<CommandBatch?>();
         private readonly Lock _lock = new();
         private readonly List<AgvNotification> _attempted = [];
         private readonly List<AgvNotification> _notified = [];
@@ -399,10 +402,10 @@ public sealed class AgvRunnerTests
             }
         }
 
-        public void Push(CommandBatch batch) => _batches.Writer.TryWrite(() => batch);
+        public void Push(CommandBatch batch) => _batches.Writer.TryWrite(batch);
 
-        /// <summary>次に取りに来たときの応答を、読めないものにする。</summary>
-        public void PushBroken() => _batches.Writer.TryWrite(() => throw new JsonException("壊れた JSON"));
+        /// <summary>次の応答を、JSON が壊れているものにする。</summary>
+        public void PushBroken() => _batches.Writer.TryWrite(null);
 
         public async Task<CommandBatch> GetCommandsAsync(long lastReceived, CancellationToken cancellationToken)
         {
@@ -424,7 +427,7 @@ public sealed class AgvRunnerTests
                 throw new HttpRequestException("つながらない");
             }
 
-            return (await _batches.Reader.ReadAsync(cancellationToken))();
+            return await _batches.Reader.ReadAsync(cancellationToken) ?? throw new JsonException("壊れた応答");
         }
 
         public Task<AgvPosition?> GetPositionAsync(CancellationToken cancellationToken) => Task.FromResult(position);

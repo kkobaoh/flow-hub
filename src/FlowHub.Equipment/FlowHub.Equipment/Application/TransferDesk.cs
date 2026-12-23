@@ -19,7 +19,7 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと。出した順）。完了が届かないまま搬送が終わることがあるので、古いものから忘れる。</summary>
+    /// <summary>出した許可と、許可を出した要求元（搬送と向きごと。出した順）。完了が届かないまま搬送が終わることもあるので、古いものから忘れる。</summary>
     private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
 
     /// <summary>
@@ -28,16 +28,10 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     private readonly OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _reported = [];
 
     /// <summary>
-    /// 完了がまだ届いていない許可を覚えておく件数（既定 1000 件）。これより古いものは忘れる
+    /// 覚えておく受け渡しの件数（既定 1000 件。出した許可と、届けた完了の、それぞれ）。これより古いものは忘れる
     /// （忘れた受け渡しの完了が届いたら、許可していない完了と同じに扱う）。
     /// </summary>
-    internal int GrantedKept { get; init; } = 1000;
-
-    /// <summary>
-    /// 完了を届けた受け渡しを覚えておく件数（既定 1000 件）。これより古いものは忘れる
-    /// （忘れた受け渡しの完了がまた届いたら、許可していない完了と同じに扱う）。
-    /// </summary>
-    internal int ReportedKept { get; init; } = 1000;
+    internal int TransfersKept { get; init; } = 1000;
 
     /// <param name="gateway">受け渡しの相手に、許可を出すポート。</param>
     /// <param name="publisher">完了を、許可を出した要求元へ届ける（<see cref="TransferReported"/>）。</param>
@@ -68,7 +62,7 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         try
         {
             // 覚えてから送る（送れなくても、届いたかわからないので残す。完了が届けば、そのまま届ける）
-            Remember(_granted, (transport, side), (requester, partner), GrantedKept);
+            Remember(_granted, (transport, side), (requester, partner));
             _reported.Remove((transport, side));
         }
         finally
@@ -91,11 +85,10 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
             if (_granted.Remove((transport, side), out granted))
             {
                 result = TransferReportResult.Delivered;
-                Remember(_reported, (transport, side), granted, ReportedKept);
+                Remember(_reported, (transport, side), granted);
             }
-            else if (_reported.TryGetValue((transport, side), out var reported))
+            else if (_reported.TryGetValue((transport, side), out granted))
             {
-                granted = reported;
                 result = TransferReportResult.Redelivered; // 同じ完了がもう一度届いた。届け先へ届け直す
             }
             else
@@ -114,18 +107,6 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         return result;
     }
 
-    /// <summary>いちばん新しいものとして覚え（もうあれば、一番あとに移す）、決めた件数を超えたら、古いものから忘れる。</summary>
-    private static void Remember<TKey, TValue>(OrderedDictionary<TKey, TValue> remembered, TKey key, TValue value, int kept)
-        where TKey : notnull
-    {
-        remembered.Remove(key);
-        remembered.Add(key, value);
-        while (remembered.Count > kept)
-        {
-            remembered.RemoveAt(0);
-        }
-    }
-
     /// <summary>搬送を取りやめた。その搬送に出した許可を忘れる（あとから完了が届いても、届けない）。</summary>
     internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
     {
@@ -139,6 +120,20 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>いちばん新しいものとして覚え、決めた件数を超えたら、いちばん古いものを忘れる。ロックの中で呼ぶ。</summary>
+    private void Remember(
+        OrderedDictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> transfers,
+        (TransportId Transport, TransferSide Side) key,
+        (string Requester, TransferPartner Partner) value)
+    {
+        transfers.Remove(key); // 前からあれば、並びの場所も新しくする
+        transfers.Add(key, value);
+        while (transfers.Count > TransfersKept)
+        {
+            transfers.RemoveAt(0);
         }
     }
 }

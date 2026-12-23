@@ -29,13 +29,12 @@ var runners = options.Agvs.Select(id =>
     new AgvRunner(id, new HttpAgvServer(http, id, HttpAgvServer.Timeouts.Default), options, clock, Log).RunAsync(stop.Token));
 try
 {
-    await Task.WhenAll(runners);
-    Log("すべての AGV が止まったので、終わります。");
-    return 1; // 止める合図がないのに、どの AGV も動いていない
+    await Task.WhenAll(runners); // 止める合図のほかで終わるのは、どの AGV も失敗して止まったとき（わけは、AGV ごとにログに出ている）
+    Log("どの AGV も止まったので、終わります。");
+    return 1;
 }
 catch (OperationCanceledException) when (stop.IsCancellationRequested)
 {
     Log("止めました。");
+    return 0;
 }
-
-return 0;

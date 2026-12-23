@@ -113,9 +113,7 @@ internal static class SimulationRun
             var agvs = new List<AgvBridge>();
             foreach (var placement in scenario.Agvs)
             {
-                var id = new AgvSerialNumber(placement.SerialNumber);
-                await AgvPlacing.PlaceAsync(system.Dispatching.ChangeControlStatusAsync, placement, cancellationToken).ConfigureAwait(false);
-                agvs.Add(new AgvBridge(id, link, new SimulatedAgv(motion, clock.GetUtcNow()), system.AfterWorkAsync));
+                agvs.Add(await AgvBridge.PlaceAsync(system, link, placement, motion, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false));
             }
 
             var demand = scenario.Demand is { } demandSettings
