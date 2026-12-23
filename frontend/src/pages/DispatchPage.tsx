@@ -327,7 +327,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                       </div>
                       <div className="text-[13px] text-ink-muted">{t.cargo}</div>
                     </td>
-                    <td className={`${cell} font-number text-base font-semibold whitespace-nowrap`}>{dateTimeOf(t.neededBy)}</td>
+                    <td className={`${cell} font-number text-base font-semibold`}>{dateTimeOf(t.neededBy)}</td>
                     <td className={cell}>{t.agv ?? '－'}</td>
                     <td className={cell}>
                       <div className="font-bold">{t.step}</div>

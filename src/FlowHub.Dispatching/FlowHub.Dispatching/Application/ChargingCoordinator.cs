@@ -33,6 +33,7 @@ internal sealed class ChargingCoordinator(
         }
 
         var charging = agvs.Get(id).Charging;
+        var alreadyWaiting = charging.State == ChargingState.WaitingForPort; // 待っているあいだに探し直しても、また知らせることはしない
         var ports = DispatchingQueries.CurrentMap(mapReader).Panels.Where(p => p.HasChargingPin).Select(p => p.Id);
         var correlationId = CorrelationIds.Of("charge", id);
 
@@ -41,7 +42,7 @@ internal sealed class ChargingCoordinator(
 
         if (ChargingPortSelector.Choose(ports, IsTaken, port => DispatchingQueries.CostOf(traffic.EstimateMoveCost(id, port))) is not { } chosen)
         {
-            await WaitForPortAsync(charging, id, correlationId, cancellationToken).ConfigureAwait(false);
+            await WaitForPortAsync(charging, id, alreadyWaiting, correlationId, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -58,7 +59,7 @@ internal sealed class ChargingCoordinator(
             case MoveResult.NoRoute:
                 // 交通整理が受け付けなかった（向かっていない）。行ける充電ポートがないときと同じく、待たせて知らせる
                 charging.OnRouteDiscarded();
-                await WaitForPortAsync(charging, id, correlationId, cancellationToken).ConfigureAwait(false);
+                await WaitForPortAsync(charging, id, alreadyWaiting, correlationId, cancellationToken).ConfigureAwait(false);
                 break;
             case MoveResult.NotSystemControlled:
                 // マニュアルなどに切り替わった（入れ違い）。向かっていないので「充電ポートを探す」に戻し（また動かせるようになったら探す）、わけを残す
@@ -70,11 +71,14 @@ internal sealed class ChargingCoordinator(
         }
     }
 
-    /// <summary>行ける充電ポートがないので、その場で待たせ（充電ポートが空いたら、また探す）、知らせる。</summary>
-    private async Task WaitForPortAsync(AgvCharging charging, AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
+    /// <summary>行ける充電ポートがないので、その場で待たせ（充電ポートが空いたら、また探す）、待ちはじめに1回だけ知らせる。</summary>
+    private async Task WaitForPortAsync(AgvCharging charging, AgvSerialNumber id, bool alreadyWaiting, string correlationId, CancellationToken cancellationToken)
     {
         charging.WaitForPort();
-        await notices.PublishAsync(correlationId, m => new NoChargingPortAvailable(m, id), cancellationToken).ConfigureAwait(false);
+        if (!alreadyWaiting)
+        {
+            await notices.PublishAsync(correlationId, m => new NoChargingPortAvailable(m, id), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>その AGV が充電ポートを探しているか待っているなら、探させる（動かせるようになったとき）。</summary>

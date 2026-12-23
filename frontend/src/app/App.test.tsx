@@ -768,7 +768,7 @@ describe('App', () => {
 
     await stopFromSwitch(container);
 
-    expect(container.textContent).toContain('12/15 10:27');
+    expect(container.textContent).toContain('10:27'); // 同じ日なので、時刻だけ
   });
 
   it('権限がなくて断られたら（403）、届いたかわからないとせず、権限がないことを知らせる', async () => {

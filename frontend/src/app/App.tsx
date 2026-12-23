@@ -189,7 +189,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     };
   }, [link, server.connection, advanceSeen]);
   const serverMessages = server.messages.kind === 'waiting' ? [] : server.messages.snapshot.messages;
-  const messages = railMessages(serverMessages, seenUpTo, localMessages);
+  const messages = railMessages(serverMessages, seenUpTo, localMessages, clock());
   const markAllSeen = () => {
     const latest = Math.max(seenUpTo, latestSequence(serverMessages));
     advanceSeen(latest); // 残せなくても、その画面の中では見たことにしておく（やり直さない）

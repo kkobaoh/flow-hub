@@ -4,13 +4,9 @@ import { App } from './App';
 import { createFakeLink } from '../testing/fakeLink';
 import { render, click } from '../testing/render';
 import { screenFetch } from '../shared/api/screenSession';
-import { clockOf, setServerTimeZone } from '../shared/utils/dateTime';
 import { sampleLayout } from './demo/sampleLayout';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setServerTimeZone(null);
-});
+afterEach(() => vi.unstubAllGlobals());
 
 it('画面切り替え・再接続・操作の403で本人情報を更新し、失敗中は閲覧と再取得ができる', async () => {
   window.location.hash = '#/map';
@@ -19,7 +15,7 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   let permissions = ['viewMap', 'systemStart', 'systemStop'];
   let fail = false;
   const fetch = vi.fn(async (path: string) => path === '/system/stop' ? new Response(null, { status: 403 })
-    : fail ? new Response(null, { status: 503 }) : Response.json({ userId: 'night', roleName: '夜勤', permissions, timeZone: 'Asia/Tokyo' }));
+    : fail ? new Response(null, { status: 503 }) : Response.json({ userId: 'night', roleName: '夜勤', permissions }));
   vi.stubGlobal('fetch', fetch);
   const connect = vi.spyOn(link, 'connect');
   const { container } = render(<App link={link} />);
@@ -54,28 +50,11 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
 
 it('閲覧を許可していないマップの代わりに許可ページだけを案内する', async () => {
   window.location.hash = '';
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ userId: 'ops', roleName: '夜勤', permissions: ['viewStation'], timeZone: 'Asia/Tokyo' })));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ userId: 'ops', roleName: '夜勤', permissions: ['viewStation'] })));
   const { container } = render(<App link={createFakeLink({ connection: 'connected' })} />);
   await act(async () => {});
   expect(container.querySelector('main')?.textContent).toContain('ステーションの在庫');
   expect(container.querySelector('main')?.textContent).not.toContain('マップを読み込んでいます');
-});
-
-it('本人情報のサーバーの時間帯で時刻を出す。このブラウザーが知らない時間帯でも、画面は使える', async () => {
-  window.location.hash = '';
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  let timeZone = 'America/New_York';
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ userId: 'ops', roleName: '夜勤', permissions: ['viewStation'], timeZone })));
-  render(<App link={createFakeLink({ connection: 'connected' })} />);
-  await act(async () => {});
-  expect(clockOf(new Date('2026-12-31T15:30:00Z'))).toBe('10:30');
-
-  timeZone = 'Nowhere/City';
-  const { container } = render(<App link={createFakeLink({ connection: 'connected' })} />);
-  await act(async () => {});
-  expect(container.querySelector('main')?.textContent).toContain('ステーションの在庫');
-  expect(error).toHaveBeenCalledOnce();
-  error.mockRestore();
 });
 
 describe('編集中に権限が変わったとき', () => {
@@ -92,7 +71,7 @@ describe('編集中に権限が変わったとき', () => {
   /** マップの編集で、下書きを変えておく。change で本人情報を変え、つなぎ直して読み直させる。 */
   async function editing() {
     window.location.hash = '#/mapEdit';
-    let current = { userId: 'night', roleName: '夜勤', permissions: ['viewMapEdit', 'mapEdit'], timeZone: 'Asia/Tokyo' };
+    let current = { userId: 'night', roleName: '夜勤', permissions: ['viewMapEdit', 'mapEdit'] };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(current)));
     const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' } });
     const { container } = render(<App link={link} />);

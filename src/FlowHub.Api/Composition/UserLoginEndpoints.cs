@@ -184,7 +184,7 @@ internal static class UserLoginEndpoints
             var account = await store.GetCurrentAccountAsync(ScreenAuthorization.ReadTicket(user)!, token).ConfigureAwait(false);
             return account is null
                 ? Results.Unauthorized()
-                : Results.Ok(new { account.UserId, account.RoleName, account.Permissions, TimeZone = ScreenTimeZone.NameOf(clock.LocalTimeZone, clock.GetUtcNow()) });
+                : Results.Ok(new { account.UserId, account.RoleName, account.Permissions, timeZone = ServerRegion.IanaNameOf(clock.LocalTimeZone) });
         }).RequireAuthorization(ScreenAuthorization.Ready);
         var directoryPages = group.MapGroup("").RequirePage(PermissionName.ViewUsers);
         directoryPages.MapGet("/roles", (IRoleDirectory directory, CancellationToken token) => directory.ListAsync(token))

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { click, pressKey, render } from '../../testing/render';
-import { RunSwitch } from './RunSwitch';
+import { RunSwitch, type RunSwitchProps } from './RunSwitch';
 
 function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
   const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
@@ -111,24 +111,6 @@ describe('RunSwitch', () => {
     expect(all.container.textContent).not.toContain('操作権限が必要です');
   });
 
-  it.each([
-    ['running', 'offline', 'サーバーとつながっていないので、切り替えられません。'],
-    ['running', 'sending', '切り替えを送って、結果を待っています。'],
-    ['unknown', 'offline', 'サーバーとつながっていないので、切り替えられません。'],
-    ['unknown', null, '運転状態がまだ届いていないので、切り替えられません。'],
-    ['running', null, undefined],
-  ] as const)('運転状態が %s、送れないわけが %s なら、押せない理由を出す', (run, blocked, reason) => {
-    const { container } = render(<RunSwitch run={run} blocked={blocked} onStart={() => {}} onStop={() => {}} />);
-
-    expect(container.querySelector('[data-run-switch-note]')?.textContent).toBe(reason);
-  });
-
-  it('つながっていなくても、どちらの権限もなければ、権限の理由を出す', () => {
-    const { container } = render(<RunSwitch run="running" blocked="offline" canStart={false} canStop={false} onStart={() => {}} onStop={() => {}} />);
-
-    expect(container.querySelector('[data-run-switch-note]')?.textContent).toBe('運転の切り替えには、操作権限が必要です。');
-  });
-
   it('確かめる画面を開いているあいだに、ほかの人が先に切り替えたら、確かめる画面を閉じて送らない', () => {
     const onStop = vi.fn();
     const { container, rerender } = render(<RunSwitch run="running" blocked={null} onStart={() => {}} onStop={onStop} />);
@@ -149,5 +131,18 @@ describe('RunSwitch', () => {
 
     expect(dialog(container)).toBeNull();
     expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('押せないときは、わけを切り替えのそばに出し、押せるときは出さない', () => {
+    const noteOf = (props: Partial<RunSwitchProps>) => {
+      const { container } = render(<RunSwitch run="running" blocked={null} onStart={() => {}} onStop={() => {}} {...props} />);
+      return container.querySelector('p')?.textContent ?? null;
+    };
+    expect(noteOf({})).toBeNull();
+    expect(noteOf({ blocked: 'offline' })).toBe('サーバーとつながっていないので、切り替えられません。');
+    expect(noteOf({ blocked: 'sending' })).toBe('切り替えを送って、結果を待っています。');
+    expect(noteOf({ run: 'unknown' })).toBe('運転状態を確かめているので、まだ切り替えられません。');
+    expect(noteOf({ blocked: 'offline', canStart: false })).toBe('サーバーとつながっていないので、切り替えられません。');
+    expect(noteOf({ blocked: 'offline', canStart: false, canStop: false })).toBe('運転の切り替えには、操作権限が必要です。');
   });
 });

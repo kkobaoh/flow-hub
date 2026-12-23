@@ -241,7 +241,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         var currentAccount = JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!;
         Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
         Assert.Equal("閲覧のみ", currentAccount["roleName"]!.GetValue<string>());
-        Assert.NotEmpty(currentAccount["timeZone"]!.GetValue<string>()); // 画面は、サーバーの地域の時刻で出す
+        Assert.Equal(ServerRegion.IanaNameOf(TimeZoneInfo.Local), (string?)currentAccount["timeZone"]);
         Assert.Equal("processTypeAdd", Assert.Single(currentAccount["permissions"]!.AsArray(), p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         var viewerToken = await FormToken("/identity/user/session");
         using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
