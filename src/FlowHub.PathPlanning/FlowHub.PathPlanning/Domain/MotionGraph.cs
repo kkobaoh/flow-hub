@@ -23,8 +23,14 @@ internal sealed class MotionGraph
     private readonly Dictionary<string, int> _indexes = [];
     private readonly IndexedNode[] _indexed;
 
+    /// <summary>速さごとの、そのノードへ着ける動作（出発するノードと、かかる時間。着くノードの番号の順）。</summary>
+    private readonly Dictionary<AgentMotion, (int From, long Duration)[][]> _incoming = [];
+
     /// <summary>行き先と速さごとの、行き先までの移動時間の下限（ノードの番号の順）。</summary>
     private readonly Dictionary<(int Goal, AgentMotion Motion), long[]> _lowerBounds = [];
+
+    /// <summary>出発の姿勢と行き先ごとの、マップの上に経路があるか（<see cref="CanReach"/>。順番を変えて計画し直すたびに聞かれる）。</summary>
+    private readonly Dictionary<(AgentPose Start, AgentGoal Goal), bool> _reachable = [];
 
     public MotionGraph(PlanningMap map)
     {
@@ -53,6 +59,9 @@ internal sealed class MotionGraph
         _indexed = [.. _nodes.Keys.Select(ToIndexed)];
     }
 
+    /// <summary>探索の作業領域（このグラフを使う計画の中で使い回す）。</summary>
+    public SafeIntervalSearch.ScratchPool Scratches { get; } = new();
+
     /// <summary>行き先に着けないことを表す、移動時間の下限。</summary>
     public const long Unreachable = long.MaxValue;
 
@@ -75,15 +84,7 @@ internal sealed class MotionGraph
             return known;
         }
 
-        var incoming = new List<(int From, long Duration)>[_indexed.Length];
-        for (var from = 0; from < _indexed.Length; from++)
-        {
-            foreach (var (heading, to, move) in _indexed[from].Moves)
-            {
-                (incoming[to] ??= []).Add((from, DurationTicks(move, heading, motion)));
-            }
-        }
-
+        var incoming = Incoming(motion);
         var bounds = new long[_indexed.Length];
         Array.Fill(bounds, Unreachable);
         bounds[goal] = 0;
@@ -91,12 +92,12 @@ internal sealed class MotionGraph
         queue.Enqueue(goal, 0);
         while (queue.TryDequeue(out var node, out var distance))
         {
-            if (distance > bounds[node] || incoming[node] is not { } arrivals)
+            if (distance > bounds[node])
             {
                 continue;
             }
 
-            foreach (var (from, duration) in arrivals)
+            foreach (var (from, duration) in incoming[node])
             {
                 if (distance + duration < bounds[from])
                 {
@@ -108,6 +109,28 @@ internal sealed class MotionGraph
 
         _lowerBounds[(goal, motion)] = bounds;
         return bounds;
+    }
+
+    /// <summary>ノードごとの、そこへ着ける動作（出発するノードと、かかる時間。向きは考えない）。</summary>
+    public (int From, long Duration)[][] Incoming(AgentMotion motion)
+    {
+        if (_incoming.TryGetValue(motion, out var known))
+        {
+            return known;
+        }
+
+        var arrivals = new List<(int From, long Duration)>[_indexed.Length];
+        for (var from = 0; from < _indexed.Length; from++)
+        {
+            foreach (var (heading, to, move) in _indexed[from].Moves)
+            {
+                (arrivals[to] ??= []).Add((from, DurationTicks(move, heading, motion)));
+            }
+        }
+
+        (int From, long Duration)[][] incoming = [.. arrivals.Select(list => list?.ToArray() ?? [])];
+        _incoming[motion] = incoming;
+        return incoming;
     }
 
     private IndexedNode ToIndexed(string id)
@@ -139,6 +162,17 @@ internal sealed class MotionGraph
     /// ほかの AGV を気にしなければ、今の姿勢からゴールに着けるか（マップの上に経路があるか）。
     /// </summary>
     public bool CanReach(AgentPose start, AgentGoal goal)
+    {
+        if (!_reachable.TryGetValue((start, goal), out var known))
+        {
+            known = Explore(start, goal);
+            _reachable[(start, goal)] = known;
+        }
+
+        return known;
+    }
+
+    private bool Explore(AgentPose start, AgentGoal goal)
     {
         var (goalNode, first) = (_indexes[goal.NodeId], (Node: _indexes[start.NodeId], start.Heading));
         var visited = new HashSet<(int, int)> { first };

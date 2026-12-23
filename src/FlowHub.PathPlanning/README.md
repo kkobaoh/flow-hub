@@ -18,10 +18,10 @@ flowchart LR
     subgraph planning["FlowHub.PathPlanning"]
         Contracts["FlowHub.PathPlanning.Contracts<br/>IPathPlanner、PlanningRequest、PlanningResult"]
         Planner["PrioritizedPlanner<br/>（順番を付けて先の AGV から計画し、<br/>寄り道で輪を解き、決まった時間だけ<br/>順番の入れ替えで改善する）"]
-        Domain["Domain<br/>MotionGraph、Occupancy、SafeIntervalSearch、<br/>Timeline、PlanScore、MutualBlocks"]
+        Domain["Domain<br/>MotionGraph、Occupancy、SafeIntervalSearch、LatestDepartures、<br/>Timeline、PlanScore、MutualBlocks"]
     end
 
-    Clock["TimeProvider<br/>（改善にかける時間を測る）"]
+    Clock["TimeProvider<br/>（改善と寄り道の試しにかける時間を測る）"]
 
     Traffic -->|"IPathPlanner.Plan"| Contracts
     Api --> Planner
@@ -69,6 +69,8 @@ flowchart LR
 - 寄り道させる AGV は、互いを塞いでいる輪の中から、搬送のない移動を先に、必要時刻の遅い順、同じなら ID の順に試し、計画できた AGV が増えたものを選びます。
 - 寄り道で解けなければ、行き先へ行けないまま、ほかの行けない AGV を塞いでいる AGV（`MayYield` のものだけ）を、待機パネルへ退かせます。計画できた AGV が増えるときだけです。退く先には、そこから行き先へ出られない待機パネル（ほかの AGV がいなくても行けないもの）を選びません。退いたあとに行き先へ行ければ向かわせ、行けなければ `Blocked` のまま、待機パネルまでの動作と `DetourVia` を返します（2026-12-22）。
 - 経路の探索は、着く時刻に、行き先までの移動時間の下限（回転と待ちを除く）を足したものが早い順に調べます（A*）。行き先を、ほかの AGV がずっと使うなら、探さずに「行けない」とします。空いている待機パネルは、1回の探索で近い順に見つけます。グラフと下限は、1つの頼みの中で使い回します（2026-12-22。100台の負荷試験で、探索の手間の6割が、行けないとわかるだけの探索だったため）。
+- 少し調べても着かなければ、行き先の側から逆にたどって、着けるかを確かめます（`LatestDepartures`。行き先の周りが塞がれていれば、すぐにわかる）。着けないとわかったら、そこでやめます。結果は変わりません（2026-12-23。塞がれて行けない探索が、件数では1割でも、手間の8割近くを占めていたため）。
+- 寄り道と、退かせる試しは、行けない AGV の数が今の計画に並んだところでやめます（よくならないとわかるため）。寄り道の候補を試す時間には上限があり（`DetourBudget`）、打ち切ったら、続きの位置を `DetourTrials` で返します。次の頼みの `FirstDetourCandidate` に渡すと、そこから試します（2026-12-23）。
 - 1台の経路は、一番早く着くものを選びます。同じ時刻なら回転の少ないほう、それも同じなら後退の少ないほうです（途中で待つときは、回転や後退が最少とは限りません）。
 - 改善は、順番の隣り合う2台の入れ替えを前から試します。よさは、計画できなかった AGV の数、必要時刻に対する遅れの合計、到着時刻の合計の順に比べます（どれも小さいほどよい）。`KeepOrder` の AGV と、行き先のない AGV どうしは入れ替えません。
 - 計画する時間の長さの上限（`Horizon`）までに着けなければ、計画できないとします。
@@ -85,6 +87,7 @@ classDiagram
     class PlanningRequest {
         PlanningMap Map
         TimeSpan ImprovementBudget 改善にかける時間
+        TimeSpan DetourBudget 寄り道の候補を試す時間
         TimeSpan Horizon 計画する先の長さ
     }
     class PlanningMap {
@@ -247,9 +250,10 @@ classDiagram
 | Domain | `Timeline`（internal） | すでに渡した動作に時刻を付ける（`Schedule`）、動作のあとの姿勢（`After`）。 |
 | Domain | `PlanScore`（internal） | 計画のよさ（計画できなかった数、遅れの合計、到着時刻の合計）と比べ方。改善と寄り道の採否に使います。 |
 | Domain | `MutualBlocks`、`Detour`（internal） | 互いを塞いでいる輪の中の AGV から、寄り道を試す順に並べる（選んだ理由つき）。行けないまま塞いでいて、退かせる AGV も選ぶ（`YieldCandidates`）。 |
-| Domain | `SafeIntervalSearch`（internal） | 1台の、時刻つきの探索。必要ならその場で待って進みます。 |
+| Domain | `SafeIntervalSearch`（internal） | 1台の、時刻つきの探索。必要ならその場で待って進みます。作業領域は `ScratchPool` で使い回します。 |
+| Domain | `LatestDepartures`（internal） | 行き先の側から時刻を逆にたどって、着けるかを確かめます（向きは考えないので、「着けない」だけが確か）。 |
 | Contracts | `PlanningRequest`、`PlanningMap`、`PlanningAgent`、`PlanningObstacle` など | 入力。作るときに確かめます（ノードの重複、ないノード、同じ AGV が二度、角度、速さ、時間の範囲）。 |
-| Contracts | `PlanningResult`、`AgentPlan`、`TimedAction`、`PlanStatus`、`PlanDetour` | 出力。 |
+| Contracts | `PlanningResult`、`AgentPlan`、`TimedAction`、`PlanStatus`、`PlanDetour`、`DetourTrials` | 出力。 |
 
 ## 公開しているインターフェース
 
@@ -261,9 +265,9 @@ classDiagram
 
 ## 時計とロック
 
-- 時計（`TimeProvider`）を使うのは、改善にかけた時間を測るところだけです。計画の中の時刻は、計画を立てた時点を 0 にした tick で、時計とは関係ありません。
-- `ImprovementBudget` が 0 か、AGV が1台以下なら、時計は使いません。結果は入力だけで決まります。
-- 改善をするときは、時間の上限で打ち切るので、同じ入力でも、かかった時間によって結果が変わることがあります。
+- 時計（`TimeProvider`）を使うのは、改善と寄り道の試しにかけた時間を測るところだけです。計画の中の時刻は、計画を立てた時点を 0 にした tick で、時計とは関係ありません。
+- `ImprovementBudget` が 0 か、AGV が1台以下で、`DetourBudget` に上限がなければ、結果は入力だけで決まります。
+- 改善をするときと、寄り道の試しに上限があるときは、時間の上限で打ち切るので、同じ入力でも、かかった時間によって結果が変わることがあります。
 - ロックと共有の状態はありません。`Plan` は、呼ぶたびに自分の `Occupancy` とグラフを作ります。
 
 ## テスト

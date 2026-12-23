@@ -104,7 +104,7 @@ internal sealed class CarriedTransportPlanning(
 
             stock.ReserveForDelivery(deliver.Device, deliver.Picks);
             var trip = new CarriedTrip(loadedBy, deliver.Picks, new CarriedDestination.Deliver(deliver.Device, deliver.CargoRemains));
-            if (await requests.RequestCarriedAsync(trip, snapshot.Devices.Single(d => d.Device == deliver.Device).Endpoint, deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
+            if (await requests.RequestCarriedAsync(trip, snapshot.DeviceOf(deliver.Device).Endpoint, deliver.NeededBy, cancellationToken).ConfigureAwait(false) is not AgvTransportRequestResult.Requested)
             {
                 // どこで止まるかわからないと、配車が断った。届ける予約を戻して、積んだまま待つ（わかったら、次の判断で頼む）
                 stock.ReleaseReservations(deliver.Picks);

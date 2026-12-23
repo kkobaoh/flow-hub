@@ -38,11 +38,13 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
     public PlanningResult Plan(PlanningRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var planningStarted = _clock.GetTimestamp();
         var graphs = new MotionGraphs(request.Map);
-        var (best, detours) = LetBlockersYield(request, graphs, ResolveMutualBlocks(request, graphs));
+        var (best, detours, trials) = ResolveMutualBlocks(request, graphs, () => _clock.GetElapsedTime(planningStarted) >= request.DetourBudget);
+        (best, detours) = LetBlockersYield(request, graphs, (best, detours));
         if (request.ImprovementBudget <= TimeSpan.Zero || request.Agents.Count < 2)
         {
-            return best;
+            return best with { DetourTrials = trials };
         }
 
         var started = _clock.GetTimestamp();
@@ -68,9 +70,9 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
 
                 var candidateOrder = order.ToList();
                 (candidateOrder[index], candidateOrder[index + 1]) = (candidateOrder[index + 1], candidateOrder[index]);
-                if (!new Run(new PlanningRequest(request.Map, candidateOrder, request.Obstacles, TimeSpan.Zero, request.Horizon), graphs, detours).TryExecute(out var candidate))
+                if (!new Run(new PlanningRequest(request.Map, candidateOrder, request.Obstacles, TimeSpan.Zero, request.Horizon), graphs, detours, notPlannedLimit: bestScore.NotPlanned + 1).TryExecute(out var candidate))
                 {
-                    continue; // この順番では、寄り道が成り立たない
+                    continue; // この順番では、寄り道が成り立たないか、行けない AGV が増える
                 }
 
                 var score = PlanScore.Of(candidate, request.Agents);
@@ -83,39 +85,49 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
 
         // 結果の並びは、頼みの並び順にそろえる
         var position = request.Agents.Index().ToDictionary(x => x.Item.Id, x => x.Index);
-        return best with { Plans = best.Plans.OrderBy(plan => position[plan.AgentId]).ToArray() };
+        return best with { Plans = best.Plans.OrderBy(plan => position[plan.AgentId]).ToArray(), DetourTrials = trials };
     }
 
     /// <summary>
     /// 決めた順番で止まらない計画を立て、互いを塞いで行けない AGV がいたら、1台ずつ待機パネルに寄り道させて解く。
     /// </summary>
-    /// <returns>計画と、寄り道させた AGV（選んだ理由つき）。</returns>
-    private static (PlanningResult Result, IReadOnlyList<Detour> Detours) ResolveMutualBlocks(PlanningRequest request, MotionGraphs graphs)
+    /// <param name="detourTimeIsUp">寄り道の候補を試してよい時間が過ぎたか。過ぎたら、候補を1つ試し終えたところでやめる。</param>
+    /// <returns>計画と、寄り道させた AGV（選んだ理由つき）と、候補を試し切ったか。</returns>
+    private static (PlanningResult Result, IReadOnlyList<Detour> Detours, DetourTrials Trials) ResolveMutualBlocks(PlanningRequest request, MotionGraphs graphs, Func<bool> detourTimeIsUp)
     {
-        if (!new Run(request, graphs, []).TryExecute(out var best))
+        if (!new Run(request, graphs, [], notPlannedLimit: int.MaxValue).TryExecute(out var best))
         {
             throw new InvalidOperationException("寄り道のない計画が立てられませんでした。");
         }
 
         var detours = new List<Detour>();
+        var first = request.FirstDetourCandidate;
         var improved = true;
         while (improved)
         {
             improved = false;
             var notPlanned = PlanScore.Of(best, request.Agents).NotPlanned;
-            foreach (var candidate in MutualBlocks.DetourCandidates(best, request.Agents))
+            Detour[] candidates = [.. MutualBlocks.DetourCandidates(best, request.Agents)];
+            for (var index = 0; index < candidates.Length; index++)
             {
+                if ((index > 0 || detours.Count > 0) && detourTimeIsUp())
+                {
+                    return (best, detours, DetourTrials.CutOff((first + index) % candidates.Length));
+                }
+
+                var candidate = candidates[(first + index) % candidates.Length];
                 Detour[] tried = [.. detours, candidate];
-                if (new Run(request, graphs, tried).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned)
+                if (new Run(request, graphs, tried, notPlanned).TryExecute(out var result))
                 {
                     (best, improved) = (result, true);
                     detours.Add(candidate);
+                    first = 0; // 候補が変わったので、はじめから試す
                     break;
                 }
             }
         }
 
-        return (best, detours);
+        return (best, detours, DetourTrials.Completed);
     }
 
     /// <summary>
@@ -129,7 +141,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         {
             var yields = MutualBlocks.YieldCandidates(before.Result, request.Agents, freed);
             IReadOnlyList<Detour> detours = [.. before.Detours, .. yields];
-            return yields.Count > 0 && new Run(request, graphs, detours).TryExecute(out var result) && PlanScore.Of(result, request.Agents).NotPlanned < notPlanned
+            return yields.Count > 0 && new Run(request, graphs, detours, notPlanned).TryExecute(out var result)
                 ? (result, detours)
                 : null;
         }
@@ -159,11 +171,19 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         private readonly HashSet<string> _inProgress = [];
         private readonly HashSet<string> _goals;
         private readonly IReadOnlyList<Detour> _detours;
+        private readonly int _notPlannedLimit;
+
+        /// <summary>計画し終えた AGV のうち、行き先があるのに行けないものの数（<see cref="PlanScore.NotPlanned"/> と同じ数え方）。</summary>
+        private int _notPlanned;
 
         /// <param name="detours">待機パネルに寄り道させる AGV。</param>
         /// <param name="graphs">マップから作ったグラフ（同じ頼みの、ほかの回の計画と共有する）。</param>
-        public Run(PlanningRequest request, MotionGraphs graphs, IReadOnlyList<Detour> detours)
+        /// <param name="notPlannedLimit">
+        /// 行けない AGV がこの数に達したら、残りを計画せずにやめる（今の計画よりよくならないとわかった試しに、時間を使わないため）。
+        /// </param>
+        public Run(PlanningRequest request, MotionGraphs graphs, IReadOnlyList<Detour> detours, int notPlannedLimit)
         {
+            _notPlannedLimit = notPlannedLimit;
             _request = request;
             _detours = detours;
             _graphs = graphs;
@@ -174,7 +194,9 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         /// <summary>
         /// 計画を立てる。寄り道させる AGV は、ほかの AGV より先に待機パネルへ動かし、ほかの AGV を計画し終えてから、待機パネルから行き先へ向かわせる。
         /// </summary>
-        /// <returns>寄り道が成り立たなければ false（空いている待機パネルへ行けない、待機パネルから行き先へ行けない）。</returns>
+        /// <returns>
+        /// 寄り道が成り立たないか（空いている待機パネルへ行けない、待機パネルから行き先へ行けない）、行けない AGV が決めた数に達したら false。
+        /// </returns>
         public bool TryExecute(out PlanningResult result)
         {
             result = Empty;
@@ -186,7 +208,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             }
 
             PlanInOrder();
-            if (!TrySendOnward(aside))
+            if (GivesUp || !TrySendOnward(aside) || GivesUp)
             {
                 return false;
             }
@@ -194,6 +216,9 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             result = Collect();
             return true;
         }
+
+        /// <summary>行けない AGV が、やめると決めた数に達したか。</summary>
+        private bool GivesUp => _notPlanned >= _notPlannedLimit;
 
         /// <summary>動かせない AGV（障害物）が塞いでいるノードを、ずっと使うものとして予約する。</summary>
         private void ReserveObstacles()
@@ -284,6 +309,11 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         {
             foreach (var agent in _request.Agents)
             {
+                if (GivesUp)
+                {
+                    return;
+                }
+
                 if (!_agents[agent.Id].IsSettled && !_inProgress.Contains(agent.Id))
                 {
                     PlanAgent(_agents[agent.Id]);
@@ -498,6 +528,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             var (node, since) = _occupancy.ReserveTimeline(state.Agent.Id, state.Pose.NodeId, state.OccupiedSince, steps);
             _occupancy.Reserve(node, new Reservation(state.Agent.Id, since, Occupancy.Forever, Provisional: false));
             state.Settle(status, steps);
+            _notPlanned += state.Agent.Goal is AgentGoal && status != PlanStatus.Planned ? 1 : 0;
         }
     }
 

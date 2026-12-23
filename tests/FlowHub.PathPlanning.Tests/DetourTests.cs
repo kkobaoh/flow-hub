@@ -89,6 +89,48 @@ public class DetourTests
         Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0001").Status);
     }
 
+    /// <summary>見るたびに1秒進む時計（決まった回数だけ試して打ち切るため）。</summary>
+    private sealed class SteppingClock : TimeProvider
+    {
+        private long _seconds;
+
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp() => ++_seconds;
+    }
+
+    private static PlanningResult PlanWithLimit(PlanningMap map, int firstCandidate) =>
+        new PrioritizedPlanner(new SteppingClock()).Plan(
+            new PlanningRequest(map, [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)], [], ImprovementBudget: TimeSpan.Zero, Horizon)
+            {
+                DetourBudget = TimeSpan.FromSeconds(1),
+                FirstDetourCandidate = firstCandidate,
+            });
+
+    [Fact]
+    public void 寄り道の試しは時間の上限で打ち切り続きの候補の位置を返す()
+    {
+        var map = Cross(withS1: false, withS2: false); // どちらを寄り道させても解けない
+
+        var first = PlanWithLimit(map, firstCandidate: 0);
+        var second = PlanWithLimit(map, firstCandidate: 1);
+
+        Assert.Equal(DetourTrials.CutOff(next: 1), first.DetourTrials);
+        Assert.Equal(DetourTrials.CutOff(next: 0), second.DetourTrials); // 最後の候補の次は、はじめの候補に戻る
+        Assert.Equal(PlanStatus.Blocked, PlanOf(first, "AG0001").Status);
+        Assert.Equal(DetourTrials.Completed, Plan(map, [Mover("AG0001", "D1", 0, goal: "ST"), Mover("AG0002", "ST", 180, goal: "D1")]).DetourTrials);
+    }
+
+    [Fact]
+    public void 続きの候補から試すと寄り道させるAGVもそこから選ぶ()
+    {
+        var result = PlanWithLimit(Cross(), firstCandidate: 1);
+
+        Assert.IsType<DetourVia>(PlanOf(result, "AG0001").Detour); // はじめの候補は、必要時刻の遅い AG0002
+        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0002").Status);
+        Assert.Equal(DetourTrials.Completed, result.DetourTrials);
+    }
+
     [Fact]
     public void 空いている待機パネルがなければ寄り道させず塞がれていて行けないままにする()
     {

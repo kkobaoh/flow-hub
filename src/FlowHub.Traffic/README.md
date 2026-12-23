@@ -164,7 +164,7 @@ flowchart TD
   - 最後に、後始末（`CompleteChangeAsync`）を呼びます。
 - 後始末は `BeginChange`（処理の前の様子を覚える）と `CompleteChangeAsync` の組です。`CompleteChangeAsync` は、次の順に行います。
   1. 充電ピンのあるパネルに止まっている時間を確かめます（`ChargingWatch.Watch`）。
-  2. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します（`FleetPlanning.ReplanAll`、`DispatchAll`）。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` を覚えます。
+  2. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた。塞がれた AGV の試し直しを休んでいるあいだは、休み終わりにタイマーで行う）、渡せる AGV に区間を渡します（`FleetPlanning.ReplanAll`、`DispatchAll`）。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` を覚えます。
   3. 待ちの輪を探します（`WaitCycleWatch.Watch`）。
   4. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。続けて、走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）が変わった AGV のぶんを `IAgvTravelStore` にまとめて保存します。
   5. AGV ごとに覚えたイベントと、全体のイベント（`WaitCycleWatch.PendingEvents`。待ちの輪など）を公開します。全体のイベントは、すべて公開してから忘れさせます（`ClearEvents`）。立て直し（2）で出た知らせ（`AgvDetoured` など）も、この回のうちに公開します（2026-12-11。前は公開のあとに立て直していたので、次の処理まで届かなかった）。
@@ -194,6 +194,7 @@ flowchart TD
 ### 全台の計画の使い方（`FleetPlanning`）
 
 - `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます（`FleetPlanOrder.RoleOf`）。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番（`FleetPlanOrder.Order`）は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、必要時刻のない移動はそのあと、同じなら頼まれた順、それも同じなら ID の順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
+- 続けて立て直しすぎないように、休みます（`FleetPlanning.Rest`。2026-12-23）。改善（`ImprovementBudget`）は、前に改善した計画にかかった時間の4倍、塞がれた AGV の試し直し（`RetryRequested`）は、前の立て直しにかかった時間の4倍がたつまで休みます。休み終わりは `TrafficService.StartRetryTimer` が見張るので、ほかにきっかけがなくても試し直します。異常、行き先の変更、搬送があるかの変化などの立て直しは、休みません。
 - `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
 - 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
 - 行き先へ行けないまま（`Blocked`）ほかの AGV を塞いでいる AGV には、計画が待機パネルまでの動作を返すので、それを渡して退かせます（`MayYield`。オートか割り当て停止の AGV だけ）。退き終えたら計画を立て直し、行けるようになっていれば行き先へ向かわせます（2026-12-22）。

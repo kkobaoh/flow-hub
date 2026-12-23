@@ -16,6 +16,35 @@ internal sealed class PassingOrderGate(Func<AgvSerialNumber, IReadOnlyList<Panel
 {
     private Dictionary<PanelId, IReadOnlyList<AgvSerialNumber>> _order = [];
 
+    /// <summary>パネルごとの、今通ってよい AGV の覚え（<see cref="ForOneReading"/> の写しだけが持つ）。</summary>
+    private readonly Dictionary<PanelId, AgvSerialNumber?>? _turns;
+
+    private PassingOrderGate(Dictionary<PanelId, IReadOnlyList<AgvSerialNumber>> order, Func<AgvSerialNumber, IReadOnlyList<PanelId>?> remainingPanelsOf)
+        : this(remainingPanelsOf)
+    {
+        _order = order;
+        _turns = [];
+    }
+
+    /// <summary>
+    /// 今の順番を、全台ぶんまとめて読むための写し。パネルごと・AGV ごとに1回だけ調べて覚えるので、読むあいだに AGV の様子か計画が変わるなら使わない
+    /// （待ちのグラフは、変更のたびに全台ぶんを読むため）。
+    /// </summary>
+    public PassingOrderGate ForOneReading()
+    {
+        var known = new Dictionary<AgvSerialNumber, IReadOnlyList<PanelId>?>();
+        return new PassingOrderGate(_order, agv =>
+        {
+            if (!known.TryGetValue(agv, out var panels))
+            {
+                panels = remainingPanelsOf(agv);
+                known[agv] = panels;
+            }
+
+            return panels;
+        });
+    }
+
     /// <summary>計画を立て直したら、通る順番を入れ替える。</summary>
     public void Update(IReadOnlyDictionary<string, IReadOnlyList<string>> passingOrder)
     {
@@ -77,6 +106,22 @@ internal sealed class PassingOrderGate(Func<AgvSerialNumber, IReadOnlyList<Panel
 
     /// <summary>そのパネルを、今通ってよい AGV。順番の決まりがないか、みな通り終えていれば null。</summary>
     private AgvSerialNumber? TurnOf(PanelId panel)
+    {
+        if (_turns is null)
+        {
+            return FindTurn(panel);
+        }
+
+        if (!_turns.TryGetValue(panel, out var turn))
+        {
+            turn = FindTurn(panel);
+            _turns[panel] = turn;
+        }
+
+        return turn;
+    }
+
+    private AgvSerialNumber? FindTurn(PanelId panel)
     {
         if (!_order.TryGetValue(panel, out var queue))
         {

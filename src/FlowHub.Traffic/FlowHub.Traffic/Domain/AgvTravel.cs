@@ -126,14 +126,22 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             ? AgvTravelState.Empty
             : new AgvTravelState(
                 Position,
-                [.. reservations.ReservedBy(Id).OrderBy(panel => panel.Value, StringComparer.Ordinal)],
+                ReservedInOrder(),
                 _active is { } active ? new ActiveSectionState(active.Number, active.Section, [.. active.Remaining]) : null,
                 _staleBelow,
                 _lastAccepted,
                 new TravelStageState(
                     _error ? TravelHalt.Error : _stopped ? TravelHalt.EmergencyStopped : TravelHalt.None, _awaitingAlarmClear, _awaitingPositionReset),
                 new CarrierMemory(Carrier, _carrierInFlight, _carrierToReissue),
-                [.. _outbox.Select(item => new PendingCommand(item.Command, item.HandedOut, item.WithdrawIfNotReceived, item.ReissueOnWithdraw, item.ReleaseOnWithdraw))]);
+                _outbox.Count == 0 ? [] : [.. _outbox.Select(item => new PendingCommand(item.Command, item.HandedOut, item.WithdrawIfNotReceived, item.ReissueOnWithdraw, item.ReleaseOnWithdraw))]);
+
+    /// <summary>予約しているパネル（ID の順）。写しは、変更のたびに全台ぶんを2回取るので、並べ替えの手間を小さくする。</summary>
+    private PanelId[] ReservedInOrder()
+    {
+        PanelId[] panels = [.. reservations.ReservedBy(Id)];
+        Array.Sort(panels, static (a, b) => string.CompareOrdinal(a.Value, b.Value));
+        return panels;
+    }
 
     /// <summary>
     /// 起動したときに、残しておいた写しを戻す（作った直後に1回だけ）。渡した区間は走り切ってよい。

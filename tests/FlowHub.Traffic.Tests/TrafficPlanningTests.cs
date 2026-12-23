@@ -86,6 +86,117 @@ public class TrafficPlanningTests
         Assert.NotNull(replanned); // 立て直したら、必要時刻の早い AG0001 が先に十字路を通る
     }
 
+    /// <summary>改善にかけてよい時間があれば、使い切る計画（時計を進める）。</summary>
+    private sealed class BudgetSpendingPlanner(FakeTimeProvider clock) : IPathPlanner
+    {
+        private readonly PrioritizedPlanner _inner = new(clock);
+
+        public List<TimeSpan> Budgets { get; } = [];
+
+        public PlanningResult Plan(PlanningRequest request)
+        {
+            Budgets.Add(request.ImprovementBudget);
+            clock.Advance(request.ImprovementBudget);
+            return _inner.Plan(request);
+        }
+    }
+
+    [Fact]
+    public async Task 計画の改善は続けて立て直すときには休みかけた時間の4倍がたったらまた試す()
+    {
+        var clock = new FakeTimeProvider(Early);
+        var planner = new BudgetSpendingPlanner(clock);
+        using var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), clock, fleetPlanner: planner);
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        planner.Budgets.Clear();
+        var budget = new TrafficPlanningOptions().ImprovementBudget;
+
+        await service.MapPublishedAsync(None);
+        await service.MapPublishedAsync(None);
+        clock.Advance((4 * budget) - TimeSpan.FromMilliseconds(1));
+        await service.MapPublishedAsync(None);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await service.MapPublishedAsync(None);
+
+        Assert.Equal([budget, TimeSpan.Zero, TimeSpan.Zero, budget], planner.Budgets);
+    }
+
+    /// <summary>計画のたびに、決まった時間がかかる計画（時計を進める）。</summary>
+    private sealed class SlowPlanner(FakeTimeProvider clock) : IPathPlanner
+    {
+        private readonly PrioritizedPlanner _inner = new(clock);
+
+        public TimeSpan Takes { get; set; } = TimeSpan.Zero;
+
+        /// <summary>寄り道の候補を試し切ったか（渡せば、本物の結果の代わりに返す）。</summary>
+        public DetourTrials? Trials { get; set; }
+
+        public List<PlanningRequest> Requests { get; } = [];
+
+        public PlanningResult Plan(PlanningRequest request)
+        {
+            Requests.Add(request);
+            clock.Advance(Takes);
+            var result = _inner.Plan(request);
+            return Trials is { } trials ? result with { DetourTrials = trials } : result;
+        }
+    }
+
+    /// <summary>AG0002 が十字路の真ん中 M を塞いでいて、AG0001 が S へ行けずに待っている。計画に1秒かかる。</summary>
+    private static async Task<(TrafficService Service, SlowPlanner Planner, FakeTimeProvider Clock)> BlockedAsync()
+    {
+        var clock = new FakeTimeProvider(Early);
+        var planner = new SlowPlanner(clock);
+        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), clock, fleetPlanner: planner);
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 270));
+        planner.Takes = TimeSpan.FromSeconds(1);
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None));
+        planner.Requests.Clear();
+        return (service, planner, clock);
+    }
+
+    [Fact]
+    public async Task 道が空いたかもしれないときの立て直しは前にかかった時間の4倍を休んでから行う()
+    {
+        var (service, planner, clock) = await BlockedAsync();
+        using var _ = service;
+
+        await service.ResetPositionAsync(Agv2, new KnownAgvPosition(new PanelId("W"), new Heading(270)), None);
+        planner.Requests.Clear();
+        await service.HandleCommandRequestAsync(Agv2, 1, None);
+        await service.HandlePositionResetCompletedAsync(Agv2, 2, None); // M が空いた：塞がれた AGV を試し直すきっかけ
+        Assert.Empty(planner.Requests);
+        Assert.Equal(AgvWaiting.Blocked, service.GetAgv(Agv1).Waiting);
+
+        clock.Advance(TimeSpan.FromSeconds(4));
+        await service.WhenTimersIdleAsync();
+        Assert.Single(planner.Requests); // きっかけがほかになくても、休み終わったら試す
+        Assert.Equal(AgvWaiting.None, service.GetAgv(Agv1).Waiting);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await service.WhenTimersIdleAsync();
+        Assert.Single(planner.Requests); // 試し切ったら、次のきっかけまで立て直さない
+    }
+
+    [Fact]
+    public async Task 寄り道の試しを打ち切ったら休んだあとに続きの候補から試し直す()
+    {
+        var (service, planner, clock) = await BlockedAsync();
+        using var _ = service;
+        planner.Trials = DetourTrials.CutOff(next: 7);
+        await service.MapPublishedAsync(None);
+        Assert.Equal(new TrafficPlanningOptions().DetourBudget, planner.Requests[^1].DetourBudget);
+        planner.Requests.Clear();
+        planner.Trials = null;
+
+        clock.Advance(TimeSpan.FromSeconds(4));
+        await service.WhenTimersIdleAsync();
+
+        Assert.Equal(7, Assert.Single(planner.Requests).FirstDetourCandidate);
+    }
+
     [Fact]
     public async Task まだ一度も全台の計画を立てていなければ全台を立てる()
     {

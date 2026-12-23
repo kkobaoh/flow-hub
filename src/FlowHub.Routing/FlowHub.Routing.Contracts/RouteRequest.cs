@@ -40,6 +40,9 @@ public sealed record MotionProfile
     /// <summary>回転の速さ（度/秒）。正の値。</summary>
     public double RotationSpeedDegreesPerSecond { get; init => field = Positive(value); }
 
+    /// <summary>動作の所要時間（秒）を、足しても誤差の出ない tick（100ナノ秒）の整数にする。</summary>
+    internal static long TicksOf(double seconds) => (long)Math.Round(seconds * TimeSpan.TicksPerSecond);
+
     private static double Positive(double value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? paramName = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, paramName);

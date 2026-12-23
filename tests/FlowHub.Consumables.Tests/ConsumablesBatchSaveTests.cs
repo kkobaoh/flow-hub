@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
@@ -40,6 +41,19 @@ public class ConsumablesBatchSaveTests
 
         Assert.Equal(before + 1, saved.Batches);
         Assert.Equal([C1], saved.SavedConsumables.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void 読むだけの処理の中で消耗品の記録を変えたら例外にする()
+    {
+        using var state = new ConsumablesState(TimeProvider.System, persistence: null, NoConsumableHistory.Instance, NoDiscardedConsumables.Instance, outbound: null!);
+        state.Ledger.Put(new ConsumableItem(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)));
+        state.Ledger.TakeChanged();
+
+        Assert.True(state.Read(() => state.Ledger.TryFind(C1, out _)));
+        Assert.Throws<InvalidOperationException>(() => state.Read(() => state.Ledger.Drop(C1)));
+        state.Ledger.TakeChanged();
+        Assert.False(state.Read(() => state.Ledger.TryFind(C1, out _))); // ロックは外れているので、また読める
     }
 
     [Fact]

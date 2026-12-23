@@ -171,6 +171,25 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     // ---- ロック ----
 
+    /// <summary>
+    /// ロックの中で読むだけの処理をする。状態を変えないので、保存に失敗したときに戻すための写しを取らない（AGV が多いと、
+    /// 写しの手間が大きいため）。状態を変えるかもしれない処理は、<see cref="Locked{T}(Func{T})"/> を使う。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">読むだけの処理が、残すものを変えたとき（呼ぶ側の誤り）。</exception>
+    public T Read<T>(Func<T> read)
+    {
+        _gate.Wait();
+        try
+        {
+            var result = read();
+            return Ledger.HasChanges ? throw new InvalidOperationException("読むだけの処理の中で、消耗品の記録を変えました。") : result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public void Locked(Action action) => Locked(() =>
     {
         action();
@@ -247,7 +266,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     {
         try
         {
-            SaveNow();
+            SaveChanges(); // もうロックを外すので、次に戻す先の写しは要らない
         }
         finally
         {
@@ -262,6 +281,16 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// 残せたら、補充と出庫の待ちを見張りに伝え、今の状態を、次に戻す先にする。
     /// </summary>
     public void SaveNow()
+    {
+        SaveChanges();
+        if (_restoreSaved is not null)
+        {
+            _restoreSaved = Snapshot();
+        }
+    }
+
+    /// <summary><see cref="SaveNow"/> の、残すところまで（残せなければ、最後に残せたときの状態に戻す）。</summary>
+    private void SaveChanges()
     {
         IReadOnlyList<OutstandingReplenishment> changedOutstanding;
         try
@@ -281,10 +310,6 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
         ReplenishmentWatch.Changed(changedOutstanding);
         ShipmentWatch.Follow(Ledger.Shipping);
-        if (_restoreSaved is not null)
-        {
-            _restoreSaved = Snapshot();
-        }
     }
 
     /// <summary>変わった消耗品と補充待ちの書き込みを、束にためる（変わったものの印は、ここで取り出す）。</summary>

@@ -9,6 +9,7 @@ namespace FlowHub.Routing;
 /// 移動コスト ＝ 前進の距離 ÷ 前進速度 ＋ 後退の距離 ÷ 後退速度 ＋ 回転の角度（近い回り）÷ 回転速度。
 /// 移動コストが同じ経路が複数あるときは、回転の回数が少ないほう、それも同じなら後退の回数が少ないほうを選ぶ。
 /// 移動コストは、小数の誤差で「同じ」を見落とさないように、動作ごとに tick（100ナノ秒）の整数にしてから足す。
+/// 調べる順は、移動コストに、行き先までの移動時間の下限（<see cref="RouteGraph.LowerBoundsTo"/>）を足したものの小さい順（A*）。
 /// </remarks>
 public sealed class RoutePlanner : IRoutePlanner
 {
@@ -22,14 +23,21 @@ public sealed class RoutePlanner : IRoutePlanner
             return RouteResult.Fail(RouteFailure.UnknownNode);
         }
 
+        var toGoal = graph.LowerBoundsTo(request.GoalNodeId, request.Motion);
+        if (!toGoal.TryGetValue(request.Start.NodeId, out var fromStart))
+        {
+            return RouteResult.Fail(RouteFailure.NoRoute); // 向きを考えなくても、つながっていない
+        }
+
         var costs = new Dictionary<Pose, PathCost> { [request.Start] = PathCost.Zero };
         var previous = new Dictionary<Pose, (Pose From, RouteStep Step)>();
         var queue = new PriorityQueue<Pose, PathCost>();
-        queue.Enqueue(request.Start, PathCost.Zero);
+        queue.Enqueue(request.Start, PathCost.Zero.Plus(fromStart));
 
-        while (queue.TryDequeue(out var current, out var cost))
+        while (queue.TryDequeue(out var current, out var estimate))
         {
-            if (cost.CompareTo(costs[current]) > 0)
+            var cost = costs[current];
+            if (estimate.CompareTo(cost.Plus(toGoal[current.NodeId])) > 0)
             {
                 continue; // より安い経路で、すでに処理済み
             }
@@ -42,6 +50,11 @@ public sealed class RoutePlanner : IRoutePlanner
             foreach (var (step, stepCost) in NextSteps(current, request))
             {
                 var next = step.After;
+                if (!toGoal.TryGetValue(next.NodeId, out var remaining))
+                {
+                    continue; // そこからは、行き先へ着けない
+                }
+
                 var nextCost = cost.Add(step, stepCost);
                 if (costs.TryGetValue(next, out var known) && known.CompareTo(nextCost) <= 0)
                 {
@@ -50,7 +63,7 @@ public sealed class RoutePlanner : IRoutePlanner
 
                 costs[next] = nextCost;
                 previous[next] = (current, step);
-                queue.Enqueue(next, nextCost);
+                queue.Enqueue(next, nextCost.Plus(remaining));
             }
         }
 
@@ -70,9 +83,12 @@ public sealed class RoutePlanner : IRoutePlanner
 
         /// <summary>動作を1つ足す。所要時間（秒）は、tick の整数にしてから足す。</summary>
         public PathCost Add(RouteStep step, double seconds) => new(
-            Ticks + (long)Math.Round(seconds * TimeSpan.TicksPerSecond),
+            Ticks + MotionProfile.TicksOf(seconds),
             Rotations + (step is RotateStep ? 1 : 0),
             Backwards + (step is MoveStep { Direction: MoveDirection.Backward } ? 1 : 0));
+
+        /// <summary>行き先までの移動時間の下限を足した見込み。</summary>
+        public PathCost Plus(long remainingTicks) => this with { Ticks = Ticks + remainingTicks };
 
         public int CompareTo(PathCost other) =>
             (Ticks, Rotations, Backwards).CompareTo((other.Ticks, other.Rotations, other.Backwards));
