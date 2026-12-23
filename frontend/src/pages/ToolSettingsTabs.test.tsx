@@ -14,6 +14,7 @@ import { StationTab } from '../features/tool/settings/StationTab';
 import { LoaderTab } from '../features/work/settings/LoaderTab';
 import { RecipeTab } from '../features/work/settings/RecipeTab';
 import { KindTab } from '../features/tool/settings/KindTab';
+import { byText, row } from '../testing/queries';
 
 const data: ToolSettingsData = {
   processKinds: [{ name: 'drill' }],
@@ -40,8 +41,6 @@ function context(tab: Tab): TabContext {
   return { actions: tabActions(tab, permissions), permissions, serverEnabled: true, notice: null, revision: `r-${tab}`, operate: vi.fn() };
 }
 
-const button = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
-const row = (root: Element, first: string) => [...root.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent === first)!;
 const confirm = (root: Element) => root.querySelector('[role="alertdialog"]')!;
 
 describe('消耗品の構成のタブの部品は、操作を ConfigurationCommand で送る', () => {
@@ -49,9 +48,9 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const c = context('workSize');
     const { container } = render(<NamesTab data={data} context={c} which="workSize" />);
 
-    click(button(container, 'ワークのサイズを加える'));
+    click(byText(container, 'ワークのサイズを加える'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="ワークのサイズの名前"]')!, ' 12インチ ');
-    await act(async () => click(button(container, 'ワークのサイズを保存する')));
+    await act(async () => click(byText(container, 'ワークのサイズを保存する')));
 
     expect(c.operate).toHaveBeenCalledWith({ kind: 'addWorkSize', name: '12インチ' }, 'r-workSize');
   });
@@ -60,8 +59,8 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const c = context('process');
     const { container } = render(<ProcessTab data={{ ...data, processKinds: [...data.processKinds, { name: 'saw' }] }} context={c} />);
 
-    click(button(row(container, 'saw'), '消す'));
-    click(button(confirm(container), '加工の種類を消す'));
+    click(byText(row(container, 'saw'), '消す'));
+    click(byText(confirm(container), '加工の種類を消す'));
 
     expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteProcessKind', name: 'saw' }, 'r-process');
   });
@@ -70,8 +69,8 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const c = context('deviceWork');
     const { container } = render(<DeviceWorkTab data={data} context={c} />);
 
-    click(button(row(container, 'BB0001'), '外す'));
-    click(button(confirm(container), 'ワークの設定を外す'));
+    click(byText(row(container, 'BB0001'), '外す'));
+    click(byText(confirm(container), 'ワークの設定を外す'));
 
     expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteDeviceWork', device: 'BB0001' }, 'r-deviceWork');
   });
@@ -80,7 +79,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const c = context('variety');
     const { container } = render(<VarietyTab data={data} context={c} />);
 
-    click(button(row(container, 'DR-5'), 'ID の対応'));
+    click(byText(row(container, 'DR-5'), 'ID の対応'));
     const ids = container.querySelector('[role="dialog"]')!;
     click([...ids.querySelectorAll('li')].find((li) => li.textContent?.includes('T-0901'))!.querySelector('button')!);
 
@@ -92,7 +91,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const { container } = render(<VarietyTab data={hidden} context={context('variety')} />);
 
     expect(row(container, 'DR-5').textContent).toContain('0 ＋ 在庫にある ID（閲覧の権限がありません）');
-    click(button(row(container, 'DR-5'), 'ID の対応'));
+    click(byText(row(container, 'DR-5'), 'ID の対応'));
     const ids = container.querySelector('[role="dialog"]')!;
     expect(ids.textContent).toContain('在庫にある ID（閲覧の権限がありません）');
     expect(ids.textContent).not.toContain('まだ ID を対応させていません。');
@@ -102,11 +101,11 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     const c = context('plate');
     const { container } = render(<PlateTab data={data} context={c} />);
 
-    click(button(row(container, 'P-1'), '変える'));
+    click(byText(row(container, 'P-1'), '変える'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="1枚に載る個数"]')!, '6');
-    click(button(container, 'プレートの種類を保存する'));
+    click(byText(container, 'プレートの種類を保存する'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="プレートを運ぶキャリアの種類"]')!, 'pc');
-    click(button(container, '決める'));
+    click(byText(container, '決める'));
 
     expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 }, 'r-plate');
     expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' }, 'r-plate');
@@ -115,14 +114,14 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
   it('変える画面は開いたときの版を、その場で決める操作（プレートを運ぶキャリア）は押したときに出ている版を添える', () => {
     const c = context('plate');
     const { container, rerender } = render(<PlateTab data={data} context={c} />);
-    click(button(row(container, 'P-1'), '変える'));
+    click(byText(row(container, 'P-1'), '変える'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="1枚に載る個数"]')!, '6');
 
     // 開いているあいだに、ほかの人がこのタブを変えて、新しい版が届いた
     rerender(<PlateTab data={data} context={{ ...c, revision: 'r-plate-2' }} />);
-    click(button(container, 'プレートの種類を保存する'));
+    click(byText(container, 'プレートの種類を保存する'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="プレートを運ぶキャリアの種類"]')!, 'pc');
-    click(button(container, '決める'));
+    click(byText(container, '決める'));
 
     expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 }, 'r-plate');
     expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' }, 'r-plate-2');
@@ -131,10 +130,10 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
   it('装置のワークの設定を外す確かめる画面も、開いたときの版を添える', () => {
     const c = context('deviceWork');
     const { container, rerender } = render(<DeviceWorkTab data={data} context={c} />);
-    click(button(row(container, 'BB0001'), '外す'));
+    click(byText(row(container, 'BB0001'), '外す'));
 
     rerender(<DeviceWorkTab data={data} context={{ ...c, revision: 'r-deviceWork-2' }} />);
-    click(button(confirm(container), 'ワークの設定を外す'));
+    click(byText(confirm(container), 'ワークの設定を外す'));
 
     expect(c.operate).toHaveBeenCalledWith({ kind: 'deleteDeviceWork', device: 'BB0001' }, 'r-deviceWork');
   });
@@ -164,7 +163,7 @@ describe('消耗品の構成のタブの入力の画面は、開いたあとに�
     const inform = vi.fn();
     const c = { ...context(tab), inform };
     const { container, rerender } = render(<Component data={full} context={c} />);
-    click(button(row(container, first), open));
+    click(byText(row(container, first), open));
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
     rerender(<Component data={{ ...full, ...without }} context={c} />);
@@ -178,13 +177,13 @@ describe('消耗品の構成のタブの入力の画面は、開いたあとに�
     const c = context('deviceWork');
     const unset = { ...full, deviceWorkSettings: [] };
     const { container, rerender } = render(<DeviceWorkTab data={unset} context={c} />);
-    click(button(row(container, 'BB0001'), '決める'));
+    click(byText(row(container, 'BB0001'), '決める'));
     const d = () => container.querySelector('[role="dialog"]')!;
     change(d().querySelector<HTMLSelectElement>('select[aria-label="受け取る形"]')!, 'bare');
     change(d().querySelector<HTMLSelectElement>('select[aria-label="出す形"]')!, 'bare');
 
     rerender(<DeviceWorkTab data={full} context={c} />);
-    click(button(d(), 'ワークの設定を保存する'));
+    click(byText(d(), 'ワークの設定を保存する'));
 
     expect(c.operate).toHaveBeenCalledWith({ kind: 'editDeviceWork', setting: { device: 'BB0001', input: 'bare', output: 'bare', capacity: 1 } }, 'r-deviceWork');
   });

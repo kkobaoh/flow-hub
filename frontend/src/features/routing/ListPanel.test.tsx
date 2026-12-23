@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, hover, render } from '../../testing/render';
 import { demoAgvs, demoEquipment } from '../../app/demo/demo';
 import { ListPanel, type ConsumableHit, type ListPanelProps } from './ListPanel';
+import { tab } from '../../testing/queries';
 
 const hits: ConsumableHit[] = [
   { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: 'ST0001' } },
@@ -21,7 +22,6 @@ function props(overrides: Partial<ListPanelProps> = {}): ListPanelProps {
 }
 
 const rows = (c: HTMLElement) => [...c.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'));
-const tab = (c: HTMLElement, label: string) => [...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label) as HTMLElement;
 const search = (c: HTMLElement) => c.querySelector<HTMLInputElement>('input[type="search"]')!;
 
 describe('ListPanel', () => {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { heading, panelId } from '../routing/model';
 import { click, pressKey, render } from '../../testing/render';
 import { PositionDialog, type PositionDialogProps } from './PositionDialog';
+import { byText, select } from '../../testing/queries';
 
 const panels = [
   { id: panelId('SB'), label: 'SB（待機パネル）' },
@@ -22,8 +23,6 @@ function props(overrides: Partial<PositionDialogProps> = {}): PositionDialogProp
 }
 
 const dialog = (c: HTMLElement) => c.querySelector<HTMLElement>('[role="alertdialog"]')!;
-const select = (c: HTMLElement, label: string) => c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-const byText = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
 function choose(el: HTMLSelectElement, value: string) {
   act(() => {

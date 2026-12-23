@@ -6,6 +6,7 @@ import { ConsumablesPage, type ConsumablesPageProps } from './ConsumablesPage';
 import type { HistoryEntry, HistoryPage } from '../features/tool/api/consumableHistory';
 import { demoDevices } from '../app/demo/demo';
 import { initialRoles } from '../features/auth/permissions';
+import { byText, queryByText } from '../testing/queries';
 
 const base: ConsumableRecord = {
   id: 'T-0101',
@@ -53,7 +54,6 @@ function setup(overrides: Partial<ConsumablesPageProps> = {}) {
   return { ...view, ...handlers };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const search = (c: HTMLElement, q: string) => {
   change(c.querySelector<HTMLInputElement>('input[type="search"]')!, q);
   click(byText(c, '探す'));
@@ -355,7 +355,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     expect(onLoadHistory).toHaveBeenLastCalledWith(base.id, 2);
     expect(rows(container)).toHaveLength(2); // 入れ先のスロットは出さない
     expect(rows(container)[1]).toContain('指名した');
-    expect(byText(container, 'もっと見る')).toBeUndefined();
+    expect(queryByText(container, 'もっと見る')).toBeUndefined();
   });
 
   it('記録がなければそう出し、読めなければ読めなかったと出す', async () => {

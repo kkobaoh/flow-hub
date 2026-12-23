@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { collectErrors, startRun } from './page';
 
 /**
  * マップの公開（もとのやることリストの #27）。公開するとマップが変わるので、本物の E2E（並べて流すほかのテストとマップを共有する）ではなく、
@@ -6,8 +7,7 @@ import { expect, test } from '@playwright/test';
  */
 
 test('検証で問題がなければ、確かめる画面を出して公開し、公開した版から始め直す', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectErrors(page);
   await page.goto('/#/mapEdit');
 
   await expect(page.getByText('公開中：版1')).toBeVisible();
@@ -26,13 +26,7 @@ test('検証で問題がなければ、確かめる画面を出して公開し�
 
 test('運転中は公開できず、理由を出す', async ({ page }) => {
   await page.goto('/');
-  const runSwitch = page.getByRole('group', { name: '運転状態' });
-  await runSwitch.getByRole('button', { name: /スタート/ }).click();
-  const dialog = page.getByRole('alertdialog');
-  if (await dialog.isVisible()) {
-    await dialog.getByRole('button', { name: /スタート/ }).click();
-  }
-  await expect(page.locator('header [role="status"]')).toContainText('運転中');
+  await startRun(page);
 
   // ページを開き直すと見本に戻るので、画面の中で移る
   await page.evaluate(() => {
