@@ -196,7 +196,7 @@ classDiagram
 
 | 置き場 | 型 | 役割 |
 |---|---|---|
-| 本体の直下 | `RoutePlanner`（public） | `IRoutePlanner` の実装。姿勢（ノードと向き）を状態にして、コストに行き先までの移動時間の下限を足したものの小さい順に広げる探索（A*）です。中の `PathCost`（tick、回転の回数、後退の回数）で比べます。 |
+| 本体の直下 | `RoutePlanner`（public） | `IRoutePlanner` の実装。姿勢（ノードと向き）を状態にして、コストに行き先までの移動時間の下限を足したものの小さい順に広げる探索（A*）です。中の `PathCost`（tick、回転の回数、後退の回数）で比べ、すべて同じなら、出発から順に、動作のあとにいるノードの ID（同じなら向き）を比べて、はじめに違うところで小さいほうを選びます（辺を渡した順に頼らない）。 |
 | Contracts | `IRoutePlanner` | 窓口。`Plan(RouteRequest)` だけです。 |
 | Contracts | `RouteGraph`、`RouteNode`、`RouteEdge` | 入力のグラフ。作るときに、ノードの重複と、ないノードを指す辺を例外にします。 |
 | Contracts | `RouteRequest`、`Pose`、`MotionProfile`、`GoalHeading` | 頼み。角度は 0〜359、速さと距離は正の値だけを作れます。 |

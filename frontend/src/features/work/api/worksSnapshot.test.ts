@@ -245,3 +245,20 @@ describe('workRequest', () => {
     expect(workNotice('hostRole', 'designate')).toBe('この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。');
   });
 });
+
+describe('覚えている入庫の前の指定（pendingDesignations）', () => {
+  const pending = { work: 'W-9', recipe: 'R1', size: '12インチ', priority: 2, receivedAt: '2026-12-23T00:05:00Z' };
+  const read = (pendingDesignations: unknown) => parseWorks({ ...wire, pendingDesignations }).pendingDesignations;
+
+  it('ワークの ID、レシピ、サイズ、優先度、受けた時刻を読む。項目がなければ、ないものとする', () => {
+    expect(read([pending, { ...pending, work: 'W-8', priority: null }])).toEqual([
+      { ...pending, receivedAt: new Date('2026-12-23T00:05:00Z') },
+      { ...pending, work: 'W-8', priority: null, receivedAt: new Date('2026-12-23T00:05:00Z') },
+    ]);
+    expect(parseWorks(wire).pendingDesignations).toEqual([]);
+  });
+
+  it.each([['一覧でない', 'W-9'], ['形が違う', [null]], ['優先度が 0', [{ ...pending, priority: 0 }]], ['時刻がない', [{ ...pending, receivedAt: undefined }]]])('%s なら例外にする', (_, value) => {
+    expect(() => read(value)).toThrow(TypeError);
+  });
+});

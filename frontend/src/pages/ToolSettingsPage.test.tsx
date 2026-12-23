@@ -277,6 +277,25 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
   });
 });
 
+describe('ToolSettingsPage（スタンダードでは使わない設定）', () => {
+  const unused = (c: HTMLElement) => c.querySelector('[data-standard-unused]')?.textContent;
+
+  it.each([
+    ['装置のワーク', '持てる数は、スタンダードでは使いません。'],
+    ['ローダー', '置ける数は、スタンダードでは使いません。'],
+    ['ワークのサイズ', 'ワークのサイズは、スタンダードでは使いません。'],
+    ['装置', undefined],
+  ])('%s のタブに、使わない設定を添える（ほかのモードでは添えない）', (name, text) => {
+    const standard = setup({ workHostRole: true, workStandard: true });
+    click(tab(standard.container, name));
+    expect(unused(standard.container)).toBe(text);
+
+    const connected = setup({ workHostRole: true });
+    click(tab(connected.container, name));
+    expect(unused(connected.container)).toBeUndefined();
+  });
+});
+
 describe('ToolSettingsPage（レシピ）', () => {
   const workDevices: DeviceConfig[] = [
     { id: 'FR0001', panel: 'D1', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'FR' },

@@ -362,7 +362,7 @@ public sealed record HostCellDesignated(RecipeId Recipe, WorkSizeId Size, WorkPr
 public sealed record HostCellWork(WorkId Work, HostPlace Place, HostCellWorkState State, HostCellRecipeProgress Recipe);
 
 /// <summary>入庫の前に覚えた指定（まだ当てていないもの）。</summary>
-public sealed record HostCellPendingDesignation(HostCommandId Command, WorkId Work, RecipeId Recipe, WorkSizeId Size, WorkPriority Priority);
+public sealed record HostCellPendingDesignation(HostCommandId Command, WorkId Work, RecipeId Recipe, WorkSizeId Size, WorkPriority Priority, DateTimeOffset ReceivedAt);
 
 /// <summary>装置の様子の1台ぶん（ワークの設定のある装置）。</summary>
 /// <param name="Accepting">まだ使っていない「受け入れできる」の知らせがあるか。</param>

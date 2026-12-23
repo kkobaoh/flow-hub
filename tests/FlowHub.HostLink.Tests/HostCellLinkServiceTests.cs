@@ -66,7 +66,7 @@ public sealed class HostCellLinkServiceTests
 
         Assert.Empty(site.Ledger.Works());
         Assert.Empty(site.Delivered); // 覚えただけでは、報告しない（答えで返した）
-        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None)], site.Link.PendingDesignations());
+        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None, HostCellSite.Start)], site.Link.PendingDesignations());
         Assert.True(site.Designations.Saved[D1].Pending); // DB に残す
 
         await site.EnterAsync(W1, Token);
@@ -88,7 +88,7 @@ public sealed class HostCellLinkServiceTests
         site.Time.Advance(TimeSpan.FromDays(365)); // 上位が取り消すまで、覚えている
         await site.SettleAsync(Token);
 
-        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None)], site.Link.PendingDesignations());
+        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None, HostCellSite.Start)], site.Link.PendingDesignations());
         await site.EnterAsync(W1, Token);
         Assert.IsType<WorkDesignated>(Assert.Single(site.Ledger.Works()).Stage);
     }
@@ -110,7 +110,7 @@ public sealed class HostCellLinkServiceTests
         Assert.Equal(Remembered, await site.Link.DesignateAsync(Designation(D1, W1), Token));
 
         Assert.Equal(HostDesignationStatus.AwaitingEntry, site.Designations.Saved[D1].Status); // 新しい指定として覚えた
-        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None)], site.Link.PendingDesignations());
+        Assert.Equal([new HostCellPendingDesignation(D1, W1, R1, Size12, WorkPriority.None, site.Time.GetUtcNow())], site.Link.PendingDesignations());
     }
 
     [Fact]

@@ -7,7 +7,7 @@ import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/w
 import { PLACE_KINDS, PLACE_ONLY_KINDS, placeTargetName, readDesignation, readLocation, readPlaceOnly, readPriority, readWorkId, type CorrectedLocation, type Designation, type WorkInput } from '../features/work/work';
 import { workFormName } from '../features/work/workConfig';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
-import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type PendingDesignation, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface WorksPageProps {
@@ -28,6 +28,8 @@ export interface WorksPageProps {
   readonly screenDesignation: ScreenDesignation;
   /** ワークのインテグレーテッドで、上位とつないでいるか（standingIn のわけの文を選ぶ：通信が切れているのか、つないでいない設定なのか）。 */
   readonly workHostLinked: boolean;
+  /** 上位が入庫の前に指定して、覚えている指定（受けた順）。なければ、何も出さない。 */
+  readonly pendingDesignations?: readonly PendingDesignation[];
   /**
    * ワークの搬送が上位と連携していて（スタンダード・コネクテッド）、上位の役割を上位に任せているか（docs/domain/host-link.md「上位と連携するときの画面」）。
    * 任せていれば、上位の役割の項目と操作（レシピ・進み具合・サイズ・優先度、指定、優先度の変更、加工のリクエストの出し直し）を出さず、
@@ -220,6 +222,8 @@ export function WorksPage(props: WorksPageProps) {
         )}
       </section>
 
+      <PendingDesignations items={props.pendingDesignations ?? []} />
+
       {dialog?.kind === 'designate' && target !== null && designatesOnScreen && can('workDesignate') && (
         <DesignateDialog
           work={target}
@@ -264,6 +268,45 @@ export function WorksPage(props: WorksPageProps) {
         />
       )}
     </>
+  );
+}
+
+/** 上位が入庫の前に指定して、覚えている指定の一覧（見るだけ。取り消しは上位が行う）。なければ、何も出さない。 */
+function PendingDesignations({ items }: { readonly items: readonly PendingDesignation[] }) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="pending-designations-title" className={section}>
+      <h2 id="pending-designations-title" className="m-0 text-lg font-bold">
+        入庫を待っている指定
+      </h2>
+      <p className={note}>上位システムが、入庫の前に指定したワークです。同じ ID のワークが入庫したら、この指定を当てます。取り消すときは、上位システムから取り消してください。</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse text-[15px]">
+          <thead>
+            <tr>
+              {['ID', 'レシピ', 'サイズ', '優先度', '受けた時刻'].map((c) => (
+                <th key={c} className={th}>
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((d) => (
+              <tr key={d.work} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{d.work}</td>
+                <td className={td}>{d.recipe}</td>
+                <td className={td}>{d.size}</td>
+                <td className={td}>{d.priority ?? '順位なし'}</td>
+                <td className={td}>{dateTimeOf(d.receivedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

@@ -47,6 +47,7 @@ const works: WorksSnapshot = {
   designationSource: 'screen',
   screenDesignation: 'onScreen',
   contentsHeldByHost: false,
+  pendingDesignations: [],
 };
 
 const configuration: ConfigurationSnapshot = {
