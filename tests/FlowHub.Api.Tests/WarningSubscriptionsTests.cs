@@ -350,6 +350,19 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 頼んだ出庫が終わらないことを警告としてログに残しステーションを見られる人に知らせる()
+    {
+        var (log, notice) = await PublishAsync(new ShipmentOverdue(EventMetadata.CreateRoot("station:ST0001", Time), new ConsumableId("T-1"), new StationSerialNumber("ST0001"), new DateTimeOffset(2026, 12, 23, 9, 0, 0, TimeSpan.FromHours(9))));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("T-1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("頼んだ出庫が終わりません", notice.Title);
+        Assert.Contains("ST0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("取り消す", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal(NoticeAudience.WithPermission("viewStation"), notice.Audience);
+    }
+
+    [Fact]
     public async Task 計画に入らないAGVへの動かす頼みを断られたことはログに残し画面では知らせない()
     {
         var (logs, notices) = await PublishAllAsync(new AgvMoveRefused(EventMetadata.CreateRoot("charge:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("CP1"), ControlStatus.Manual));
@@ -484,7 +497,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(AgvMoveRefused), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(LoadedAgvWaitingForCharge), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(UnknownTransportReported), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvContactLost), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(AgvCommandNumbersRecounted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(TransferCompletionNotRelayed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(ContainerTransferMismatched), typeof(ContainerLocationChanged), typeof(ContainerTransferNotGranted), typeof(ContainerTransferGrantFailed), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched), typeof(ProcessingFinishedMismatched), typeof(WorkEntryFromUnknownLoader), typeof(WorkTransferPermissionRepeated)], events.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(AgvMoveRefused), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(LoadedAgvWaitingForCharge), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(UnknownTransportReported), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvContactLost), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(AgvCommandNumbersRecounted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(ShipmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(TransferCompletionNotRelayed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(ContainerTransferMismatched), typeof(ContainerLocationChanged), typeof(ContainerTransferNotGranted), typeof(ContainerTransferGrantFailed), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched), typeof(ProcessingFinishedMismatched), typeof(WorkEntryFromUnknownLoader), typeof(WorkTransferPermissionRepeated)], events.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

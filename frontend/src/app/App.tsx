@@ -375,6 +375,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             offline={offline}
             onSelect={(id) => navigate('station', id)}
             onShip={(_, item) => operateConsumables({ kind: 'ship', consumable: item })}
+            onCancelShipment={(_, item) => operateConsumables({ kind: 'cancelShipment', consumable: item })}
             onFix={(_, item, fix) =>
               fix.condition === null
                 ? Promise.resolve(fixProblem(fix))

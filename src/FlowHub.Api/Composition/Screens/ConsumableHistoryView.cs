@@ -25,7 +25,7 @@ internal sealed record ConsumableHistoryView(IReadOnlyList<HistoryEntryView> Ent
 /// <param name="Category">種類。<c>location</c>、<c>manualEntry</c>、<c>condition</c>、<c>designation</c>、<c>plannedSlot</c>、<c>check</c>、<c>shipment</c>。</param>
 /// <param name="Kind">
 /// 何が起きたか。<c>moved</c>、<c>conditionChanged</c>、<c>slotPlanned</c>、<c>checkRaised</c>、<c>checkResolved</c>、<c>registered</c>、<c>edited</c>、<c>deleted</c>、
-/// <c>corrected</c>、<c>designated</c>、<c>designationCanceled</c>、<c>shipmentRequested</c>。
+/// <c>corrected</c>、<c>designated</c>、<c>designationCanceled</c>、<c>shipmentRequested</c>、<c>shipmentCanceled</c>。
 /// </param>
 /// <param name="Operator">操作した利用者（ログイン名）。</param>
 /// <param name="From">動く前の所在（<c>moved</c>）。</param>
@@ -70,6 +70,7 @@ internal sealed record HistoryEntryView(
             Designated designated => new(at, category, "designated", designated.Operator.Value, DeviceSerialNumber: designated.Device.Value),
             DesignationCanceled canceled => new(at, category, "designationCanceled", canceled.Operator.Value, DeviceSerialNumber: canceled.Device.Value),
             ShipmentRequested shipment => new(at, category, "shipmentRequested", shipment.Operator.Value),
+            ShipmentCanceled canceled => new(at, category, "shipmentCanceled", canceled.Operator.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(entry), entry.Change, "知らないこれまでの動きです。"),
         };
     }

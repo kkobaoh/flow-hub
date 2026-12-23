@@ -172,6 +172,13 @@ public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequest
 public sealed record ReplenishmentOverdue(EventMetadata Metadata, VarietyId Variety, int Outstanding, DateTimeOffset WaitingSince) : IIntegrationEvent;
 
 /// <summary>
+/// ステーションに出庫を頼んでから決めた時間（既定は60分）たっても、出た知らせが来ない（頼みが失われたおそれがある。画面で知らせる）。
+/// 知らせるのは、頼んだ時刻から決めた時間がたったときに1回。
+/// </summary>
+/// <param name="RequestedAt">頼んだ時刻。</param>
+public sealed record ShipmentOverdue(EventMetadata Metadata, ConsumableId Consumable, StationSerialNumber Station, DateTimeOffset RequestedAt) : IIntegrationEvent;
+
+/// <summary>
 /// 装置から、記録ではプレートのない置き場所についての知らせが来た（記録と食い違っている。画面で知らせる）。
 /// 装置の知らせを正とし、置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直す。
 /// </summary>

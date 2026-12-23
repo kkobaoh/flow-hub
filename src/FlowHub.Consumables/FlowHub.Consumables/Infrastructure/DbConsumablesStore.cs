@@ -952,7 +952,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         row.ArrivedAtUtcTicks = record.Arrival is ArrivedAt arrivedAt ? arrivedAt.At.UtcTicks : null;
         row.OriginStationSerialNumber = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
         row.DiscardRequestedBy = record.Discard is DiscardRequested discard ? discard.Device.Value : null;
-        row.ShippingRequested = record.ShippingRequested;
+        row.ShipmentRequestedAtUtcTicks = record.Shipment is ShipmentWaiting shipment ? shipment.RequestedAt.UtcTicks : null;
         row.DesignatedTo = record.Designation is DeviceTargeted designated ? designated.Device.Value : null;
         row.ArrivedUnregistered = record.ArrivedUnregistered;
         context.SaveChanges();
@@ -1014,7 +1014,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Arrival = row.ArrivalOrder is { } order && row.ArrivedAtUtcTicks is { } at ? StoredArrival.Of(order, new DateTimeOffset(at, TimeSpan.Zero)) : StoredArrival.None,
             Origin = row.OriginStationSerialNumber is { } origin ? ConsumableOrigin.From(new StationSerialNumber(origin)) : ConsumableOrigin.Unknown,
             Discard = row.DiscardRequestedBy is { } discard ? StoredDiscard.By(new DeviceSerialNumber(discard)) : StoredDiscard.None,
-            ShippingRequested = row.ShippingRequested,
+            Shipment = row.ShipmentRequestedAtUtcTicks is { } requestedAt ? StoredShipment.Requested(new DateTimeOffset(requestedAt, TimeSpan.Zero)) : StoredShipment.None,
             Designation = row.DesignatedTo is { } designated ? DeviceTarget.To(new DeviceSerialNumber(designated)) : DeviceTarget.None,
             ArrivedUnregistered = row.ArrivedUnregistered,
         };

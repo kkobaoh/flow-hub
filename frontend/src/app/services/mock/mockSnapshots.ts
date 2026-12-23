@@ -228,9 +228,9 @@ function equipmentJson(world: MockWorld, version: number) {
   return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort(), revisions: { stocker: revisionOf(world, 'stocker') } };
 }
 
-function stationStateJson(c: ConsumableData): { readonly kind: string; readonly deviceSerialNumber?: string; readonly reason?: string } {
+function stationStateJson(c: ConsumableData): { readonly kind: string; readonly deviceSerialNumber?: string; readonly reason?: string; readonly shipmentRequested?: boolean } {
   if (c.checkReason !== null) {
-    return { kind: 'needsCheck', reason: c.checkReason };
+    return { kind: 'needsCheck', reason: c.checkReason, shipmentRequested: c.shipping };
   }
   if (c.shipping) {
     return { kind: 'shipping' };

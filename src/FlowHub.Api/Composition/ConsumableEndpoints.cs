@@ -25,6 +25,7 @@ namespace FlowHub.Api.Composition;
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
 /// - 指名の取り消し（<c>POST /consumables/{id}/cancel-designation</c>）：<c>canceled</c>、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
 /// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
+/// - 出庫の頼みを取り消す（<c>POST /consumables/{id}/cancel-shipment</c>）：<c>canceled</c>、<c>notRequested</c>（出庫を頼んでいない。知らない消耗品も）。ステーションへは知らせない。
 /// - 補充の待ちを 0 に戻す（<c>POST /consumables/replenishments/{variety}/reset</c>）：<c>reset</c>、<c>notWaiting</c>（その品種の補充を待っていない）。知らない品種は 400。
 /// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
 /// - 「廃棄した」記録（<c>GET /consumables/{id}/discarded</c>）：<c>found</c>（品種、新品・中古品、排出したステーション、日時を添える）、<c>notFound</c>。
@@ -104,6 +105,19 @@ internal static class ConsumableEndpoints
                     ShipmentResult.InAssignedTransport => "inAssignedTransport",
                     ShipmentResult.AlreadyRequested => "alreadyRequested",
                     _ => throw new InvalidOperationException($"知らない出庫の結果です（{result}）。"),
+                };
+            }));
+
+        // 出庫の頼みを取り消す（頼みが失われたとき。パーミッションは出庫と同じ）
+        operations.MapGroup("").RequireScreenCommand(PermissionName.ConsumableShip).MapPost("/cancel-shipment", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+            RunAsync(logger, "出庫の頼みの取り消し", id, async () =>
+            {
+                var result = await consumables.CancelShipmentAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
+                return result switch
+                {
+                    ShipmentCancelResult.Canceled => "canceled",
+                    ShipmentCancelResult.NotRequested => "notRequested",
+                    _ => throw new InvalidOperationException($"知らない出庫の取り消しの結果です（{result}）。"),
                 };
             }));
 

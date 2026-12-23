@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -50,7 +50,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     ArrivedAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
                     OriginStationSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     DiscardRequestedBy = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    ShippingRequested = table.Column<bool>(type: "boolean", nullable: false),
+                    ShipmentRequestedAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
                     DesignatedTo = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     ArrivedUnregistered = table.Column<bool>(type: "boolean", nullable: false)
                 },

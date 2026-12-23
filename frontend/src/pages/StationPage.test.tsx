@@ -35,6 +35,7 @@ const st2: StationInventory = {
 
 function setup(overrides: Partial<StationPageProps> = {}) {
   const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue(null);
+  const onCancelShipment = vi.fn<StationPageProps['onCancelShipment']>().mockResolvedValue(null);
   const onFix = vi.fn<StationPageProps['onFix']>().mockResolvedValue(null);
   const onResetReplenishment = vi.fn<StationPageProps['onResetReplenishment']>().mockResolvedValue(null);
   const view = render(
@@ -46,12 +47,13 @@ function setup(overrides: Partial<StationPageProps> = {}) {
       offline={false}
       onSelect={() => {}}
       onShip={onShip}
+      onCancelShipment={onCancelShipment}
       onFix={onFix}
       onResetReplenishment={onResetReplenishment}
       {...overrides}
     />,
   );
-  return { ...view, onShip, onFix, onResetReplenishment };
+  return { ...view, onShip, onCancelShipment, onFix, onResetReplenishment };
 }
 
 const summary = (c: HTMLElement) => c.querySelector('[aria-labelledby="summary-title"]')!;
@@ -99,7 +101,7 @@ describe('StationPage（ステーションの在庫）', () => {
     const { container, rerender, onResetReplenishment } = setup({ permissions: initialRoles.管理者 });
     click(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す'));
     const page = (o: Partial<StationPageProps>) => (
-      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.管理者} offline={false} onSelect={() => {}} onShip={async () => null} onFix={async () => null} onResetReplenishment={onResetReplenishment} {...o} />
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.管理者} offline={false} onSelect={() => {}} onShip={async () => null} onCancelShipment={async () => null} onFix={async () => null} onResetReplenishment={onResetReplenishment} {...o} />
     );
 
     rerender(page({ stations: [{ ...st1, summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 5 }] }] }));
@@ -126,6 +128,7 @@ describe('StationPage（ステーションの在庫）', () => {
         offline={false}
         onSelect={() => {}}
         onShip={async () => null}
+        onCancelShipment={async () => null}
         onFix={async () => null}
         onResetReplenishment={onResetReplenishment}
       />,
@@ -181,7 +184,7 @@ describe('StationPage（ステーションの在庫）', () => {
     const { container, rerender, onShip, onFix } = setup();
     click(byText([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('T-0110'))!, '出庫する'));
     const page = (o: Partial<StationPageProps>) => (
-      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} onResetReplenishment={async () => null} {...o} />
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onCancelShipment={async () => null} onFix={onFix} onResetReplenishment={async () => null} {...o} />
     );
 
     rerender(page({ offline: true }));
@@ -195,13 +198,63 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(onShip).not.toHaveBeenCalled();
   });
 
+  const shippingItem = { id: 'T-0112', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'shipping' } } as const;
+  const withShipping: StationInventory = { ...st1, items: [...st1.items, shippingItem] };
+
+  it('出庫を頼んだものは、確かめてから、頼みを取り消せる', async () => {
+    const { container, onCancelShipment, onShip } = setup({ stations: [withShipping] });
+    expect(byText(rowOf(container, 'T-0112'), '出庫する')).toBeUndefined();
+
+    click(byText(rowOf(container, 'T-0112'), '出庫の頼みを取り消す'));
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('ステーションへは取り消しを知らせない');
+    expect(onCancelShipment).not.toHaveBeenCalled();
+    click(byText(dialog, '頼みを取り消す'));
+    await flush();
+
+    expect(onCancelShipment).toHaveBeenCalledWith('ST0001', 'T-0112');
+    expect(onShip).not.toHaveBeenCalled();
+  });
+
+  it('要確認のまま出庫を頼んだものも、頼みを取り消せる（直すこともできる）', async () => {
+    const checked = { ...shippingItem, state: { kind: 'needsCheck', reason: 'わけ', shipmentRequested: true } } as const;
+    const { container, onCancelShipment } = setup({ stations: [{ ...st1, items: [checked] }] });
+    expect(rowOf(container, 'T-0112').textContent).toContain('要確認（出庫を頼んだ）');
+    expect(byText(rowOf(container, 'T-0112'), '確かめて直す').disabled).toBe(false);
+
+    click(byText(rowOf(container, 'T-0112'), '出庫の頼みを取り消す'));
+    click(byText(container.querySelector('[role="alertdialog"]')!, '頼みを取り消す'));
+    await flush();
+
+    expect(onCancelShipment).toHaveBeenCalledWith('ST0001', 'T-0112');
+  });
+
+  it('出庫の頼みの取り消しは、出庫の権限がなければ押せず、理由を出す', () => {
+    const { container } = setup({ stations: [withShipping], permissions: initialRoles.閲覧のみ });
+
+    expect(byText(rowOf(container, 'T-0112'), '出庫の頼みを取り消す').disabled).toBe(true);
+  });
+
+  it('出庫の頼みの取り消しを確かめているあいだに出たら、送らずに閉じて知らせる', () => {
+    const { container, rerender, onCancelShipment } = setup({ stations: [withShipping] });
+    click(byText(rowOf(container, 'T-0112'), '出庫の頼みを取り消す'));
+
+    rerender(
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={async () => null} onCancelShipment={onCancelShipment} onFix={async () => null} onResetReplenishment={async () => null} />,
+    );
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('T-0112 は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。');
+    expect(onCancelShipment).not.toHaveBeenCalled();
+  });
+
   it('要確認の消耗品を直す入力の画面を開いたあとに、消耗品がなくなったら、送らずに閉じて知らせる', () => {
     const { container, rerender, onShip, onFix } = setup();
     click(byText([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('X-9001'))!, '確かめて直す'));
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
     rerender(
-      <StationPage stations={[{ ...st1, items: st1.items.filter((i) => i.id !== 'X-9001') }]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} onResetReplenishment={async () => null} />,
+      <StationPage stations={[{ ...st1, items: st1.items.filter((i) => i.id !== 'X-9001') }]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onCancelShipment={async () => null} onFix={onFix} onResetReplenishment={async () => null} />,
     );
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();

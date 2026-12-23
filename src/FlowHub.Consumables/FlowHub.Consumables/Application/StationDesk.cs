@@ -156,7 +156,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 return (ShipmentResult.AlreadyRequested, null);
             }
 
-            state.Ledger.RequestShipping(id);
+            state.Ledger.RequestShipping(id, state.Time.GetUtcNow());
             state.Record(id, [new ShipmentRequested(by)]);
             return (ShipmentResult.Requested, at.Station);
         }, cancellationToken).ConfigureAwait(false);
@@ -167,6 +167,34 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
 
         outbound.Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct)), CorrelationIds.Of("station", station));
         return result;
+    }
+
+    /// <summary>
+    /// 画面から、出庫の頼みを取り消す（頼みが失われたとき。docs/domain/consumables.md「消耗品の在庫管理」）。また届けられるものになる。
+    /// ステーションへは知らせない（取り消しの口がない）。取り消したあとに「出た」が届いたら、ふつうの出庫として扱う。
+    /// </summary>
+    /// <returns>取り消したか。出庫を頼んでいなければ（もう出た、記録にないものも）、何も変えずに断る。</returns>
+    public async Task<ShipmentCancelResult> CancelShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(by);
+        var canceled = await state.LockedAsync(() =>
+        {
+            if (!state.Ledger.CancelShipping(id))
+            {
+                return false;
+            }
+
+            state.Record(id, [new ShipmentCanceled(by)]);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+        if (!canceled)
+        {
+            return ShipmentCancelResult.NotRequested;
+        }
+
+        await outbound.PublishStockChangedAsync(CorrelationIds.Of("consumable", id), cancellationToken).ConfigureAwait(false);
+        return ShipmentCancelResult.Canceled;
     }
 
     /// <summary>

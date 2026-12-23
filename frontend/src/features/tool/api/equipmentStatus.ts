@@ -115,7 +115,8 @@ export type StationItemStatus =
   | { readonly kind: 'deliverable' }
   | { readonly kind: 'reserved'; readonly device: string }
   | { readonly kind: 'designated'; readonly device: string }
-  | { readonly kind: 'needsCheck'; readonly reason: CheckReason }
+  /** shipmentRequested：要確認のまま、出庫も頼んである。 */
+  | { readonly kind: 'needsCheck'; readonly reason: CheckReason; readonly shipmentRequested: boolean }
   | { readonly kind: 'shipping' }
   | { readonly kind: 'notDeliverable' };
 
@@ -314,7 +315,7 @@ function itemState(value: unknown, what: string): StationItemStatus {
     case 'designated':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
-      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`) };
+      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`), shipmentRequested: flag(value.shipmentRequested, `${what}の出庫の頼み`) };
     case 'deliverable':
     case 'shipping':
     case 'notDeliverable':

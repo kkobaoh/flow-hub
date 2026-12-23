@@ -119,6 +119,13 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
         init => _stationDesk.PlateAnswerTimeout = value;
     }
 
+    /// <inheritdoc cref="ShipmentWatch.After"/>
+    public TimeSpan ShipmentOverdueAfter
+    {
+        get => _state.ShipmentWatch.After;
+        init => _state.ShipmentWatch.After = value;
+    }
+
     /// <inheritdoc cref="ReplenishmentWatch.After"/>
     public TimeSpan ReplenishmentOverdueAfter
     {
@@ -457,6 +464,10 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     /// <inheritdoc cref="StationDesk.RequestShipmentAsync(ConsumableId, OperatorName, OutboundCalls, CancellationToken)"/>
     public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken) =>
         _stationDesk.RequestShipmentAsync(id, by, outbox, cancellationToken);
+
+    /// <inheritdoc cref="StationDesk.CancelShipmentAsync"/>
+    public Task<ShipmentCancelResult> CancelShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        _stationDesk.CancelShipmentAsync(id, by, cancellationToken);
 
     /// <inheritdoc cref="StationDesk.ReportShippedFromStationAsync"/>
     public Task<NotificationReport> ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>

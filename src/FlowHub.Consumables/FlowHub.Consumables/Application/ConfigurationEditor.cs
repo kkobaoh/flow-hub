@@ -151,8 +151,9 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 state.Replenishment.RestoreOutstanding(outstanding.Variety, outstanding.Count);
             }
 
-            // 補充の待ちは、起動した時刻から数え直す（待ちはじめた時刻は残していない。2026-12-11 に決定）
+            // 補充と出庫の待ちは、DB に残した、頼んだ時刻から数え続ける（docs/domain/system.md「期限の共通の決まり」）
             state.ReplenishmentWatch.Restored(configuration.OutstandingReplenishments);
+            state.ShipmentWatch.Follow(state.Ledger.Shipping);
 
             // 届ける搬送を頼んでいたプレート：搬送は残らないので、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直す。
             // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain/system.md「外部とのやり取りと、再起動の決まり」。D9）。

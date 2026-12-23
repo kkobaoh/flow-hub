@@ -266,8 +266,8 @@ public sealed record StoredConsumable(ConsumableId Id, ConsumableVariety Variety
     /// <summary>廃棄リクエスト。</summary>
     public StoredDiscard Discard { get; init; } = StoredDiscard.None;
 
-    /// <summary>出庫を頼んで、まだ出ていないか。</summary>
-    public bool ShippingRequested { get; init; }
+    /// <summary>出庫の頼み（まだ出ていないもの）。</summary>
+    public StoredShipment Shipment { get; init; } = StoredShipment.None;
 
     /// <summary>指名した届け先の装置。</summary>
     public DeviceTarget Designation { get; init; } = DeviceTarget.None;
@@ -320,6 +320,21 @@ public sealed record NoDiscard : StoredDiscard;
 
 /// <summary>その装置が廃棄リクエストを出した。</summary>
 public sealed record DiscardRequested(DeviceSerialNumber Device) : StoredDiscard;
+
+/// <summary>残した出庫の頼み。</summary>
+public abstract record StoredShipment
+{
+    /// <summary>出庫を頼んでいない。</summary>
+    public static StoredShipment None { get; } = new NoShipment();
+
+    public static StoredShipment Requested(DateTimeOffset at) => new ShipmentWaiting(at);
+}
+
+/// <summary>出庫を頼んでいない。</summary>
+public sealed record NoShipment : StoredShipment;
+
+/// <summary>出庫を頼んで、まだ出ていない（出ないと知らせる期限は、頼んだ時刻から数える）。</summary>
+public sealed record ShipmentWaiting(DateTimeOffset RequestedAt) : StoredShipment;
 
 /// <summary>品種の、補充を頼んでまだ入庫されていない数と、待ちはじめた時刻（0 から増えたとき。補充が来ないと知らせる期限は、ここから数える）。</summary>
 public sealed record OutstandingReplenishment(VarietyId Variety, int Count, DateTimeOffset WaitingSince);

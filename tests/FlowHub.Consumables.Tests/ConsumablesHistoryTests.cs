@@ -128,6 +128,18 @@ public class ConsumablesHistoryTests
     }
 
     [Fact]
+    public async Task 出庫の頼みを取り消した人を残し断った取り消しは残さない()
+    {
+        var f = Setup();
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        await f.Service.CancelShipmentAsync(C1, Alice, None); // まだ頼んでいない
+        await f.Service.RequestShipmentAsync(C1, Alice, None);
+        await f.Service.CancelShipmentAsync(C1, Alice, None);
+
+        Assert.Equal([new ShipmentCanceled(Alice), new ShipmentRequested(Alice)], f.Service.ReadHistory(C1, 0, 50).Entries.Select(e => e.Change).Where(c => c.Category == HistoryCategory.Shipment));
+    }
+
+    [Fact]
     public async Task 出庫を2回頼まれても断った2回めはこれまでの動きに残さない()
     {
         var f = Setup();

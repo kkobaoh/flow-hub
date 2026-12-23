@@ -41,7 +41,7 @@ export type HistoryChange =
   | { readonly kind: 'checkRaised'; readonly reason: CheckReason }
   | { readonly kind: 'checkResolved' }
   | { readonly kind: 'registered' | 'edited'; readonly operator: string; readonly variety: string; readonly condition: Condition; readonly location: HistoryPlace }
-  | { readonly kind: 'deleted' | 'shipmentRequested'; readonly operator: string }
+  | { readonly kind: 'deleted' | 'shipmentRequested' | 'shipmentCanceled'; readonly operator: string }
   | { readonly kind: 'corrected'; readonly operator: string; readonly variety: string; readonly condition: Condition }
   | { readonly kind: 'designated' | 'designationCanceled'; readonly operator: string; readonly device: string };
 
@@ -90,7 +90,7 @@ function parsePlace(value: unknown): HistoryPlace {
 function parseChange(v: Record<string, unknown>): HistoryChange {
   const kind = oneOf(
     v.kind,
-    ['moved', 'conditionChanged', 'slotPlanned', 'checkRaised', 'checkResolved', 'registered', 'edited', 'deleted', 'corrected', 'designated', 'designationCanceled', 'shipmentRequested'] as const,
+    ['moved', 'conditionChanged', 'slotPlanned', 'checkRaised', 'checkResolved', 'registered', 'edited', 'deleted', 'corrected', 'designated', 'designationCanceled', 'shipmentRequested', 'shipmentCanceled'] as const,
     'これまでの動きの中身',
   );
   switch (kind) {
@@ -115,6 +115,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
       };
     case 'deleted':
     case 'shipmentRequested':
+    case 'shipmentCanceled':
       return { kind, operator: text(v.operator, '操作した利用者') };
     case 'corrected':
       return { kind, operator: text(v.operator, '操作した利用者'), variety: text(v.variety, '品種'), condition: oneOf(v.condition, CONDITIONS, '新品・中古品') };
@@ -213,6 +214,8 @@ export function historyText(change: HistoryChange): { readonly text: string; rea
       return { text: `${change.device} への指名を取り消した`, operator: change.operator };
     case 'shipmentRequested':
       return { text: '出庫を頼んだ', operator: change.operator };
+    case 'shipmentCanceled':
+      return { text: '出庫の頼みを取り消した', operator: change.operator };
   }
 }
 

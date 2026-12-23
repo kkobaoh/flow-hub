@@ -155,7 +155,7 @@ public class ConsumableLedgerTests
         Assert.False(ledger.IsDeliverable(ledger[A1] with { Variety = null }));
         Assert.False(ledger.IsDeliverable(ledger[A1] with { Location = new OnAgv(new TransportId(1)) }));
 
-        ledger.RequestShipping(A1);
+        ledger.RequestShipping(A1, DateTimeOffset.UnixEpoch);
         Assert.False(ledger.IsDeliverable(ledger[A1]));
         Assert.True(ledger.IsShipping(A1));
     }
@@ -231,7 +231,7 @@ public class ConsumableLedgerTests
         ledger.ReserveForDelivery(A1, Device);
         ledger.ReserveForRecovery(A1);
         ledger.RequestDiscard(A1, Device);
-        ledger.RequestShipping(A1);
+        ledger.RequestShipping(A1, DateTimeOffset.UnixEpoch);
 
         ledger.ReleasePlanned(A1);
 

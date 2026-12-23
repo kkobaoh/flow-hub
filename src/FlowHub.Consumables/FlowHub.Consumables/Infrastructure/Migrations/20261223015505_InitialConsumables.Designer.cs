@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Consumables.Infrastructure.Migrations
 {
     [DbContext(typeof(ConsumablesDbContext))]
-    [Migration("20261222133756_InitialConsumables")]
+    [Migration("20261223015505_InitialConsumables")]
     partial class InitialConsumables
     {
         /// <inheritdoc />
@@ -105,8 +105,8 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<bool>("ShippingRequested")
-                        .HasColumnType("boolean");
+                    b.Property<long?>("ShipmentRequestedAtUtcTicks")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("VarietyId")
                         .HasMaxLength(100)

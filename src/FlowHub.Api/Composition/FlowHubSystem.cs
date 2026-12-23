@@ -292,6 +292,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,
             ReplenishmentOverdueAfter = settings.ReplenishmentOverdue.Timeout,
+            ShipmentOverdueAfter = settings.ShipmentOverdue.Timeout,
             PickRetryAfter = settings.StationPickRetry.Timeout,
             PlateAnswerTimeout = settings.PlateAnswerTimeout.Timeout,
         };

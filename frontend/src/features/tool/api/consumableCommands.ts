@@ -31,6 +31,8 @@ export type ConsumableCommand =
       readonly revision: string;
     }
   | { readonly kind: 'ship'; readonly consumable: string }
+  /** 出庫の頼みを取り消す（頼みが失われたとき。ステーションへは知らせない）。 */
+  | { readonly kind: 'cancelShipment'; readonly consumable: string }
   | { readonly kind: 'correct'; readonly consumable: string; readonly variety: string; readonly condition: Condition }
   | { readonly kind: 'designate'; readonly consumable: string; readonly device: string }
   | { readonly kind: 'cancelDesignation'; readonly consumable: string }
@@ -45,7 +47,7 @@ export type ConsumableCommand =
 /**
  * 操作の結果。
  * - saved・requested・corrected・designated・canceled・reset・resolved：受け付けた。
- * - notWaiting：その品種の補充を待っていない（何も変えていない）。
+ * - notWaiting：その品種の補充を待っていない（何も変えていない）。notRequested：出庫を頼んでいない（何も変えていない）。
  * - notNeedingCheck は、置き場所の「確かめてください」を解くときは、もう「確かめてください」ではない（何も変えていない）。
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
@@ -77,6 +79,7 @@ export type ConsumableCommandResult =
   | 'slotTaken'
   | 'reset'
   | 'notWaiting'
+  | 'notRequested'
   | 'resolved'
   | 'stale'
   | 'failed';
@@ -106,6 +109,8 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
       };
     case 'ship':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/ship`, body: {} };
+    case 'cancelShipment':
+      return { path: `/consumables/${encodeURIComponent(command.consumable)}/cancel-shipment`, body: {} };
     case 'correct':
       return {
         path: `/consumables/${encodeURIComponent(command.consumable)}/correct`,
@@ -146,6 +151,8 @@ export async function sendConsumableCommand(baseUrl: ServerTarget, command: Cons
       );
     case 'ship':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport', 'alreadyRequested']);
+    case 'cancelShipment':
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['canceled', 'notRequested']);
     case 'correct':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['corrected', 'notNeedingCheck']);
     case 'designate':
@@ -181,6 +188,8 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
       return null;
     case 'notWaiting':
       return 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。';
+    case 'notRequested':
+      return '出庫を頼んでいないので、取り消しませんでした（何も変えていません）。もう出たか、ほかの人が取り消したかもしれません。表示を確かめてください。';
     case 'alreadyRegistered':
       return 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。';
     case 'notFound':

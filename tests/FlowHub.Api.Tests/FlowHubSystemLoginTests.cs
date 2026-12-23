@@ -521,6 +521,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         var actions = new[]
         {
             ("consumableShip", "ship", "{}"),
+            ("consumableShip", "cancel-shipment", "{}"),
             ("consumableCorrect", "correct", """{"variety":"DR-5","condition":"new"}"""),
             ("designate", "designate", """{"deviceSerialNumber": "AA0001"}"""),
             ("cancelDesignation", "cancel-designation", "{}"),

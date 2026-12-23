@@ -362,6 +362,14 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       world.consumables = world.consumables.filter((x) => x !== c); // 出したことにする
       return 'requested';
     }
+    case 'cancelShipment': {
+      const c = find(command.consumable);
+      if (c === undefined || !c.shipping) {
+        return 'notRequested';
+      }
+      world.consumables = world.consumables.map((x) => (x === c ? { ...c, shipping: false } : x));
+      return 'canceled';
+    }
     case 'correct': {
       const c = find(command.consumable);
       if (c === undefined || c.checkReason === null) {

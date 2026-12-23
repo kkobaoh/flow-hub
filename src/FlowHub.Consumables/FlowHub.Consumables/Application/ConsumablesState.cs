@@ -23,9 +23,13 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private ReplenishmentWatch? _replenishmentWatch;
+    private ShipmentWatch? _shipmentWatch;
 
     /// <summary>補充の待ちの見張り（まだ入庫されていない数が変わったら、ロックを外す前の後始末で知らせる）。</summary>
     public ReplenishmentWatch ReplenishmentWatch => _replenishmentWatch ??= new ReplenishmentWatch(this, outbound);
+
+    /// <summary>出庫の待ちの見張り。</summary>
+    public ShipmentWatch ShipmentWatch => _shipmentWatch ??= new ShipmentWatch(this, outbound);
 
     private PickRetry? _pickRetry;
 
@@ -255,7 +259,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>
     /// ロックの中で変えたもの（変わった消耗品と補充待ち、ためた書き込み、これまでの動き）を、1つの束で DB に残す（ロックの中で呼ぶ）。
     /// 残せなければ、最後に残せたときの状態に戻し、ためたものを捨てて、例外をそのまま返す（docs/domain/system.md「状態を変える処理の順番」。2026-12-21）。
-    /// 残せたら、補充待ちが変わったことを見張りに伝え、今の状態を、次に戻す先にする。
+    /// 残せたら、補充と出庫の待ちを見張りに伝え、今の状態を、次に戻す先にする。
     /// </summary>
     public void SaveNow()
     {
@@ -276,6 +280,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         }
 
         ReplenishmentWatch.Changed(changedOutstanding);
+        ShipmentWatch.Follow(Ledger.Shipping);
         if (_restoreSaved is not null)
         {
             _restoreSaved = Snapshot();

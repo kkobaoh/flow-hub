@@ -64,7 +64,7 @@ const equipmentStatus: EquipmentStatusSnapshot = {
       stock: [{ variety: 'DR-5', available: 0, reserved: 1, replenishWaiting: 0 }],
       items: [
         { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
-        { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
+        { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch', shipmentRequested: false } },
       ],
       emptyPlates: [],
       plateRequests: [],

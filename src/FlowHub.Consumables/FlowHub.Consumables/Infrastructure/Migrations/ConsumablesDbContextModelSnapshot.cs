@@ -102,8 +102,8 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<bool>("ShippingRequested")
-                        .HasColumnType("boolean");
+                    b.Property<long?>("ShipmentRequestedAtUtcTicks")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("VarietyId")
                         .HasMaxLength(100)

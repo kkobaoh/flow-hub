@@ -157,7 +157,11 @@ public sealed record ReservedForDelivery(DeviceSerialNumber Device) : StationIte
 public sealed record DesignatedFor(DeviceSerialNumber Device) : StationItemState;
 
 /// <summary>要確認。</summary>
-public sealed record CheckNeeded(NeedsCheckReason Reason) : StationItemState;
+public sealed record CheckNeeded(NeedsCheckReason Reason) : StationItemState
+{
+    /// <summary>要確認のまま、出庫も頼んであるか（要確認のものも出庫できる。画面が、出庫の頼みを取り消せるように添える）。</summary>
+    public bool ShipmentRequested { get; init; }
+}
 
 /// <summary>出庫を頼んで、まだ出ていない。</summary>
 public sealed record ShippingRequested : StationItemState;
@@ -272,6 +276,16 @@ public enum DesignationCancelResult
 
     /// <summary>AGV を割り当て済みの、届ける搬送に入っている（取り消していない）。</summary>
     InAssignedTransport,
+}
+
+/// <summary>出庫の頼みを取り消した結果。</summary>
+public enum ShipmentCancelResult
+{
+    /// <summary>取り消した（また届けられる。ステーションへは知らせていない）。</summary>
+    Canceled,
+
+    /// <summary>出庫を頼んでいない（もう出た、ほかの人が取り消した、記録にないなど。何も変えていない）。</summary>
+    NotRequested,
 }
 
 /// <summary>補充を頼んでまだ入庫されていない数を、0 に戻した結果。</summary>

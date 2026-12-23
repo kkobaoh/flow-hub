@@ -660,6 +660,7 @@ sequenceDiagram
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
 | `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
 | `Consumables:ReplenishmentOverdueAfter` | 補充を頼んでから、入庫されないと知らせるまでの時間（待ちはじめから数える） | 60分 |
+| `Consumables:ShipmentOverdueAfter` | 出庫を頼んでから、出ないと知らせるまでの時間（頼んだ時刻から数える） | 60分 |
 | `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`Standard`（スタンダード）、`Connected`（コネクテッド）、`Integrated`（インテグレーテッド）。大文字と小文字は区別しない。古い値（`NotLinked` など）は読み替えず、読めない値として扱う。読めない値と、まだ作っていないモード（消耗品の `Connected`）は、起動を止める。消耗品の `Standard` は、消耗品の搬送計画の代わりに、入れ物の記録と上位との連携（消耗品）を組み込む（2026-12-16）。ワークの `Connected` は、スタンダードに、装置とローダーの知らせを受けて頼みを待たせることを足す | `Integrated` |
 | `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか。`None`（つながない。スタンドアロン）か `Linked`（つなぐ。セルとしての窓口を組み込む）。大文字と小文字は区別しない。読めない値（空の文字も）は、起動を止める。`Linked` なのに、上位の URL（`HostLink:HostUrl`）かキー（`HostLink:ApiKey`）がなければ、起動を止める（仮の上位を使うときを除く）。ワークのモードがスタンダード・コネクテッドのときは、書いてあっても読まない | `None` |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせる。1 より小さければ、ワークのスタンダード・コネクテッドと、インテグレーテッドで上位とつなぐときの起動を止める | 10,000 |

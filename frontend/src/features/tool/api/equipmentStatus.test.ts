@@ -30,7 +30,7 @@ const station = {
   stock: [{ variety: 'DR-5', available: 3, reserved: 1, replenishWaiting: 2 }],
   items: [
     { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: '2026-11-25T09:30:00+00:00', state: { kind: 'reserved', deviceSerialNumber: 'AA0001', reason: null } },
-    { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', deviceSerialNumber: null, reason: 'unregisteredId' } },
+    { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', deviceSerialNumber: null, reason: 'unregisteredId', shipmentRequested: true } },
   ],
 };
 const snapshot = { version: 4, devices: [device], stations: [station], varieties: ['DR-5', 'DR-6'], revisions: { stocker: 'b-1' } };
@@ -54,7 +54,7 @@ describe('parseEquipmentStatus', () => {
     expect(st).toMatchObject({ id: 'ST0001', panel: 'ST', needsCheck: 1, stock: station.stock });
     expect(st?.items).toEqual([
       { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
-      { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'unregisteredId' } },
+      { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'unregisteredId', shipmentRequested: true } },
     ]);
   });
 
@@ -142,7 +142,7 @@ describe('parseEquipmentStatus', () => {
     ['入庫した日時が読めない', withItem({ arrivedAt: 'きのう' })],
     ['知らない状態', withItem({ state: { kind: 'lost' } })],
     ['届ける予約の装置がない', withItem({ state: { kind: 'reserved', deviceSerialNumber: null } })],
-    ['知らない要確認のわけ', withItem({ state: { kind: 'needsCheck', reason: 'why' } })],
+    ['知らない要確認のわけ', withItem({ state: { kind: 'needsCheck', reason: 'why', shipmentRequested: true } })],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseEquipmentStatus(value)).toThrow();
   });

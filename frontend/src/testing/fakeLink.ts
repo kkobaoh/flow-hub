@@ -149,7 +149,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   let historyResult: HistoryPage | 'failed' = { entries: [], hasMore: false };
   let seen: number | 'failed' = 0;
   const seenMarks: number[] = [];
-  const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved', resetReplenishment: 'reset', resolvePlaceCheck: 'resolved' } as const;
+  const accepted = { stockerSetting: 'saved', ship: 'requested', cancelShipment: 'canceled', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved', resetReplenishment: 'reset', resolvePlaceCheck: 'resolved' } as const;
 
   const send = (command: Command): Promise<RunCommandResult> => {
     sent.push(command);

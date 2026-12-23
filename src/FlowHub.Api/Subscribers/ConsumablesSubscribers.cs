@@ -366,6 +366,24 @@ internal sealed partial class ReplenishmentOverdueNotifier(ILogger<Replenishment
     private static partial void Log(ILogger logger, string variety, int outstanding, DateTimeOffset waitingSince, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>出庫を頼んでから決めた時間たっても、出た知らせが来ない（頼んだ時刻から決めた時間がたったときに1回。頼みが失われたおそれがある）。</summary>
+internal sealed partial class ShipmentOverdueNotifier(ILogger<ShipmentOverdueNotifier> logger, INoticeBoard notices) : IEventSubscriber<ShipmentOverdue>
+{
+    public Task HandleAsync(ShipmentOverdue integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Consumable.ToString(), integrationEvent.Station.ToString(), integrationEvent.RequestedAt, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "頼んだ出庫が終わりません",
+            $"ステーション {integrationEvent.Station} に消耗品 {integrationEvent.Consumable} の出庫を頼んでから、決めた時間がたっても、出た知らせが来ません。頼みが失われたおそれがあります。ステーションを確かめてください。出ないとわかったら、ステーションの画面で出庫の頼みを取り消すと、また届けたり、もう一度出庫を頼んだりできます。",
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に消耗品 {Consumable} の出庫を頼んでから、決めた時間がたっても出た知らせが来ません（頼んだ時刻 {RequestedAt}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string consumable, string station, DateTimeOffset requestedAt, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>
 /// 画面で知らせた空のプレートの不足を、外の相手の組へ伝える（外の相手へは送らない。仮の相手の組では、知らせを見た人が空のプレートを足すまねをする）。
 /// </summary>

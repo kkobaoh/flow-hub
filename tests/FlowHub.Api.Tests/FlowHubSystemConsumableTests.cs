@@ -218,6 +218,28 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 出庫の頼みを取り消し頼んでいないものは断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
+        await OperateAsync(client, "/consumables/T-1/ship", "{}");
+
+        var canceled = await OperateAsync(client, "/consumables/T-1/cancel-shipment", "{}");
+        var again = await OperateAsync(client, "/consumables/T-1/cancel-shipment", "{}");
+        var unknown = await OperateAsync(client, "/consumables/T-9/cancel-shipment", "{}");
+        var history = await GetJsonAsync(client, "/consumables/T-1/history");
+
+        Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
+        Assert.Equal((HttpStatusCode.OK, "notRequested"), again);
+        Assert.Equal((HttpStatusCode.OK, "notRequested"), unknown);
+        Assert.Equal("shipmentCanceled", (string?)history["entries"]![0]!["kind"]);
+    }
+
+    [Fact]
     public async Task 要確認の消耗品を直しもう要確認でなければ断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

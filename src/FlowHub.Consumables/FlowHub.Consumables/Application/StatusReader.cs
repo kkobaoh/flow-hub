@@ -168,7 +168,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
     {
         if (consumable.NeedsCheck)
         {
-            return new CheckNeeded(consumable.Check);
+            return new CheckNeeded(consumable.Check) { ShipmentRequested = state.Ledger.IsShipping(consumable.Id) };
         }
 
         if (state.Ledger.IsShipping(consumable.Id))

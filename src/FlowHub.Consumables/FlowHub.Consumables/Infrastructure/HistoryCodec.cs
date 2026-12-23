@@ -35,6 +35,7 @@ internal static class HistoryCodec
             Designated designated => ("designated", new Payload { Operator = designated.Operator.Value, Device = designated.Device.Value }),
             DesignationCanceled canceled => ("designationCanceled", new Payload { Operator = canceled.Operator.Value, Device = canceled.Device.Value }),
             ShipmentRequested shipment => ("shipmentRequested", new Payload { Operator = shipment.Operator.Value }),
+            ShipmentCanceled canceled => ("shipmentCanceled", new Payload { Operator = canceled.Operator.Value }),
             _ => throw new ArgumentOutOfRangeException(nameof(change), change, "知らないこれまでの動きです。"),
         };
         return (kind, JsonSerializer.Serialize(payload, Options));
@@ -68,6 +69,7 @@ internal static class HistoryCodec
             "designated" => new Designated(OperatorOf(p), new DeviceSerialNumber(Required(p.Device))),
             "designationCanceled" => new DesignationCanceled(OperatorOf(p), new DeviceSerialNumber(Required(p.Device))),
             "shipmentRequested" => new ShipmentRequested(OperatorOf(p)),
+            "shipmentCanceled" => new ShipmentCanceled(OperatorOf(p)),
             _ => throw new InvalidOperationException($"知らないこれまでの動きの種類です（{kind}）。"),
         };
     }
