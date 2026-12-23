@@ -152,6 +152,10 @@ classDiagram
         選び方は、近い順／古いものから
         返す先の候補は、返すものの種類をすべて扱うステーション
     }
+    class StationTraffic {
+        <<ステーションごとの、これから積むか降ろす搬送>>
+        混んでいるか（ほかの装置のぶんが2件以上）
+    }
     class CarriedPlanner {
         <<判断：積んだままのものを届けるか返すか>>
     }
@@ -187,6 +191,7 @@ classDiagram
     ConsumableNeeds ..> Shortage : 返す
     ConsumableNeeds ..> Recovery : 返す
     ConsumableNeeds ..> StationChooser
+    ConsumableNeeds ..> StationTraffic : 混み具合を聞く
     ConsumableNeeds ..> NeedClock
     TripPlanner ..> Shortage
     TripPlanner ..> Recovery
@@ -283,7 +288,8 @@ classDiagram
 |---|---|
 | `ConsumableNeeds`、`RecoveryPlan` | 1回で写した様子から、不足、回収と返す先（行けない・扱うステーションがないものは分けて挙げる）、詰まり、装置の空きを決める。要る距離の組も挙げる（2026-12-22 に Application から出した） |
 | `TripPlanner`（`PlanDeliveries`、`PlanRecoveries`、`TripReason`）、`StockPool` | 不足と回収から、1往復ぶんずつの要求を組み立てる。同じ装置・ステーション・消耗品の種類ごとに、キャリアに入る個数で分ける |
-| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnCarriedTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものは、候補のうちいちばん多く出したステーションへ（`ReturnCarriedTo`） |
+| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnCarriedTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものは、候補のうちいちばん多く出したステーションへ（`ReturnCarriedTo`）。回収は、出したステーションが混んでいるときだけ、混んでいない一番近いところへ（`ReturnTo`） |
+| `StationTraffic` | ステーションごとの、これからそこで積むか降ろす消耗品の搬送。回収したものを返す先が混んでいるか（ほかの装置のぶんが2件以上）を答える（2026-12-23） |
 | `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
 | `NeedClock` | 不足と回収を最初に見つけた時刻。続いているあいだは変えない |
 | `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |

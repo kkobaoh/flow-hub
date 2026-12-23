@@ -92,7 +92,7 @@ public class ConsumableNeedsTests
     {
         var snapshot = Snapshot([Device(D1, recoveries: Discarded("U-1"))], [S1, S2], ("U-1", S2));
 
-        var plan = ConsumableNeeds.Recoveries(snapshot, request => request.To == new PanelId("panel-S2") ? 9000 : 100, new NeedClock(), T0);
+        var plan = ConsumableNeeds.Recoveries(snapshot, request => request.To == new PanelId("panel-S2") ? 9000 : 100, StationTraffic.None, new NeedClock(), T0);
 
         var recovery = Assert.Single(plan.Recoveries);
         Assert.Equal((D1, S2, T0), (recovery.Device, recovery.Station.Station, recovery.Since));
@@ -101,12 +101,31 @@ public class ConsumableNeedsTests
     }
 
     [Fact]
+    public void 出したステーションが混んでいたら混んでいない一番近いステーションへ返し同じ装置のぶんはまとめる()
+    {
+        var (d3, d4) = (new DeviceSerialNumber("D3"), new DeviceSerialNumber("D4"));
+        StationSerialNumber[] stations = [S1, S2, new("S3")];
+        // どれも S2 から出したもの。S3 が装置に一番近く、S1 が次に近い
+        var snapshot = Snapshot(
+            [Device(D1, recoveries: Discarded("U-1")), Device(D2, recoveries: [Discarded("U-2"), Discarded("U-3")]), Device(d3, recoveries: [Discarded("U-4"), Discarded("U-5")])],
+            stations,
+            ("U-1", S2), ("U-2", S2), ("U-3", S2), ("U-4", S2), ("U-5", S2));
+        int? Distance(DistanceRequest request) => request.To.Value switch { "panel-S1" => 500, "panel-S2" => 900, _ => 100 };
+
+        // ほかの装置のぶんが1件：D1 は S2 へ。そのあとは2件になるので、D2 と D3 は S3 へ（S3 は、まだ2件にならない）
+        var plan = ConsumableNeeds.Recoveries(snapshot, Distance, new StationTraffic([(S2, d4)]), new NeedClock(), T0);
+
+        Assert.Equal(["U-1 S2", "U-2 S3", "U-3 S3", "U-4 S3", "U-5 S3"], plan.Recoveries.Select(r => $"{r.Item.Consumable} {r.Station.Station}"));
+        Assert.Contains("出したステーション S2 は混んでいる", plan.Recoveries[1].Station.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 返す先に行けないものと扱うステーションがないものは頼まずに分けて挙げる()
     {
         DevicePlanningView[] devices = [Device(D1, recoveries: Discarded("U-1"))];
 
-        var unreachable = ConsumableNeeds.Recoveries(Snapshot(devices, [S1]), _ => null, new NeedClock(), T0);
-        var noStation = ConsumableNeeds.Recoveries(Snapshot(devices, []), _ => throw new InvalidOperationException("聞くステーションはない"), new NeedClock(), T0);
+        var unreachable = ConsumableNeeds.Recoveries(Snapshot(devices, [S1]), _ => null, StationTraffic.None, new NeedClock(), T0);
+        var noStation = ConsumableNeeds.Recoveries(Snapshot(devices, []), _ => throw new InvalidOperationException("聞くステーションはない"), StationTraffic.None, new NeedClock(), T0);
 
         Assert.Equal((0, 1, 0), (unreachable.Recoveries.Count, unreachable.Unreachable.Count, unreachable.NoStation.Count));
         Assert.Equal((0, 0, 1), (noStation.Recoveries.Count, noStation.Unreachable.Count, noStation.NoStation.Count));
@@ -118,7 +137,7 @@ public class ConsumableNeedsTests
     {
         var clock = new NeedClock();
         DateTimeOffset? SinceAt(DateTimeOffset now, params DeviceRecovery[] recoveries) =>
-            ConsumableNeeds.Recoveries(Snapshot([Device(D1, recoveries: recoveries)], [S1]), _ => 100, clock, now).Recoveries.SingleOrDefault()?.Since;
+            ConsumableNeeds.Recoveries(Snapshot([Device(D1, recoveries: recoveries)], [S1]), _ => 100, StationTraffic.None, clock, now).Recoveries.SingleOrDefault()?.Since;
 
         Assert.Equal(T0, SinceAt(T0, Discarded("U-1")));
         Assert.Equal(T0, SinceAt(T0.AddMinutes(1), Discarded("U-1")));
@@ -136,7 +155,7 @@ public class ConsumableNeedsTests
         {
             Assert.Contains(request, prepared);
             return 100;
-        }, new NeedClock(), T0);
+        }, StationTraffic.None, new NeedClock(), T0);
 
         Assert.Equal(4, prepared.Count);
     }
