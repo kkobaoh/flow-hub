@@ -1,6 +1,6 @@
 # Windows サービスとして動かす
 
-FlowHub を現場のサーバーに置き、Windows サービスとして動かす手順です（製品化の P6。2026-12-22）。決まりは [docs/domain/system.md「Windows サービスと、設定の置き場所」](domain/system.md#windows-サービスと設定の置き場所2026-12-22-に決定) にあります。
+FlowHub を現場のサーバーに置き、Windows サービスとして動かす手順です（製品化の P6。2026-12-22）。新しい現場に入れる全体の流れは [docs/installation.md](installation.md)、毎日の使い方と困ったときは [docs/operation.md](operation.md) です。決まりは [docs/domain/system.md「Windows サービスと、設定の置き場所」](domain/system.md#windows-サービスと設定の置き場所2026-12-22-に決定) にあります。
 
 > **まだ Windows で流していません**（作ったのは Linux の開発環境）。はじめて入れるときは、下の「6. はじめて入れたときに確かめること」を、1つずつ確かめてください。
 
@@ -125,6 +125,8 @@ New-NetFirewallRule -DisplayName 'FlowHub（画面）' -Direction Inbound -Proto
 - AGV と上位システムとの HTTP の通信は、暗号化していません。上位とのキーもそのまま流れるので、外とつながらないネットワークで使ってください。
 
 ## 4. DB を作り、始める
+
+> **マップがまだない、新しい現場** では、`Start-Service` の前に、最初のマップを用意します（[docs/installation.md「3. 最初のマップを作る」](installation.md#3-最初のマップを作る)）。
 
 **新しく開いた** 管理者の PowerShell で流します（2 で書いた、設定の場所の環境変数を読むため）。
 
