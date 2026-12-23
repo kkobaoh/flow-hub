@@ -75,6 +75,36 @@ public class PlanningReasonsTests
     }
 
     [Fact]
+    public void 出したステーションが混んでいれば混んでいない一番近いところへ返しどこも混んでいれば出したところへ返す()
+    {
+        var s3 = new StationSerialNumber("S3");
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : 100;
+        StationChoice? ReturnTo(params StationSerialNumber[] crowded) => StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2, s3], Distance, crowded.Contains);
+
+        Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm）"), ReturnTo(S1, s3));
+        Assert.Equal(new StationChoice(S1, "S1 へ（混んでいないステーションで一番近い。300mm。出したステーション S2 は混んでいる）"), ReturnTo(S2, s3));
+        Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm。混んでいるが、ほかも混んでいるか行けない）"), ReturnTo(S1, S2, s3));
+        Assert.Equal(S2, StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2], station => station == S2 ? 800 : null, _ => true)!.Station);
+    }
+
+    [Fact]
+    public void ステーションが混んでいるかはほかの装置のぶんが2件あるかで決める()
+    {
+        var (d1, d2, d3) = (new DeviceSerialNumber("D1"), new DeviceSerialNumber("D2"), new DeviceSerialNumber("D3"));
+        var traffic = new StationTraffic([(S1, d1), (S1, d2)]);
+
+        Assert.True(traffic.IsCrowdedFor(d3, S1));
+        Assert.False(traffic.IsCrowdedFor(d1, S1)); // 自分のぶんは数えない
+        Assert.False(traffic.IsCrowdedFor(d3, S2));
+
+        traffic.NoteReturn(d1, S2);
+        traffic.NoteReturn(d1, S2); // 同じ装置のぶんは、1件に数える
+        Assert.False(traffic.IsCrowdedFor(d3, S2));
+        traffic.NoteReturn(d2, S2);
+        Assert.True(traffic.IsCrowdedFor(d3, S2));
+    }
+
+    [Fact]
     public void 積んだまま止まったものは候補のうち積んでいるものをいちばん多く出したステーションへ返す()
     {
         // S1 のほうが近いが、3個のうち 2個を出した S2 へ返す（FX-9。推奨で決定。2026-12-10）

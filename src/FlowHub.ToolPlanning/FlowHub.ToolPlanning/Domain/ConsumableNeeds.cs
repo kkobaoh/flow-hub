@@ -67,7 +67,8 @@ internal static class ConsumableNeeds
     /// 必要時刻は、回収が必要だと最初に判断した時刻（返す先が決まってから数える）。
     /// </summary>
     /// <param name="distance">経路の距離（行けなければ null）。<see cref="ReturnDistances"/> の組だけを聞く。</param>
-    public static RecoveryPlan Recoveries(PlanningSnapshot snapshot, Func<DistanceRequest, int?> distance, NeedClock clock, DateTimeOffset now)
+    /// <param name="traffic">ステーションの混み具合（返すことにしたぶんを、ここに足していく）。</param>
+    public static RecoveryPlan Recoveries(PlanningSnapshot snapshot, Func<DistanceRequest, int?> distance, StationTraffic traffic, NeedClock clock, DateTimeOffset now)
     {
         var (recoveries, needed, unreachable, noStation) = (new List<Recovery>(), new List<ConsumableId>(), new List<ConsumableId>(), new List<ConsumableId>());
         foreach (var (view, item) in RecoverableItems(snapshot))
@@ -78,12 +79,17 @@ internal static class ConsumableNeeds
             {
                 noStation.Add(item.Consumable);
             }
-            else if (StationChooser.ReturnTo(snapshot.OriginOf(item.Consumable), handling, station => distance(ReturnDistance(view, item.Kind, station, snapshot))) is not { } station)
+            else if (StationChooser.ReturnTo(
+                snapshot.OriginOf(item.Consumable),
+                handling,
+                station => distance(ReturnDistance(view, item.Kind, station, snapshot)),
+                station => traffic.IsCrowdedFor(view.Device, station)) is not { } station)
             {
                 unreachable.Add(item.Consumable);
             }
             else
             {
+                traffic.NoteReturn(view.Device, station.Station);
                 recoveries.Add(new Recovery(view.Device, item, clock.RecoverySince(item.Consumable, now), LoadOf(item.Kind, snapshot), station)
                 {
                     Priority = TransportPriorities.OfRecovery(item, view.PriorityOf),

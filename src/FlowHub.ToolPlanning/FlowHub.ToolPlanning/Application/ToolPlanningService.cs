@@ -262,7 +262,7 @@ public sealed class ToolPlanningService : IDisposable
 
         // 決める：不足と回収
         var shortages = ConsumableNeeds.Shortages(snapshot, picking, _clock, now);
-        var recovery = ConsumableNeeds.Recoveries(snapshot, distances.Of, _clock, now);
+        var recovery = ConsumableNeeds.Recoveries(snapshot, distances.Of, ReadStationTraffic(picking), _clock, now);
         await _stock.NotifyStockerJamsAsync(ConsumableNeeds.StockerJams(snapshot), cancellationToken).ConfigureAwait(false);
         await NotifyWaitingAsync(recovery.Unreachable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
         await NotifyWaitingAsync(recovery.NoStation, TransportWaitReason.NoStationForKind, cancellationToken).ConfigureAwait(false);
@@ -298,6 +298,16 @@ public sealed class ToolPlanningService : IDisposable
 
         return [.. TripPlanner.PlanRecoveries(recovery.Recoveries).OrderBy(t => t.NeededBy).Select(_requests.RequestOf)];
     }
+
+    /// <summary>
+    /// ステーションごとの、これからそこで積むか降ろす消耗品の搬送（返す先が混んでいるかの判断に使う）。
+    /// 届ける搬送は、もう積んでいれば（ステーションにない）、そのステーションを使わないので数えない。
+    /// </summary>
+    private StationTraffic ReadStationTraffic(IEnumerable<Trip> picking) =>
+        new(_trips.Requests.Select(request => request.Trip)
+            .Where(trip => trip.Kind == TripKind.Recovery || trip.Cargo.Any(id => _stock.LocationOf(id) is AtStation))
+            .Concat(picking)
+            .Select(trip => (trip.Station, trip.Device)));
 
     /// <summary>搬送を頼めずに待っているものがあれば、知らせる。</summary>
     private Task NotifyWaitingAsync(IReadOnlyList<ConsumableId> waiting, TransportWaitReason reason, CancellationToken cancellationToken) =>
