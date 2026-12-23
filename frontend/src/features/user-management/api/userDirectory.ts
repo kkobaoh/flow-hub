@@ -1,3 +1,5 @@
+import { parseAccount } from '../../auth/account';
+import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { screenFetch } from '../../../shared/api/screenSession';
 import type { Permission } from '../../auth/permissions';
 import type { Duration, PermissionChange, Role, UserAccount } from '../users';
@@ -44,15 +46,16 @@ function duration(minutes: number): Duration {
   return { amount: minutes, unit: 'minutes' };
 }
 
-export async function fetchUserDirectory(signal: AbortSignal): Promise<UserDirectory> {
+/** 利用者とロールの一覧を読む。clock は、サーバーの時刻が応答にないときに使う端末の時計。 */
+export async function fetchUserDirectory(signal: AbortSignal, clock: Clock = deviceClock): Promise<UserDirectory> {
   const response = await read('users', signal);
   const serverTime = Date.parse(response.headers.get('Date') ?? '');
   const readAt = performance.now();
   const users: UserWire[] = await response.json();
   const roles: RoleWire[] = await (await read('roles', signal)).json();
-  const account: { userId: string; permissions: Permission[] } = await (await read('account', signal)).json();
+  const account = parseAccount(await (await read('account', signal)).json());
   const firstExpiry = users.reduce((first, user) => user.lockedUntil ? Math.min(first, Date.parse(user.lockedUntil)) : first, Infinity);
-  const now = Number.isFinite(serverTime) ? serverTime + (performance.now() - readAt) : Date.now();
+  const now = Number.isFinite(serverTime) ? serverTime + (performance.now() - readAt) : clock().getTime();
   return {
     currentUserId: account.userId,
     canAddUser: account.permissions.includes('userAdmin'),
