@@ -11,6 +11,7 @@ namespace FlowHub.Consumables.Contracts;
 /// </remarks>
 public sealed class PlanningSnapshot
 {
+    private readonly Dictionary<DeviceSerialNumber, DevicePlanningView> _devices;
     private readonly Dictionary<StationSerialNumber, StationLayout> _stations;
 
     /// <summary>消耗品の種類ごとの、扱うステーション（ID の順。装置と品種ごとに何度も聞かれるので、初めに求めておく）。</summary>
@@ -37,6 +38,7 @@ public sealed class PlanningSnapshot
         ArgumentNullException.ThrowIfNull(varietyKinds);
         ArgumentNullException.ThrowIfNull(origins);
         Devices = devices;
+        _devices = devices.ToDictionary(d => d.Device);
         Stations = [.. stations.Select(s => s.Id)];
         _stations = stations.ToDictionary(s => s.Id);
         _handling = ConsumableKind.All.ToDictionary(
@@ -49,6 +51,11 @@ public sealed class PlanningSnapshot
 
     /// <summary>登録されている装置（登録した順）。</summary>
     public IReadOnlyList<DevicePlanningView> Devices { get; }
+
+    /// <summary>その装置の様子。</summary>
+    /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
+    public DevicePlanningView DeviceOf(DeviceSerialNumber device) =>
+        _devices.TryGetValue(device, out var view) ? view : throw new InvalidOperationException($"装置 {device} は登録されていません。");
 
     /// <summary>登録されているステーション（登録した順）。</summary>
     public IReadOnlyList<StationSerialNumber> Stations { get; }

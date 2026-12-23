@@ -76,6 +76,9 @@ internal sealed class ConsumableLedger
     /// <summary>DB に残す中身（予約のほか）が変わった消耗品（保存するまで覚える）。</summary>
     private readonly HashSet<ConsumableId> _changed = [];
 
+    /// <summary>DB に残す中身が変わって、まだ取り出していない（<see cref="TakeChanged"/>）消耗品があるか。</summary>
+    public bool HasChanges => _changed.Count > 0;
+
     /// <summary>DB に残す中身が変わった消耗品を取り出す（取り出したら忘れる）。</summary>
     public IReadOnlyList<ConsumableId> TakeChanged()
     {

@@ -73,18 +73,37 @@ internal sealed class TransportQueue(long nextId = 1)
     /// 受け渡しパネルには1台ずつしか入れないので、それより多く向かわせても、待つ AGV がほかのパネルを塞ぐだけになるため
     /// （docs/domain/dispatching.md「AGV の割り当て」）。AGV 自身が搬送元の搬送は、もう積んでいるので待たせない。
     /// </summary>
-    /// <param name="released">この搬送を外したとしたら（急ぎの搬送への付け替え）。省略したら、今のまま。</param>
-    public bool IsCrowded(Transport transport, Transport? released = null)
+    public bool IsCrowded(Transport transport)
     {
         ArgumentNullException.ThrowIfNull(transport);
-        if (transport.Request.FromAgv is not null)
+        return transport.Request.FromAgv is null && CrowdAt(transport).IsFullWithout(released: null);
+    }
+
+    /// <summary>その搬送の搬送元と搬送先へ向かう搬送を数える（外したときの混み具合を、数え直さずに求めるため）。</summary>
+    private PanelCrowd CrowdAt(Transport transport)
+    {
+        var (toSource, toDestination) = (0, 0);
+        var (source, destination) = (transport.Request.Source.Panel, transport.Request.Destination.Panel);
+        foreach (var other in _transports.Values)
         {
-            return false;
+            toSource += HeadsForSource(other, source) ? 1 : 0;
+            toDestination += HeadsForDestination(other, destination) ? 1 : 0;
         }
 
-        var assigned = _transports.Values.Where(t => t != released).ToArray();
-        return assigned.Count(t => IsBoundForSource(t.Stage) && t.Request.Source.Panel == transport.Request.Source.Panel) >= MaxAgvsPerSource
-            || assigned.Count(t => IsBoundForDestination(t.Stage) && t.Request.Destination.Panel == transport.Request.Destination.Panel) >= MaxAgvsPerDestination;
+        return new PanelCrowd(source, destination, toSource, toDestination);
+    }
+
+    private static bool HeadsForSource(Transport transport, PanelId source) => IsBoundForSource(transport.Stage) && transport.Request.Source.Panel == source;
+
+    private static bool HeadsForDestination(Transport transport, PanelId destination) => IsBoundForDestination(transport.Stage) && transport.Request.Destination.Panel == destination;
+
+    /// <summary>搬送元と搬送先へ向かう搬送の数。</summary>
+    private readonly record struct PanelCrowd(PanelId Source, PanelId Destination, int ToSource, int ToDestination)
+    {
+        /// <summary>その搬送を外しても（null なら、何も外さずに）、どちらかの受け渡しパネルが上限に達しているか。</summary>
+        public bool IsFullWithout(Transport? released) =>
+            ToSource - (released is not null && HeadsForSource(released, Source) ? 1 : 0) >= MaxAgvsPerSource
+            || ToDestination - (released is not null && HeadsForDestination(released, Destination) ? 1 : 0) >= MaxAgvsPerDestination;
     }
 
     /// <summary>搬送元へ向かっているか、搬送元で受け渡し中（積み終えてキャリアを上げるまで）。</summary>
@@ -138,7 +157,8 @@ internal sealed class TransportQueue(long nextId = 1)
             {
                 // 待機中の AGV で割り当てられなければ、まだ積んでいない AGV を付け替えられるか確かめる
                 // （受け渡しパネルが混んでいるなら、外せば上限に収まる搬送の AGV だけ）
-                var releasable = busy.Where(pair => !IsCrowded(transport, released: pair.Transport));
+                var crowd = CrowdAt(transport);
+                var releasable = busy.Where(pair => !crowd.IsFullWithout(pair.Transport));
                 if (UrgentReassignment.Choose(transport.Request.Priority, request, releasable, candidate => costOf(candidate, source)) is { } chosen)
                 {
                     chosen.Transport.Release();

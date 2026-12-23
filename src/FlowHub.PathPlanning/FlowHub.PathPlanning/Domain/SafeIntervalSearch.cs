@@ -18,6 +18,14 @@ internal readonly record struct TimedStep(AgentAction Action, long Start, long E
 /// </remarks>
 internal static class SafeIntervalSearch
 {
+    /// <summary>
+    /// これだけ調べても行き先に着かなければ、行き先の側から着けるかを確かめる。着けないのは、たいてい行き先の周りが塞がれているときなので、
+    /// はじめは近くだけを確かめ（<see cref="NearbyLimit"/>）、それで決まらず、長く調べても着かないときに、もう1回、最後まで確かめる。
+    /// </summary>
+    private const int StatesBeforeNearbyCheck = 64;
+    private const int NearbyLimit = 64;
+    private const int StatesBeforeFullCheck = 1024;
+
     public static IReadOnlyList<TimedStep>? Search(
         MotionGraph graph,
         Occupancy occupancy,
@@ -90,12 +98,21 @@ internal static class SafeIntervalSearch
         }
 
         var origin = new State(startNode, start.Heading, startInterval);
-        var best = new Dictionary<State, Arrival> { [origin] = new Arrival(new Label(startTime, 0, 0), origin, null, startTime) };
-        var queue = new PriorityQueue<State, Label>();
+        using var scratch = graph.Scratches.Rent();
+        var (best, queue) = (scratch.Best, scratch.Queue);
+        best[origin] = new Arrival(new Label(startTime, 0, 0), origin, null, startTime);
         queue.Enqueue(origin, new Label(startTime + toGoal[startNode], 0, 0));
 
+        var expanded = 0;
         while (queue.TryDequeue(out var state, out var estimate))
         {
+            if (++expanded is StatesBeforeNearbyCheck or StatesBeforeFullCheck
+                && exact is { Node: var onlyGoal }
+                && !LatestDepartures.MayReach(graph, FreeAt, motion, startNode, startInterval, startTime, onlyGoal, limit: expanded == StatesBeforeFullCheck ? int.MaxValue : NearbyLimit))
+            {
+                yield break;
+            }
+
             var label = best[state].Label;
             var remaining = toGoal[state.Node];
             if (label.CompareTo(estimate with { Time = estimate.Time - remaining }) < 0)
@@ -195,30 +212,59 @@ internal static class SafeIntervalSearch
         return -1;
     }
 
-    private static List<TimedStep> Reconstruct(State goal, Dictionary<State, Arrival> best)
+    private static TimedStep[] Reconstruct(State goal, Dictionary<State, Arrival> best)
     {
-        var steps = new List<TimedStep>();
-        var arrival = best[goal];
-        while (arrival.Action is { } action)
+        var count = 0;
+        for (var arrival = best[goal]; arrival.Action is not null; arrival = best[arrival.Previous])
         {
-            steps.Add(new TimedStep(action, arrival.Departure, arrival.Label.Time));
-            arrival = best[arrival.Previous];
+            count++;
         }
 
-        steps.Reverse();
+        var steps = new TimedStep[count];
+        for (var arrival = best[goal]; arrival.Action is { } action; arrival = best[arrival.Previous])
+        {
+            steps[--count] = new TimedStep(action, arrival.Departure, arrival.Label.Time);
+        }
+
         return steps;
     }
 
+    /// <summary>
+    /// 探索の作業領域（状態の覚えと、調べる順の行列）の使い回し。探索は1回の計画で何百回も呼ばれるので、そのたびに作って広げる手間を省く。
+    /// 1つの探索の途中で別の探索を始めることがあるので、使っていないものを貸す。1つの計画の中だけで使う（複数のスレッドからは使わない）。
+    /// </summary>
+    internal sealed class ScratchPool
+    {
+        private readonly Stack<Scratch> _free = [];
+
+        public Scratch Rent() => _free.TryPop(out var scratch) ? scratch : new Scratch(this);
+
+        internal sealed class Scratch(ScratchPool pool) : IDisposable
+        {
+            public Dictionary<State, Arrival> Best { get; } = [];
+
+            public PriorityQueue<State, Label> Queue { get; } = new();
+
+            /// <summary>空にして返す。</summary>
+            public void Dispose()
+            {
+                Best.Clear();
+                Queue.Clear();
+                pool._free.Push(this);
+            }
+        }
+    }
+
     /// <summary>探索の状態（ノードの番号、向き、そのノードの何番目の空いている時間帯にいるか）。</summary>
-    private readonly record struct State(int Node, int Heading, int Interval);
+    internal readonly record struct State(int Node, int Heading, int Interval);
 
     /// <summary>その状態への、今までで一番よい着き方。</summary>
     /// <param name="Action">着くまでの最後の動作。出発の状態なら null。</param>
     /// <param name="Departure">最後の動作を始めた時刻。</param>
-    private readonly record struct Arrival(Label Label, State Previous, AgentAction? Action, long Departure);
+    internal readonly record struct Arrival(Label Label, State Previous, AgentAction? Action, long Departure);
 
     /// <summary>着いた時刻と、それまでの回転と後退の数。早い時刻、少ない回転、少ない後退の順によい。</summary>
-    private readonly record struct Label(long Time, int Rotations, int Backwards) : IComparable<Label>
+    internal readonly record struct Label(long Time, int Rotations, int Backwards) : IComparable<Label>
     {
         public int CompareTo(Label other) =>
             Time != other.Time ? Time.CompareTo(other.Time)

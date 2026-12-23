@@ -121,7 +121,7 @@ internal static class ConsumableNeeds
     private static DistanceRequest SupplyRequest(StationSerialNumber station, Shortage shortage, PlanningSnapshot snapshot) =>
         new(
             DistanceStart.FromPanel(snapshot.StationEndpoint(station).Panel, shortage.Load.Carriage.Carrier),
-            snapshot.Devices.Single(view => view.Device == shortage.Device).Endpoint.Panel);
+            snapshot.DeviceOf(shortage.Device).Endpoint.Panel);
 
     // ---- 種類の設定 ----
 

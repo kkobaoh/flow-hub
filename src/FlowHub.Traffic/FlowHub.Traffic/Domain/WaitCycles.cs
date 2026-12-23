@@ -165,6 +165,7 @@ internal static class WaitGraphs
     {
         ArgumentNullException.ThrowIfNull(agvs);
         ArgumentNullException.ThrowIfNull(reservations);
+        var order = gate?.ForOneReading();
         var graph = new Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>>();
         foreach (var agv in agvs)
         {
@@ -185,7 +186,7 @@ internal static class WaitGraphs
             var blockers = panels
                 .Select(panel => reservations.OwnerOf(panel))
                 .OfType<AgvSerialNumber>()
-                .Concat(gate?.Ahead(id, panels) ?? [])
+                .Concat(order?.Ahead(id, panels) ?? [])
                 .Where(other => other != id)
                 .Distinct()
                 .ToArray();

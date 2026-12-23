@@ -316,6 +316,31 @@ public sealed record PlanningRequest
 
     public TimeSpan Horizon { get; }
 
+    /// <summary>
+    /// 互いを塞いで行けない AGV の、寄り道の候補を試してよい時間の上限（計画を始めてから。0以上）。省略したら、上限なし。
+    /// 過ぎていても、候補を1つは試す（いつまでも試さないままにしないため）。
+    /// </summary>
+    public TimeSpan DetourBudget
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            field = value;
+        }
+    } = TimeSpan.MaxValue;
+
+    /// <summary>何番目の寄り道の候補から試すか（0 から。候補の数を超えたら、はじめに戻って数える）。前の計画を打ち切った続きから試すのに使う。</summary>
+    public int FirstDetourCandidate
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
+
     private static void EnsureNode(PlanningMap map, string nodeId, string parameterName)
     {
         if (!map.Contains(nodeId))

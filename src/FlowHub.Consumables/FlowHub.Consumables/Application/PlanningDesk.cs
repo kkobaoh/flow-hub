@@ -14,22 +14,22 @@ namespace FlowHub.Consumables.Application;
 internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound outbound, IUpstreamGateway upstream)
 {
     /// <summary>登録されている装置（登録した順）。</summary>
-    public IReadOnlyList<DeviceSerialNumber> Devices => state.Locked(() => state.Catalog.Devices.Keys.ToArray());
+    public IReadOnlyList<DeviceSerialNumber> Devices => state.Read(() => state.Catalog.Devices.Keys.ToArray());
 
     /// <summary>登録されているステーション（登録した順）。</summary>
-    public IReadOnlyList<StationSerialNumber> Stations => state.Locked(() => state.Catalog.Stations.Keys.ToArray());
+    public IReadOnlyList<StationSerialNumber> Stations => state.Read(() => state.Catalog.Stations.Keys.ToArray());
 
     public TransferEndpoint DeviceEndpoint(DeviceSerialNumber device) =>
-        state.Locked(() => new TransferEndpoint(state.Layout(device).TransferPanel, Endpoints.Device(device)));
+        state.Read(() => new TransferEndpoint(state.Layout(device).TransferPanel, Endpoints.Device(device)));
 
     public TransferEndpoint StationEndpoint(StationSerialNumber station) =>
-        state.Locked(() => new TransferEndpoint(
+        state.Read(() => new TransferEndpoint(
             state.Catalog.Stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
 
     /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類と、プレートを運ぶキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
     public IReadOnlyList<CarrierTypeId> CarrierTypes =>
-        state.Locked(() => state.Catalog.Kinds.Values
+        state.Read(() => state.Catalog.Kinds.Values
             .Select(k => k.Carriage)
             .OfType<CarrierCarriage>()
             .Select(c => c.Carrier)
@@ -40,48 +40,48 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
 
     /// <summary>品種が属する消耗品の種類。</summary>
     /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>
-    public ConsumableKind KindOf(VarietyId variety) => state.Locked(() => state.VarietyKind(variety));
+    public ConsumableKind KindOf(VarietyId variety) => state.Read(() => state.VarietyKind(variety));
 
     /// <summary>ステーションの選び方。</summary>
-    public StationSelectionRule StationSelection => state.Locked(() => state.StationSelection);
+    public StationSelectionRule StationSelection => state.Read(() => state.StationSelection);
 
     /// <summary>プレートを運ぶキャリアの種類。</summary>
-    public PlateCarrier PlateCarrier => state.Locked(() => state.PlateCarrier);
+    public PlateCarrier PlateCarrier => state.Read(() => state.PlateCarrier);
 
     /// <summary>入れ物を運ぶために要る、構成の写し（消耗品のスタンダード。決め方は <see cref="ContainerSites"/>）。</summary>
-    public ContainerSetup ContainerSetup() => state.Locked(() => ContainerSites.Setup(state.Catalog, state.PlateCarrier));
+    public ContainerSetup ContainerSetup() => state.Read(() => ContainerSites.Setup(state.Catalog, state.PlateCarrier));
 
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
-    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => state.Locked(() =>
+    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => state.Read(() =>
         state.Catalog.Stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
-    public ConsumableOrigin OriginOf(ConsumableId id) => state.Locked(() =>
+    public ConsumableOrigin OriginOf(ConsumableId id) => state.Read(() =>
         state.Ledger.OriginOf(id) is { } station ? ConsumableOrigin.From(station) : ConsumableOrigin.Unknown);
 
     /// <summary>消耗品の種類の設定。</summary>
     /// <exception cref="InvalidOperationException">消耗品の種類を決めていないとき。</exception>
-    public ConsumableKindSettings SettingsOf(ConsumableKind kind) => state.Locked(() => state.KindSettings(kind));
+    public ConsumableKindSettings SettingsOf(ConsumableKind kind) => state.Read(() => state.KindSettings(kind));
 
-    public ConsumableView GetConsumable(ConsumableId id) => state.Locked(() => ConsumableView.From(state.Consumable(id)));
+    public ConsumableView GetConsumable(ConsumableId id) => state.Read(() => ConsumableView.From(state.Consumable(id)));
 
     /// <summary>消耗品の今の様子。登録されていなければ（出庫して記録から消えたものなど）false。</summary>
     public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view)
     {
-        var found = state.Locked(() => state.Ledger.Find(id));
+        var found = state.Read(() => state.Ledger.Find(id));
         view = found is null ? null : ConsumableView.From(found);
         return found is not null;
     }
 
-    public ConsumableLocation LocationOf(ConsumableId id) => state.Locked(() => state.Consumable(id).Location);
+    public ConsumableLocation LocationOf(ConsumableId id) => state.Read(() => state.Consumable(id).Location);
 
     public ConsumableVariety VarietyOrUnknown(ConsumableId id) =>
-        state.Locked(() => state.Ledger.TryFind(id, out var consumable) ? ConsumablesState.VarietyOf(consumable) : ConsumableVariety.Unknown);
+        state.Read(() => state.Ledger.TryFind(id, out var consumable) ? ConsumablesState.VarietyOf(consumable) : ConsumableVariety.Unknown);
 
     public IReadOnlyList<ConsumableKind> KindsOf(IReadOnlyList<ConsumableId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        return state.Locked(() => ids.Select(id => state.Consumable(id).Kind).OfType<ConsumableKind>().ToArray());
+        return state.Read(() => ids.Select(id => state.Consumable(id).Kind).OfType<ConsumableKind>().ToArray());
     }
 
     /// <summary>
@@ -90,13 +90,13 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     /// <remarks>
     /// 取り込み中の元のスロットは、届ける数の上限では空きとして数える（足りなければ入れ先に使うため）。
     /// </remarks>
-    public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => state.Locked(() => state.Evaluate(device));
+    public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => state.Read(() => state.Evaluate(device));
 
     /// <summary>
     /// 搬送計画が1回の判断に要る様子を、1回のロックで写す（装置ごとの受け渡し口・不足と回収・優先度、ステーション、種類と品種、
     /// ステーションの外にある消耗品を出したステーション）。装置ごとに何度もロックを取り直さないため（R1。もと #89）。
     /// </summary>
-    public PlanningSnapshot ReadPlanningSnapshot() => state.Locked(() =>
+    public PlanningSnapshot ReadPlanningSnapshot() => state.Read(() =>
     {
         var devices = state.Catalog.Devices.Keys
             .Select(device => new DevicePlanningView(
@@ -127,7 +127,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     public RequestNeeds EvaluateWithoutRequest(DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo)
     {
         ArgumentNullException.ThrowIfNull(cargo);
-        return state.Locked(() =>
+        return state.Read(() =>
         {
             var states = cargo.Select(id => state.Consumable(id)).Select(c => new RequestCargoState(c.Id, c.Location, ConsumablesState.VarietyOf(c))).ToArray();
             return new RequestNeeds(state.Ledger.WithoutPlanned(cargo, () => state.Evaluate(device)), states);
@@ -153,7 +153,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     /// <summary>
     /// 搬送を取りやめて、AGV が積んだまま止まっている消耗品（その搬送で積み込んだもの。ID の順）。
     /// </summary>
-    public IReadOnlyList<CarriedConsumable> GetCarried(TransportId transport) => state.Locked(() =>
+    public IReadOnlyList<CarriedConsumable> GetCarried(TransportId transport) => state.Read(() =>
         state.Ledger.Carried(transport)
             .Select(c => new CarriedConsumable(
                 c.Id,
@@ -260,7 +260,7 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     /// 装置ごとの優先度（docs/domain/dispatching.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
-    public DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety) => state.Locked(() =>
+    public DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety) => state.Read(() =>
     {
         state.Layout(device);
         return state.Catalog.Settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;

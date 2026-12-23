@@ -84,8 +84,8 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
     private long _requestOrder;
 
-    /// <summary>塞がれて待っている AGV がいるかもしれない変化（着いた、再開した）があり、計画を立て直す必要がある。</summary>
-    private bool _replanRequested;
+    /// <summary>塞がれて待っている AGV を試し直すのを休んでいるときに、休み終わりにかけるタイマー（かけていなければ null）。</summary>
+    private ITimer? _retryTimer;
 
     /// <summary>マニュアルの1つずつの動作で、予約しているパネルが変わった（ほかの AGV の計画を立て直す）。</summary>
     private bool _manualStepsChanged;
@@ -103,6 +103,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
             entry.StopTimer?.Dispose();
         }
 
+        _retryTimer?.Dispose();
         _waitCycles.Dispose();
         _gate.Dispose();
     }
@@ -1175,13 +1176,18 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         {
             // マニュアルの1つずつの動作で予約するパネルが変わったら、ほかの AGV はそれを避けて計画し直す。
             // 逃がした AGV が待機パネルに着いたら、もとの行き先へ向かう計画に戻す
-            if ((_replanRequested && _agvs.Values.Any(e => e.PlanStatus == PlanStatus.Blocked || e.WasObstacle || e.NeedsRoute))
+            _fleet.RetryRequested &= _agvs.Values.Any(e => e.PlanStatus == PlanStatus.Blocked || e.WasObstacle || e.NeedsRoute);
+            if ((_fleet.RetryRequested && _fleet.RetryRestLeft == TimeSpan.Zero)
                 || _manualStepsChanged || _escapeFinished || WaitsForStandingAgv())
             {
                 _fleet.ReplanAll();
             }
 
-            _replanRequested = false;
+            if (_fleet.RetryRequested)
+            {
+                StartRetryTimer(); // 続けて立て直しすぎないように休んでいる。ほかにきっかけがなくても、休み終わったら試す
+            }
+
             _manualStepsChanged = false;
             _escapeFinished = false;
             _fleet.DispatchAll();
@@ -1315,7 +1321,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 
         if (outcome == NotificationOutcome.Accepted && (entry.Destination is null || (entry.PlanStatus == PlanStatus.Blocked && !travel.HasRoute)))
         {
-            _replanRequested = true; // 着いた（道が空いたかもしれない）か、ほかの AGV を通すために待機パネルへ退き終えた（もう行き先へ行けるかもしれない）
+            _fleet.RetryRequested = true; // 着いた（道が空いたかもしれない）か、ほかの AGV を通すために待機パネルへ退き終えた（もう行き先へ行けるかもしれない）
         }
 
         return outcome;
@@ -1326,7 +1332,7 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
     {
         if (outcome == NotificationOutcome.Accepted)
         {
-            _replanRequested = true;
+            _fleet.RetryRequested = true;
         }
 
         return outcome;
@@ -1402,6 +1408,15 @@ public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
         entry.PendingEvents.Add(metadata => new AgvContactLost(metadata, agv, last));
         return TimerFollowUp.Complete;
     }
+
+    /// <summary>塞がれて待っている AGV の試し直しを休み終わったら、試し直す（もうタイマーをかけていれば、何もしない）。</summary>
+    private void StartRetryTimer() =>
+        _retryTimer ??= _timers.Start("塞がれて待っている AGV の計画の試し直し", _fleet.RetryRestLeft, () =>
+        {
+            _retryTimer?.Dispose();
+            _retryTimer = null;
+            return TimerFollowUp.CompleteAndDispatch; // 試し直すかは、後始末が決める（まだ休んでいれば、かけ直す）
+        });
 
     /// <summary>
     /// 緊急停止になったら、設定の時間（既定1分）たっても再開しなければ、障害物にして計画を立て直す。

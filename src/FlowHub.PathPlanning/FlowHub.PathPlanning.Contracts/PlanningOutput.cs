@@ -81,7 +81,23 @@ public sealed record AgentPlan(string AgentId, PlanStatus Status, IReadOnlyList<
 /// </summary>
 /// <param name="Plans">AGV ごとの計画（頼みの並び順）。</param>
 /// <param name="PassingOrder">ノードごとの、通る AGV の順番（交通整理が守らせる）。</param>
-public sealed record PlanningResult(IReadOnlyList<AgentPlan> Plans, IReadOnlyDictionary<string, IReadOnlyList<string>> PassingOrder);
+public sealed record PlanningResult(IReadOnlyList<AgentPlan> Plans, IReadOnlyDictionary<string, IReadOnlyList<string>> PassingOrder)
+{
+    /// <summary>互いを塞いで行けない AGV の、寄り道の候補を試し切ったか。</summary>
+    public DetourTrials DetourTrials { get; init; } = DetourTrials.Completed;
+}
+
+/// <summary>寄り道の候補の試しが、どこまで進んだか。</summary>
+/// <param name="IsCutOff">時間の上限（<see cref="PlanningRequest.DetourBudget"/>）で打ち切ったか。</param>
+/// <param name="Next">打ち切ったときの、次に試す候補の位置（<see cref="PlanningRequest.FirstDetourCandidate"/> に渡す）。打ち切っていなければ 0。</param>
+public sealed record DetourTrials(bool IsCutOff, int Next)
+{
+    /// <summary>試し切った（候補がなかったときも）。</summary>
+    public static DetourTrials Completed { get; } = new(IsCutOff: false, Next: 0);
+
+    /// <summary>時間の上限で打ち切った。</summary>
+    public static DetourTrials CutOff(int next) => new(IsCutOff: true, next);
+}
 
 /// <summary>
 /// 全台の経路を計画する。状態を持たない計算。

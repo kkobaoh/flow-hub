@@ -23,6 +23,21 @@ internal sealed class FleetPlanning(
     TrafficPlanningOptions options,
     TimeProvider timeProvider)
 {
+    /// <summary>
+    /// 急がない計算（改善、塞がれた AGV の試し直し）をしたら、かけた時間のこの倍だけ、次は休む（それぞれ、使う時間を全体の2割までにする。
+    /// 計画を立てているあいだは、どの AGV にも指示を出せないため）。
+    /// </summary>
+    private const int RestFactor = 4;
+
+    /// <summary>前に改善を試した計画のあと、改善を休む時間。</summary>
+    private Rest _improvementRest = Rest.None;
+
+    /// <summary>前に全台を立て直したあと、塞がれた AGV の試し直しを休む時間。</summary>
+    private Rest _retryRest = Rest.None;
+
+    /// <summary>何番目の寄り道の候補から試すか（前の計画を時間の上限で打ち切ったら、その続きから）。</summary>
+    private int _firstDetourCandidate;
+
     private PassingOrderGate? _passingGate;
     private DelegateTurnGate? _turnGate;
 
@@ -31,6 +46,14 @@ internal sealed class FleetPlanning(
 
     /// <summary>通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか。</summary>
     public bool EvacuationEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 塞がれて待っている AGV を、試し直す必要があるか（道が空いたかもしれないとき、寄り道の候補を試し切れなかったとき）。全台を立て直したら消える。
+    /// </summary>
+    public bool RetryRequested { get; set; }
+
+    /// <summary>塞がれた AGV の試し直しを、あとどれだけ休むか（もう休まなくてよければ 0）。</summary>
+    public TimeSpan RetryRestLeft => _retryRest.Left(timeProvider);
 
     /// <summary>パネルごとの通る順番。初めて AGV を登録するまでは null。</summary>
     public PassingOrderGate? PassingGate => _passingGate;
@@ -57,6 +80,7 @@ internal sealed class FleetPlanning(
     /// <remarks>
     /// 計画の順番は、搬送の必要時刻が早い AGV から（同じなら頼まれた順）。搬送のない移動はそのあと、行き先のない AGV は最後。
     /// 位置リセットを待っている AGV は、動かせない障害物にする。キャリアが下がっている AGV は、行き先がない（止まり続ける）ものとする。
+    /// 続けて何度も立て直すとき（AGV が多く、混んでいるとき）は、改善に時間を使いすぎて指示が遅れないように、改善を休む。
     /// </remarks>
     public void ReplanAll()
     {
@@ -82,9 +106,19 @@ internal sealed class FleetPlanning(
         }
 
         var ordered = FleetPlanOrder.Order(participants);
-        var request = new PlanningRequest(planningMap, ordered.Select(ToPlanningAgent).ToArray(), obstacles, options.ImprovementBudget, options.Horizon);
+        var improves = _improvementRest.Left(timeProvider) == TimeSpan.Zero;
+        var request = new PlanningRequest(planningMap, ordered.Select(ToPlanningAgent).ToArray(), obstacles, improves ? options.ImprovementBudget : TimeSpan.Zero, options.Horizon)
+        {
+            DetourBudget = options.DetourBudget,
+            FirstDetourCandidate = _firstDetourCandidate,
+        };
+        var started = timeProvider.GetTimestamp();
         var result = fleetPlanner.Plan(request);
         _planned = true;
+        _retryRest = Rest.After(started, timeProvider);
+        _improvementRest = improves ? _retryRest : _improvementRest;
+        RetryRequested = result.DetourTrials.IsCutOff; // 試し切れなかったら、休んでから続きを試す
+        _firstDetourCandidate = result.DetourTrials.Next;
 
         // 全台の経路を入れ替えてから、まとめて区間を渡す（途中で渡すと、ほかの AGV の古い経路で順番を判断してしまうため）
         _passingGate.Update(result.PassingOrder);
@@ -270,6 +304,22 @@ internal sealed class FleetPlanning(
         }
 
         return actions;
+    }
+
+    /// <summary>前の計算を終えてから、休む時間。</summary>
+    private readonly record struct Rest(long Since, TimeSpan For)
+    {
+        public static Rest None { get; } = new(0, TimeSpan.Zero);
+
+        /// <summary>今終えた計算（<paramref name="started"/> に始めた）にかけた時間から決める。</summary>
+        public static Rest After(long started, TimeProvider clock) => new(clock.GetTimestamp(), RestFactor * clock.GetElapsedTime(started));
+
+        /// <summary>休む時間の残り（なければ 0）。</summary>
+        public TimeSpan Left(TimeProvider clock)
+        {
+            var left = For == TimeSpan.Zero ? TimeSpan.Zero : For - clock.GetElapsedTime(Since);
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
     }
 
     /// <summary>計画の動作を、区間を組み立てるための経路の動作に変える。</summary>

@@ -196,7 +196,7 @@ classDiagram
 
 | 置き場 | 型 | 役割 |
 |---|---|---|
-| 本体の直下 | `RoutePlanner`（public） | `IRoutePlanner` の実装。姿勢（ノードと向き）を状態にして、コストの小さい順に広げる探索です。中の `PathCost`（tick、回転の回数、後退の回数）で比べます。 |
+| 本体の直下 | `RoutePlanner`（public） | `IRoutePlanner` の実装。姿勢（ノードと向き）を状態にして、コストに行き先までの移動時間の下限を足したものの小さい順に広げる探索（A*）です。中の `PathCost`（tick、回転の回数、後退の回数）で比べます。 |
 | Contracts | `IRoutePlanner` | 窓口。`Plan(RouteRequest)` だけです。 |
 | Contracts | `RouteGraph`、`RouteNode`、`RouteEdge` | 入力のグラフ。作るときに、ノードの重複と、ないノードを指す辺を例外にします。 |
 | Contracts | `RouteRequest`、`Pose`、`MotionProfile`、`GoalHeading` | 頼み。角度は 0〜359、速さと距離は正の値だけを作れます。 |
@@ -212,7 +212,7 @@ classDiagram
 
 ## ロックと後始末
 
-- ありません。`RoutePlanner` はフィールドを持たず、`Plan` は呼ぶたびに自分の辞書と優先度つきキューを作ります。どのスレッドから同時に呼んでもかまいません。
+- ありません。行き先までの移動時間の下限だけは、グラフ（`RouteGraph`）が行き先と速さごとに覚えます（同時に呼んでもよい辞書）。`RoutePlanner` はフィールドを持たず、`Plan` は呼ぶたびに自分の辞書と優先度つきキューを作ります。どのスレッドから同時に呼んでもかまいません。
 - `RouteGraph` は、作ったあと変わりません。同じグラフを何度も使い回せます。
 
 ## テスト
