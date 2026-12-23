@@ -14,6 +14,7 @@ const meta = {
     offline: false,
     onSelect: () => {},
     onShip: () => Promise.resolve(null),
+    onCancelShipment: async () => null,
     onFix: () => Promise.resolve(null),
     onResetReplenishment: () => Promise.resolve(null),
   },

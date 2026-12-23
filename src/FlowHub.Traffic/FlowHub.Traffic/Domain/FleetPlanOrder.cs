@@ -48,8 +48,8 @@ internal static class FleetPlanOrder
         return PlanningRole.Participant;
     }
 
-    /// <summary>動かせない障害物にする役か。</summary>
-    public static bool IsObstacle(PlanningRole role) => role switch
+    /// <summary>計画で動かせない（障害物にする）役か。</summary>
+    public static bool IsFixed(PlanningRole role) => role switch
     {
         PlanningRole.Participant => false,
         PlanningRole.HeldByPerson or PlanningRole.Escaping or PlanningRole.ResettingPosition or PlanningRole.Stopped => true,

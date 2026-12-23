@@ -17,7 +17,7 @@ namespace FlowHub.Dispatching.Application;
 internal sealed class ChargingCoordinator(
     AgvLedger agvs,
     ITrafficService traffic,
-    IMapStore mapStore,
+    IMapReader mapReader,
     DispatchingNotices notices,
     Func<AgvSerialNumber, bool> isSystemControlled)
 {
@@ -33,7 +33,7 @@ internal sealed class ChargingCoordinator(
         }
 
         var charging = agvs.Get(id).Charging;
-        var ports = DispatchingQueries.CurrentMap(mapStore).Panels.Where(p => p.HasChargingPin).Select(p => p.Id);
+        var ports = DispatchingQueries.CurrentMap(mapReader).Panels.Where(p => p.HasChargingPin).Select(p => p.Id);
         var correlationId = CorrelationIds.Of("charge", id);
 
         // ほかの AGV が予約している、または向かっている充電ポートは、使っているものとみなす

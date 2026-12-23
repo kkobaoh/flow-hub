@@ -111,6 +111,14 @@ public abstract record WorkPriority
 
     /// <exception cref="ArgumentOutOfRangeException">1 未満のとき。</exception>
     public static WorkPriority Rank(int rank) => new RankedPriority(rank);
+
+    /// <summary>搬送の優先度にする（同じ物差し。順位はそのまま、順位なしは順位なし）。</summary>
+    public TransportPriority ToTransportPriority() => this switch
+    {
+        RankedPriority ranked => TransportPriority.Rank(ranked.Order),
+        UnrankedPriority => TransportPriority.Unranked,
+        _ => throw new InvalidOperationException($"知らない優先度です（{this}）。"),
+    };
 }
 
 /// <summary>順位がある（1 以上）。</summary>
@@ -603,7 +611,7 @@ public enum DesignationWithdrawal
 }
 
 /// <summary>上位が「この装置の上にある」と知らせたワークを、記録した結果。</summary>
-public enum DeviceEntryResult
+public enum FoundOnDeviceResult
 {
     /// <summary>その装置の上にあるものとして、記録した。</summary>
     Recorded,
@@ -616,7 +624,7 @@ public enum DeviceEntryResult
 }
 
 /// <summary>上位が「このローダーの上にある」と知らせたワークを、記録した結果。</summary>
-public enum LoaderEntryResult
+public enum FoundOnLoaderResult
 {
     /// <summary>そのローダーの上にあるものとして、記録した。</summary>
     Recorded,

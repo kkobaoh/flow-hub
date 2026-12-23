@@ -1,6 +1,7 @@
 import { equipmentId, type EquipmentOnMap } from '../../tool/equipment';
 import { heading, panelId, type Connection, type MapLayout, type Panel, type PanelType } from '../model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+import { int, isRecord, text } from '../../../shared/api/wire';
 
 /** サーバーから届くマップの様子（公開中の版と、その上に描く装置とステーション）。版が変わるか、装置とステーションが変わるたびに番号が進む。 */
 export interface MapSnapshot extends Versioned {
@@ -12,22 +13,6 @@ export interface MapSnapshot extends Versioned {
 }
 
 const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function int(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value)) {
-    throw new TypeError(`${what}が整数ではありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
 
 function list(value: unknown, what: string): readonly unknown[] {
   if (!Array.isArray(value)) {

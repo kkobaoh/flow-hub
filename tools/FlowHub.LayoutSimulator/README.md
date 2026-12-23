@@ -18,7 +18,7 @@ flowchart LR
     subgraph tool["FlowHub.LayoutSimulator"]
         Program["LayoutSimulatorProgram<br/>（入り口。案を順に流す）"]
         Arguments["Arguments<br/>（引数）"]
-        Scenario["Scenario ／ ScenarioVariant<br/>（読む、確かめる、案に広げる）"]
+        Scenario["ScenarioFile ／ Scenario<br/>（読む、確かめる、案に広げる）"]
         Base["BaseConfiguration<br/>（ステーションと充電ピンのパネルを読む、<br/>使わないステーションを外す）"]
         Run["SimulationRun<br/>（1つの案を早送りで流す）"]
         Clock["VirtualClock<br/>（仮の時刻。TimeProvider）"]
@@ -139,11 +139,14 @@ classDiagram
         WorkDemandSettings? Works
         int Seed
         AgvSimulatorOptions Agv
-        ScenarioVariant の並び Variants
         StationChoice Stations
+        Validate
+    }
+    class ScenarioFile {
+        Scenario Base
+        ScenarioVariant の並び Variants
         Load（ファイル）
         Expand（案に広げる）
-        Validate
     }
     class ScenarioVariant {
         string Name
@@ -195,6 +198,11 @@ classDiagram
         GetUtcNow
         NextDue
         AdvanceTo
+    }
+    class SimulatedTime {
+        <<時刻の進め方>>
+        AdvanceToNextAsync
+        AdvanceToAsync
     }
     class AgvBridge {
         TakeCommandsAsync
@@ -310,6 +318,7 @@ classDiagram
 
     ModeRun ..> Scenario : 流す
     ModeRun --> VirtualClock
+    ModeRun --> SimulatedTime : 時刻を飛ばす
     ModeRun --> AgvBridge
     ModeRun --> HostRole
     ModeRun --> WorkFloor
@@ -326,7 +335,8 @@ classDiagram
     ModeCase "1" *-- "*" ModeOutcome
     ModeCase --> HostRoleSettings
     ModeComparison ..> ModeCase
-    Scenario "1" *-- "*" ScenarioVariant
+    ScenarioFile "1" *-- "*" ScenarioVariant
+    ScenarioFile --> Scenario : もとにして、案ごとに広げる
     Scenario "1" *-- "*" AgvPlacement
     Scenario --> StationChoice
     Scenario --> DemandSettings
@@ -334,6 +344,8 @@ classDiagram
     WorkDemandSettings --> TimeSpread
     SimulationRun ..> Scenario : 流す
     SimulationRun --> VirtualClock
+    SimulationRun --> SimulatedTime : 時刻を飛ばす
+    SimulatedTime --> VirtualClock
     SimulationRun --> AgvBridge
     SimulationRun --> DeviceDemand
     SimulationRun --> WorkDemand
@@ -350,7 +362,7 @@ classDiagram
     ComparisonReport ..> RunOutcome
 ```
 
-- `Scenario` は、ファイルに書く形と、案に広げたあとの「流す1回ぶん」の、両方に使います。使うステーション（`Stations`）は、案に広げたときに決まり、ファイルには書きません。
+- `Scenario` は「流す1回ぶん」、`ScenarioFile` はファイルの形（もとのシナリオと、案の並び）です。使うステーション（`Stations`）は、案に広げたときに決まり、ファイルのもとのシナリオには書きません。
 - `Observation` は、システムの今の様子を、数えるための形に写したものです。`RunMetrics` は、システムの型を直接は読まず、`Observation` とイベントの知らせだけで数えます。
 - AGV の使われ方（`AgvActivity`）は、`AgvActivities.Of` が、止まっているわけを先に見て分けます。
 
@@ -362,7 +374,7 @@ classDiagram
 classDiagram
     direction LR
 
-    class file["sample.json : Scenario"] {
+    class file["sample.json : ScenarioFile"] {
         Name = 初期データ
         Agvs = AG0001、AG0002
         WarmUpMinutes = 30
@@ -624,16 +636,19 @@ dotnet run -c Release --project tools/FlowHub.LayoutSimulator -- --load 100 --me
 |---|---|
 | `LayoutSimulatorProgram` | 入り口。引数を読み、すべてのシナリオを読んで案に広げてから、順に流します。要約をコンソールに出し、報告のファイルを書き、終わりの値を決めます。 |
 | `Arguments` | 引数（`--verbose`、`--out`、シナリオのファイル）。 |
-| `Scenario`、`ScenarioVariant` | シナリオを読み（`Load`）、確かめ（`Validate`）、案ごとの「流す1回ぶん」に広げます（`Expand`）。 |
+| `ScenarioFile`、`ScenarioVariant` | シナリオのファイルを読み（`Load`）、案ごとの「流す1回ぶん」に広げます（`Expand`）。 |
+| `Scenario` | 流す1回ぶんのシナリオ。中身を確かめます（`Validate`）。 |
 | `BaseConfiguration` | もとの構成のファイルから、ステーションと、充電ピンのあるパネルを読みます。使わないステーションを外した構成も作ります。 |
 | `DemandSettings` | 消耗品1個を使い終わるまでの時間の決まり（平均 ± 幅。装置と品種ごとの決まり）。決め方と確かめ方は `TimeSpread` を使います。 |
 | `WorkDemandSettings`、`TimeSpread` | ワークの動きの決まり（入庫の間隔、指定するもの、加工と取り出しの時間）。「平均 ± 幅」の決め方（`Sample`）と確かめ方（`IsValid`）は、需要もワークも `TimeSpread` の1か所です。 |
 | `SimulationRun` | 1つの案を流します。システムを組み立て、AGV を置き、時刻を飛ばして落ち着くまで回すのを繰り返し、結果（`RunSummary` か `RunFailed`）を返します。システムの今の様子を `Observation` に写すのも、ここです。 |
 | `VirtualClock` | 仮の時刻。自分では進まず、`AdvanceTo` で進めたぶんだけ進みます。タイマーは、期限の順に（同じ期限なら、期限を決めた順に）、進めた側のスレッドで呼びます。 |
+| `SimulatedTime` | 時刻の進め方の決まり。時刻を飛ばしたら、仮の相手の知らせを終えるのを待ち、AGV を進めてから戻ります。流す側は、`VirtualClock` を直に進めず、ここを通します。 |
 | `AgvBridge` | 1台の AGV の動き（`SimulatedAgv`）を、交通整理の窓口（`AgvLink`）につなぎます。コマンドと通知の形を、両方の型の間で写します。 |
 | `DeviceDemand` | スロットのある装置が、消耗品を使う動き。新品を取り込み、使う時間がたったら戻して、廃棄リクエストを出します。どの新品を取り込むか、どのスロットへ戻すかは、副作用のない `SlotChoice` が選びます。 |
 | `WorkDemand` | ワークの入庫と指定。ローダーごとに、入庫の間隔がたって、置ける数に空きがあれば、入庫してすぐ指定します。 |
 | `RunMetrics`、`RunReport` | 数字を集めます。見た様子が、次に見るまで続いたものとして時間を足し、ならしの時間のあとだけを数えます。 |
+| `ReportFingerprint` | 数えた結果を、同じかを比べるための文字にします。公開のプロパティをすべてたどるので、数字を足しても直しません。 |
 | `ErrorWatch`、`WatchingLoggerFactory` | システムが出したエラーのログを見張ります。出たら、その案を流すのをやめます。負荷試験では、「どの AGV も逃がせません」の知らせだけは、数だけ数えて流し続けます。 |
 | `LargeSite` | 負荷試験で流す、大きな現場（もとの構成のファイルとシナリオ）を、台数から作ります。 |
 | `StallWatch` | 負荷試験で、現場が固まったか（搬送が届かなくなったか）と、動かせなくなった AGV を見張ります。 |
@@ -760,6 +775,7 @@ dotnet test --project tests/FlowHub.LayoutSimulator.Tests
 | `SimulationRunTests`、`SimulationDemandRunTests`、`SimulationWorkRunTests`、`SimulationRepeatTests` | 本物と同じシステムを、初期データの構成で早送りして流します（搬送が終わる、同じ結果になる、使わないステーション、失敗した案、装置が使う動き、ワークの動き）。ほかのテストより時間がかかるので、並べて流せるようにクラスを分け、同じ流しは `TwoAgvsRuns` で使い回します。 |
 | `RunMetricsTests` | 数字の数え方。`Observation` を手で作って見せるだけで、システムなしに試します。AGV の使われ方の分け方も、ここです。 |
 | `VirtualClockTests` | 仮の時刻（タイマーを呼ぶ順、繰り返し、待ち、戻せないこと）。 |
+| `ReportFingerprintTests` | 比べるための文字（辞書の順や言語の設定で変わらない、どの数字が違っても変わる）。 |
 | `ScenarioVariantTests` | 案に広げること、シナリオのファイルを読むこと、もとの構成を読むこと。一時フォルダにファイルを作ります。 |
 | `DemandSettingsTests`、`WorkDemandSettingsTests`、`TimeSpreadTests` | 時間の決まり（平均 ± 幅）、指定の選び方、値の確かめ。 |
 | `SlotChoiceTests` | 装置の動きが選ぶ、取り込む新品と、使い終えたものを戻すスロット。 |

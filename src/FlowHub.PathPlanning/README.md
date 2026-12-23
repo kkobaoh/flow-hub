@@ -243,8 +243,9 @@ classDiagram
 
 | 置き場 | 型 | 役割 |
 |---|---|---|
-| 本体の直下 | `PrioritizedPlanner(TimeProvider? clock)`（public） | `IPathPlanner` の実装。時計を省略すると、システムの時計を使います。中に、1回の計画（`Run`）を持ちます。`Run` は段階ごとのメソッドに分けています：障害物を固定する（`ReserveObstacles`）→ すでに渡した動作を固定する（`FixCommitted`）→ 寄り道させる AGV を待機パネルへ動かす（`TrySendAside`）→ 頼みの並び順に計画する（`PlanInOrder`。塞いでいる AGV は繰り上げ、行き先がなければどかす）→ 寄り道させた AGV を行き先へ向かわせる（`TryBringBack`）→ 結果にまとめる（`Collect`）。 |
+| 本体の直下 | `PrioritizedPlanner(TimeProvider? clock)`（public） | `IPathPlanner` の実装。時計を省略すると、システムの時計を使います。中に、1回の計画（`Run`）を持ちます。`Run` は段階ごとのメソッドに分けています：障害物を固定する（`ReserveObstacles`）→ すでに渡した動作を固定する（`FixCommitted`）→ 寄り道させる AGV を待機パネルへ動かす（`TrySendAside`）→ 頼みの並び順に計画する（`PlanInOrder`。塞いでいる AGV は繰り上げ、行き先がなければどかす）→ 寄り道させた AGV を行き先へ向かわせる（`TrySendOnward`）→ 結果にまとめる（`Collect`）。 |
 | Domain | `MotionGraph`（internal） | 動き方の決まり。進める動作、回転の候補、動作にかかる時間（tick）、マップの上で着けるか。 |
+| Contracts | `Angles`（internal） | 角度の計算（範囲の確かめ、逆向き、近い回りの差）。ルーティングにある同じ名前の型とは、互いに参照しない決まりなので別に持ちます。 |
 | Domain | `Occupancy`、`Reservation`（internal） | ノードごとの使う時間帯。空いている時間帯、通る順番、止まり続ける AGV を出します。動作の並びが使う時間帯の予約（`ReserveTimeline`）もここです。 |
 | Domain | `Timeline`（internal） | すでに渡した動作に時刻を付ける（`Schedule`）、動作のあとの姿勢（`After`）。 |
 | Domain | `PlanScore`（internal） | 計画のよさ（計画できなかった数、遅れの合計、到着時刻の合計）と比べ方。改善と寄り道の採否に使います。 |

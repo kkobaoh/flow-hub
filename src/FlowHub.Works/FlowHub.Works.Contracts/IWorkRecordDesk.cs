@@ -34,11 +34,11 @@ public interface IWorkRecordDesk
     /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「上位からの搬送の頼み」）。
     /// 形は装置の出す形、所在は装置の上（加工の段階は知らないので、加工中のまま持つ）、入庫のもとはその装置。
     /// </summary>
-    Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
+    Task<FoundOnDeviceResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
 
     /// <summary>
     /// 上位が「このローダーの上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
     /// ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作るが、仮の ID は付けず、置ける数は見ず、超えても知らせない。
     /// </summary>
-    Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
+    Task<FoundOnLoaderResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
 }

@@ -1,8 +1,10 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import { readWorkForm, type DeviceWorkSetting, type LoaderConfig, type LoaderToSave, type RecipeConfig, type WorkForm } from '../../work/workConfig';
+import { count, flag, isRecord, positive, records, text, texts } from '../../../shared/api/wire';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -63,50 +65,6 @@ export interface WorkCarriers {
   readonly bare: string | null;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function records(value: unknown, what: string): readonly Record<string, unknown>[] {
-  if (!Array.isArray(value) || !value.every(isRecord)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value;
-}
-
-function positiveInteger(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function count(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function flag(value: unknown, what: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${what}が正しくありません。`);
-  }
-  return value;
-}
-
-function texts(value: unknown, what: string): readonly string[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value.map((v: unknown) => text(v, what));
-}
-
 /** 消耗品の種類の設定を読む。決めていなければ（加工の種類が null）、null。 */
 function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | 'carrier'): KindSetup | null {
   if (k.processType === null) {
@@ -119,7 +77,7 @@ function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | '
         carriage,
         processKind,
         carrier: text(k.carrier, `消耗品の種類 ${id} のキャリアの種類`),
-        capacity: positiveInteger(k.capacity, `消耗品の種類 ${id} のキャリアに入る個数`),
+        capacity: positive(k.capacity, `消耗品の種類 ${id} のキャリアに入る個数`),
       };
 }
 
@@ -156,7 +114,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       const id = text(p.id, 'プレートの種類の ID');
       return {
         id,
-        capacity: positiveInteger(p.capacity, `プレートの種類 ${id} の1枚に載る個数`),
+        capacity: positive(p.capacity, `プレートの種類 ${id} の1枚に載る個数`),
         usedBy: texts(p.usedBy, `プレートの種類 ${id} を使っている消耗品の種類`),
         emptyPlates: records(p.emptyPlates, `プレートの種類 ${id} の空のプレート`).map((e) => ({
           station: text(e.stationSerialNumber, `プレートの種類 ${id} の空のプレートのステーション`),
@@ -191,12 +149,12 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       if (!Array.isArray(d.slots)) {
         throw new TypeError(`装置 ${id} のストッカーが正しくありません。`);
       }
-      const slots = d.slots.map((n: unknown) => positiveInteger(n, `装置 ${id} のスロットの数`));
+      const slots = d.slots.map((n: unknown) => positive(n, `装置 ${id} のスロットの数`));
       // ふさがっているスロットを、ストッカーごとの番号の並びにする
       const occupied: number[][] = slots.map(() => []);
       for (const slot of records(d.occupied, `装置 ${id} のふさがっているスロット`)) {
-        const stocker = positiveInteger(slot.stocker, `装置 ${id} のストッカーの番号`);
-        const number = positiveInteger(slot.slot, `装置 ${id} のスロットの番号`);
+        const stocker = positive(slot.stocker, `装置 ${id} のストッカーの番号`);
+        const number = positive(slot.slot, `装置 ${id} のスロットの番号`);
         if (stocker > slots.length) {
           throw new TypeError(`装置 ${id} に、ストッカー${stocker} はありません。`);
         }
@@ -204,12 +162,12 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       }
       // 入れるスロットの優先順位。古いサーバーで項目がなければ、設定していないとみなす
       const ranks = (d.ranks === undefined ? [] : records(d.ranks, `装置 ${id} のスロットの順位`)).map((r) => {
-        const stocker = positiveInteger(r.stocker, `装置 ${id} のストッカーの番号`);
-        const slot = positiveInteger(r.slot, `装置 ${id} のスロットの番号`);
+        const stocker = positive(r.stocker, `装置 ${id} のストッカーの番号`);
+        const slot = positive(r.slot, `装置 ${id} のスロットの番号`);
         if (slot > (slots[stocker - 1] ?? 0)) {
           throw new TypeError(`装置 ${id} に、ストッカー${stocker} のスロット${slot} はありません。`);
         }
-        return { stocker, slot, rank: positiveInteger(r.rank, `装置 ${id} のスロットの順位`) };
+        return { stocker, slot, rank: positive(r.rank, `装置 ${id} のスロットの順位`) };
       });
       const platePlaces = d.platePlaces;
       if (typeof platePlaces !== 'number' || !Number.isInteger(platePlaces) || platePlaces < 0) {
@@ -236,9 +194,9 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       const device = text(w.serialNumber, '装置のワークの設定の装置');
       return {
         device,
-        input: workForm(w.input, `装置 ${device} の受け取る形`),
-        output: workForm(w.output, `装置 ${device} の出す形`),
-        capacity: positiveInteger(w.capacity, `装置 ${device} の持てる数`),
+        input: readWorkForm(w.input, `装置 ${device} の受け取る形`),
+        output: readWorkForm(w.output, `装置 ${device} の出す形`),
+        capacity: positive(w.capacity, `装置 ${device} の持てる数`),
       };
     }),
     loaders: records(value.loaders, 'ローダー').map((l) => {
@@ -252,9 +210,9 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         id,
         panel,
         setting: {
-          input: workForm(l.input, `ローダー ${id} の入庫する形`),
-          output: workForm(l.output, `ローダー ${id} の出庫する形`),
-          capacity: positiveInteger(l.capacity, `ローダー ${id} の置ける数`),
+          input: readWorkForm(l.input, `ローダー ${id} の入庫する形`),
+          output: readWorkForm(l.output, `ローダー ${id} の出庫する形`),
+          capacity: positive(l.capacity, `ローダー ${id} の置ける数`),
         },
       };
     }),
@@ -305,13 +263,6 @@ function upstreamDesignation(value: unknown): UpstreamDesignation {
   return value;
 }
 
-function workForm(value: unknown, what: string): 'framed' | 'bare' {
-  if (value !== 'framed' && value !== 'bare') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
 /** 画面から送る、消耗品の構成の操作。 */
 export type ConfigurationCommand =
   | { readonly kind: 'addProcessKind' | 'deleteProcessKind'; readonly name: string }
@@ -319,7 +270,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'addPlateType' | 'editPlateType'; readonly id: string; readonly capacity: number }
   | { readonly kind: 'deletePlateType'; readonly id: string }
   | { readonly kind: 'setPlateCarrier'; readonly carrier: string }
-  | { readonly kind: 'setWorkCarrier'; readonly form: 'framed' | 'bare'; readonly carrier: string }
+  | { readonly kind: 'setWorkCarrier'; readonly form: WorkForm; readonly carrier: string }
   | { readonly kind: 'setDesignationSource'; readonly source: DesignationSource }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
@@ -500,12 +451,6 @@ export async function sendConfigurationCommand(baseUrl: ServerTarget, command: C
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS, revisionHeader(revision));
 }
 
-/** 読んだあとに、ほかの人が同じタブを保存していたときの知らせ（docs/screens.md「設定の保存」）。 */
-const STALE_CONFIGURATION = refusalNotice(
-  '読んだあとに、ほかの人がこのタブの設定を変えたので、保存しませんでした',
-  '表示は新しくなっています。確かめてから、もう一度直してください。',
-);
-
 /** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
 export function configurationNotice(command: ConfigurationCommand, result: ConfigurationResult): string | null {
   const what = subjectOf(command);
@@ -551,7 +496,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
     case 'transferInProgress':
       return refusalNotice('その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', '搬送が終わってから変えてください。');
     case 'stale':
-      return STALE_CONFIGURATION;
+      return staleText('このタブの設定');
     case 'invalid':
       return invalidText();
     case 'failed':

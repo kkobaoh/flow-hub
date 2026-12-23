@@ -27,10 +27,10 @@ flowchart LR
 
     subgraph hostlink["FlowHub.HostLink"]
         Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes・HostLinkProfile、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。コネクテッド）、<br/>頼み・答え・報告の型、装置とローダーの様子、<br/>WorkModeMark・WorkModeChange（モードを変えたときの片付け）、イベント"]
-        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions、<br/>WorkModeSettlement（前のモードの覚えを捨てる）"]
+        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>コネクテッド：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostWorkLinkSubscriptions、<br/>WorkModeSettlement（前のモードの覚えを捨てる）"]
         Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。コネクテッド）、<br/>HostHoldRules（待たせるか、配車へ頼むか。コネクテッド）、<br/>HostProcessBook（時間の実績。コネクテッド）、<br/>HostPrepositionRules（先回りの判断。コネクテッド）"]
         Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。コネクテッド）"]
-        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）"]
+        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>DbWorkModeMemoryRepository、HostLinkDatabase（入り口）、<br/>HostLinkColumns（DB の列と値の型の変換）"]
     end
 
     Works["FlowHub.Works.Contracts<br/>（IWorkRecords：所在を読む。<br/>IWorkRecordDesk：記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
@@ -46,7 +46,7 @@ flowchart LR
     SimHost -.実装（IHostReportSink。仮の上位）.-> Contracts
     SimHost -->|"上位の代わりに頼む（IHostWorkLink）"| Contracts
     Setting --> Contracts
-    Part -->|"HostLinkDatabase.OpenAsync"| Repo
+    Part -->|"HostLinkDatabase.OpenWorksAsync"| Repo
     Part --> Gateway
     Part --> SimHost
     Service -.実装.-> Contracts
@@ -113,14 +113,14 @@ flowchart LR
         U21(["加工が終わる見込み、待ち時間の実績、<br/>先回りで寄せている AGV を答える（画面の見える化）"])
     end
 
-    PrepositionTimer["先回りを見直すタイマー"]
+    ReviewTimer["先回りと、待たせる期限を<br/>見直すタイマー"]
     U14 -.include.-> U18
     U8 -.include.-> U18
     U18 -.extend.-> U19
     U14 -.extend.-> U22
-    PrepositionTimer --> U22
-    PrepositionTimer --> U19
-    PrepositionTimer --> U20
+    ReviewTimer --> U22
+    ReviewTimer --> U19
+    ReviewTimer --> U20
     U1 -.include.-> U20
     Events -->|"寄せておく頼みが終わった"| U19
     Composer -->|"画面へ送る様子を読む"| U21
@@ -350,8 +350,8 @@ classDiagram
         HostAlarmReport 警報（受け渡しの3つと、AGV の3つ）
         HostOperationReport 全体の状態
     }
-    class HostWorkPlace {
-        HostWorkPlaceKind Kind ローダー・装置・AGV の中・所在不明・外
+    class HostPlace {
+        HostPlaceKind Kind ローダー・装置・AGV の中・所在不明・外
         string SerialNumber
     }
 
@@ -377,7 +377,7 @@ classDiagram
     HostPrepositionPlan ..> HostProcessBook : 見込みは、始まり ＋ 見積もり
     HostReportQueue --> HostReport : 連番の順
     HostReport --> HostReportContent
-    HostReportContent ..> HostWorkPlace : 所在の変化で使う
+    HostReportContent ..> HostPlace : 所在の変化で使う
 ```
 
 - 集約は3つです。受けた頼み（`HostCommand`）と、装置とローダーの知らせの覚え（`HostEquipmentBook`。コネクテッド）は、窓口 `HostWorkLinkService` が、同じロックを取って進めます。報告の帳面（`HostReportQueue`）は、`HostReportBook` がロックを取って足す・消します。
@@ -455,9 +455,9 @@ classDiagram
 | `pickup_waits` | 装置から取りに来るまで待った実績（コネクテッド）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
 - PostgreSQL のマイグレーションは `Infrastructure/Migrations` の `InitialHostLink` の1本です（本番に入れるまでは、最初の1本だけを持ちます）。SQLite は、今のモデルからテーブルを作ります。
-- 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません（`SharesReports`）。
+- 報告の帳面（`reports`・`report_counters`）は、組み立てが `HostLinkDatabase.OpenReportsAsync`で1つだけ開き（`HostReportChannel`）、ワークの窓口（`OpenWorksAsync`・`OpenCellAsync`）と消耗品の窓口（`OpenConsumablesAsync`）に渡します。窓口は、帳面を読み込んだり閉じたりしません。
 - スタンダードで開いたときは、`heard_equipment`・`signaled_works`・`process_runs`・`pickup_waits` を読みません（コネクテッドで残した覚えがあっても、待たせず、先回りもしません）。
-- セルとしての窓口（`HostLinkDatabase.OpenCellAsync`）が読み書きするのは、`designations`・`reports`・`report_counters` だけです（`commands` と、コネクテッドのテーブルは使いません）。搬送の頼みの窓口（`OpenAsync`）は、`designations` を使いません。
+- セルとしての窓口（`HostLinkDatabase.OpenCellAsync`）が読み書きするのは、`designations`・`reports`・`report_counters` だけです（`commands` と、コネクテッドのテーブルは使いません）。搬送の頼みの窓口（`OpenWorksAsync`）は、`designations` を使いません。
 - `process_runs` と `pickup_waits` の時刻は、UTC の Ticks（整数）で残します（SQLite でも、時刻で絞れるようにするため）。起動のときに読む待ち時間は、直近 2日ぶんと、装置ごとの直近の1件だけです。
 
 ## 設定

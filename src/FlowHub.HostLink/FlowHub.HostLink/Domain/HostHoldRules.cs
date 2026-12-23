@@ -56,7 +56,7 @@ internal static class HostHoldRules
             .Select(command => (Command: command, Plan: command.Dispatch is HostDispatch.Held { Plan: var plan }
                 ? plan
                 : throw new ArgumentException($"コマンド {command.Request.Command} は、待たせている頼みではありません。", nameof(held))))
-            .OrderBy(h => RankOf(h.Plan.Priority))
+            .OrderBy(h => h.Plan.Priority, TransportPriorityOrder.Comparer)
             .ThenBy(h => h.Plan.NeededBy)
             .ThenBy(h => h.Command.AcceptedAt)
             .ThenBy(h => h.Command.Request.Command.Value, StringComparer.Ordinal);
@@ -82,17 +82,7 @@ internal static class HostHoldRules
     {
         ArgumentNullException.ThrowIfNull(held);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(holdLimit, TimeSpan.Zero);
-        DateTimeOffset? next = null;
-        foreach (var command in held)
-        {
-            var deadline = command.AcceptedAt + holdLimit;
-            if (deadline > reviewedAt && (next is not { } earliest || deadline < earliest))
-            {
-                next = deadline;
-            }
-        }
-
-        return next;
+        return held.Select(command => (DateTimeOffset?)(command.AcceptedAt + holdLimit)).Where(deadline => deadline > reviewedAt).Min();
     }
 
     private static HostHoldDecision DecideOne(HostCommand command, HostEquipmentBook book, HashSet<WorkAcceptor> taken, DateTimeOffset now, TimeSpan holdLimit)
@@ -161,13 +151,4 @@ internal static class HostHoldRules
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"待たせる期限（頼みを受けてから {holdLimit.TotalMinutes:0.##} 分）を過ぎたので、装置の知らせを待たずに、スタンダードと同じに運びます。待っていた知らせ：{string.Concat(passedOver)}{why}"));
-
-    /// <summary>優先度の並び（一番先、順位の小さい順、順位なし）。</summary>
-    private static long RankOf(TransportPriority priority) => priority switch
-    {
-        FirstTransportPriority => 0,
-        RankedTransportPriority { Rank: var rank } => rank,
-        UnrankedTransportPriority => long.MaxValue,
-        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-    };
 }

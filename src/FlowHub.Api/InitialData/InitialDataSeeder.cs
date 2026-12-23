@@ -282,7 +282,7 @@ internal static partial class InitialDataSeeder
             }
         }
 
-        bool IsTransferPanel(PanelId panel) => map?.Panels.Any(p => p.Id == panel && p.Type is PanelType.Transfer or PanelType.SpecialTransfer) ?? false;
+        bool IsTransferPanel(PanelId panel) => map?.Panels.Any(p => p.Id == panel && p.IsTransfer) ?? false;
 
         // ---- AGV ----
         var agvTypes = Each(file.AgvTypes, errors, "AGV の種類", t =>

@@ -23,11 +23,16 @@ internal sealed class NoticeBoard : INoticeBoard
     private readonly INoticeRepository _repository;
     private readonly TimeProvider _timeProvider;
     private readonly int _capacity;
+    private readonly IReadOnlySet<string>? _permissions;
     private readonly Lock _lock = new();
     private readonly List<Notice> _notices = []; // 新しい順
     private long _lastSequence;
 
-    public NoticeBoard(INoticeRepository repository, TimeProvider timeProvider, int capacity)
+    /// <param name="permissions">
+    /// 見せる相手に使えるパーミッションの名前。知らない名前で知らせると、だれにも見えないので、知らせるときに例外にする。
+    /// 渡さなければ、確かめない（パーミッションを持たないテストの置き場）。
+    /// </param>
+    public NoticeBoard(INoticeRepository repository, TimeProvider timeProvider, int capacity, IReadOnlySet<string>? permissions = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -35,6 +40,7 @@ internal sealed class NoticeBoard : INoticeBoard
         _repository = repository;
         _timeProvider = timeProvider;
         _capacity = capacity;
+        _permissions = permissions;
     }
 
     public IReadOnlyList<Notice> Recent
@@ -60,6 +66,11 @@ internal sealed class NoticeBoard : INoticeBoard
     public async Task<Notice> PostAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audience);
+        if (_permissions is not null && audience.TryGetPermission(out var permission) && !_permissions.Contains(permission))
+        {
+            throw new ArgumentException($"知らないパーミッションの人には知らせられません（{permission}）。", nameof(audience));
+        }
+
         Notice notice;
         lock (_lock)
         {

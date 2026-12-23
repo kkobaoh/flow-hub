@@ -23,14 +23,6 @@ internal static class HostRequestRules
         return remembered.Equals(request) ? answer : new HostRequestRefused(HostRequestRefusal.CommandIdReused);
     }
 
-    /// <summary>このシステムが決める搬送と同じ物差しの優先度（1 が一番先。省いたら順位なし）。</summary>
-    public static TransportPriority PriorityOf(WorkPriority priority) => priority switch
-    {
-        RankedPriority { Order: var rank } => TransportPriority.Rank(rank),
-        UnrankedPriority => TransportPriority.Unranked,
-        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-    };
-
     /// <summary>必要時刻（省いたら、頼みを受けた時刻）。</summary>
     public static DateTimeOffset NeededByOf(HostNeededBy neededBy, DateTimeOffset now) => neededBy switch
     {

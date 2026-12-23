@@ -1,4 +1,3 @@
-using System.Globalization;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map.Contracts;
@@ -7,6 +6,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Domain;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Equipment.Contracts;
+using static System.FormattableString;
 
 namespace FlowHub.ToolPlanning.Application;
 
@@ -337,17 +337,7 @@ public sealed class ToolPlanningService : IDisposable
             }
             else
             {
-                // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
-                if (cancellation.PlateToRedeliver is { } plate)
-                {
-                    _plates.NotePlateDeliveryCanceled(plate);
-                }
-
-                // プレートを回収する搬送を、積む前に取りやめたら、また頼む。積んだあとなら、積んだものをステーションへ返す
-                if (cancellation.PlateRecoveryToRetry is { } recovery)
-                {
-                    _plates.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
-                }
+                RequestPlateTripAgain(cancellation);
             }
 
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
@@ -378,18 +368,23 @@ public sealed class ToolPlanningService : IDisposable
             _stock.ReleaseReservations(cancellation.Released);
 
             // プレートを届ける搬送と、プレートを回収する搬送は、また頼む（積む前に取りやめたときと同じ）
-            if (cancellation.PlateToRedeliver is { } plate)
-            {
-                _plates.NotePlateDeliveryCanceled(plate);
-            }
-
-            if (cancellation.PlateRecoveryToRetry is { } recovery)
-            {
-                _plates.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
-            }
-
+            RequestPlateTripAgain(cancellation);
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>プレートを届ける搬送か回収する搬送を、積む前に取りやめたら、また頼む（積んだあとなら、どちらもない。積んだまま待つか、積んだものをステーションへ返す）。</summary>
+    private void RequestPlateTripAgain(TripCancellation cancellation)
+    {
+        if (cancellation.PlateToRedeliver is { } plate)
+        {
+            _plates.NotePlateDeliveryCanceled(plate);
+        }
+
+        if (cancellation.PlateRecoveryToRetry is { } recovery)
+        {
+            _plates.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+        }
     }
 
     /// <summary>
@@ -499,13 +494,13 @@ public sealed class ToolPlanningService : IDisposable
         var designated = planned.Designated.Where(result.Picked.Contains).ToArray();
         var refused = result.Refused.Count == 0
             ? string.Empty
-            : Text($"。{string.Join("、", result.Refused.Select(v => v.Value))} は、ステーションが届けられるものを返さなかったので、この回は届けない");
+            : Invariant($"。{string.Join("、", result.Refused.Select(v => v.Value))} は、ステーションが届けられるものを返さなかったので、この回は届けない");
         var trip = planned with
         {
             Cargo = result.Picked,
             Designated = designated,
             Method = designated.Length > 0 ? TransportMethod.OneTimeKanban : TransportMethod.Kanban,
-            Reason = Text($"{planned.Reason}。出す消耗品はステーションが選んだ{refused}"),
+            Reason = Invariant($"{planned.Reason}。出す消耗品はステーションが選んだ{refused}"),
         };
         await _requests.RequestAsync([_requests.RequestOf(trip)], cancellationToken).ConfigureAwait(false);
     }
@@ -530,7 +525,5 @@ public sealed class ToolPlanningService : IDisposable
             ReleaseGate();
         }
     }
-
-    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { changeOwnPassword, SessionExpired, userLogin, type LoginSession } from '../features/auth/userLogin';
+import { changeOwnPassword, SessionExpired, userLogin, type LoginSession } from '../features/auth/api/userLogin';
 import { darkButton, field, section } from '../shared/components/forms';
 
 export function UserLoginPage({ api = userLogin, changeOwn = false }: { readonly api?: typeof userLogin; readonly changeOwn?: boolean }) {

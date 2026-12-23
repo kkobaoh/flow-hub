@@ -56,7 +56,7 @@ public sealed record HostTransportProgressReport : HostReportContent
 }
 
 /// <summary>所在の変化（物の ID と、前の所在・今の所在）。</summary>
-public sealed record HostWorkLocationReport(WorkId Work, HostWorkPlace Before, HostWorkPlace After) : HostReportContent;
+public sealed record HostWorkLocationReport(WorkId Work, HostPlace Before, HostPlace After) : HostReportContent;
 
 /// <summary>
 /// 人が、ワークの仮の ID を本当の ID に直した（ワークの報告を送るモードすべて。2026-12-16）。

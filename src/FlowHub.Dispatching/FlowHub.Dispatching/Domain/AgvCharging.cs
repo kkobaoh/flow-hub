@@ -254,12 +254,6 @@ internal static class ChargingPortSelector
     {
         ArgumentNullException.ThrowIfNull(agvs);
         ArgumentNullException.ThrowIfNull(costToReleasedPort);
-        return [.. agvs
-            .Where(agv => agv.Charging.State == ChargingState.WaitingForPort)
-            .OrderBy(agv => agv.Charging.BatteryPercent is null)
-            .ThenBy(agv => agv.Charging.BatteryPercent)
-            .ThenBy(agv => costToReleasedPort(agv.Id))
-            .ThenBy(agv => agv.Id.Value, StringComparer.Ordinal)
-            .Select(agv => agv.Id)];
+        return LowestBatteryFirst.Order(agvs.Where(agv => agv.Charging.State == ChargingState.WaitingForPort), costToReleasedPort);
     }
 }

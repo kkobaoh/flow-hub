@@ -190,5 +190,5 @@ internal static class HostCellMessages
 
     /// <summary>名前（空でない文字。前後の空白を除いて、長さの上限まで）。読めなければ null。</summary>
     private static string? Name(JsonElement json, string name) =>
-        HostMessages.String(json, name) is { } value && !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= NameLength ? value : null;
+        JsonFields.NonBlank(json, name) is { } value && value.Trim().Length <= NameLength ? value : null;
 }

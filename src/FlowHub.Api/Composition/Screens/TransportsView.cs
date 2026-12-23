@@ -93,7 +93,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// <summary>配車の搬送と、頼んだ側から聞いた中身を、画面へ送る形にする。</summary>
     /// <param name="description">頼んだ側から聞いた中身。聞けなければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする。</param>
-    /// <param name="notReadyOf">AGV が、まだ動かせない理由（動かせれば null）。中断した搬送のときだけ聞く。</param>
+    /// <param name="readinessOf">その AGV の中断した搬送を、やり直すか取りやめてよいか。中断した搬送のときだけ聞く。</param>
     /// <param name="refusal">受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null。</param>
     /// <param name="running">運転状態がスタートか（許可を頼み直せるかに使う）。</param>
     /// <param name="work">ワークの搬送なら、運んでいるワーク（目的は <c>work</c>、運ぶものは1個）。ワークの搬送でなければ null。</param>
@@ -102,7 +102,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         TransportListing listing,
         TransportDescription? description,
         Func<string, string> endpointName,
-        Func<string, string?>? notReadyOf = null,
+        Func<string, InterruptedReadiness>? readinessOf = null,
         RefusedTransfer? refusal = null,
         bool running = true,
         TransportWorkView? work = null,
@@ -131,7 +131,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             stage,
             agv,
             paused,
-            agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null)
+            agv is not null && stage is "interrupted" or "interruptedDuringTransfer" && readinessOf is not null ? NotReadyText(readinessOf(agv)) : null)
         {
             Plate = description is null ? null : TransportPlateView.From(description.Plate),
             Refusal = refusal is null ? null : TransportRefusalView.From(refusal, TransferReadinessRule.Of(running, listing.Progress)),
@@ -184,6 +184,14 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && PanelCrowded == other.PanelCrowded;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, AgvSerialNumber, Paused);
+
+    private static string? NotReadyText(InterruptedReadiness readiness) => readiness switch
+    {
+        InterruptedReadiness.Ready => null,
+        InterruptedReadiness.AgvNotIdle => "positionReset",
+        InterruptedReadiness.AgvNotAuto => "notAuto",
+        _ => throw new ArgumentOutOfRangeException(nameof(readiness), readiness, "知らない、選べるかの答えです。"),
+    };
 
     private static string MethodText(TransportMethod method) => method switch
     {

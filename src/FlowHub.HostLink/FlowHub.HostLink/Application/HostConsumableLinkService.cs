@@ -179,7 +179,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
                 throw new InvalidOperationException($"入れ物 {request.Container} を、{plan.Source.Name} にあるものとして記録できませんでした。");
             }
 
-            reports.Add(new HostContainerLocationReport(request.Container, HostWorkPlace.Outside, HostWorkPlace.Of(plan.Source)));
+            reports.Add(new HostContainerLocationReport(request.Container, HostPlace.Outside, HostPlace.Of(plan.Source)));
         }
 
         var transport = await _dispatching.RequestTransportAsync(
@@ -266,10 +266,10 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
 
     public IReadOnlyList<HostContainerTransportStatus> Transports() =>
         [.. _activeSnapshot.Select(c => new HostContainerTransportStatus(
-            c.Request.Command, c.Request.Container, c.Request.Kind, HostWorkPlace.Of(c.Source), HostWorkPlace.Of(c.Request.Destination), c.Progress, c.Waiting))];
+            c.Request.Command, c.Request.Container, c.Request.Kind, HostPlace.Of(c.Source), HostPlace.Of(c.Request.Destination), c.Progress, c.Waiting))];
 
     public IReadOnlyList<HostContainerLocation> ContainerLocations() =>
-        [.. _containers.Containers().Select(c => new HostContainerLocation(c.Id, c.Kind, HostWorkPlace.Of(c.Location)))];
+        [.. _containers.Containers().Select(c => new HostContainerLocation(c.Id, c.Kind, HostPlace.Of(c.Location)))];
 
     public IReadOnlyList<HostAgvStatus> Agvs() => [.. _agvs.ListAgvs().Select(HostEventReports.AgvStatusOf)];
 
@@ -314,21 +314,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
     internal Task OnTransferOverdueAsync(TransferOverdue overdue, CancellationToken cancellationToken) =>
         overdue.Requester != HostLinkTransports.ConsumableRequester
             ? Task.CompletedTask
-            : _lock.OnEventAsync(
-                overdue.Metadata,
-                reports =>
-                {
-                    if (CommandOf(overdue.Transport) is { } command)
-                    {
-                        var side = overdue.Side == TransferSide.Load ? "積み込み" : "降ろし";
-                        reports.Add(new HostAlarmReport(
-                            HostAlarm.TransferOverdue,
-                            string.Create(CultureInfo.InvariantCulture, $"コマンド {command.Request.Command}：{TransferPartnerReference.DisplayName(overdue.Endpoint)} との受け渡し（{side}）が、{overdue.Waited.TotalSeconds:0} 秒を過ぎても終わりません。")));
-                    }
-
-                    return Task.CompletedTask;
-                },
-                cancellationToken);
+            : OnCommandReportAsync(overdue.Metadata, overdue.Transport, command => HostEventReports.TransferOverdue($"コマンド {command.Request.Command}", overdue), cancellationToken);
 
     internal Task OnOperationStartedAsync(OperationStarted started, CancellationToken cancellationToken) =>
         OnSystemReportAsync(started.Metadata, _operationReports.OnStarted, cancellationToken); // 先に報告してあるスタートなら、重ねない
@@ -376,7 +362,7 @@ public sealed class HostConsumableLinkService : IHostConsumableLink, IDisposable
             removed.Metadata,
             reports =>
             {
-                reports.Add(new HostContainerLocationReport(removed.Container, HostWorkPlace.Of(removed.LastLocation), HostWorkPlace.Outside));
+                reports.Add(new HostContainerLocationReport(removed.Container, HostPlace.Of(removed.LastLocation), HostPlace.Outside));
                 if (removed.LastLocation is not ContainerInAgv && _activeSnapshot.FirstOrDefault(c => c.Request.Container == removed.Container) is { } command)
                 {
                     transport = command.Transport;

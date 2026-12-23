@@ -8,9 +8,7 @@ namespace FlowHub.PathPlanning.Domain;
 internal readonly record struct PlanScore(int NotPlanned, long LatenessTicks, long ArrivalTicks) : IComparable<PlanScore>
 {
     public int CompareTo(PlanScore other) =>
-        NotPlanned != other.NotPlanned ? NotPlanned.CompareTo(other.NotPlanned)
-        : LatenessTicks != other.LatenessTicks ? LatenessTicks.CompareTo(other.LatenessTicks)
-        : ArrivalTicks.CompareTo(other.ArrivalTicks);
+        (NotPlanned, LatenessTicks, ArrivalTicks).CompareTo((other.NotPlanned, other.LatenessTicks, other.ArrivalTicks));
 
     /// <summary>
     /// 計画のよさを数える。計画できなかったのは、行き先があるのに計画できなかった AGV。到着時刻は、計画できて動作のある AGV の最後の動作の終わり。

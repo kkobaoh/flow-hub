@@ -20,7 +20,7 @@ namespace FlowHub.Api.Composition;
 /// <item>設定の間隔（<see cref="SimulatorOptions.WorkEntryInterval"/>）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせる（ID は記録にない通し番号。既定は入庫しない。ワークの搬送が上位と連携しているときは、出さない）。</item>
 /// </list>
 /// 知らせたあとは、組み立ての後始末（ためたイベントを届ける）を呼ぶ。知らせに失敗したら、ログに残して続ける。
-/// 消耗品のシミュレーター（FlowHub.Simulator）は、ワークの管理を参照しない決まり（ContextRules）なので、組み立ての中に置く。
+/// 消耗品の装置・ステーション・上位の仮の相手（<see cref="ConsumablePartnersSimulator"/>）は、FlowHub.Simulator にある。
 /// </remarks>
 internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<WorkEquipmentSimulator> logger)
     : ITransferGateway, IWorkProcessingGateway, IDisposable
@@ -28,10 +28,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     /// <summary>入庫を止める（組み立てを閉じるとき）。</summary>
     private readonly CancellationTokenSource _stopping = new();
 
-    private readonly Lock _lock = new();
-
-    /// <summary>待っている知らせと、知らせる時刻（時刻を手で進めるときに、知らせ終えるまで待つため）。</summary>
-    private readonly Dictionary<Task, DateTimeOffset> _running = [];
+    private readonly DelayedNotifications _notifications = new(timeProvider, (subject, failure) => LogNotifyFailed(logger, subject, failure));
 
     /// <summary>装置ごとの加工の時間（既定は設定の <see cref="SimulatorOptions.WorkProcessingDelay"/>）。</summary>
     private Func<DeviceSerialNumber, TimeSpan> _processingTime = _ => options.WorkProcessingDelay;
@@ -91,34 +88,12 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     /// <summary>
     /// 知らせる時刻が来た知らせが、すべて終わるまで待つ。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼ぶ。
     /// </summary>
-    public async Task WhenIdleAsync()
-    {
-        // 知らせの中で次の知らせを足すことがあるので、時刻が来た知らせがなくなるまで繰り返す。まだ時刻が来ていない知らせは待たない
-        while (true)
-        {
-            Task[] due;
-            lock (_lock)
-            {
-                foreach (var done in _running.Keys.Where(task => task.IsCompleted).ToArray())
-                {
-                    _running.Remove(done);
-                }
+    public Task WhenIdleAsync() => _notifications.WhenIdleAsync();
 
-                var now = timeProvider.GetUtcNow();
-                due = [.. _running.Where(r => r.Value <= now).Select(r => r.Key)];
-            }
-
-            if (due.Length == 0)
-            {
-                return;
-            }
-
-            await Task.WhenAll(due).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-    }
-
+    /// <summary>入庫を止め、待っている知らせを、出さずにやめる（知らせる先も閉じるため）。</summary>
     public void Dispose()
     {
+        _notifications.Dispose();
         _stopping.Cancel();
         _stopping.Dispose();
     }
@@ -264,30 +239,12 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private Task Later(string subject, TimeSpan delay, Func<Targets, CancellationToken, Task> notify)
     {
         var targets = Targets_;
-        lock (_lock)
+        _notifications.After(delay, subject, async token =>
         {
-            _running[RunAsync(subject, delay, targets, notify)] = timeProvider.GetUtcNow() + delay;
-        }
-
+            await notify(targets, token).ConfigureAwait(false);
+            await _afterNotified(token).ConfigureAwait(false);
+        });
         return Task.CompletedTask;
-    }
-
-    private async Task RunAsync(string subject, TimeSpan delay, Targets targets, Func<Targets, CancellationToken, Task> notify)
-    {
-        // 知らせの失敗で止まらないよう、例外を投げない待ち方で待ち、失敗はログに残して続ける
-        var notifying = NotifyAfterAsync(delay, targets, notify);
-        await notifying.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (notifying.Exception is { } failure)
-        {
-            LogNotifyFailed(logger, subject, failure.InnerException ?? failure);
-        }
-    }
-
-    private async Task NotifyAfterAsync(TimeSpan delay, Targets targets, Func<Targets, CancellationToken, Task> notify)
-    {
-        await Task.Delay(delay, timeProvider, CancellationToken.None).ConfigureAwait(false);
-        await notify(targets, CancellationToken.None).ConfigureAwait(false);
-        await _afterNotified(CancellationToken.None).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ワークの装置とローダーの仮の相手：{Subject} の知らせを送れませんでした。")]

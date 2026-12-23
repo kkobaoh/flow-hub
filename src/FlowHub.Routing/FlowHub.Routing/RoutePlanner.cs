@@ -91,9 +91,7 @@ public sealed class RoutePlanner : IRoutePlanner
         public PathCost Plus(long remainingTicks) => this with { Ticks = Ticks + remainingTicks };
 
         public int CompareTo(PathCost other) =>
-            Ticks != other.Ticks ? Ticks.CompareTo(other.Ticks)
-            : Rotations != other.Rotations ? Rotations.CompareTo(other.Rotations)
-            : Backwards.CompareTo(other.Backwards);
+            (Ticks, Rotations, Backwards).CompareTo((other.Ticks, other.Rotations, other.Backwards));
     }
 
     private static IEnumerable<(RouteStep Step, double Cost)> NextSteps(Pose current, RouteRequest request)

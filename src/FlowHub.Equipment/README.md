@@ -25,23 +25,22 @@ flowchart LR
         Rules["Domain<br/>EquipmentRegistrations<br/>（登録のまとまりと、純粋な決まり）"]
         Desk["Application<br/>TransferDesk、EquipmentSubscriptions"]
         Repo["Infrastructure<br/>DbEquipmentRepository、EquipmentDatabase"]
-        InMemory["InMemoryEquipment<br/>（DB に残さない登録と、窓口を作る）"]
+        InMemory["InMemoryEquipment<br/>（DB に残さない登録を作る）"]
     end
 
     Map["FlowHub.Map.Contracts<br/>（PanelId）"]
-    Dispatching["FlowHub.Dispatching.Contracts<br/>（TransportId、TransferSide、TransportCanceled、<br/>ITransportEndpoints）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（TransportId、TransferSide、TransportCanceled、<br/>ITransportPartnerUsage）"]
     BB["FlowHub.BuildingBlocks<br/>（IEventPublisher、IEventSubscriber）"]
     DB[("スキーマ equipment<br/>devices、stations、loaders")]
 
     Consumables -->|"IDeviceRegistry、IStationRegistry、<br/>IEquipmentDirectory、ITransferDesk"| Contracts
     Works -->|"IEquipmentRegistry、ITransferDesk"| Contracts
-    Api -->|"EquipmentDatabase.OpenAsync、<br/>InMemoryEquipment.CreateTransferDesk"| Repo
+    Api -->|"EquipmentDatabase.OpenAsync、<br/>TransferDesk"| Repo
     Others --> Contracts
     Registry -.実装.-> Contracts
     Desk -.実装.-> Contracts
     InMemory --> Registry
     Registry --> Rules
-    InMemory --> Desk
     Contracts --> Map
     Contracts --> Dispatching
     Registry --> Repo --> DB
@@ -55,7 +54,7 @@ flowchart LR
 
 - 登録はメモリに持ち、変えるたびに先に保存します。保存に失敗したら、メモリは変えません。
 - 装置・ステーション・ローダーを使っているか（消耗品がある、ワークの設定がある、など）は、ここでは確かめません。呼ぶ側（消耗品の管理、ワークの管理）が確かめてから呼びます。ただし、使っている相手（`EquipmentHolder`）がいる装置は、消すのを断ります（`InUse`）。装置の種類を変えると、同じ種類でなければならない組（`DeviceKindGroup`）でずれるときも、断ります（`KindConflict`）。
-- 配車にある、まだ終わっていない搬送が、その相手を搬送元か搬送先にしているあいだは、受け渡しパネルを変えるのを断ります（`TransferInProgress`。2026-12-17）。登録は、配車の `ITransportEndpoints` に聞きます（ロックを取る順番は Equipment → 配車）。組み立ては、配車を作る前に登録を開くので、あとでつなぐ形（`LateTransportEndpoints`）を渡します。配車とつながない開き方（`EquipmentDatabase.OpenAsync` の引数なし、`InMemoryEquipment.Create()`）は、搬送がないものとして扱います（初期データの投入、テストの下ごしらえ）。
+- 配車にある、まだ終わっていない搬送が、その相手を搬送元か搬送先にしているあいだは、受け渡しパネルを変えるのを断ります（`TransferInProgress`。2026-12-17）。登録は、配車の `ITransportPartnerUsage` に聞きます（ロックを取る順番は Equipment → 配車）。組み立ては、配車を作る前に登録を開くので、あとでつなぐ形（`LateTransportPartnerUsage`）を渡します。配車とつながない開き方（`EquipmentDatabase.OpenAsync` の引数なし、`InMemoryEquipment.Create()`）は、搬送がないものとして扱います（初期データの投入、テストの下ごしらえ）。
 - 使ってよい受け渡しパネル（公開中のマップの受け渡しパネル）は、呼ぶ側が渡します。
 - 窓口のポート `ITransferGateway` の実装は、Equipment は持ちません。組み立て（`FlowHub.Api`）が渡します（今はシミュレーターと、ワークの仮の相手）。相手との通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。
 
@@ -271,7 +270,7 @@ classDiagram
 | `loaders` | ローダーのシリアルナンバー（キー）、受け渡しパネル |
 
 - 入り口は `EquipmentDatabase.OpenAsync`（`Infrastructure`）です。DB を使える状態にしてから、残してある登録を読みます。
-- DB を使わない登録と、窓口は、`InMemoryEquipment`（本体の直下）で作ります。窓口は、DB を使う組み立てでも `InMemoryEquipment.CreateTransferDesk` で作ります。
+- DB を使わない登録は、`InMemoryEquipment`（本体の直下）で作ります。窓口（`TransferDesk`）は、DB を使っても使わなくても、組み立てが直接作ります（出した許可は、メモリーにだけ持ちます）。
 - マイグレーションは `Infrastructure/Migrations` にあります（作り方は [AGENTS.md](../../AGENTS.md)）。
 
 ## オブジェクト
@@ -334,7 +333,7 @@ dotnet test --project tests/FlowHub.Equipment.Tests
 
 | ファイル | 確かめること |
 |---|---|
-| `SerialNumberTests`、`DeviceSerialNumberTests`、`StationSerialNumberTests`、`LoaderSerialNumberTests`、`DeviceKindTests` | 値の型の検証と、シリアルナンバーの形 |
+| `DeviceSerialNumberTests`、`StationSerialNumberTests`、`LoaderSerialNumberTests`、`DeviceKindTests` | 値の型の検証と、シリアルナンバーの形 |
 | `DeviceRegistryTests`、`StationRegistryTests`、`LoaderRegistryTests` | 加える・変える・消す、受け渡しパネルの重なり（DB に残さない登録を使う） |
 | `DeviceHoldTests` | 使っている相手がいる装置は消せない |
 | `TransferDeskTests` | 窓口（許可を覚えて送る、完了を届ける、重なった完了、送れなかったとき、取りやめ） |

@@ -139,7 +139,7 @@ internal sealed partial class OperationRecorder(IOperationLog log, INoticeBoard 
     {
         "/identity/user/login" => body is JsonObject input && TextOf(input, "userId") is { Length: > 0 } entered ? entered : "（空）",
         _ when pattern.StartsWith("/identity/setup/", StringComparison.Ordinal) => "setup",
-        _ => UserLoginEndpoints.ReadTicket(context.User)?.UserId,
+        _ => ScreenAuthorization.ReadTicket(context.User)?.UserId,
     };
 
     /// <summary>何に対する操作か。道に書かれた相手か、なければ中身の ID や名前。</summary>

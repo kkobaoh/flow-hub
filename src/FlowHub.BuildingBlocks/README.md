@@ -24,7 +24,7 @@
 | `InProcessEventBus`（internal） | `InProcessEventBus.cs` | `IEventPublisher` と `IEventDelivery` の実装（入り口 `InProcessEvents` が中で使う）。公開したイベントをためて、`FlushAsync` で届けます。 |
 | `EventDeliveryException`、`EventHandlingFailure` | `Contracts/EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
 
-- `EventMetadata` は、2つの作り方だけを使います。流れの始まり（根）は `EventMetadata.CreateRoot(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CreateFrom(cause, timeProvider)` です（2026-12-21 に `Start`・`CausedBy` から名前を変えた）。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
+- `EventMetadata` は、2つの作り方だけを使います。流れの始まり（根）は `EventMetadata.CreateRoot(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CreateFrom(cause, timeProvider)` です。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
 - 公開の範囲：`Contracts` の型は public、それ以外は internal です。例外は直下の入り口 `InProcessEvents` だけです（docs/architecture.md「ディレクトリとビルド」の、直下は入り口だけ、の決まり。2026-12-21）。
 - `IEventSubscriptions.Subscribe` には、ハンドラーを作る関数を渡します。ハンドラーは、届けるたびに作ります。
 - **購読の登録は起動のときだけです。** 組み立てを終えたら `InProcessEvents.Freeze` で固め、そのあとの `Subscribe` は例外にします（届けている途中に一覧が変わらないように。R13。2026-12-21）。

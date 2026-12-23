@@ -1,5 +1,5 @@
-import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
-import { fullDateTimeOf } from '../../../shared/utils/dateTime';
+import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
+import { isRecord, oneOf, positive, text } from '../../../shared/api/wire';
 
 /** これまでの動きの種類（画面で、種類ごとに出す・出さないを選ぶ）。 */
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
@@ -41,7 +41,7 @@ export type HistoryChange =
   | { readonly kind: 'checkRaised'; readonly reason: CheckReason }
   | { readonly kind: 'checkResolved' }
   | { readonly kind: 'registered' | 'edited'; readonly operator: string; readonly variety: string; readonly condition: Condition; readonly location: HistoryPlace }
-  | { readonly kind: 'deleted' | 'shipmentRequested'; readonly operator: string }
+  | { readonly kind: 'deleted' | 'shipmentRequested' | 'shipmentCanceled'; readonly operator: string }
   | { readonly kind: 'corrected'; readonly operator: string; readonly variety: string; readonly condition: Condition }
   | { readonly kind: 'designated' | 'designationCanceled'; readonly operator: string; readonly device: string };
 
@@ -57,29 +57,6 @@ export interface HistoryPage {
   readonly entries: readonly HistoryEntry[];
   /** これより古い記録が、まだあるか。 */
   readonly hasMore: boolean;
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function positive(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], what: string): T {
-  if (typeof value !== 'string' || !(options as readonly string[]).includes(value)) {
-    throw new TypeError(`${what}がわかりません（${String(value)}）。`);
-  }
-  return value as T;
 }
 
 const CATEGORIES = HISTORY_CATEGORIES.map((c) => c.category);
@@ -113,7 +90,7 @@ function parsePlace(value: unknown): HistoryPlace {
 function parseChange(v: Record<string, unknown>): HistoryChange {
   const kind = oneOf(
     v.kind,
-    ['moved', 'conditionChanged', 'slotPlanned', 'checkRaised', 'checkResolved', 'registered', 'edited', 'deleted', 'corrected', 'designated', 'designationCanceled', 'shipmentRequested'] as const,
+    ['moved', 'conditionChanged', 'slotPlanned', 'checkRaised', 'checkResolved', 'registered', 'edited', 'deleted', 'corrected', 'designated', 'designationCanceled', 'shipmentRequested', 'shipmentCanceled'] as const,
     'これまでの動きの中身',
   );
   switch (kind) {
@@ -138,6 +115,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
       };
     case 'deleted':
     case 'shipmentRequested':
+    case 'shipmentCanceled':
       return { kind, operator: text(v.operator, '操作した利用者') };
     case 'corrected':
       return { kind, operator: text(v.operator, '操作した利用者'), variety: text(v.variety, '品種'), condition: oneOf(v.condition, CONDITIONS, '新品・中古品') };
@@ -168,18 +146,8 @@ export function parseHistoryPage(value: unknown): HistoryPage {
 }
 
 /** これまでの動きを、新しいほうから skip 件読み飛ばして読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadConsumableHistory(baseUrl: ServerTarget, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
-  try {
-    const response = await getFrom(baseUrl, `/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) {
-      console.warn(`これまでの動きを読めませんでした（${response.status}）。`);
-      return 'failed';
-    }
-    return parseHistoryPage(await response.json());
-  } catch (error) {
-    console.warn('これまでの動きを読めませんでした。', error);
-    return 'failed';
-  }
+export function loadConsumableHistory(baseUrl: ServerTarget, id: string, skip: number, timeoutMs: number): Promise<HistoryPage | 'failed'> {
+  return getParsed(baseUrl, `/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, timeoutMs, parseHistoryPage, 'これまでの動き');
 }
 
 const conditionText: Record<Condition, string> = { new: '新品', used: '中古品' };
@@ -246,6 +214,8 @@ export function historyText(change: HistoryChange): { readonly text: string; rea
       return { text: `${change.device} への指名を取り消した`, operator: change.operator };
     case 'shipmentRequested':
       return { text: '出庫を頼んだ', operator: change.operator };
+    case 'shipmentCanceled':
+      return { text: '出庫の頼みを取り消した', operator: change.operator };
   }
 }
 
@@ -268,9 +238,4 @@ export function writeHistoryCategories(storage: Storage | null, categories: read
   } catch {
     // 置き場が使えないときは、このブラウザーで覚えないだけ（表示は選んだとおりにする）
   }
-}
-
-/** これまでの動きの日時：「2026/11/18 09:05」（このブラウザーの時刻で）。 */
-export function historyTime(at: Date): string {
-  return fullDateTimeOf(at);
 }

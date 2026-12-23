@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { App as BusinessApp, type AppProps } from './App';
 import { initialRoles } from '../features/auth/permissions';
+import { ClockContext } from '../shared/utils/clock';
 import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
@@ -63,7 +64,7 @@ const equipmentStatus: EquipmentStatusSnapshot = {
       stock: [{ variety: 'DR-5', available: 0, reserved: 1, replenishWaiting: 0 }],
       items: [
         { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
-        { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
+        { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch', shipmentRequested: false } },
       ],
       emptyPlates: [],
       plateRequests: [],
@@ -754,6 +755,20 @@ describe('App', () => {
 
     expect(container.textContent).toContain('停止できたかわかりません');
     expect(link.sent).toEqual(['stop']); // やり直さない
+  });
+
+  it('その画面だけの知らせの時刻は、画面の時計で出す', async () => {
+    const link = connected();
+    link.respondWith('failed');
+    const { container } = render(
+      <ClockContext.Provider value={() => new Date(2026, 11, 15, 10, 27)}>
+        <App link={link} />
+      </ClockContext.Provider>,
+    );
+
+    await stopFromSwitch(container);
+
+    expect(container.textContent).toContain('10:27'); // 同じ日なので、時刻だけ
   });
 
   it('権限がなくて断られたら（403）、届いたかわからないとせず、権限がないことを知らせる', async () => {

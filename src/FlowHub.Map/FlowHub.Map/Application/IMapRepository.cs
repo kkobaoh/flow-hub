@@ -14,13 +14,13 @@ internal interface IMapRepository
     /// <summary>公開した版を、番号を付けて残す。</summary>
     void SaveVersion(int version, MapSnapshot snapshot);
 
-    /// <summary>キャリアの高さを残す（<see cref="CarrierHeightCleared"/> なら消す。<see cref="CarrierHeightClearedAt"/> なら、空にした時刻だけを残す）。</summary>
+    /// <summary>キャリアの高さを残す（<see cref="CarrierHeightForgotten"/> なら消す。<see cref="CarrierHeightClearedAt"/> なら、空にした時刻だけを残す）。</summary>
     void SaveCarrierHeight(PanelId panel, CarrierHeightChange change);
 
     /// <summary>今の下書き。</summary>
     MapDraftState ReadDraft();
 
-    /// <summary>下書きを、番号を付けて書く（<see cref="MapDraftState.Saved"/> が null なら、中身を消して番号だけ残す）。</summary>
+    /// <summary>下書きを、番号を付けて書く（<see cref="MapDraftState.Saved"/> が <see cref="DraftContent.None"/> なら、中身を消して番号だけ残す）。</summary>
     void WriteDraft(MapDraftState state);
 }
 
@@ -52,7 +52,7 @@ internal abstract record KeptCarrierHeight : CarrierHeightChange;
 internal sealed record CarrierHeightSet(CarrierHeightSetting Setting) : KeptCarrierHeight;
 
 /// <summary>設定なしにし、空にした時刻も忘れる（受け渡しパネルでなくなったとき）。</summary>
-internal sealed record CarrierHeightCleared : CarrierHeightChange;
+internal sealed record CarrierHeightForgotten : CarrierHeightChange;
 
 /// <summary>人が手入力の高さを空にした。設定なしにして、空にした時刻を残す（それより古い測定を捨てるため）。</summary>
 internal sealed record CarrierHeightClearedAt(DateTimeOffset At) : KeptCarrierHeight;

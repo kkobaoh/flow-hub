@@ -102,11 +102,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// 先回りと、待たせている頼みの期限を見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる。
     /// 見直しは、今の時刻と今の様子から判断し直すので、遅れて鳴っても、2度鳴っても、結果は変わらない）。
     /// </summary>
-    private ITimer? _prepositionTimer;
-    private long _prepositionTimerNumber;
-    private DateTimeOffset? _prepositionWakeAt;
-    private readonly Lock _prepositionSync = new();
-    private readonly HashSet<Task> _prepositionWork = [];
+    private ITimer? _reviewTimer;
+    private long _reviewTimerNumber;
+    private DateTimeOffset? _reviewWakeAt;
+    private readonly Lock _reviewSync = new();
+    private readonly HashSet<Task> _reviewWork = [];
     private Func<CancellationToken, Task> _afterBackgroundWork = _ => Task.CompletedTask;
     private Func<string, Exception, Task>? _onTimerFailure;
     private volatile bool _disposed;
@@ -153,7 +153,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         };
 
         // コネクテッドでは、ロックを取る入り口のたびに、先回りの予定を見直す
-        _lock = new HostLinkLock(reports, _watching ? ReviewPrepositionAsync : null);
+        _lock = new HostLinkLock(reports, _watching ? ReviewAndScheduleAsync : null);
     }
 
     /// <summary>上位へ報告か確かめが届いているか（起動してから、最初の結果が出るまでは、まだわからない）。</summary>
@@ -168,7 +168,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     /// <summary>
     /// タイマーの処理（先回りの見直し）で起きた例外を渡す口をつなぐ（組み立てが、ログと画面で知らせる処理を渡す。自動ではやり直さない）。
-    /// つないでいなければ、例外はタイマーの処理のタスクに残す（<see cref="WhenPrepositionIdleAsync"/> で待つと、例外になる）。
+    /// つないでいなければ、例外はタイマーの処理のタスクに残す（<see cref="WhenReviewIdleAsync"/> で待つと、例外になる）。
     /// </summary>
     /// <param name="onFailure">どの処理か（人が読む名前）と、起きた例外を受け取る。</param>
     public void AttachTimerFailures(Func<string, Exception, Task> onFailure)
@@ -181,15 +181,15 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     public Task WhenReportsIdleAsync() => _reports.WhenIdleAsync();
 
     /// <summary>今走っている、先回りを見直すタイマーの処理が、すべて終わるまで待つ（テストと、時刻を手で進めるとき）。</summary>
-    public async Task WhenPrepositionIdleAsync()
+    public async Task WhenReviewIdleAsync()
     {
         while (true)
         {
             Task[] pending;
-            lock (_prepositionSync)
+            lock (_reviewSync)
             {
-                _prepositionWork.RemoveWhere(task => task.IsCompletedSuccessfully);
-                pending = [.. _prepositionWork];
+                _reviewWork.RemoveWhere(task => task.IsCompletedSuccessfully);
+                pending = [.. _reviewWork];
             }
 
             if (pending.Length == 0)
@@ -204,10 +204,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     public void Dispose()
     {
         _disposed = true;
-        lock (_prepositionSync)
+        lock (_reviewSync)
         {
-            _prepositionTimer?.Dispose();
-            _prepositionTimer = null;
+            _reviewTimer?.Dispose();
+            _reviewTimer = null;
         }
 
         _lock.Dispose();
@@ -287,7 +287,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                     record,
                     record is not null && _activeSnapshot.Any(active => active.Work == record.Number), // 待たせている頼みも、運ぶ搬送に数える
                     _settings.DeviceSettings().ToDictionary(d => d.Device),
-                    _settings.Loaders().Where(l => l.Setting is LoaderConfigured).ToDictionary(l => l.Registration.SerialNumber, l => ((LoaderConfigured)l.Setting).Setting),
+                    _settings.ConfiguredLoaders(),
                     _settings.CarrierFor,
                     PlaceOf,
                     _dispatching.IsRunning,
@@ -321,7 +321,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         if (plan.RegisterAtSource)
         {
             record = await RegisterAsync(request.Work, plan.Source, cancellationToken).ConfigureAwait(false);
-            reports.Add(new HostWorkLocationReport(record.Id, HostWorkPlace.Outside, HostWorkPlace.Of(record.Location)));
+            reports.Add(new HostWorkLocationReport(record.Id, HostPlace.Outside, HostPlace.Of(record.Location)));
         }
 
         var number = (record ?? throw new InvalidOperationException($"ワーク {request.Work} の記録がありません。")).Number;
@@ -472,14 +472,14 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         var recorded = source switch
         {
             LoaderAcceptor { SerialNumber: var loader } =>
-                await _recordDesk.ReportFoundOnLoaderAsync(loader, work, cancellationToken).ConfigureAwait(false) == LoaderEntryResult.Recorded,
+                await _recordDesk.ReportFoundOnLoaderAsync(loader, work, cancellationToken).ConfigureAwait(false) == FoundOnLoaderResult.Recorded,
             DeviceAcceptor { SerialNumber: var device } =>
-                await _recordDesk.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == DeviceEntryResult.Recorded,
+                await _recordDesk.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == FoundOnDeviceResult.Recorded,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、受け入れる相手です。"),
         };
         return recorded && _works.Works().FirstOrDefault(w => w.Id == work) is { } record
             ? record
-            : throw new InvalidOperationException($"ワーク {work} を、{HostWorkPlace.Of(source)} の上のものとして記録できませんでした。");
+            : throw new InvalidOperationException($"ワーク {work} を、{HostPlace.Of(source)} の上のものとして記録できませんでした。");
     }
 
     public async Task<HostCancelResult> CancelAsync(HostCommandId command, CancellationToken cancellationToken)
@@ -578,9 +578,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     public IReadOnlyList<HostTransportStatus> Transports() => [.. _activeSnapshot.Select(StatusOf)];
 
     private static HostTransportStatus StatusOf(HostCommand c) =>
-        new(c.Request.Command, c.Request.Work, HostWorkPlace.Of(c.Source), HostWorkPlace.Of(c.Request.Destination), c.Progress, c.Waiting);
+        new(c.Request.Command, c.Request.Work, HostPlace.Of(c.Source), HostPlace.Of(c.Request.Destination), c.Progress, c.Waiting);
 
-    public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _works.Works().Select(w => new HostWorkLocation(w.Id, HostWorkPlace.Of(w.Location)))];
+    public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _works.Works().Select(w => new HostWorkLocation(w.Id, HostPlace.Of(w.Location)))];
 
     public IReadOnlyList<HostAgvStatus> Agvs() => [.. _agvs.ListAgvs().Select(HostEventReports.AgvStatusOf)];
 
@@ -614,7 +614,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         ? HostEquipmentWatches.From(
             _book,
             [.. _settings.DeviceSettings().Select(d => d.Device)],
-            [.. _settings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
+            [.. _settings.ConfiguredLoaders().Keys],
             _works.Works())
         : HostEquipmentWatch.Nothing;
 
@@ -750,7 +750,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     private bool IsWorkDevice(DeviceSerialNumber device) => _settings.DeviceSettings().Any(d => d.Device == device);
 
-    private bool IsWorkLoader(LoaderSerialNumber loader) => _settings.Loaders().Any(l => l.Registration.SerialNumber == loader && l.Setting is LoaderConfigured);
+    private bool IsWorkLoader(LoaderSerialNumber loader) => _settings.ConfiguredLoaders().ContainsKey(loader);
 
     /// <summary>ワークの所在の、装置かローダー（AGV の中と所在不明は、どちらでもない）。</summary>
     private static WorkAcceptor? AcceptorOf(WorkLocation location) => location switch
@@ -815,21 +815,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     internal Task OnTransferOverdueAsync(TransferOverdue overdue, CancellationToken cancellationToken) =>
         overdue.Requester != HostLinkTransports.WorkRequester
             ? Task.CompletedTask
-            : OnEventAsync(
-                overdue.Metadata,
-                reports =>
-                {
-                    if (CommandOf(overdue.Transport) is { } command)
-                    {
-                        var side = overdue.Side == TransferSide.Load ? "積み込み" : "降ろし";
-                        reports.Add(new HostAlarmReport(
-                            HostAlarm.TransferOverdue,
-                            string.Create(CultureInfo.InvariantCulture, $"コマンド {command.Request.Command}：{TransferPartnerReference.DisplayName(overdue.Endpoint)} との受け渡し（{side}）が、{overdue.Waited.TotalSeconds:0} 秒を過ぎても終わりません。")));
-                    }
-
-                    return Task.CompletedTask;
-                },
-                cancellationToken);
+            : OnCommandReportAsync(overdue.Metadata, overdue.Transport, command => HostEventReports.TransferOverdue($"コマンド {command.Request.Command}", overdue), cancellationToken);
 
     internal Task OnOperationStartedAsync(OperationStarted started, CancellationToken cancellationToken) =>
         OnEventAsync(
@@ -949,7 +935,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             removed.Metadata,
             async reports =>
             {
-                reports.Add(new HostWorkLocationReport(removed.Work, HostWorkPlace.Of(removed.LastLocation), HostWorkPlace.Outside));
+                reports.Add(new HostWorkLocationReport(removed.Work, HostPlace.Of(removed.LastLocation), HostPlace.Outside));
                 if (_watching && AcceptorOf(removed.LastLocation) is { } left)
                 {
                     await ApplyAsync(_book.ForgetWork(left, removed.Work), cancellationToken).ConfigureAwait(false);
@@ -1003,60 +989,30 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             cancellationToken);
 
     internal Task OnWorkTransferMismatchedAsync(WorkTransferMismatched mismatched, CancellationToken cancellationToken) =>
-        OnEventAsync(
-            mismatched.Metadata,
-            reports =>
-            {
-                if (CommandOf(mismatched.Transport) is { } command)
-                {
-                    reports.Add(new HostIdMismatchReport(command.Request.Command, mismatched.Expected, mismatched.Reported));
-                }
-
-                return Task.CompletedTask;
-            },
-            cancellationToken);
+        OnCommandReportAsync(mismatched.Metadata, mismatched.Transport, command => new HostIdMismatchReport(command.Request.Command, mismatched.Expected, mismatched.Reported), cancellationToken);
 
     internal Task OnWorkTransferNotGrantedAsync(WorkTransferNotGranted notGranted, CancellationToken cancellationToken) =>
-        OnEventAsync(
-            notGranted.Metadata,
-            reports =>
-            {
-                if (CommandOf(notGranted.Transport) is { } command)
-                {
-                    reports.Add(new HostAlarmReport(
-                        HostAlarm.TransferNotGranted,
-                        $"コマンド {command.Request.Command}：ワーク {notGranted.Cargo} の、{TransferPartnerReference.DisplayName(notGranted.Partner)} との受け渡しの許可を出しませんでした（{RefusalText(notGranted.Reason)}）。"));
-                }
-
-                return Task.CompletedTask;
-            },
-            cancellationToken);
+        OnCommandReportAsync(notGranted.Metadata, notGranted.Transport, command => HostEventReports.WorkTransferNotGranted($"コマンド {command.Request.Command}", notGranted), cancellationToken);
 
     internal Task OnWorkTransferGrantFailedAsync(WorkTransferGrantFailed failed, CancellationToken cancellationToken) =>
+        OnCommandReportAsync(failed.Metadata, failed.Transport, command => HostEventReports.WorkTransferGrantFailed($"コマンド {command.Request.Command}", failed), cancellationToken);
+
+    // ---- ここから下は、ロックと後始末 ----
+
+    /// <summary>その搬送の頼みについての報告（上位の頼みの搬送でなければ、何もしない）。</summary>
+    private Task OnCommandReportAsync(EventMetadata metadata, TransportId transport, Func<HostCommand, HostReportContent> report, CancellationToken cancellationToken) =>
         OnEventAsync(
-            failed.Metadata,
+            metadata,
             reports =>
             {
-                if (CommandOf(failed.Transport) is { } command)
+                if (CommandOf(transport) is { } command)
                 {
-                    reports.Add(new HostAlarmReport(
-                        HostAlarm.TransferGrantFailed,
-                        $"コマンド {command.Request.Command}：ワーク {failed.Work} の受け渡しの許可を、{failed.Partner} へ送れませんでした（{failed.Error}）。"));
+                    reports.Add(report(command));
                 }
 
                 return Task.CompletedTask;
             },
             cancellationToken);
-
-    private static string RefusalText(WorkTransferRefusal reason) => reason switch
-    {
-        WorkTransferRefusal.RequestUnreadable => "頼みを読めない",
-        WorkTransferRefusal.WorkNotFound => "ワークが記録にない",
-        WorkTransferRefusal.WorkNotThere => "ワークが、受け渡しの相手のところにない",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、許可を出さなかったわけです。"),
-    };
-
-    // ---- ここから下は、ロックと後始末 ----
 
     /// <summary>搬送の進み具合のイベント。上位の頼みの搬送だけを扱う。</summary>
     private Task OnProgressAsync(EventMetadata metadata, string requester, TransportId transport, HostTransportProgress progress, HostWaitingReason waiting, CancellationToken cancellationToken) =>
@@ -1162,10 +1118,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける。
     /// 次の期限は、今の時刻ではなく、最後に見直した時刻より後のものから選ぶ（見直してからここまでに過ぎた期限を、取り残さないため。すぐに見直す）。
     /// </summary>
-    private async Task ReviewPrepositionAsync()
+    private async Task ReviewAndScheduleAsync()
     {
         var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
-        SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _heldReviewedAt)));
+        ScheduleReview(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _heldReviewedAt)));
     }
 
     /// <summary>2つの時刻の早いほう（片方がなければ、もう片方。どちらもなければ null）。</summary>
@@ -1194,35 +1150,35 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>
     /// 先回りを、次に見直す時刻にタイマーを掛ける（ロックの中で呼ぶ）。同じ時刻に掛けてあれば、そのまま。掛け直すたびに番号を進める。
     /// </summary>
-    private void SchedulePreposition(DateTimeOffset? wakeAt)
+    private void ScheduleReview(DateTimeOffset? wakeAt)
     {
-        lock (_prepositionSync)
+        lock (_reviewSync)
         {
-            if (wakeAt == _prepositionWakeAt && (_prepositionTimer is not null || wakeAt is null))
+            if (wakeAt == _reviewWakeAt && (_reviewTimer is not null || wakeAt is null))
             {
                 return;
             }
 
-            _prepositionTimer?.Dispose();
-            _prepositionTimer = null;
-            _prepositionWakeAt = wakeAt;
-            var number = ++_prepositionTimerNumber;
+            _reviewTimer?.Dispose();
+            _reviewTimer = null;
+            _reviewWakeAt = wakeAt;
+            var number = ++_reviewTimerNumber;
             if (wakeAt is not { } at || _disposed)
             {
                 return;
             }
 
             var due = at - _timeProvider.GetUtcNow();
-            _prepositionTimer = _timeProvider.CreateTimer(_ => TrackPreposition(OnPrepositionDueAsync(number)), null, due > TimeSpan.Zero ? due : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            _reviewTimer = _timeProvider.CreateTimer(_ => TrackReview(OnReviewDueAsync(number)), null, due > TimeSpan.Zero ? due : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 
-    private void TrackPreposition(Task work)
+    private void TrackReview(Task work)
     {
-        lock (_prepositionSync)
+        lock (_reviewSync)
         {
-            _prepositionWork.RemoveWhere(task => task.IsCompletedSuccessfully);
-            _prepositionWork.Add(work);
+            _reviewWork.RemoveWhere(task => task.IsCompletedSuccessfully);
+            _reviewWork.Add(work);
         }
     }
 
@@ -1230,7 +1186,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// 見直す時刻が来た。掛け直したあとに遅れて鳴った古いタイマーなら、何もしない。そうでなければ、ロックを取って見直し（後始末が見直す）、
     /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
     /// </summary>
-    private async Task OnPrepositionDueAsync(long number)
+    private async Task OnReviewDueAsync(long number)
     {
         try
         {
@@ -1238,15 +1194,15 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             await LockedAsync(
                 reports =>
                 {
-                    lock (_prepositionSync)
+                    lock (_reviewSync)
                     {
-                        current = number == _prepositionTimerNumber && !_disposed;
+                        current = number == _reviewTimerNumber && !_disposed;
                         if (current)
                         {
                             // 鳴り終えたタイマーを片づける（このあとの見直しが、次の時刻に掛け直す）
-                            _prepositionTimer?.Dispose();
-                            _prepositionTimer = null;
-                            _prepositionWakeAt = null;
+                            _reviewTimer?.Dispose();
+                            _reviewTimer = null;
+                            _reviewWakeAt = null;
                         }
                     }
 

@@ -194,7 +194,7 @@ public sealed class HostCellRulesTests
         var reports = HostCellReports.OfMove(W1, new OnLoader(Ld1), new InAgv(new TransportId(7)), Designated());
 
         Assert.Equal(
-            [new HostCellTransportReport(7, W1, HostTransportProgress.Loaded), new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Agv)],
+            [new HostCellTransportReport(7, W1, HostTransportProgress.Loaded), new HostWorkLocationReport(W1, HostPlace.Of(WorkAcceptor.Loader(Ld1)), HostPlace.Agv)],
             reports);
     }
 
@@ -206,7 +206,7 @@ public sealed class HostCellRulesTests
         Assert.Equal(
             [
                 new HostCellTransportReport(7, W1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Dc1))),
+                new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Device(Dc1))),
                 new HostProcessStepReport(W1, 2, Dc1, HostStepState.Started), // 終わった工程が 1 つなので、2番めの工程
             ],
             reports);
@@ -229,7 +229,7 @@ public sealed class HostCellRulesTests
         Assert.Equal(
             [
                 new HostCellTransportReport(9, W1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
+                new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Loader(Ld1))),
                 new HostWorkReadyToExitReport(W1, Ld1),
             ],
             reports);
@@ -245,7 +245,7 @@ public sealed class HostCellRulesTests
         Assert.Equal(HostAlarm.WorkNeedsCheck, alarm.Alarm);
         Assert.Contains("W-1", alarm.Detail, StringComparison.Ordinal);
         Assert.Contains("FR0001", alarm.Detail, StringComparison.Ordinal);
-        Assert.Equal(new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Unknown), lost[0]); // 降ろしてはいないので、搬送の様子は報告しない
+        Assert.Equal(new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Unknown), lost[0]); // 降ろしてはいないので、搬送の様子は報告しない
         Assert.Equal(HostAlarm.WorkLost, Assert.IsType<HostAlarmReport>(lost[1]).Alarm);
         Assert.Equal(2, lost.Count);
     }
@@ -257,14 +257,14 @@ public sealed class HostCellRulesTests
 
         // 人が所在を直した（所在不明 → 装置の上で加工中）：工程が始まったとは報告しない
         var corrected = HostCellReports.OfMove(W1, new WorkLocationUnknown(WorkLostReason.IdMismatch), new OnDevice(Fr1, DeviceWorkPhase.Processing), Designated());
-        Assert.Equal([new HostWorkLocationReport(W1, HostWorkPlace.Unknown, HostWorkPlace.Of(WorkAcceptor.Device(Fr1)))], corrected);
+        Assert.Equal([new HostWorkLocationReport(W1, HostPlace.Unknown, HostPlace.Of(WorkAcceptor.Device(Fr1)))], corrected);
 
         // 要確認から、加工のリクエストを出し直して加工中に戻った：何も報告しない
         Assert.Empty(HostCellReports.OfMove(W1, new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), new OnDevice(Fr1, DeviceWorkPhase.Processing), Designated()));
 
         // 指定を待っているワーク（レシピがない）は、工程を報告しない
         Assert.Equal(
-            [new HostCellTransportReport(7, W1, HostTransportProgress.Unloaded), new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Fr1)))],
+            [new HostCellTransportReport(7, W1, HostTransportProgress.Unloaded), new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Device(Fr1)))],
             HostCellReports.OfMove(W1, new InAgv(new TransportId(7)), new OnDevice(Fr1, DeviceWorkPhase.Processing), awaiting));
     }
 
@@ -292,7 +292,7 @@ public sealed class HostCellRulesTests
 
         Assert.Equal(expected, work.State);
         Assert.Equal(new HostCellDesignated(R1, Size12, WorkPriority.None, completed, 2), work.Recipe);
-        Assert.Equal(HostWorkPlace.Of(location), work.Place);
+        Assert.Equal(HostPlace.Of(location), work.Place);
     }
 
     [Fact]

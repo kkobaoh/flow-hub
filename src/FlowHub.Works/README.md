@@ -21,7 +21,7 @@ flowchart LR
         Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録の窓口。ロックと後始末）、<br/>WorkTransferService（受け渡し、加工のリクエスト）、<br/>WorksSubscriptions"]
         Domain["Domain<br/>RecipeRules、<br/>WorkEntries・WorkDesignations・WorkCorrections・<br/>WorkSignals・WorkMovements（ワークの記録の判断）、<br/>WorkLedgerSnapshot・LedgerDecision（記録と、決めたこと）、<br/>AcceptorKind（受け入れる相手の種類ごとの扱い）"]
         Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase（入り口）"]
-        Entry["直下<br/>InMemoryWorks（DB を使わない窓口と、<br/>受け渡しの窓口を作る）"]
+        Entry["直下<br/>InMemoryWorks（DB を使わない窓口を作る）、<br/>WorkTransfers（受け渡しの窓口を作る）"]
     end
 
     Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentRegistry：装置とローダーの登録、<br/>使っている相手、同じ種類の組。<br/>ITransferDesk：受け渡しの許可を送る）"]
@@ -31,7 +31,7 @@ flowchart LR
     DB[("スキーマ works")]
 
     Api -->|"IWorkSettings、IWorkLedger、IWorkTransfers"| Contracts
-    Api -->|"WorksDatabase.OpenAsync、OpenLedgerAsync、<br/>InMemoryWorks.CreateTransfers"| Entry
+    Api -->|"WorksDatabase.OpenAsync、OpenLedgerAsync、<br/>WorkTransfers.Create"| Entry
     Api -.実装（仮の相手）.-> Contracts
     Planning -->|"IWorkRecords、IWorkReservations、<br/>IWorkSettings"| Contracts
     HostLink -->|"IWorkRecords、IWorkDesignationDesk、<br/>IWorkRecordDesk、IWorkSettings"| Contracts
@@ -57,7 +57,7 @@ flowchart LR
 - 装置とローダーとの通信の形は未定なので、今は組み立ての仮の相手（`WorkEquipmentSimulator`）が、`IWorkSignals` の「入庫した」「受け入れできる」「加工が終わった」「取り出された」を呼び、`IWorkProcessingGateway` を実装しています。
 - ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」（`works`）になり、消せなくなります。使っている相手と、レシピで同じ工程に並んだ装置の組（同じ種類でなければならない組）は DB に残らないので、起動のたびに付け直します。装置やローダーが登録になければ、起動を止めます。
 - ローダーは、先に Equipment の登録へ書き、ワークの設定を保存できなければ登録を取り消します。取り消せなければ、`LoaderRegistrationDiverged` で知らせます。
-- **上位の頼みで運ぶ搬送**（ワークの搬送が上位と連携しているとき＝モードがスタンダードかコネクテッドのとき。[FlowHub.HostLink](../FlowHub.HostLink/README.md)）の受け渡しも、`WorkTransferService` が行います。組み立てが、上位の頼みの搬送の要求元を `HostDirectedTransports` で渡します（`InMemoryWorks.CreateTransfers` の、それを受け取るほう）。その要求元の搬送では、装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは、加工中でも積ませます（加工の段階を知らないため。要確認のワークは積ませません）。渡さなければ、今までどおり、ワークの管理の要求元（`works`）の搬送だけを扱います。
+- **上位の頼みで運ぶ搬送**（ワークの搬送が上位と連携しているとき＝モードがスタンダードかコネクテッドのとき。[FlowHub.HostLink](../FlowHub.HostLink/README.md)）の受け渡しも、`WorkTransferService` が行います。組み立てが、上位の頼みの搬送の要求元を `HostDirectedTransports` で渡します（`WorkTransfers.Create` の、それを受け取るほう）。その要求元の搬送では、装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは、加工中でも積ませます（加工の段階を知らないため。要確認のワークは積ませません）。渡さなければ、今までどおり、ワークの管理の要求元（`works`）の搬送だけを扱います。
 - ワークの所在が変わったら、どの入り口から変えても、`WorkLocationChanged`（前の所在と今の所在）を出します（`WorkLedger` の、記録を変えるただ1つの包みで、変える前と後を比べて拾う。上位への報告のもと）。
 - 受け渡しの許可は、Equipment の受け渡しの窓口（`ITransferDesk`）から送ります。完了は、Equipment のイベント（`TransferReported`）で届きます。受け渡しの相手の参照（`device:…`、`loader:…`）の読み方は、Equipment の `TransferPartnerReference` にだけあります。
 
@@ -210,7 +210,7 @@ classDiagram
         <<受け入れる相手の種類ごとの扱い：装置・ローダー>>
         Correlation
         Delivered() 降ろしたあとの所在
-        HoldsToLoad() 積めるか
+        CanLoad() 積めるか
         Partner() 受け渡しの相手
     }
     class WorkRecord {
@@ -337,8 +337,8 @@ classDiagram
 - ワークには、ID（`WorkId`。仮の ID から本当の ID に直ることがある）とは別に、**変わらない内部の番号**（`WorkNumber`）を、入庫した順に 1 から付けます。配車への頼み（運ぶものの参照 `CargoRef`）、知らせの予約と予約を解くこと（`ReserveAsync`、`ReleaseAsync`）、受け渡しの窓口の覚え（`_pending`、`_retrying`）、ワークの搬送計画の覚えは、この番号でワークを覚えます。搬送の途中で ID を直しても、頼んだ搬送や出した許可は止まりません。出した許可は変えず（相手は、許可で伝えた ID で完了を知らせる）、これからの許可と加工のリクエストから新しい ID を伝えます。番号は DB に残し、再起動のときは、残した最後の番号と、残っているワークの番号の大きいほうから続けます（外したワークの番号も、使い直さない）。
 - ID を直したら、**直す前の ID**（`WorkRecord.PreviousIds`。`PreviousWorkIds`）も覚え、DB に残します（`work_previous_ids`）。装置の「加工が終わった」とローダーの「取り出された」は、伝えられた ID で届くので、今の ID のワークを先に探し、なければ直す前の ID のワークとして受けます（`WorkLedgerSnapshot.FindReported`）。画面からの頼み（指定、優先度、取り除く、所在を直す、など）は、今の ID だけで探します。直す前の ID と同じ ID の別のワークがいるときに今の ID を先に見るのは、実装で選んだ扱いです（確認待ちをまとめて推奨で決定とした 2026-12-17 に、これも推奨で決定。覆せます）。ただし、2026-12-17 から、仮の ID の頭（`WorkId.TemporaryPrefix`＝`TMP-`。大文字と小文字は区別しない）で始まる読んだ ID は読めなかったのと同じに扱い（`ReadWorkId.Of` が `Unreadable` を返す）、人が直すときにも断る（`ReplaceTemporaryIdAsync` が `ArgumentException`）ので、直す前の仮の ID と同じ ID の別のワークは、もうできません。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
-- **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携しているとき（ワークの搬送のモードがスタンダードかコネクテッドのとき）に、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkRecordDesk.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`DeviceEntryResult.AlreadyRegistered`）。
-  - 上位が、知らない ID に搬送元の **ローダー** を添えた頼みを出したときは、`IWorkRecordDesk.ReportFoundOnLoaderAsync`（判断は `WorkEntries.FoundOnLoader`。結果は `LoaderEntryResult`）で、ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作ります。ローダーの「入庫した」（`ReportEnteredAsync`）と違い、**置ける数を見ず、超えても知らせず**（`LoaderOverfilled` を出さない）、仮の ID も付けません（運ぶものと置く場所は上位が決めるため。2026-12-15 に決定。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
+- **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携しているとき（ワークの搬送のモードがスタンダードかコネクテッドのとき）に、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkRecordDesk.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`FoundOnDeviceResult.AlreadyRegistered`）。
+  - 上位が、知らない ID に搬送元の **ローダー** を添えた頼みを出したときは、`IWorkRecordDesk.ReportFoundOnLoaderAsync`（判断は `WorkEntries.FoundOnLoader`。結果は `FoundOnLoaderResult`）で、ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作ります。ローダーの「入庫した」（`ReportEnteredAsync`）と違い、**置ける数を見ず、超えても知らせず**（`LoaderOverfilled` を出さない）、仮の ID も付けません（運ぶものと置く場所は上位が決めるため。2026-12-15 に決定。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
   - 入庫のもとが装置のワークは、**このシステムが運ぶ先を決めるとき（インテグレーテッド）、入庫の指定を断ります**（`DesignationResult.EntrySourceNotLoader`。戻すローダーが決まらないため。2026-12-14 に決定）。残りは、2026-12-15 に、推奨で決定（docs/domain/host-link.md「モードを変えたとき」）：すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
 - ワークの所在の移り変わり：
 
@@ -438,7 +438,8 @@ classDiagram
 | 型 | 場所 | 役割 |
 |---|---|---|
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
-| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う。`HostDirectedTransports` を受け取るほうは、上位の頼みの搬送の受け渡しも扱う窓口を作る |
+| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`） |
+| `WorkTransfers` | 直下 | 受け渡しの窓口を作る（`Create`。DB に残すワークの記録にも、残さない記録にも使う）。`HostDirectedTransports` を受け取るほうは、上位の頼みの搬送の受け渡しも扱う窓口を作る |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
 | `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`）、指定の取り消し（`WithdrawDesignationAsync`）、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける。ワークの記録は、受け渡しに使う口（`IWorkTransferLedger`。internal）だけを通して使う |
@@ -455,7 +456,7 @@ classDiagram
 
 指定が済んだワークの段階（`WorkDesignated`）は、終わった工程の数を 0 からレシピの工程の数までに限ります（作るときも `with` で変えるときも確かめ、外れたら `ArgumentOutOfRangeException`。呼び出し側の誤りとして扱う。推奨で決定（2026-12-21。覆せます））。
 
-組み立て（`FlowHub.Api` の `FlowHubSystem`）は、`WorksDatabase.OpenAsync` → `OpenLedgerAsync` → `InMemoryWorks.CreateTransfers` の順に作り、`WorksSubscriptions.Register` で購読をつなぎます。
+組み立て（`FlowHub.Api` の `FlowHubSystem`）は、`WorksDatabase.OpenAsync` → `OpenLedgerAsync` → `WorkTransfers.Create` の順に作り、`WorksSubscriptions.Register` で購読をつなぎます。
 
 ## 公開しているもの（FlowHub.Works.Contracts）
 
@@ -465,7 +466,7 @@ classDiagram
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
 | `IWorkRecords`、`IWorkSignals`、`IWorkDesignationDesk`、`IWorkRecordDesk`、`IWorkReservations` | 窓口（役割ごと） | ワークの記録の口を、役割ごとに分けたもの：読むだけ、装置とローダーの知らせ、指定、記録を直す、知らせの予約（2026-12-22）。使う側は要る口だけを受け取る |
-| `IWorkLedger` | 窓口（まとめ） | 上の5つをまとめたもの。作る側（`InMemoryWorks`、`WorksDatabase`）と組み立てだけが使う。中身：ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `LoaderEntryResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、まだ使っていない「受け入れできる」の知らせをすべて捨てる（`ForgetAcceptancesAsync`。ワークの搬送のモードを変えて再起動したときに、組み立てが上位との連携に渡して呼ばせる。2026-12-19）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
+| `IWorkLedger` | 窓口（まとめ） | 上の5つをまとめたもの。作る側（`InMemoryWorks`、`WorksDatabase`）と組み立てだけが使う。中身：ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `FoundOnDeviceResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `FoundOnLoaderResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、まだ使っていない「受け入れできる」の知らせをすべて捨てる（`ForgetAcceptancesAsync`。ワークの搬送のモードを変えて再起動したときに、組み立てが上位との連携に渡して呼ばせる。2026-12-19）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |

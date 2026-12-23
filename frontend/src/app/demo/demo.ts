@@ -1,3 +1,4 @@
+import { deviceClock } from '../../shared/utils/clock';
 import { agvId } from '../../features/fleet/agv';
 import { heading, panelId } from '../../features/routing/model';
 import { sampleEquipment, sampleLayout } from './sampleLayout';
@@ -13,7 +14,7 @@ import type { StationInventory } from '../../features/tool/station';
 import type { Transport } from '../../features/dispatch/transports';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../features/routing/api/mapDraft';
-import type { AgvEntry, AgvType } from '../../features/fleet/agvs';
+import type { AgvEntry, AgvType } from '../../features/fleet/agvRegistration';
 import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
 import type { ConsumableLocation, ConsumableRecord } from '../../features/tool/consumables';
 import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';
@@ -113,7 +114,7 @@ export const demoEquipment: readonly EquipmentDetail[] = sampleEquipment.map((e)
 
 const today = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date();
+  const d = deviceClock();
   d.setHours(h ?? 0, m ?? 0, 0, 0);
   return d;
 };

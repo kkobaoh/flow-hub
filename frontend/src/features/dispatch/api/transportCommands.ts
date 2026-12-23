@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
 /** 知らない搬送（200 と notFound）で断られたときの知らせ。 */
@@ -37,7 +37,7 @@ export function cancelNotice(result: TransportCancelResult): string | null {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -98,7 +98,7 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -134,7 +134,7 @@ export function heldCancelNotice(result: HeldCancelResult, commandId: string): s
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -207,7 +207,7 @@ export function permissionRetryNotice(result: PermissionRetryResult): string {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

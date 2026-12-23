@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseSystemStatus, receiveStatus, runIndicator, type StatusView } from './systemStatus';
+import { receiveStatus, runIndicator, type StatusView } from './systemStatus';
+import { parseSystemStatus } from './api/systemStatusSnapshot';
 
 const waiting: StatusView = { kind: 'waiting' };
 const started = (version: number) => ({ version, state: 'started' as const });

@@ -100,7 +100,7 @@ public class HostReportRulesTests
         Assert.Equal(reported, report is not null);
         if (report is not null)
         {
-            Assert.Equal(new HostWorkLocationReport(work, HostWorkPlace.Of(Location(before)), HostWorkPlace.Of(Location(after))), report);
+            Assert.Equal(new HostWorkLocationReport(work, HostPlace.Of(Location(before)), HostPlace.Of(Location(after))), report);
         }
     }
 
@@ -156,10 +156,10 @@ public class HostReportRulesTests
         Assert.Throws<ArgumentException>(() => new HostCommandId(" "));
         Assert.Throws<ArgumentException>(() => new HostCommandId(new string('a', HostCommandId.MaxLength + 1)));
         Assert.Equal("C-1", new HostCommandId(" C-1 ").Value);
-        Assert.Throws<ArgumentException>(() => HostWorkPlace.Of(HostWorkPlaceKind.Loader, ""));
-        Assert.Throws<ArgumentException>(() => HostWorkPlace.Of(HostWorkPlaceKind.Agv, "LD0001"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => HostWorkPlace.Of((HostWorkPlaceKind)99, ""));
-        Assert.Equal(HostWorkPlace.Of(new OnLoader(Ld1)), HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"));
-        Assert.Equal(HostWorkPlace.Outside, HostWorkPlace.Of(HostWorkPlaceKind.Outside, ""));
+        Assert.Throws<ArgumentException>(() => HostPlace.Of(HostPlaceKind.Loader, ""));
+        Assert.Throws<ArgumentException>(() => HostPlace.Of(HostPlaceKind.Agv, "LD0001"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HostPlace.Of((HostPlaceKind)99, ""));
+        Assert.Equal(HostPlace.Of(new OnLoader(Ld1)), HostPlace.Of(HostPlaceKind.Loader, "LD0001"));
+        Assert.Equal(HostPlace.Outside, HostPlace.Of(HostPlaceKind.Outside, ""));
     }
 }

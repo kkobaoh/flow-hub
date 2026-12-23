@@ -29,6 +29,9 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間の設定のキー（既定 60分）。</summary>
     public const string ReplenishmentOverdueKey = "Consumables:ReplenishmentOverdueAfter";
 
+    /// <summary>出庫を頼んでから、出ないと知らせるまでの時間の設定のキー（既定 60分）。</summary>
+    public const string ShipmentOverdueKey = "Consumables:ShipmentOverdueAfter";
+
     /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間の設定のキー（既定 60秒）。</summary>
     public const string AgvContactLossKey = "Traffic:ContactLossAfter";
 
@@ -60,6 +63,10 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting ReplenishmentOverdue(string? written) => Parse(ReplenishmentOverdueKey, TimeSpan.FromMinutes(60), "補充を頼んでから {0} 秒たっても入庫されなければ知らせます", written);
+
+    /// <summary>出庫を頼んでから、出ないと知らせるまでの時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting ShipmentOverdue(string? written) => Parse(ShipmentOverdueKey, TimeSpan.FromMinutes(60), "出庫を頼んでから {0} 秒たっても出なければ知らせます", written);
 
     /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>

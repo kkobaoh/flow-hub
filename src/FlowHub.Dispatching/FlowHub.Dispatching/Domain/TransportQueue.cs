@@ -93,9 +93,9 @@ internal sealed class TransportQueue(long nextId = 1)
         return new PanelCrowd(source, destination, toSource, toDestination);
     }
 
-    private static bool HeadsForSource(Transport transport, PanelId source) => IsBoundForSource(transport.Stage) && transport.Request.Source.Panel == source;
+    private static bool HeadsForSource(Transport transport, PanelId source) => TransportStages.Of(transport.Stage).IsBoundForSource && transport.Request.Source.Panel == source;
 
-    private static bool HeadsForDestination(Transport transport, PanelId destination) => IsBoundForDestination(transport.Stage) && transport.Request.Destination.Panel == destination;
+    private static bool HeadsForDestination(Transport transport, PanelId destination) => TransportStages.Of(transport.Stage).IsBoundForDestination && transport.Request.Destination.Panel == destination;
 
     /// <summary>搬送元と搬送先へ向かう搬送の数。</summary>
     private readonly record struct PanelCrowd(PanelId Source, PanelId Destination, int ToSource, int ToDestination)
@@ -105,15 +105,6 @@ internal sealed class TransportQueue(long nextId = 1)
             ToSource - (released is not null && HeadsForSource(released, Source) ? 1 : 0) >= MaxAgvsPerSource
             || ToDestination - (released is not null && HeadsForDestination(released, Destination) ? 1 : 0) >= MaxAgvsPerDestination;
     }
-
-    /// <summary>搬送元へ向かっているか、搬送元で受け渡し中（積み終えてキャリアを上げるまで）。</summary>
-    private static bool IsBoundForSource(TransportStage stage) =>
-        stage is TransportStage.MovingToSource or TransportStage.LoweringAtSource or TransportStage.TransferringAtSource or TransportStage.RaisingAtSource;
-
-    /// <summary>これから搬送先へ行くか、搬送先で受け渡し中（割り当ててから、降ろし終えてキャリアを上げるまで）。</summary>
-    private static bool IsBoundForDestination(TransportStage stage) =>
-        IsBoundForSource(stage)
-        || stage is TransportStage.MovingToDestination or TransportStage.LoweringAtDestination or TransportStage.TransferringAtDestination or TransportStage.RaisingAtDestination;
 
     /// <summary>
     /// 割り当て待ちの搬送に、並べた順に AGV を割り当てる。1台の AGV には1つの搬送だけを割り当てる。
@@ -151,8 +142,7 @@ internal sealed class TransportQueue(long nextId = 1)
             }
 
             var source = transport.Request.Source.Panel;
-            var special = isSpecialTransfer is not null && (isSpecialTransfer(source) || isSpecialTransfer(transport.Request.Destination.Panel));
-            var request = new AssignmentRequest(source, transport.Request.Carrier, special);
+            var request = AssignmentRequest.For(transport.Request, isSpecialTransfer ?? (_ => false));
             if (IsCrowded(transport) || AgvAssigner.Choose(request, available, candidate => costOf(candidate, source)) is not { } agv)
             {
                 // 待機中の AGV で割り当てられなければ、まだ積んでいない AGV を付け替えられるか確かめる

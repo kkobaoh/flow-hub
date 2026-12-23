@@ -41,7 +41,7 @@ internal static partial class MapDraftEndpoints
             var saved = state.Saved as SavedMapDraft;
             var draft = saved?.Draft ?? (map.Current is PublishedMap { Snapshot: { Drawing: Drawn } current } ? MapDraft.FromSnapshot(current) : null);
             return Results.Json(new DraftResponse(state.Revision, saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
-        }).RequireAuthorization(UserLoginEndpoints.Ready);
+        }).RequireAuthorization(ScreenAuthorization.Ready);
 
         mapPage.MapGroup("").RequireScreenCommand(PermissionName.CarrierHeight).MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
         {
@@ -128,7 +128,7 @@ internal static partial class MapDraftEndpoints
     private static HeightView[] Heights(IMapEditor map) =>
         map.Current is PublishedMap { Snapshot: var current }
             ? [.. current.Panels
-                .Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer)
+                .Where(p => p.IsTransfer)
                 .Select(p => (p.Id, Setting: map.CarrierHeightOf(p.Id)))
                 .Where(h => h.Setting is CarrierHeightSetting)
                 .Select(h => HeightView.From(h.Id, (CarrierHeightSetting)h.Setting))]

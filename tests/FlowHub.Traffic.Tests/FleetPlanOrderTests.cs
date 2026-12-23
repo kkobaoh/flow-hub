@@ -99,17 +99,17 @@ public class FleetPlanOrderTests
     [Fact]
     public void 計画で動かす役だけが障害物でない()
     {
-        Assert.False(FleetPlanOrder.IsObstacle(PlanningRole.Participant));
-        Assert.True(FleetPlanOrder.IsObstacle(PlanningRole.HeldByPerson));
-        Assert.True(FleetPlanOrder.IsObstacle(PlanningRole.Escaping));
-        Assert.True(FleetPlanOrder.IsObstacle(PlanningRole.ResettingPosition));
-        Assert.True(FleetPlanOrder.IsObstacle(PlanningRole.Stopped));
+        Assert.False(FleetPlanOrder.IsFixed(PlanningRole.Participant));
+        Assert.True(FleetPlanOrder.IsFixed(PlanningRole.HeldByPerson));
+        Assert.True(FleetPlanOrder.IsFixed(PlanningRole.Escaping));
+        Assert.True(FleetPlanOrder.IsFixed(PlanningRole.ResettingPosition));
+        Assert.True(FleetPlanOrder.IsFixed(PlanningRole.Stopped));
     }
 
     [Fact]
     public void 想定していない役は例外にする()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FleetPlanOrder.IsObstacle((PlanningRole)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FleetPlanOrder.IsFixed((PlanningRole)99));
     }
 
     [Fact]

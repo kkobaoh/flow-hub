@@ -25,7 +25,7 @@ internal sealed record ConsumableHistoryView(IReadOnlyList<HistoryEntryView> Ent
 /// <param name="Category">種類。<c>location</c>、<c>manualEntry</c>、<c>condition</c>、<c>designation</c>、<c>plannedSlot</c>、<c>check</c>、<c>shipment</c>。</param>
 /// <param name="Kind">
 /// 何が起きたか。<c>moved</c>、<c>conditionChanged</c>、<c>slotPlanned</c>、<c>checkRaised</c>、<c>checkResolved</c>、<c>registered</c>、<c>edited</c>、<c>deleted</c>、
-/// <c>corrected</c>、<c>designated</c>、<c>designationCanceled</c>、<c>shipmentRequested</c>。
+/// <c>corrected</c>、<c>designated</c>、<c>designationCanceled</c>、<c>shipmentRequested</c>、<c>shipmentCanceled</c>。
 /// </param>
 /// <param name="Operator">操作した利用者（ログイン名）。</param>
 /// <param name="From">動く前の所在（<c>moved</c>）。</param>
@@ -59,27 +59,21 @@ internal sealed record HistoryEntryView(
         return entry.Change switch
         {
             Moved moved => new(at, category, "moved", From: HistoryPlaceView.Of(moved.From), To: HistoryPlaceView.Of(moved.To)),
-            ConditionChanged changed => new(at, category, "conditionChanged", Condition: Text(changed.To), FromCondition: Text(changed.From)),
+            ConditionChanged changed => new(at, category, "conditionChanged", Condition: ConditionText.Of(changed.To), FromCondition: ConditionText.Of(changed.From)),
             SlotPlanned planned => new(at, category, "slotPlanned", DeviceSerialNumber: planned.Device.Value, Stocker: planned.Slot.Stocker, Slot: planned.Slot.Slot),
             CheckRaised raised => new(at, category, "checkRaised", Reason: CheckReasonText.Of(raised.Reason)),
             CheckResolved => new(at, category, "checkResolved"),
-            ManuallyRegistered registered => new(at, category, "registered", registered.Operator.Value, Location: HistoryPlaceView.Of(registered.Location), Variety: registered.Variety.Value, Condition: Text(registered.Condition)),
-            ManuallyEdited edited => new(at, category, "edited", edited.Operator.Value, Location: HistoryPlaceView.Of(edited.Location), Variety: edited.Variety.Value, Condition: Text(edited.Condition)),
+            ManuallyRegistered registered => new(at, category, "registered", registered.Operator.Value, Location: HistoryPlaceView.Of(registered.Location), Variety: registered.Variety.Value, Condition: ConditionText.Of(registered.Condition)),
+            ManuallyEdited edited => new(at, category, "edited", edited.Operator.Value, Location: HistoryPlaceView.Of(edited.Location), Variety: edited.Variety.Value, Condition: ConditionText.Of(edited.Condition)),
             ManuallyDeleted deleted => new(at, category, "deleted", deleted.Operator.Value),
-            CorrectedAtStation corrected => new(at, category, "corrected", corrected.Operator.Value, Variety: corrected.Variety.Value, Condition: Text(corrected.Condition)),
+            CorrectedAtStation corrected => new(at, category, "corrected", corrected.Operator.Value, Variety: corrected.Variety.Value, Condition: ConditionText.Of(corrected.Condition)),
             Designated designated => new(at, category, "designated", designated.Operator.Value, DeviceSerialNumber: designated.Device.Value),
             DesignationCanceled canceled => new(at, category, "designationCanceled", canceled.Operator.Value, DeviceSerialNumber: canceled.Device.Value),
             ShipmentRequested shipment => new(at, category, "shipmentRequested", shipment.Operator.Value),
+            ShipmentCanceled canceled => new(at, category, "shipmentCanceled", canceled.Operator.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(entry), entry.Change, "知らないこれまでの動きです。"),
         };
     }
-
-    private static string Text(ConsumableCondition condition) => condition switch
-    {
-        ConsumableCondition.New => "new",
-        ConsumableCondition.Used => "used",
-        _ => throw new ArgumentOutOfRangeException(nameof(condition), condition, "知らない新品・中古品です。"),
-    };
 
     private static string CategoryText(HistoryCategory category) => category switch
     {

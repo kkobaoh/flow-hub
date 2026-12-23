@@ -328,7 +328,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// 一時停止の理由を外す（アラームクリアが完了した、運転状態がスタートになった）。
     /// ほかの理由が残っていなければ、一時停止中に出さなかったコマンドを出す。
     /// </summary>
-    public IReadOnlyList<TransportAction> Resume(PauseReason reason)
+    public IReadOnlyList<TransportAction> RemovePause(PauseReason reason)
     {
         _pauses.Remove(reason);
         if (_pauses.Count == 0)

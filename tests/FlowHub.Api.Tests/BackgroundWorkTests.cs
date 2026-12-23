@@ -6,6 +6,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
+using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
@@ -51,11 +52,11 @@ public sealed class BackgroundWorkTests : IDisposable
                 new Connection(new PanelId("A"), new PanelId("S"), 800, new Heading(270), OneWay: false),
                 new Connection(new PanelId("A"), new PanelId("D"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        _traffic = new TrafficService(map, _events, _time, new RoutePlanner(), new PrioritizedPlanner(_time), planning: new TrafficPlanningOptions { ContactLossAfter = TimeSpan.FromMinutes(30) });
+        _traffic = new TrafficService(map, map, _events, _time, new RoutePlanner(), new PrioritizedPlanner(_time), planning: new TrafficPlanningOptions { ContactLossAfter = TimeSpan.FromMinutes(30) });
         _dispatching = new DispatchingService(_traffic, map, _events, _time) { TransferOverdueAfter = TimeSpan.FromMinutes(5) };
         DispatchingSubscriptions.Register(_events.Inner.Subscriptions, _dispatching);
         using var partners = SimulatedPartners.Create(new SimulatorOptions(), _time, NullLoggerFactory.Instance, HostLinkMode.Integrated);
-        _consumables = new ConsumablesService(_dispatching, InMemoryEquipment.CreateTransferDesk(partners.Transfers, _events, _time), partners.Stations, partners.Upstream, _events, _time)
+        _consumables = new ConsumablesService(_dispatching, new TransferDesk(partners.Transfers, _events, _time), partners.Stations, partners.Upstream, _events, _time)
         {
             ReplenishmentOverdueAfter = TimeSpan.FromMinutes(10),
         };

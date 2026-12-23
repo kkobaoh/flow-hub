@@ -296,7 +296,7 @@ public enum HostOperationState
 }
 
 /// <summary>物（ワーク、消耗品の入れ物）のいるところの種類（上位に答える形）。</summary>
-public enum HostWorkPlaceKind
+public enum HostPlaceKind
 {
     Loader,
 
@@ -319,29 +319,29 @@ public enum HostWorkPlaceKind
 /// 物のいるところ（上位に答える形）。ワークの所在にも、消耗品の入れ物の所在にも使う（報告と問い合わせで、同じ形にするため。
 /// docs/domain/host-link.md「消耗品のスタンダード」の 9）。
 /// </summary>
-public sealed record HostWorkPlace
+public sealed record HostPlace
 {
-    private HostWorkPlace(HostWorkPlaceKind kind, string serialNumber)
+    private HostPlace(HostPlaceKind kind, string serialNumber)
     {
         Kind = kind;
         SerialNumber = serialNumber;
     }
 
-    public HostWorkPlaceKind Kind { get; }
+    public HostPlaceKind Kind { get; }
 
     /// <summary>ローダーか装置かステーションのシリアルナンバー（ほかの種類では空）。</summary>
     public string SerialNumber { get; }
 
-    public static HostWorkPlace Agv { get; } = new(HostWorkPlaceKind.Agv, string.Empty);
+    public static HostPlace Agv { get; } = new(HostPlaceKind.Agv, string.Empty);
 
-    public static HostWorkPlace Unknown { get; } = new(HostWorkPlaceKind.Unknown, string.Empty);
+    public static HostPlace Unknown { get; } = new(HostPlaceKind.Unknown, string.Empty);
 
-    public static HostWorkPlace Outside { get; } = new(HostWorkPlaceKind.Outside, string.Empty);
+    public static HostPlace Outside { get; } = new(HostPlaceKind.Outside, string.Empty);
 
     /// <summary>種類とシリアルナンバーから作る（DB から戻すときにも使う）。</summary>
     /// <exception cref="ArgumentException">ローダーか装置かステーションなのにシリアルナンバーが空、ほかの種類なのにシリアルナンバーがあるとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値の種類のとき。</exception>
-    public static HostWorkPlace Of(HostWorkPlaceKind kind, string serialNumber)
+    public static HostPlace Of(HostPlaceKind kind, string serialNumber)
     {
         ArgumentNullException.ThrowIfNull(serialNumber);
         if (!Enum.IsDefined(kind))
@@ -349,7 +349,7 @@ public sealed record HostWorkPlace
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "決めていない値の、いるところの種類です。");
         }
 
-        var named = kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device or HostWorkPlaceKind.Station;
+        var named = kind is HostPlaceKind.Loader or HostPlaceKind.Device or HostPlaceKind.Station;
         if (named == string.IsNullOrWhiteSpace(serialNumber))
         {
             throw new ArgumentException("シリアルナンバーは、ローダーか装置かステーションのときだけ付けます。", nameof(serialNumber));
@@ -360,7 +360,7 @@ public sealed record HostWorkPlace
 
     /// <summary>消耗品の入れ物の所在から。</summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない所在のとき。</exception>
-    public static HostWorkPlace Of(ContainerLocation location) => location switch
+    public static HostPlace Of(ContainerLocation location) => location switch
     {
         ContainerAt { Place: var place } => Of(place),
         ContainerInAgv => Agv,
@@ -370,19 +370,19 @@ public sealed record HostWorkPlace
 
     /// <summary>入れ物を受け渡す場所（ステーションか装置）から。</summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない場所のとき。</exception>
-    public static HostWorkPlace Of(ContainerPlace place) => place switch
+    public static HostPlace Of(ContainerPlace place) => place switch
     {
-        StationContainerPlace { SerialNumber: var station } => new(HostWorkPlaceKind.Station, station.Value),
-        DeviceContainerPlace { SerialNumber: var device } => new(HostWorkPlaceKind.Device, device.Value),
+        StationContainerPlace { SerialNumber: var station } => new(HostPlaceKind.Station, station.Value),
+        DeviceContainerPlace { SerialNumber: var device } => new(HostPlaceKind.Device, device.Value),
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、入れ物を受け渡す場所です。"),
     };
 
     /// <summary>ワークの所在から。</summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない所在のとき。</exception>
-    public static HostWorkPlace Of(WorkLocation location) => location switch
+    public static HostPlace Of(WorkLocation location) => location switch
     {
-        OnLoader { Loader: var loader } => new(HostWorkPlaceKind.Loader, loader.Value),
-        OnDevice { Device: var device } => new(HostWorkPlaceKind.Device, device.Value),
+        OnLoader { Loader: var loader } => new(HostPlaceKind.Loader, loader.Value),
+        OnDevice { Device: var device } => new(HostPlaceKind.Device, device.Value),
         InAgv => Agv,
         WorkLocationUnknown => Unknown,
         _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らないワークの所在です。"),
@@ -390,10 +390,10 @@ public sealed record HostWorkPlace
 
     /// <summary>装置かローダーから。</summary>
     /// <exception cref="ArgumentOutOfRangeException">知らない種類の相手のとき。</exception>
-    public static HostWorkPlace Of(WorkAcceptor place) => place switch
+    public static HostPlace Of(WorkAcceptor place) => place switch
     {
-        LoaderAcceptor { SerialNumber: var loader } => new(HostWorkPlaceKind.Loader, loader.Value),
-        DeviceAcceptor { SerialNumber: var device } => new(HostWorkPlaceKind.Device, device.Value),
+        LoaderAcceptor { SerialNumber: var loader } => new(HostPlaceKind.Loader, loader.Value),
+        DeviceAcceptor { SerialNumber: var device } => new(HostPlaceKind.Device, device.Value),
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
     };
 }
@@ -401,10 +401,10 @@ public sealed record HostWorkPlace
 /// <summary>今ある搬送（上位の頼みで受けて、まだ終わっていないもの）。</summary>
 /// <param name="Work">運ぶワークの ID（頼みのときの ID）。</param>
 /// <param name="Waiting">待っているわけ（進み具合が「待っている」のときだけ）。</param>
-public sealed record HostTransportStatus(HostCommandId Command, WorkId Work, HostWorkPlace Source, HostWorkPlace Destination, HostTransportProgress Progress, HostWaitingReason Waiting);
+public sealed record HostTransportStatus(HostCommandId Command, WorkId Work, HostPlace Source, HostPlace Destination, HostTransportProgress Progress, HostWaitingReason Waiting);
 
 /// <summary>ワークの所在。</summary>
-public sealed record HostWorkLocation(WorkId Work, HostWorkPlace Place);
+public sealed record HostWorkLocation(WorkId Work, HostPlace Place);
 
 /// <summary>全体の状態。</summary>
 public sealed record HostSystemStatus(HostOperationState Operation);

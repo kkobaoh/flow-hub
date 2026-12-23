@@ -154,7 +154,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var settings = await OpenAsync(devices);
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
         var ledger = await OpenLedgerAsync(settings);
-        Assert.Equal(DeviceEntryResult.Recorded, await ledger.ReportFoundOnDeviceAsync(Dr1, new WorkId("W-1"), Token));
+        Assert.Equal(FoundOnDeviceResult.Recorded, await ledger.ReportFoundOnDeviceAsync(Dr1, new WorkId("W-1"), Token));
 
         var reopened = await OpenLedgerAsync(await OpenAsync(devices));
 

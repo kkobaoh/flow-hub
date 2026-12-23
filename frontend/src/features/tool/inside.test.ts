@@ -224,7 +224,7 @@ describe('stationInventoryOf（ステーションの在庫の画面に出す、�
     ['foundAfterLost', '所在不明だったものが、ステーションで見つかりました。'],
     ['idMismatch', '装置で ID が食い違ったので、回収しました。'],
   ] as const)('要確認には、要確認になったわけを付ける（%s）', (reason, text) => {
-    const inventory = stationInventoryOf(station({ items: [{ id: 'X-1', variety: null, condition: null, arrivedAt: at, state: { kind: 'needsCheck', reason } }] }));
+    const inventory = stationInventoryOf(station({ items: [{ id: 'X-1', variety: null, condition: null, arrivedAt: at, state: { kind: 'needsCheck', reason, shipmentRequested: false } }] }));
 
     expect(inventory.items[0]).toEqual({ id: 'X-1', variety: null, condition: null, receivedAt: at, state: { kind: 'needsCheck', reason: text } });
   });

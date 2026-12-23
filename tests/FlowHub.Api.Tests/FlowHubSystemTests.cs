@@ -349,6 +349,19 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).ReplenishmentOverdue.Timeout);
     }
 
+    [Theory]
+    [InlineData(null, 3600)]
+    [InlineData("00:30:00", 1800)]
+    [InlineData("0", 3600)]
+    public void 出庫が終わらないと知らせるまでの時間を設定から読み書いていないか誤りなら60分にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Consumables:ShipmentOverdueAfter"] = written }).Build();
+        var settings = FlowHubSettings.Read(configuration, _directory);
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), settings.ShipmentOverdue.Timeout);
+        Assert.Contains(settings.ShipmentOverdue, settings.TimeoutSettings); // 誤りを、起動のときに知らせる
+    }
+
     [Fact]
     public async Task 補充が入庫されないと知らせるまでの時間を消耗品の管理に渡し誤りならログと画面で知らせる()
     {

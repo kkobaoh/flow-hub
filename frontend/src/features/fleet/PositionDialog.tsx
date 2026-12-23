@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { heading as toHeading, type PanelId } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import type { DestinationOption } from './ManualPanel';
+import { CARDINALS } from './agv';
 
 export interface PositionDialogProps {
   readonly title: string;
@@ -14,13 +15,6 @@ export interface PositionDialogProps {
   readonly onConfirm: (position: AgvPose) => void;
   readonly onCancel: () => void;
 }
-
-const CARDINALS = [
-  [0, '北'],
-  [90, '東'],
-  [180, '南'],
-  [270, '西'],
-] as const;
 
 const buttonBase =
   'min-h-11 rounded-lg px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50';

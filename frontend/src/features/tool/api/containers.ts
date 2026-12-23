@@ -1,6 +1,7 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, noReplyText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+import { isRecord, text } from '../../../shared/api/wire';
 
 /**
  * 消耗品の入れ物（プレート）の一覧（消耗品のスタンダード。docs/domain/host-link.md「消耗品のスタンダード」）。
@@ -35,15 +36,6 @@ const LOST_REASONS: Readonly<Record<ContainerLostReason, string>> = {
   transferInterrupted: '受け渡しの途中で、搬送を取りやめました',
   restarted: 'AGV の中にあったまま、システムを再起動しました',
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
 
 function place(value: unknown): ContainerPlace {
   if (!isRecord(value)) {
@@ -150,7 +142,7 @@ export function containerNotice(result: ContainerResult): string | null {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

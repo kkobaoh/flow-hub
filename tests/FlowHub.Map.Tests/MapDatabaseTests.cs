@@ -166,7 +166,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0);
+        store.SetMeasuredCarrierHeight(T, 120, T0);
 
         var reopened = await OpenAsync();
 
@@ -178,7 +178,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0);
+        store.SetMeasuredCarrierHeight(T, 120, T0);
         Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightOf(T));
 
         var saved = store.SetManualCarrierHeight(T, 150, T0.AddMinutes(1));
@@ -200,7 +200,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
-        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(2));
+        reopened.SetMeasuredCarrierHeight(T, 130, T0.AddMinutes(2));
         Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -212,10 +212,10 @@ public sealed class MapDatabaseTests : SqliteMapTests
         store.SetManualCarrierHeight(T, 150, T0);
         store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
 
-        store.SetCarrierHeight(T, 130, T0.AddMinutes(1)); // 空にする前に測って、遅れて届いた
+        store.SetMeasuredCarrierHeight(T, 130, T0.AddMinutes(1)); // 空にする前に測って、遅れて届いた
 
         Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
-        store.SetCarrierHeight(T, 131, T0.AddMinutes(2)); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
+        store.SetMeasuredCarrierHeight(T, 131, T0.AddMinutes(2)); // 空にしたのと同じ時刻なら、新しく届いたほうを使う（ほかの高さの比べ方と同じ）
         Assert.Equal(131, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -227,10 +227,10 @@ public sealed class MapDatabaseTests : SqliteMapTests
         store.ClearManualCarrierHeight(T, T0.AddMinutes(2));
 
         var reopened = await OpenAsync();
-        reopened.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+        reopened.SetMeasuredCarrierHeight(T, 130, T0.AddMinutes(1));
 
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
-        reopened.SetCarrierHeight(T, 132, T0.AddMinutes(3));
+        reopened.SetMeasuredCarrierHeight(T, 132, T0.AddMinutes(3));
         Assert.Equal(132, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -243,7 +243,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         store.Publish(TwoPanels()); // T がなくなった版
         store.Publish(ThreePanels()); // 同じ ID の受け渡しパネルを置き直した
 
-        store.SetCarrierHeight(T, 130, T0.AddMinutes(1));
+        store.SetMeasuredCarrierHeight(T, 130, T0.AddMinutes(1));
 
         Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
         var reopened = await OpenAsync();
@@ -266,8 +266,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0.AddMinutes(1));
-        store.SetCarrierHeight(T, 100, T0); // 古い設定
+        store.SetMeasuredCarrierHeight(T, 120, T0.AddMinutes(1));
+        store.SetMeasuredCarrierHeight(T, 100, T0); // 古い設定
 
         var reopened = await OpenAsync();
 
@@ -279,8 +279,8 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0);
-        store.SetCarrierHeight(T, 135, T0.AddMinutes(1));
+        store.SetMeasuredCarrierHeight(T, 120, T0);
+        store.SetMeasuredCarrierHeight(T, 135, T0.AddMinutes(1));
 
         var reopened = await OpenAsync();
 
@@ -293,7 +293,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         var store = await OpenAsync();
         store.Publish(ThreePanels());
 
-        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, 120, T0));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetMeasuredCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
@@ -309,7 +309,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
             [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!);
 
         var manual = store.SetManualCarrierHeight(x, 150, T0);
-        store.SetCarrierHeight(x, 140, T0.AddMinutes(1));
+        store.SetMeasuredCarrierHeight(x, 140, T0.AddMinutes(1));
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightSaveResult.Saved, manual);
@@ -321,7 +321,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
     {
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0);
+        store.SetMeasuredCarrierHeight(T, 120, T0);
 
         store.Publish(TwoPanels()); // T がなくなった
         var afterRemoval = store.CarrierHeightOf(T);
@@ -339,7 +339,7 @@ public sealed class MapDatabaseTests : SqliteMapTests
         // 版を残してから高さを消すまでのあいだに落ちたときの形
         var store = await OpenAsync();
         store.Publish(ThreePanels());
-        store.SetCarrierHeight(T, 120, T0);
+        store.SetMeasuredCarrierHeight(T, 120, T0);
         await using (var context = NewContext())
         {
             context.CarrierHeights.Add(new CarrierHeightRow { PanelId = A.Value, HeightMm = 90, Source = nameof(CarrierHeightSource.Manual), SetAt = T0 });

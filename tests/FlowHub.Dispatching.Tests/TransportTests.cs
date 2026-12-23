@@ -202,7 +202,7 @@ public class TransportTests
         transport.Pause(PauseReason.AgvStopped);
         transport.OnArrived(Station.Panel);
 
-        var actions = transport.Resume(PauseReason.AgvStopped);
+        var actions = transport.RemovePause(PauseReason.AgvStopped);
 
         Assert.Equal([new LowerCarrier(Agv)], actions);
     }
@@ -215,8 +215,8 @@ public class TransportTests
         transport.Pause(PauseReason.OperationStopped);
         transport.OnArrived(Station.Panel);
 
-        var afterOne = transport.Resume(PauseReason.OperationStopped);
-        var afterBoth = transport.Resume(PauseReason.AgvStopped);
+        var afterOne = transport.RemovePause(PauseReason.OperationStopped);
+        var afterBoth = transport.RemovePause(PauseReason.AgvStopped);
 
         Assert.Empty(afterOne);
         Assert.Equal([new LowerCarrier(Agv)], afterBoth);
@@ -229,7 +229,7 @@ public class TransportTests
         var transport = AssignedTransport();
         transport.Pause(PauseReason.AgvStopped);
 
-        var actions = transport.Resume(PauseReason.AgvStopped);
+        var actions = transport.RemovePause(PauseReason.AgvStopped);
 
         Assert.Empty(actions);
     }
@@ -243,7 +243,7 @@ public class TransportTests
         var result = transport.OnCarrierRaised();
 
         Assert.Empty(result.Actions);
-        Assert.Equal([new MoveAgv(Agv, Device.Panel)], transport.Resume(PauseReason.AgvStopped));
+        Assert.Equal([new MoveAgv(Agv, Device.Panel)], transport.RemovePause(PauseReason.AgvStopped));
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class TransportTests
         var result = transport.OnCarrierLowered();
 
         Assert.Empty(result.Actions);
-        Assert.Equal([new RequestTransferPermission(transport.Id, Station, TransferSide.Load)], transport.Resume(PauseReason.AgvStopped));
+        Assert.Equal([new RequestTransferPermission(transport.Id, Station, TransferSide.Load)], transport.RemovePause(PauseReason.AgvStopped));
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class TransportTests
 
         transport.OnTransferCompleted();
 
-        Assert.Equal([new RaiseCarrier(Agv)], transport.Resume(PauseReason.AgvStopped));
+        Assert.Equal([new RaiseCarrier(Agv)], transport.RemovePause(PauseReason.AgvStopped));
     }
 
     // ---- 中断 ----
@@ -340,7 +340,7 @@ public class TransportTests
         transport.Pause(PauseReason.OperationStopped);
         transport.ParkAt(new PanelId("CP"));
 
-        transport.Resume(PauseReason.OperationStopped);
+        transport.RemovePause(PauseReason.OperationStopped);
 
         Assert.False(transport.OnArrived(new PanelId("CP")).Accepted);
     }

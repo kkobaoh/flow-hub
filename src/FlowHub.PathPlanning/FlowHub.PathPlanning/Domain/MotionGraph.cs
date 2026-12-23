@@ -40,7 +40,7 @@ internal sealed class MotionGraph
 
         foreach (var edge in map.Edges)
         {
-            var reverse = Reverse(edge.Heading);
+            var reverse = Angles.Reverse(edge.Heading);
             _traversals[edge.From].Add(new Traversal(edge.To, edge.Heading, edge.DistanceMm));
             if (!edge.OneWay)
             {
@@ -146,7 +146,7 @@ internal sealed class MotionGraph
 
             if (!_nodes[traversal.To].ForwardEntryOnly)
             {
-                moves.Add(new IndexedMove(Reverse(traversal.Heading), _indexes[traversal.To], new MoveAction(AgentDirection.Backward, id, traversal.To, traversal.DistanceMm)));
+                moves.Add(new IndexedMove(Angles.Reverse(traversal.Heading), _indexes[traversal.To], new MoveAction(AgentDirection.Backward, id, traversal.To, traversal.DistanceMm)));
             }
         }
 
@@ -221,17 +221,9 @@ internal sealed class MotionGraph
     {
         MoveAction { Direction: AgentDirection.Forward } move => Ticks(move.DistanceMm / motion.ForwardSpeedMmPerSecond),
         MoveAction move => Ticks(move.DistanceMm / motion.BackwardSpeedMmPerSecond),
-        RotateAction rotate => Ticks(AngleBetween(headingBefore, rotate.ToHeading) / motion.RotationSpeedDegreesPerSecond),
+        RotateAction rotate => Ticks(Angles.Difference(headingBefore, rotate.ToHeading) / motion.RotationSpeedDegreesPerSecond),
         _ => throw new ArgumentException($"未知の動作です：{action.GetType().Name}", nameof(action)),
     };
-
-    public static int Reverse(int heading) => (heading + (Degrees.FullCircle / 2)) % Degrees.FullCircle;
-
-    private static int AngleBetween(int from, int to)
-    {
-        var difference = Math.Abs(from - to) % Degrees.FullCircle;
-        return Math.Min(difference, Degrees.FullCircle - difference);
-    }
 
     private static long Ticks(double seconds) => (long)Math.Round(seconds * TimeSpan.TicksPerSecond);
 

@@ -1,8 +1,9 @@
-import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
+import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
 import { heading, panelId, type Connection, type Panel, type PanelType } from '../model';
+import { int, isRecord, records, text } from '../../../shared/api/wire';
 
 /** サーバーから読んだ下書き。 */
 export interface MapDraftLoad {
@@ -38,30 +39,7 @@ const UNKNOWN_DRAFT = notFoundText('マップの下書き');
 
 const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
-
-function int(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value)) {
-    throw new TypeError(`${what}が整数ではありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function records(value: unknown, what: string): readonly Record<string, unknown>[] {
-  if (!Array.isArray(value) || !value.every(isRecord)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value;
-}
 
 /** サーバーから届いた下書きを検証して、画面の下書きにする（下書きは検証しないので、形だけを確かめる）。外形は、受け渡しパネルの ID をキーにする。 */
 export function parseMapDraft(value: unknown): MapDraftLoad {
@@ -196,18 +174,8 @@ export function toWireDraft(draft: MapDraft): Record<string, unknown> {
 }
 
 /** 下書きを読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadMapDraft(baseUrl: ServerTarget, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
-  try {
-    const response = await getFrom(baseUrl, `/map/draft`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) {
-      console.warn(`マップの下書きを読めませんでした（${response.status}）。`);
-      return 'failed';
-    }
-    return parseMapDraft(await response.json());
-  } catch (error) {
-    console.warn('マップの下書きを読めませんでした。', error);
-    return 'failed';
-  }
+export function loadMapDraft(baseUrl: ServerTarget, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
+  return getParsed(baseUrl, '/map/draft', timeoutMs, parseMapDraft, 'マップの下書き');
 }
 
 const SAVE_RESULTS: ReadonlySet<'saved' | 'stale'> = new Set(['saved', 'stale'] as const);

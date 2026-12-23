@@ -80,7 +80,7 @@ internal static class WorkSettingsEndpoints
         // ワークを運ぶキャリアの種類は、装置のワークの設定の変更の権限で決める（プレートを運ぶキャリアの種類と同じ考え方）
         commands.MapGroup("").RequireScreenCommand(PermissionName.DeviceWorkSettingEdit).MapPost("/work-carriers/{form}", (string form, CarrierBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークを運ぶキャリアの種類の設定", form, () =>
-                works.SetCarrierAsync(ToForm(form, "ワークの形"), new CarrierTypeId(string.IsNullOrWhiteSpace(body.Carrier) ? throw new ArgumentException("キャリアの種類を入れてください。", nameof(body)) : body.Carrier.Trim()), cancellationToken)));
+                works.SetCarrierAsync(ToForm(form, "ワークの形"), new CarrierTypeId(ScreenOperation.Required(body.Carrier, "キャリアの種類").Trim()), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderAdd).MapPost("/loaders", (LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの追加", body.SerialNumber ?? "", () =>
@@ -163,7 +163,7 @@ internal static class WorkSettingsEndpoints
     }
 
     private static LoaderRegistration ToLoader(string? id, LoaderBody body) =>
-        new(new LoaderSerialNumber(id ?? ""), new PanelId(string.IsNullOrWhiteSpace(body.Panel) ? throw new ArgumentException("受け渡しパネルを指定してください。", nameof(body)) : body.Panel));
+        new(new LoaderSerialNumber(id ?? ""), new PanelId(ScreenOperation.Required(body.Panel, "受け渡しパネル")));
 
     private static LoaderWorkSetting ToLoaderSetting(LoaderBody body) =>
         new(ToForm(body.Input, "入庫する形"), ToForm(body.Output, "出庫する形"), body.Capacity ?? 0);

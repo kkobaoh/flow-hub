@@ -57,7 +57,7 @@ public class InMemoryMapTests
         var store = InMemoryMap.Create();
         store.Publish(Map());
 
-        store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
+        store.SetMeasuredCarrierHeight(T, heightMm: 120, setAt: Now);
 
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
@@ -67,12 +67,12 @@ public class InMemoryMapTests
     {
         var store = InMemoryMap.Create();
         store.Publish(Map());
-        store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
+        store.SetMeasuredCarrierHeight(T, heightMm: 120, setAt: Now);
 
-        Assert.Equal(CarrierHeightSaveResult.Superseded, store.SetCarrierHeight(T, heightMm: 100, setAt: Now.AddMinutes(-1))); // 古い設定（遅れて届いた測定など）
+        Assert.Equal(CarrierHeightSaveResult.Superseded, store.SetMeasuredCarrierHeight(T, heightMm: 100, setAt: Now.AddMinutes(-1))); // 古い設定（遅れて届いた測定など）
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
 
-        Assert.Equal(CarrierHeightSaveResult.Saved, store.SetCarrierHeight(T, heightMm: 118, setAt: Now.AddMinutes(1)));
+        Assert.Equal(CarrierHeightSaveResult.Saved, store.SetMeasuredCarrierHeight(T, heightMm: 118, setAt: Now.AddMinutes(1)));
         Assert.Equal(118, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
@@ -82,7 +82,7 @@ public class InMemoryMapTests
         var store = InMemoryMap.Create();
         store.Publish(Map());
 
-        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetCarrierHeight(A, heightMm: 120, setAt: Now));
+        Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetMeasuredCarrierHeight(A, heightMm: 120, setAt: Now));
     }
 
     [Fact]
@@ -91,12 +91,12 @@ public class InMemoryMapTests
         var store = InMemoryMap.Create();
         store.Publish(Map());
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetCarrierHeight(T, heightMm: 0, setAt: Now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetMeasuredCarrierHeight(T, heightMm: 0, setAt: Now));
     }
 
     [Fact]
     public void マップを公開する前はキャリアの高さを設定できない()
     {
-        Assert.Equal(CarrierHeightSaveResult.NoMap, InMemoryMap.Create().SetCarrierHeight(T, 120, Now));
+        Assert.Equal(CarrierHeightSaveResult.NoMap, InMemoryMap.Create().SetMeasuredCarrierHeight(T, 120, Now));
     }
 }

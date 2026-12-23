@@ -3,6 +3,7 @@ import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
 import type { SavedPlace } from './api/consumableCommands';
 import type { Permissions } from '../auth/permissions';
+import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
 
 /** 装置の中にある1個の消耗品。tone は、回収を頼んだもの（collect）や、食い違いでふさいでいるもの（blocked）を目立たせるため。 */
 export interface HeldConsumable {
@@ -122,14 +123,12 @@ export function slotCapacity(device: DeviceInside): number {
   return device.stockers.reduce((total, s) => total + (s.layout === 'slots' ? s.slots.length : 0), 0);
 }
 
-const COUNT = /^\d+$/;
-
 /** 優先度の入力が正しいか（空か、1 以上の整数）。 */
-const priorityOk = (text: string) => text.trim() === '' || (COUNT.test(text.trim()) && Number(text) >= 1);
+const priorityOk = (text: string) => text.trim() === '' || isPositiveWholeNumber(text);
 
 /** 設定を保存できない理由（保存できるなら null）。個数は 0 以上の整数で、合計はスロットの数まで。優先度は空か 1 以上の整数。 */
 export function settingProblem(draft: readonly DraftRow[], capacity: number | null): string | null {
-  const bad = draft.find((r) => !COUNT.test(r.target.trim()));
+  const bad = draft.find((r) => !isWholeNumber(r.target));
   if (bad) {
     return `${bad.variety} の個数を、0 以上の整数で入れてください。`;
   }
@@ -164,7 +163,7 @@ export function placeDraftOf(places: readonly PlaceSettingRow[]): PlaceDraft[] {
 /** 置き場所ごとの設定を保存できない理由（保存できるなら null）。個数は 1 以上の整数、優先度は空か 1 以上の整数。1枚に載る個数などは、サーバーが確かめる。 */
 export function placeProblem(drafts: readonly PlaceDraft[]): string | null {
   for (const p of drafts) {
-    const bad = p.lines.find((l) => !COUNT.test(l.count.trim()) || Number(l.count) < 1);
+    const bad = p.lines.find((l) => !isPositiveWholeNumber(l.count));
     if (bad) {
       return `置き場所${p.number} の ${bad.variety} の個数を、1 以上の整数で入れてください。`;
     }

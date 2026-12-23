@@ -44,7 +44,7 @@ public sealed class AgvEndpointsWithTrafficTests : IAsyncDisposable
                 new Connection(new PanelId("A"), B, 800, new Heading(0), OneWay: false),
                 new Connection(B, T, 800, new Heading(0), OneWay: false),
             ]).Snapshot!);
-        _service = new TrafficService(_map, _events, TimeProvider.System, new RoutePlanner(), new PrioritizedPlanner(TimeProvider.System), autoRegistrations: _registrations);
+        _service = new TrafficService(_map, _map, _events, TimeProvider.System, new RoutePlanner(), new PrioritizedPlanner(TimeProvider.System), autoRegistrations: _registrations);
         _service.RegisterAgv(Agv, Motion);
     }
 

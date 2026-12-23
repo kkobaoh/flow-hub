@@ -251,7 +251,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         // 装置の登録（Equipment）を先に開く。消耗品の管理は、装置の受け渡しパネルを、ここから読む
         // 受け渡しの相手との搬送がまだ終わっていないあいだは、受け渡しパネルを変えさせない（配車は、作ったあとでつなぐ）
-        var transportEndpoints = new LateTransportEndpoints();
+        var transportEndpoints = new LateTransportPartnerUsage();
         var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, transportEndpoints, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
         // イベントの届け先を先に作る（ワークの管理は、ローダーの登録と設定のずれを知らせる）。届けるのは、組み立て終えたあと
@@ -263,7 +263,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         WorkHostLinkPart? openedWorkHostLink = null;
         var workUsage = WorkHostLinkPart.UsageCountingFor(hostLink.Work, () => Volatile.Read(ref openedWorkHostLink)?.DestinationsOnTheWay() ?? []);
         var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, workUsage, cancellationToken).ConfigureAwait(false);
-        var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
+        var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, PermissionName.All.ToHashSet(StringComparer.Ordinal), cancellationToken).ConfigureAwait(false);
         var seenMarks = NotificationsDatabase.OpenSeenMarks(b => Configure(b, NotificationsDatabase.Schema), notices);
         // 前の起動とワークの搬送のモードが違えば、前のモードの知らせの覚えを捨てる（装置やローダーの知らせを受けはじめる前に。どのモードでも、上位との連携の DB に印を残す）
         var workModeChange = await HostLinkDatabase.SettleWorkModeAsync(
@@ -279,10 +279,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         var partners = createPartners();
 
         // 受け渡しの窓口（Equipment）：許可を外の相手へ出し、完了を要求元へ届ける
-        var transferDesk = InMemoryEquipment.CreateTransferDesk(partners.Transfers, events, timeProvider);
+        var transferDesk = new TransferDesk(partners.Transfers, events, timeProvider);
 
         var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
-        var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
+        var traffic = new TrafficService(map, map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider, dispatchingStore) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         transportEndpoints.Attach(dispatching);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, warnings, cancellationToken).ConfigureAwait(false);
@@ -292,6 +292,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,
             ReplenishmentOverdueAfter = settings.ReplenishmentOverdue.Timeout,
+            ShipmentOverdueAfter = settings.ShipmentOverdue.Timeout,
             PickRetryAfter = settings.StationPickRetry.Timeout,
             PlateAnswerTimeout = settings.PlateAnswerTimeout.Timeout,
         };
@@ -318,7 +319,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             hostLink.Work,
             workHost,
             Reporting,
-            channel => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            channel => HostLinkDatabase.OpenWorksAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
             channel => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, channel, workLedger, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
 
@@ -411,21 +412,23 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// 画面とつなぐ SignalR のサービスを登録する（<c>app.Build()</c> の前に呼ぶ）。
     /// </summary>
-    public static void AddScreenServices(IServiceCollection services, DatabaseOptions database)
+    public static void AddScreenServices(IServiceCollection services, DatabaseOptions database, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         services.AddSignalR();
         HealthEndpoints.AddServices(services, database);
+        services.AddSingleton(provider => new IdentitySettings(provider.GetRequiredService<IConfiguration>()));
         SetupEndpoints.AddServices(services);
         UserLoginEndpoints.AddServices(services, database);
         services.AddSingleton<ScreenConnections>();
         services.AddSingleton<IScreenBroadcast, HubScreenBroadcast>();
         services.AddSingleton(provider => new ScreenSender(
-            provider.GetRequiredService<IHubContext<ScreenHub>>(), TimeProvider.System, provider.GetRequiredService<ILogger<ScreenSender>>()));
+            provider.GetRequiredService<IHubContext<ScreenHub>>(), timeProvider, provider.GetRequiredService<ILogger<ScreenSender>>()));
         services.AddSingleton(provider => new ScreenFeed(
             provider.GetRequiredService<IScreenBroadcast>(),
-            TimeProvider.System,
+            timeProvider,
             provider.GetRequiredService<ILogger<ScreenFeed>>()));
     }
 
@@ -459,7 +462,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var removedWorks = WorkLedger.RemovedWorks();
         var containers = ConsumableHostLink.Containers().ToDictionary(c => c.Id);
         return [.. Dispatching.ListTransports().Select(t =>
-            TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t), ContainerOf(t)))];
+            TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, ReadinessOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t), ContainerOf(t)))];
 
         // 消耗品の入れ物の搬送（消耗品のスタンダード）なら、運んでいる入れ物（ID と種類。中身は知らない）
         TransportContainerView? ContainerOf(TransportListing listing) =>
@@ -483,11 +486,9 @@ internal sealed partial class FlowHubSystem : IDisposable
             };
         }
 
-        // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
-        string? NotReadyOf(string agv) =>
-            !agvs.TryGetValue(agv, out var view) || view.State != AgvState.Idle ? "positionReset"
-            : view.Control != ControlStatus.Auto ? "notAuto"
-            : null;
+        // 中断した搬送を、いまやり直すか取りやめてよいか（交通整理の一覧にまだない AGV は、待機中とみなさない）
+        InterruptedReadiness ReadinessOf(string agv) =>
+            agvs.TryGetValue(agv, out var view) ? InterruptedReadinessRule.Of(view) : InterruptedReadiness.AgvNotIdle;
     }
 
     /// <summary>
@@ -591,7 +592,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
-        _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
+        _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.IsTransfer).Select(p => p.Id).ToHashSet() : [];
 
     /// <summary>
     /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
@@ -681,11 +682,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
-        }).RequireAuthorization(UserLoginEndpoints.Ready);
+        }).RequireAuthorization(ScreenAuthorization.Ready);
         HealthEndpoints.Map(app, OpenedSchemas);
         OperationLogEndpoints.Map(app, operationLog);
-        SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
-        UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
+        var identitySettings = app.Services.GetRequiredService<IdentitySettings>();
+        SetupEndpoints.Map(app, _firstAdministrator, identitySettings, _timeProvider);
+        UserLoginEndpoints.Map(app, identitySettings, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, gatewayAlerts);
         // 上位からの窓口（搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）。設定したキーで守る。ワークの搬送が上位と連携していなければ、「連携していない」と断る
@@ -694,7 +696,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapHostEndpoints(WorkHostLink.Window, WorkHostLink.CellWindow, ConsumableHostLink.Window, _hostKey, gatewayAlerts);
         app.MapSystemEndpoints(Dispatching, NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
-        app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);
+        app.MapTransportEndpoints(Dispatching, Dispatching, Consumables.RetryTransferPermissionAsync, WorkHostLink.CancelHeldAsync);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"), SettingsRevisions);
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"), SettingsRevisions);

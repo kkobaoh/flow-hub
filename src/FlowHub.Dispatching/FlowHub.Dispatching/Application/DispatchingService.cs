@@ -16,10 +16,10 @@ namespace FlowHub.Dispatching.Application;
 /// 交通整理のイベントを受ける窓口は、同じプロジェクトの購読者から呼ぶので internal にする。
 /// 処理は1つずつ順に行う（同時に呼ばれても状態が崩れないようにする）。
 /// </remarks>
-public sealed class DispatchingService : IDispatchingService, IAgvApproaches, ITransportEndpoints, IDisposable
+public sealed class DispatchingService : IDispatchingService, IInterruptedTransports, IAgvApproaches, ITransportPartnerUsage, IDisposable
 {
     private readonly ITrafficService _traffic;
-    private readonly IMapStore _mapStore;
+    private readonly IMapReader _mapReader;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _mapPublications;
     private readonly TransportQueue _queue;
@@ -60,24 +60,24 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// <summary>寄せておく頼みの調整（空の AGV を、受け渡しパネルの手前のパネルへ寄せる）。</summary>
     private readonly ApproachCoordinator _approaches;
 
-    /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
     private readonly TimeProvider _timeProvider;
 
-    public DispatchingService(ITrafficService traffic, IMapStore mapStore, IEventPublisher publisher, TimeProvider timeProvider, ITransportNumberStore? transportNumbers = null)
+    /// <param name="transportNumbers">次に付ける搬送の番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
+    public DispatchingService(ITrafficService traffic, IMapReader mapReader, IEventPublisher publisher, TimeProvider timeProvider, ITransportNumberStore? transportNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(traffic);
-        ArgumentNullException.ThrowIfNull(mapStore);
+        ArgumentNullException.ThrowIfNull(mapReader);
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(timeProvider);
         _traffic = traffic;
-        _mapStore = mapStore;
+        _mapReader = mapReader;
         _timeProvider = timeProvider;
         _transportNumbers = transportNumbers ?? new InMemoryTransportNumberStore();
         _queue = new TransportQueue(_transportNumbers.NextTransportNumber());
         _transferTimers = new TransferOverdueTimers(timeProvider);
         _notices = new DispatchingNotices(publisher, timeProvider);
-        _charging = new ChargingCoordinator(_agvs, traffic, mapStore, _notices, IsSystemControlled);
-        _approaches = new ApproachCoordinator(_agvs, traffic, mapStore, _notices, () => _running);
+        _charging = new ChargingCoordinator(_agvs, traffic, mapReader, _notices, IsSystemControlled);
+        _approaches = new ApproachCoordinator(_agvs, traffic, mapReader, _notices, () => _running);
     }
 
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
@@ -364,7 +364,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             var view = _traffic.GetAgv(transport.AssignedAgv!);
-            if (view.State != AgvState.Idle || view.Control != ControlStatus.Auto)
+            if (InterruptedReadinessRule.Of(view) != InterruptedReadiness.Ready)
             {
                 return InterruptedTransportResult.AgvNotReady;
             }
@@ -453,7 +453,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     }
 
     /// <summary>システムの判断で動かせる（運転状態がスタートで、AGV がオートか割り当て停止）か。</summary>
-    private bool IsSystemControlled(AgvSerialNumber id) => _running && _traffic.GetAgv(id).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+    private bool IsSystemControlled(AgvSerialNumber id) => _running && _traffic.GetAgv(id).Control.IsSystemControlled();
 
     // ---- 運転状態 ----
 
@@ -483,13 +483,13 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
             }
 
             // マップを公開する前は、状態を変えずに断る（公開するのを待つ）
-            if (_mapStore.Current is not PublishedMap)
+            if (_mapReader.Current is not PublishedMap)
             {
                 return OperationStartResult.MapNotPublished;
             }
 
             // 今の版が、今の検証の決まりに合わないあいだは、動かさない（人が直して公開し直すのを待つ。基本の原則2）
-            if (_mapStore.CurrentProblems.Count > 0)
+            if (_mapReader.CurrentProblems.Count > 0)
             {
                 return OperationStartResult.MapNeedsRepublish;
             }
@@ -566,7 +566,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
     /// </summary>
     private async Task ParkAsync(CancellationToken cancellationToken)
     {
-        if (_mapStore.Current is not PublishedMap { Snapshot: var map })
+        if (_mapReader.Current is not PublishedMap { Snapshot: var map })
         {
             return; // マップがなければ、AGV もマップの上にいない
         }
@@ -1062,7 +1062,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         foreach (var transport in waiting)
         {
             var source = transport.Request.Source.Panel;
-            var request = new AssignmentRequest(source, transport.Request.Carrier, specialPanels.Contains(source) || specialPanels.Contains(transport.Request.Destination.Panel));
+            var request = AssignmentRequest.For(transport.Request, specialPanels.Contains);
             var agvs = fleet.Select(agv => new AgvReach(
                 agv.Id,
                 agv.Carrier,
@@ -1132,7 +1132,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         ArgumentNullException.ThrowIfNull(queries);
         return RunAsync(() =>
         {
-            if (_mapStore.Current is not PublishedMap { Snapshot: var map })
+            if (_mapReader.Current is not PublishedMap { Snapshot: var map })
             {
                 return Task.FromResult<IReadOnlyList<TravelDistance>>([.. queries.Select(_ => TravelDistance.Unreachable)]);
             }
@@ -1196,7 +1196,7 @@ public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IT
         return RunAsync(() => _approaches.CancelAsync(approach, cancellationToken), cancellationToken);
     }
 
-    private MapSnapshot CurrentMap() => DispatchingQueries.CurrentMap(_mapStore);
+    private MapSnapshot CurrentMap() => DispatchingQueries.CurrentMap(_mapReader);
 
     private AgvDispatch Agv(AgvSerialNumber id) => _agvs.Get(id);
 

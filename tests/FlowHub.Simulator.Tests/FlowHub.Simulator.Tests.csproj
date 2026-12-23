@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <UseSharedRecordingLogs>true</UseSharedRecordingLogs>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />

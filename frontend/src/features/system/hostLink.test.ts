@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { consumableHostRole, hostLinkIndicator, hostLinkModeText, hostLinkWorkText, parseHostLink, showsHostLink, stoppedByText, workHostRole, type HostLinkSnapshot, type HostLinkView } from './hostLink';
+import { consumableHostRole, hostLinkIndicator, hostLinkModeText, hostLinkWorkText, showsHostLink, stoppedByText, workHostRole, type HostLinkView } from './hostLink';
+import { parseHostLink, type HostLinkSnapshot } from './api/hostLinkSnapshot';
 
 /** サーバーが決めて送る、連携の判定（ワークがスタンダードで、消耗品がインテグレーテッドのとき）。 */
 const workStandard = { workLinked: true, consumableLinked: false, workCellLinked: false, sendsReports: true } as const;

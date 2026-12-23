@@ -8,7 +8,7 @@ namespace FlowHub.HostLink.Application;
 
 /// <summary>
 /// 上位との連携の窓口（消耗品のスタンダード）が購読するイベントの一覧（上位への報告のもと）。購読は、ここにだけ明示的に書く。
-/// ワークの窓口の購読（<see cref="HostLinkSubscriptions"/>）と同じ並びで、ワークの管理の代わりに、消耗品の管理の入れ物の記録から受ける。
+/// ワークの窓口の購読（<see cref="HostWorkLinkSubscriptions"/>）と同じ並びで、ワークの管理の代わりに、消耗品の管理の入れ物の記録から受ける。
 /// </summary>
 /// <remarks>
 /// AGV の警報と運転のスタートは、ワークの窓口と帳面を分け合うときは、ワークの窓口が報告する（この窓口は、受けても報告しない：<see cref="HostSystemReporting"/>）。

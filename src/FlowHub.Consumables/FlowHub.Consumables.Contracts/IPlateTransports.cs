@@ -40,7 +40,7 @@ public interface IPlateTransports
     /// 頼んだプレートを、もとの置き場所へ届けられるか：頼んだ中身が今の置き場所の設定のとおりで、その置き場所にプレートが置かれていない
     /// （頼みがなければ false）。
     /// </summary>
-    bool PlateMatchesSetting(PlateRequestId request);
+    bool CanDeliverToRequestedPlace(PlateRequestId request);
 
     /// <summary>
     /// 搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（装置から、記録にないプレートの指示が来た。番号の順）。

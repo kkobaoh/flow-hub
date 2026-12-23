@@ -3,6 +3,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, th } from '../shared/components/forms';
 import type { Permissions } from '../features/auth/permissions';
 import { containerPlaceText, correctable, type ContainerCommand, type ContainerData } from '../features/tool/api/containers';
+import { useCommand } from '../shared/utils/useCommand';
 
 export interface ContainersPageProps {
   /** 入れ物の一覧（サーバーから届いた順）。 */
@@ -28,22 +29,13 @@ const PLACE_KINDS = ['ステーション', '装置'] as const;
  */
 export function ContainersPage(props: ContainersPageProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sending, notice, setNotice, send } = useCommand();
   const close = () => setDialog(null);
   const allowed = props.permissions.has('consumableCorrect');
   const enabled = allowed && !props.offline && !sending;
   const run = (command: ContainerCommand) => {
     close();
-    void (async () => {
-      setSending(true);
-      setNotice(null);
-      try {
-        setNotice(await props.onOperate(command));
-      } finally {
-        setSending(false);
-      }
-    })();
+    void send(() => props.onOperate(command));
   };
   // 開いているあいだも、入れ物は今の様子から引き直す。なくなっていたら、送らずに閉じて知らせる
   const target = dialog === null ? null : (props.containers.find((c) => c.id === dialog.container) ?? null);

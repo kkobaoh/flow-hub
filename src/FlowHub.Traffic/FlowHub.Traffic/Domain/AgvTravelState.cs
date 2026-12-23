@@ -54,7 +54,17 @@ internal sealed record ActiveSectionState(long Number, TravelSection Section, IR
 }
 
 /// <summary>受け付けた1つの動作の完了の通知。前進・後退なら向きと着いたパネル、回転なら両方 null。</summary>
-internal sealed record CompletedStep(long Number, MoveDirection? Direction, PanelId? Arrived);
+internal sealed record CompletedStep(long Number, MoveDirection? Direction, PanelId? Arrived)
+{
+    /// <summary>その動作の完了の通知とみなせるか。</summary>
+    public bool Matches(TravelCommand step) => step switch
+    {
+        ForwardCommand forward => Direction == MoveDirection.Forward && Arrived == forward.To,
+        BackwardCommand backward => Direction == MoveDirection.Backward && Arrived == backward.To,
+        TurnCommand => Direction is null,
+        _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
+    };
+}
 
 /// <summary>止まっているか。</summary>
 internal enum TravelHalt

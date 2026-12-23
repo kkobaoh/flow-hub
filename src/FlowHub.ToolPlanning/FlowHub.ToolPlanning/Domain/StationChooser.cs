@@ -1,6 +1,6 @@
-using System.Globalization;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using static System.FormattableString;
 
 namespace FlowHub.ToolPlanning.Domain;
 
@@ -8,7 +8,7 @@ namespace FlowHub.ToolPlanning.Domain;
 internal sealed record StationChoice(StationSerialNumber Station, string Reason);
 
 /// <summary>
-/// 届ける元と返す先のステーションを選ぶ（docs/domain/consumables.md「ステーション」）。行けないステーション（距離が null）は選ばない。
+/// 届ける元と返す先のステーションを選ぶ（docs/domain/consumables.md「ステーション」「返すステーションの選び方」）。行けないステーション（距離が null）は選ばない。
 /// 同じなら、ステーションの ID の順。選んだわけも返す。
 /// </summary>
 internal static class StationChooser
@@ -50,17 +50,17 @@ internal static class StationChooser
     public static string SupplyReason(StationSelectionRule rule, StationSerialNumber station, int distance, int needed, int available)
     {
         ArgumentNullException.ThrowIfNull(station);
-        var enough = available >= needed ? Text($"要る {needed}個がそろう") : Text($"要る {needed}個のうち {available}個がある");
+        var enough = available >= needed ? Invariant($"要る {needed}個がそろう") : Invariant($"要る {needed}個のうち {available}個がある");
         return rule switch
         {
-            StationSelectionRule.Nearest => Text($"{station} から（選び方は近い順。装置まで {distance}mm、{enough}）"),
-            StationSelectionRule.Oldest => Text($"{station} から（選び方は古いものから。古いものがある順に取る。装置まで {distance}mm、{enough}）"),
+            StationSelectionRule.Nearest => Invariant($"{station} から（選び方は近い順。装置まで {distance}mm、{enough}）"),
+            StationSelectionRule.Oldest => Invariant($"{station} から（選び方は古いものから。古いものがある順に取る。装置まで {distance}mm、{enough}）"),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "知らない選び方です。"),
         };
     }
 
     /// <summary>指名したものを取るわけ。</summary>
-    public static string DesignatedReason(StationSerialNumber station) => Text($"{station} から（指名したもの）");
+    public static string DesignatedReason(StationSerialNumber station) => Invariant($"{station} から（指名したもの）");
 
     /// <summary>
     /// 返す先の候補：渡した消耗品の種類を、すべて扱うステーション（並びは <paramref name="stations"/> の順）。
@@ -99,12 +99,12 @@ internal static class StationChooser
         {
             if (isCrowded is null || !isCrowded(known.Station))
             {
-                return new StationChoice(known.Station, Text($"{known.Station} へ（出したステーション。{toOrigin}mm）"));
+                return new StationChoice(known.Station, Invariant($"{known.Station} へ（出したステーション。{toOrigin}mm）"));
             }
 
             return Nearest(handling.Where(station => !isCrowded(station)), distanceFromHere) is { } free
-                ? new StationChoice(free, Text($"{free} へ（混んでいないステーションで一番近い。{distanceFromHere(free)}mm。出したステーション {known.Station} は混んでいる）"))
-                : new StationChoice(known.Station, Text($"{known.Station} へ（出したステーション。{toOrigin}mm。混んでいるが、ほかも混んでいるか行けない）"));
+                ? new StationChoice(free, Invariant($"{free} へ（混んでいないステーションで一番近い。{distanceFromHere(free)}mm。出したステーション {known.Station} は混んでいる）"))
+                : new StationChoice(known.Station, Invariant($"{known.Station} へ（出したステーション。{toOrigin}mm。混んでいるが、ほかも混んでいるか行けない）"));
         }
 
         var nearest = Nearest(handling, distanceFromHere);
@@ -115,11 +115,11 @@ internal static class StationChooser
 
         var why = origin switch
         {
-            KnownOrigin k when !handling.Contains(k.Station) => Text($"出したステーション {k.Station} は、この種類を扱わない"),
-            KnownOrigin k => Text($"出したステーション {k.Station} へは行けない"),
+            KnownOrigin k when !handling.Contains(k.Station) => Invariant($"出したステーション {k.Station} は、この種類を扱わない"),
+            KnownOrigin k => Invariant($"出したステーション {k.Station} へは行けない"),
             _ => "出したステーションはわからない",
         };
-        return new StationChoice(nearest, Text($"{nearest} へ（その種類を扱うステーションで一番近い。{distanceFromHere(nearest)}mm。{why}）"));
+        return new StationChoice(nearest, Invariant($"{nearest} へ（その種類を扱うステーションで一番近い。{distanceFromHere(nearest)}mm。{why}）"));
     }
 
     /// <summary>行けるステーションのうち、一番近いところ（同じなら ID の順）。どこへも行けなければ null。</summary>
@@ -131,7 +131,7 @@ internal static class StationChooser
             .FirstOrDefault();
 
     /// <summary>
-    /// 積んだまま止まった AGV のものを返すステーション（docs/domain/dispatching.md「搬送の流れ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
+    /// 積んだまま止まった AGV のものを返すステーション（docs/domain/consumables.md「返すステーションの選び方」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
     /// 候補のうち、積んでいるものをいちばん多く出したステーションを選ぶ。同じ数なら AGV から近いほう（同じなら ID の順）。
     /// 出したステーションがどれも候補にないか、わからなければ、AGV から一番近い候補。どこへも行けなければ、返さない（null）。
     /// </summary>
@@ -172,13 +172,13 @@ internal static class StationChooser
             var tied = ranked.Count(c => c.Issued == chosen.Issued) > 1 ? "同じ数のステーションのうち AGV から一番近い。" : string.Empty;
             return new StationChoice(
                 chosen.Station,
-                Text($"{chosen.Station} へ（積んでいる {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
+                Invariant($"{chosen.Station} へ（積んでいる {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
         }
 
         var why = issued.Count == 0
             ? "出したステーションはわからない"
-            : Text($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、積んでいる種類をすべて扱わないか、行けない");
-        return new StationChoice(chosen.Station, Text($"{chosen.Station} へ（積んでいる種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
+            : Invariant($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、積んでいる種類をすべて扱わないか、行けない");
+        return new StationChoice(chosen.Station, Invariant($"{chosen.Station} へ（積んでいる種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
     }
 
     /// <summary>
@@ -203,8 +203,6 @@ internal static class StationChooser
         var how = rule == StationSelectionRule.Nearest ? "選び方は近い順" : "選び方は古いものから。載せる品種の一番古いものがある";
         return new StationChoice(
             chosen.Station,
-            Text($"{chosen.Station} に頼む（{how}。装置まで {chosen.Distance}mm。作れるステーションは {candidates.Count}か所）"));
+            Invariant($"{chosen.Station} に頼む（{how}。装置まで {chosen.Distance}mm。作れるステーションは {candidates.Count}か所）"));
     }
-
-    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

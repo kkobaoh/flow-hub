@@ -31,6 +31,18 @@ function connect(world = createMockWorld()) {
 }
 
 describe('createMockLink（サーバーなしの見本のつながり）', () => {
+  it('見本の日時と、保存した日時は、渡した時計で決める', async () => {
+    const clock = vi.fn(() => new Date('2026-12-15T10:00:00Z'));
+    const { link, last } = connect(createMockWorld('integrated', clock));
+    expect(last('onMessages').messages[0]?.at).toEqual(new Date('2026-12-15T09:55:00Z'));
+
+    clock.mockReturnValue(new Date('2026-12-15T10:30:00Z'));
+    const loaded = await link.loadMapDraft();
+    if (loaded === 'failed' || loaded.draft === null) throw new Error('下書きを読めない');
+    await link.saveMapDraft(loaded.revision, loaded.draft);
+    expect(await link.loadMapDraft()).toMatchObject({ savedAt: new Date('2026-12-15T10:30:00Z') });
+  });
+
   it('つなぐと、つながったことと、すべての様子を送る', () => {
     const { handlers, last } = connect();
 

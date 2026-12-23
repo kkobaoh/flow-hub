@@ -40,14 +40,14 @@ internal abstract record PlateRecoveryDecision
 internal static class PlatePlanner
 {
     /// <summary>
-    /// プレートの届け先：届け先にできる置き場所を、プレートを頼む順（<see cref="PlateDestinationOrder"/>）に並べて、行ける最初のところ。どこへも行けなければ null。
+    /// プレートの届け先：届け先にできる置き場所を、プレートを頼む順（<see cref="PlateSequence"/>）に並べて、行ける最初のところ。どこへも行けなければ null。
     /// </summary>
     /// <param name="reachable">その装置へ行けるか。</param>
     public static PlateDestination? ChooseDestination(IEnumerable<PlateDestination> destinations, Func<DeviceSerialNumber, bool> reachable)
     {
         ArgumentNullException.ThrowIfNull(destinations);
         ArgumentNullException.ThrowIfNull(reachable);
-        return PlateDestinationOrder.Sort(destinations).FirstOrDefault(d => reachable(d.Device));
+        return PlateSequence.Sort(destinations).FirstOrDefault(d => reachable(d.Device));
     }
 
     /// <summary>

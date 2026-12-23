@@ -36,7 +36,7 @@ public static class MapDatabase
         CancellationToken cancellationToken) =>
         await OpenServiceAsync(configure, initialize, cancellationToken).ConfigureAwait(false);
 
-    /// <summary><see cref="OpenAsync"/> と同じ。テストで、残してある版の番号も確かめられるように、窓口の型のまま返す。</summary>
+    /// <summary><see cref="OpenAsync"/> と同じ。窓口（インターフェース）でなく、<see cref="MapService"/> のまま返す。</summary>
     internal static async Task<MapService> OpenServiceAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
@@ -76,8 +76,8 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップは、DB に残せません。", nameof(snapshot));
         using var context = createContext();
         context.Versions.Add(new MapVersionRow { Version = version, PanelSizeMm = drawing.PanelSizeMm });
-        context.Panels.AddRange(snapshot.Panels.Select((panel, order) => MapRows.ToRow(version, order, DraftCopies.ToDraft(panel, drawing.Placements[panel.Id]))));
-        context.Connections.AddRange(snapshot.Connections.Select((connection, order) => MapRows.ToRow(version, order, DraftCopies.ToDraft(connection))));
+        context.Panels.AddRange(snapshot.Panels.Select((panel, order) => MapRows.ToRow(version, order, DraftConversions.ToDraft(panel, drawing.Placements[panel.Id]))));
+        context.Connections.AddRange(snapshot.Connections.Select((connection, order) => MapRows.ToRow(version, order, DraftConversions.ToDraft(connection))));
         context.SaveChanges();
     }
 
@@ -87,7 +87,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var row = context.CarrierHeights.Find(panel.Value);
         switch (change)
         {
-            case CarrierHeightCleared:
+            case CarrierHeightForgotten:
                 if (row is not null)
                 {
                     context.CarrierHeights.Remove(row);
@@ -129,7 +129,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var row = context.Drafts.Find(MapDraftRow.SingleId);
         return row is null
             ? new MapDraftState(0, DraftContent.None)
-            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(StoredDraft.Read(content), savedAt) : DraftContent.None);
+            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(MapDraftJson.Read(content), savedAt) : DraftContent.None);
     }
 
     public void WriteDraft(MapDraftState state)
@@ -145,7 +145,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
 
         row.Revision = state.Revision;
         row.SavedAt = (state.Saved as SavedMapDraft)?.SavedAt.ToUniversalTime();
-        row.Content = state.Saved is SavedMapDraft saved ? StoredDraft.Write(saved.Draft) : null;
+        row.Content = state.Saved is SavedMapDraft saved ? MapDraftJson.Write(saved.Draft) : null;
         context.SaveChanges();
     }
 
@@ -171,10 +171,10 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         // 公開したときに確かめてあるので、今の検証に合わなくても読み込む（合わないところは、一緒に返す）
         var drafts = panels.Select(MapRows.ToDraft).ToList();
         var (snapshot, problems) = MapSnapshot.Restore(
-            drafts.Select(DraftCopies.ToPanel),
-            connections.Select(c => DraftCopies.ToConnection(MapRows.ToDraft(c))),
+            drafts.Select(DraftConversions.ToPanel),
+            connections.Select(c => DraftConversions.ToConnection(MapRows.ToDraft(c))),
             ReloadOptions,
-            new MapDrawing(latest.PanelSizeMm, drafts.ToDictionary(p => new PanelId(p.Id), DraftCopies.ToPlacement)));
+            new MapDrawing(latest.PanelSizeMm, drafts.ToDictionary(p => new PanelId(p.Id), DraftConversions.ToPlacement)));
         return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights);
     }
 }

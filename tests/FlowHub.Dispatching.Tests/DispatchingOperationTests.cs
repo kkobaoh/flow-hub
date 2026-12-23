@@ -129,18 +129,14 @@ public class DispatchingOperationTests
 
     // ---- 今の決まりに合わないマップ ----
 
-    /// <summary>今の版が、今の検証の決まりに合わないところを持つマップ置き場（起動のときに読み直した、前の版）。</summary>
-    private sealed class OutdatedMapStore(IMapStore inner) : IMapStore
+    /// <summary>今の版が、今の検証の決まりに合わないところを持つマップ（起動のときに読み直した、前の版）。</summary>
+    private sealed class OutdatedMap(IMapReader inner) : IMapReader
     {
         public IReadOnlyList<MapValidationError> CurrentProblems { get; set; } = [new MapValidationError(default, "待機パネル B に、つながりが2本あります。")];
 
         public CurrentMap Current => inner.Current;
 
         public int CurrentVersion => inner.CurrentVersion;
-
-        public CarrierHeightState CarrierHeightOf(PanelId panel) => inner.CarrierHeightOf(panel);
-
-        public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => inner.SetCarrierHeight(panel, heightMm, setAt);
     }
 
     [Fact]
@@ -148,7 +144,7 @@ public class DispatchingOperationTests
     {
         var traffic = new FakeTraffic();
         traffic.SetAgv(A);
-        var map = new OutdatedMapStore(MapStore());
+        var map = new OutdatedMap(MapStore());
         var events = new RecordingPublisher();
         using var service = new DispatchingService(traffic, map, events, new FakeTimeProvider(Now));
         await service.StopAsync(None);
@@ -164,18 +160,14 @@ public class DispatchingOperationTests
 
     // ---- マップを公開する前のスタート ----
 
-    /// <summary>まだマップを公開していないマップ置き場。</summary>
-    private sealed class UnpublishedMapStore : IMapStore
+    /// <summary>まだ公開していないマップ。</summary>
+    private sealed class UnpublishedMap : IMapReader
     {
         public IReadOnlyList<MapValidationError> CurrentProblems => [];
 
         public CurrentMap Current => CurrentMap.NotPublished;
 
         public int CurrentVersion => 0;
-
-        public CarrierHeightState CarrierHeightOf(PanelId panel) => throw new NotSupportedException("マップがありません。");
-
-        public CarrierHeightSaveResult SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => CarrierHeightSaveResult.NoMap;
     }
 
     [Fact]
@@ -183,7 +175,7 @@ public class DispatchingOperationTests
     {
         var traffic = new FakeTraffic();
         var events = new RecordingPublisher();
-        using var service = new DispatchingService(traffic, new UnpublishedMapStore(), events, new FakeTimeProvider(Now));
+        using var service = new DispatchingService(traffic, new UnpublishedMap(), events, new FakeTimeProvider(Now));
         await service.StopAsync(None);
         var evacuationChanges = traffic.EvacuationChanges.Count;
 

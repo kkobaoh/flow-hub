@@ -106,10 +106,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える。</summary>
     public void RedirectPlate(PlateRequestId request, DeviceSerialNumber device, int place) => state.Locked(() =>
     {
-        if (!state.Layout(device).HasPlace(place))
-        {
-            throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
-        }
+        state.EnsurePlace(device, place);
 
         if (state.PlatePlaces.IsPlaced(device, place))
         {
@@ -121,9 +118,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             throw new InvalidOperationException($"装置 {device} の置き場所 {place} は、確かめてくださいの状態です。");
         }
 
-        var priority = state.Catalog.Settings.TryGetValue(device, out var setting) && setting.Places.TryGetValue(place, out var placeSetting)
-            ? placeSetting.Priority
-            : DevicePriority.Unranked;
+        var priority = state.Catalog.PlacePriority(device, place);
         stationDesk.Apply(state.PlateRequests.Redirect(request, device, place, priority, state.PlatePlaces.NeededSince(device, place, state.Time.GetUtcNow())));
     });
 
@@ -140,8 +135,8 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     /// <summary>そのプレートを届ける搬送が、積む前に取りやめになった（また頼む）。</summary>
     public void NotePlateDeliveryCanceled(PlateRequestId request) => state.Locked(() => stationDesk.Apply(state.PlateRequests.SetDelivery(request, PlateDelivery.NotRequested)));
 
-    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（頼みがなければ false）。</summary>
-    public bool PlateMatchesSetting(PlateRequestId request) =>
+    /// <summary>頼んだ置き場所へ、そのプレートを届けてよいか：頼んだ中身が今の置き場所の設定のとおりで、置き場所にプレートがない（頼みがなければ false）。</summary>
+    public bool CanDeliverToRequestedPlace(PlateRequestId request) =>
         state.Locked(() => state.PlateRequests.Find(request) is { } record && state.MatchesSetting(record) && !state.PlatePlaces.IsPlaced(record.Device, record.Place));
 
     /// <summary>搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（docs/domain/consumables.md「プレート」）。</summary>
@@ -257,8 +252,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             return;
         }
 
-        state.Save(p => p.SavePlacedPlate(request.Device, request.Place, request.PlateType));
-        state.PlatePlaces.Place(request.Device, request.Place, request.PlateType);
+        state.PutPlate(request.Device, request.Place, request.PlateType);
         stationDesk.Apply(state.PlateRequests.Close(plate));
     }
 
@@ -300,10 +294,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     {
         var result = await state.LockedAsync(() =>
         {
-            if (!state.Layout(device).HasPlace(place))
-            {
-                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
-            }
+            state.EnsurePlace(device, place);
 
             if (!state.PlatePlaces.NeedsCheck(device, place))
             {
@@ -337,17 +328,13 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
     {
         var (unrecorded, decided) = await state.LockedAsync(() =>
         {
-            if (!state.Layout(device).HasPlace(place))
-            {
-                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
-            }
+            state.EnsurePlace(device, place);
 
             var unrecorded = !state.PlatePlaces.IsPlaced(device, place);
             if (unrecorded && state.PlateTypeOfSetting(device, place) is { } plateType)
             {
                 // 装置の知らせを正として、プレートがあるものとして記録を直す
-                state.Save(p => p.SavePlacedPlate(device, place, plateType));
-                state.PlatePlaces.Place(device, place, plateType);
+                state.PutPlate(device, place, plateType);
             }
 
             return (unrecorded, DecidePlateRecovery(device, place, PlateRecoveryReason.DeviceInstruction));
@@ -388,9 +375,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         state.PlatePlaces.RecoveriesToRequest().Where(r => !state.HasTakenFrom(r.Device, r.Place)).Select(r =>
         {
             var items = state.Ledger.Items.Where(c => c.Location == new OnPlate(r.Device, r.Place)).OrderBy(c => c.Id.Value, StringComparer.Ordinal).ToArray();
-            var priority = state.Catalog.Settings.TryGetValue(r.Device, out var setting) && setting.Places.TryGetValue(r.Place, out var place)
-                ? place.Priority
-                : DevicePriority.Unranked;
+            var priority = state.Catalog.PlacePriority(r.Device, r.Place);
             var origin = items.Select(c => state.Ledger.OriginOf(c.Id)).OfType<StationSerialNumber>().FirstOrDefault() is { } station
                 ? ConsumableOrigin.From(station)
                 : ConsumableOrigin.Unknown;
@@ -403,7 +388,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             var plateType = state.PlatePlaces.PlacedType(r.Device, r.Place) ?? throw new InvalidOperationException($"装置 {r.Device} の置き場所 {r.Place} に、回収するプレートがありません。");
             ConsumableKind[] kinds = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault() is { } known
                 ? [known]
-                : [.. state.Catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind)];
+                : state.PlateTypeUsers(plateType);
             var handling = state.Catalog.Stations.Values
                 .Where(s => kinds.Length > 0 && kinds.All(s.Handles))
                 .Select(s => s.Id)

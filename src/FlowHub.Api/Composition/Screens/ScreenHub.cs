@@ -21,7 +21,7 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
 {
     public override async Task OnConnectedAsync()
     {
-        var session = UserLoginEndpoints.ReadTicket(Context.User);
+        var session = ScreenAuthorization.ReadTicket(Context.User);
         if (session is null) { Context.Abort(); return; }
 
         // 読む前に一覧に入れる（読んだあとで利用者の情報が変わって切られても、取りこぼさないため）。読めるまでは送らない

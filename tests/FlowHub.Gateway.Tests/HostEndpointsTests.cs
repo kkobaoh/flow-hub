@@ -237,8 +237,8 @@ public sealed class HostEndpointsTests : IAsyncDisposable
         var host = await StartAsync();
         _link.TransportList =
         [
-            new HostTransportStatus(C1, W1, HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"), HostWorkPlace.Of(HostWorkPlaceKind.Device, "FR0001"), HostTransportProgress.Loaded, HostWaitingReason.NotWaiting),
-            new HostTransportStatus(new HostCommandId("C-2"), new WorkId("W-2"), HostWorkPlace.Of(HostWorkPlaceKind.Device, "FR0001"), HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"), HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
+            new HostTransportStatus(C1, W1, HostPlace.Of(HostPlaceKind.Loader, "LD0001"), HostPlace.Of(HostPlaceKind.Device, "FR0001"), HostTransportProgress.Loaded, HostWaitingReason.NotWaiting),
+            new HostTransportStatus(new HostCommandId("C-2"), new WorkId("W-2"), HostPlace.Of(HostPlaceKind.Device, "FR0001"), HostPlace.Of(HostPlaceKind.Loader, "LD0001"), HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
         ];
 
         using var response = await host.GetAsync("/host/works/transports");
@@ -260,9 +260,9 @@ public sealed class HostEndpointsTests : IAsyncDisposable
         var host = await StartAsync();
         _link.Locations =
         [
-            new HostWorkLocation(W1, HostWorkPlace.Of(HostWorkPlaceKind.Device, "FR0001")),
-            new HostWorkLocation(new WorkId("W-2"), HostWorkPlace.Agv),
-            new HostWorkLocation(new WorkId("W-3"), HostWorkPlace.Unknown),
+            new HostWorkLocation(W1, HostPlace.Of(HostPlaceKind.Device, "FR0001")),
+            new HostWorkLocation(new WorkId("W-2"), HostPlace.Agv),
+            new HostWorkLocation(new WorkId("W-3"), HostPlace.Unknown),
         ];
 
         using var response = await host.GetAsync("/host/works/locations");

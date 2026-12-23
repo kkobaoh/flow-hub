@@ -119,6 +119,13 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
         init => _stationDesk.PlateAnswerTimeout = value;
     }
 
+    /// <inheritdoc cref="ShipmentWatch.After"/>
+    public TimeSpan ShipmentOverdueAfter
+    {
+        get => _state.ShipmentWatch.After;
+        init => _state.ShipmentWatch.After = value;
+    }
+
     /// <inheritdoc cref="ReplenishmentWatch.After"/>
     public TimeSpan ReplenishmentOverdueAfter
     {
@@ -458,6 +465,10 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken) =>
         _stationDesk.RequestShipmentAsync(id, by, outbox, cancellationToken);
 
+    /// <inheritdoc cref="StationDesk.CancelShipmentAsync"/>
+    public Task<ShipmentCancelResult> CancelShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        _stationDesk.CancelShipmentAsync(id, by, cancellationToken);
+
     /// <inheritdoc cref="StationDesk.ReportShippedFromStationAsync"/>
     public Task<NotificationReport> ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
         _stationDesk.ReportShippedFromStationAsync(station, id, cancellationToken);
@@ -548,8 +559,8 @@ public sealed class ConsumablesService : IConsumablesLayout, IConsumablesStock, 
     /// <inheritdoc cref="PlateLogistics.NotePlateDeliveryCanceled"/>
     public void NotePlateDeliveryCanceled(PlateRequestId request) => _plates.NotePlateDeliveryCanceled(request);
 
-    /// <inheritdoc cref="PlateLogistics.PlateMatchesSetting"/>
-    public bool PlateMatchesSetting(PlateRequestId request) => _plates.PlateMatchesSetting(request);
+    /// <inheritdoc cref="PlateLogistics.CanDeliverToRequestedPlace"/>
+    public bool CanDeliverToRequestedPlace(PlateRequestId request) => _plates.CanDeliverToRequestedPlace(request);
 
     /// <inheritdoc cref="PlateLogistics.BlockedPlateDeliveries"/>
     public IReadOnlyList<PlateRequestRecord> BlockedPlateDeliveries() => _plates.BlockedPlateDeliveries();

@@ -350,37 +350,17 @@ internal sealed record StationItemView(string Id, string? Variety, string? Condi
 /// <param name="Reason">要確認のわけ（<c>unregisteredId</c>、<c>foundAfterLost</c>、<c>idMismatch</c>）。</param>
 internal sealed record StationItemStateView(string Kind, string? DeviceSerialNumber, string? Reason)
 {
+    /// <summary>出庫を頼んであるか（<c>shipping</c> なら true。要確認のまま頼んだものも true）。</summary>
+    public bool ShipmentRequested { get; init; }
+
     public static StationItemStateView From(StationItemState state) => state switch
     {
         Deliverable => new StationItemStateView("deliverable", null, null),
         ReservedForDelivery reserved => new StationItemStateView("reserved", reserved.Device.Value, null),
         DesignatedFor designated => new StationItemStateView("designated", designated.Device.Value, null),
-        CheckNeeded check => new StationItemStateView("needsCheck", null, CheckReasonText.Of(check.Reason)),
-        ShippingRequested => new StationItemStateView("shipping", null, null),
+        CheckNeeded check => new StationItemStateView("needsCheck", null, CheckReasonText.Of(check.Reason)) { ShipmentRequested = check.ShipmentRequested },
+        ShippingRequested => new StationItemStateView("shipping", null, null) { ShipmentRequested = true },
         NotDeliverable => new StationItemStateView("notDeliverable", null, null),
         _ => throw new InvalidOperationException($"知らない消耗品の状態です（{state}）。"),
-    };
-}
-
-/// <summary>新品か中古品かを、画面へ送る文字にする。</summary>
-internal static class ConditionText
-{
-    /// <summary>品種がわからないものは、記録の状態も確かでないので null。</summary>
-    public static string? Of(VarietyId? variety, ConsumableCondition condition) =>
-        variety is null ? null : Of(condition);
-
-    public static string Of(ConsumableCondition condition) => condition switch
-    {
-        ConsumableCondition.New => "new",
-        ConsumableCondition.Used => "used",
-        _ => throw new InvalidOperationException($"知らない消耗品の状態です（{condition}）。"),
-    };
-
-    /// <summary>画面から届いた文字を、新品か中古品かにする。知らない文字なら、頼みの形の誤り。</summary>
-    public static ConsumableCondition Parse(string? text) => text switch
-    {
-        "new" => ConsumableCondition.New,
-        "used" => ConsumableCondition.Used,
-        _ => throw new ArgumentException($"新品か中古品かの指定が正しくありません（{text}）。", nameof(text)),
     };
 }

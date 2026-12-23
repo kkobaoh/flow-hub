@@ -1,5 +1,4 @@
 using FlowHub.Notifications.Contracts;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -28,12 +27,12 @@ internal static class MessageEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(seenMarks);
 
-        var group = endpoints.MapGroup("/messages").RequireAuthorization(UserLoginEndpoints.Ready);
+        var group = endpoints.MapGroup("/messages").RequireAuthorization(ScreenAuthorization.Ready);
         group.MapGet("/seen", async (HttpContext context, CancellationToken token) =>
             Results.Json(new { seenUpTo = await seenMarks.SeenUpToAsync(ReaderOf(context), token).ConfigureAwait(false) }));
-        group.MapPost("/seen", async (SeenRequest request, HttpContext context, IAntiforgery csrf, CancellationToken token) =>
+        group.MapPost("/seen", async (SeenRequest request, HttpContext context, CancellationToken token) =>
         {
-            if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false) || request.SeenUpTo is not { } upTo || upTo < 0)
+            if (request.SeenUpTo is not { } upTo || upTo < 0)
             {
                 return Results.BadRequest();
             }
@@ -44,11 +43,11 @@ internal static class MessageEndpoints
                 SeenAdvanceResult.NotYetPosted => Results.Json(new { result = "notYetPosted" }), // 業務の断りは 200 と result（2026-12-21）
                 _ => throw new InvalidOperationException("未対応の、どこまで見たかを進めた結果です。"),
             };
-        });
+        }).RequireCsrfToken();
         return group;
     }
 
     /// <summary>ログインしている人（認可を通ったあとなので、ログインの Cookie は読める）。</summary>
     private static NoticeReader ReaderOf(HttpContext context) =>
-        new(UserLoginEndpoints.ReadTicket(context.User)?.UserId ?? throw new InvalidOperationException("ログインしている人を読めません。"));
+        new(ScreenAuthorization.SignedInUserId(context.User));
 }

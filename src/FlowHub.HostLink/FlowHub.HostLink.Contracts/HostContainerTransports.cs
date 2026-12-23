@@ -5,7 +5,7 @@ namespace FlowHub.HostLink.Contracts;
 
 // 消耗品のスタンダード（docs/domain/host-link.md「消耗品のスタンダード」）の、上位からの入れ物（プレート）の搬送の頼みと、報告と問い合わせの形。
 // 頼みの重なり、取りやめ、運転の停止、報告の帳面、窓口のキーは、ワークのスタンダードと同じ決まり（同じ型を使う：HostCommandId、HostRequestAnswer、
-// HostCancelResult、HostTransportProgress、HostWorkPlace、HostAgvStatus、HostSystemStatus）。
+// HostCancelResult、HostTransportProgress、HostPlace、HostAgvStatus、HostSystemStatus）。
 
 /// <summary>入れ物の頼みに添えた搬送元（添えなくてよい。添えなければ、このシステムが持つ所在から決める）。</summary>
 public abstract record HostContainerSource
@@ -63,10 +63,10 @@ public sealed record HostContainerTransportRequest(HostCommandId Command, Contai
 /// <summary>今ある、入れ物の搬送（上位の頼みで受けて、まだ終わっていないもの）。</summary>
 /// <param name="Waiting">待っているわけ（進み具合が「待っている」のときだけ）。</param>
 public sealed record HostContainerTransportStatus(
-    HostCommandId Command, ContainerId Container, PlateTypeId Kind, HostWorkPlace Source, HostWorkPlace Destination, HostTransportProgress Progress, HostWaitingReason Waiting);
+    HostCommandId Command, ContainerId Container, PlateTypeId Kind, HostPlace Source, HostPlace Destination, HostTransportProgress Progress, HostWaitingReason Waiting);
 
 /// <summary>入れ物の所在。</summary>
-public sealed record HostContainerLocation(ContainerId Container, PlateTypeId Kind, HostWorkPlace Place);
+public sealed record HostContainerLocation(ContainerId Container, PlateTypeId Kind, HostPlace Place);
 
 /// <summary>入れ物の搬送の進み具合（コマンド ID と、入れ物の ID を添える）。進み具合と待っているわけの決まりは、ワークの搬送の進み具合と同じ。</summary>
 public sealed record HostContainerProgressReport : HostReportContent
@@ -100,7 +100,7 @@ public sealed record HostContainerProgressReport : HostReportContent
 }
 
 /// <summary>入れ物の所在の変化（入れ物の ID と、前の所在・今の所在）。</summary>
-public sealed record HostContainerLocationReport(ContainerId Container, HostWorkPlace Before, HostWorkPlace After) : HostReportContent;
+public sealed record HostContainerLocationReport(ContainerId Container, HostPlace Before, HostPlace After) : HostReportContent;
 
 /// <summary>入れ物の ID の照合の結果：受け渡しで、約束と違う ID が届いた（約束した入れ物は所在不明にした）。</summary>
 public sealed record HostContainerIdMismatchReport(HostCommandId Command, ContainerId Expected, ContainerId Reported) : HostReportContent;

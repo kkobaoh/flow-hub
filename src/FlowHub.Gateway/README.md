@@ -468,6 +468,7 @@ classDiagram
 |---|---|---|
 | `Agv/AgvEndpoints.cs` | `AgvEndpoints`（`public`） | AGV との通信の HTTP の窓口。入り口は `MapAgvEndpoints`（組み立てが呼ぶ） |
 | `Agv/AgvMessages.cs` | `AgvMessages`（`internal`） | JSON と、交通整理の公開の形との読み書き。副作用のない関数だけ |
+| `JsonFields.cs` | `JsonFields`（`internal`） | 届いた JSON の文字の項目の読み方（AGV と上位で共通） |
 | `Agv/AgvEndpointOptions.cs` | `AgvEndpointOptions`（`public`） | 窓口の設定 |
 | `IGatewayAlerts.cs` | `IGatewayAlerts`（`public`） | 受け付けなかった通信を知らせる口。実装は FlowHub.Api の `GatewayAlerts` |
 | `HostSystem/HostEndpoints.cs` | `HostEndpoints`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ。搬送の頼みの窓口とセルとしての窓口を、渡す形で受け取る）。キーの確かめ（`/host` の下のすべて）、搬送の頼みの窓口の口、セルとしての窓口の口の登録（`/host/cell`）。窓口は `HostWindow<TLink>` で受け取る（連携していなければ `NotLinked`） |

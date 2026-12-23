@@ -31,7 +31,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
     private static readonly ContainerId P1 = new("P-1");
     private static readonly PlateTypeId Blade = new("BLADE");
     private static readonly HostCommandId C1 = new("C-1");
-    private static readonly HostWorkPlace AtStation = HostWorkPlace.Of(ContainerPlace.Station(St1));
+    private static readonly HostPlace AtStation = HostPlace.Of(ContainerPlace.Station(St1));
 
     private static HostContainerTransportRequest IntoDevice(HostCommandId command) =>
         new(command, P1, Blade, ContainerPlace.Device(Aa1)) { Source = HostContainerSource.At(ContainerPlace.Station(St1)) };
@@ -157,7 +157,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.Equal(
             [
                 StoppedOnLaunch,
-                new HostContainerLocationReport(P1, HostWorkPlace.Outside, AtStation),
+                new HostContainerLocationReport(P1, HostPlace.Outside, AtStation),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Accepted),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
                 new HostContainerProgressReport(C1, P1, HostTransportProgress.Canceled),
@@ -187,7 +187,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         Assert.Equal("hostRole", variety.Result); // 品種は、上位が持つ
         Assert.Equal(HttpStatusCode.NotFound, stocker.Status); // ストッカーの設定の窓口は、開かない
         Assert.Empty(system.ReadContainers());
-        Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostWorkPlace.Outside), (await DeliveredAsync(system, 5)).Select(r => r.Content));
+        Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostPlace.Outside), (await DeliveredAsync(system, 5)).Select(r => r.Content));
     }
 
     [Fact]

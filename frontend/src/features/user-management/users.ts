@@ -1,5 +1,6 @@
 import type { Permission, Permissions } from '../auth/permissions';
 import { clockOf } from '../../shared/utils/dateTime';
+import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
 
 export type DurationUnit = 'minutes' | 'hours' | 'days';
 
@@ -84,7 +85,7 @@ export function roleProblem(draft: RoleDraft, roles: readonly Role[], original: 
   if (roles.some((r) => r.name === name && r.id !== original)) {
     return `${name} は、もう使っています。`;
   }
-  if (!/^\d+$/.test(draft.amount.trim()) || Number(draft.amount) < 1) {
+  if (!isPositiveWholeNumber(draft.amount)) {
     return 'ログインしておける時間を、1 以上の整数で入れてください。';
   }
   return null;

@@ -143,5 +143,5 @@ internal sealed class FlowHubMetrics : IDisposable
         new(agvs.Count(a => a.Waiting is WaitingForTurn), new KeyValuePair<string, object?>("flowhub.wait", "turn")),
     ];
 
-    private static string CamelCase(string name) => string.Concat(char.ToLowerInvariant(name[0]).ToString(), name[1..]);
+    private static string CamelCase(string name) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(name);
 }

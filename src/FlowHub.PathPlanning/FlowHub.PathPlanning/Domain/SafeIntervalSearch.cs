@@ -267,6 +267,7 @@ internal static class SafeIntervalSearch
     internal readonly record struct Label(long Time, int Rotations, int Backwards) : IComparable<Label>
     {
         public int CompareTo(Label other) =>
+            // 探索の中で何度も呼ぶので、ValueTuple の CompareTo を使わずに書く（全台の計画が1割ほど遅くなった。2026-12-22 に測った）
             Time != other.Time ? Time.CompareTo(other.Time)
             : Rotations != other.Rotations ? Rotations.CompareTo(other.Rotations)
             : Backwards.CompareTo(other.Backwards);

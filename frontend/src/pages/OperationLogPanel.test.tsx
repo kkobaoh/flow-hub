@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
-import type { OperationEntry, OperationFilter, OperationPage } from '../features/user-management/operationLog';
+import type { OperationEntry, OperationFilter, OperationPage } from '../features/user-management/api/operationLog';
 import { click, render } from '../testing/render';
 import { OperationLogPanel } from './OperationLogPanel';
 

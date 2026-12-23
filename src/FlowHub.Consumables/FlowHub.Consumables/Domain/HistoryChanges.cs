@@ -5,7 +5,7 @@ namespace FlowHub.Consumables.Domain;
 /// <summary>
 /// これまでの動きに残す、消耗品の様子（所在、新品・中古品、要確認のわけ）。
 /// </summary>
-internal sealed record ConsumableState(ConsumableLocation Location, ConsumableCondition Condition, NeedsCheckReason Check);
+internal sealed record HistorySnapshot(ConsumableLocation Location, ConsumableCondition Condition, NeedsCheckReason Check);
 
 /// <summary>
 /// 消耗品の様子の変わり方から、これまでの動きに残す中身を求める。
@@ -18,7 +18,7 @@ internal static class HistoryChanges
     /// <param name="before">変わる前。システムの外から入ったなら null。</param>
     /// <param name="after">変わったあと。システムの外に出たなら null。</param>
     /// <param name="exit">システムの外に出たときの行き先（省けば、システムの外。廃棄したなら <see cref="DiscardedFrom"/>）。</param>
-    public static IReadOnlyList<HistoryChange> Between(ConsumableState? before, ConsumableState? after, HistoryPlace? exit = null)
+    public static IReadOnlyList<HistoryChange> Between(HistorySnapshot? before, HistorySnapshot? after, HistoryPlace? exit = null)
     {
         var changes = new List<HistoryChange>();
         if (!SamePlace(before?.Location, after?.Location))

@@ -141,7 +141,7 @@ public class WorkTransferTests
         Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(TestWorkNumbers.Of(W3), WorkAcceptor.Loader(Ld1), Token));
         var gateway = new FakeGateway();
         var dispatching = new FakeDispatching();
-        var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time);
+        var transfers = WorkTransfers.Create(ledger, gateway, gateway, dispatching, events, time);
         return new Fixture(transfers, ledger, repository, gateway, dispatching, events, site.Settings, time);
     }
 

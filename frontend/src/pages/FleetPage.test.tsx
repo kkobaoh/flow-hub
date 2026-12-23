@@ -2,7 +2,7 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { agvId } from '../features/fleet/agv';
 import { change, click, render } from '../testing/render';
-import type { AgvEntry, AgvType } from '../features/fleet/agvs';
+import type { AgvEntry, AgvType } from '../features/fleet/agvRegistration';
 import { FleetPage, type FleetPageProps } from './FleetPage';
 import { initialRoles } from '../features/auth/permissions';
 import { fleetRevisions } from '../testing/revisions';

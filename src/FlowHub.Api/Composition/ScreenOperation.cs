@@ -41,6 +41,12 @@ internal static partial class ScreenOperation
         return Task.FromResult(Results.Json(new Response(result)));
     }
 
+    /// <summary>なくてはならない文字の項目。空なら、頼みの形の誤り（400）。</summary>
+    /// <param name="name">項目の名前（人が読むもの。ログに出す）。</param>
+    /// <exception cref="ArgumentException">空か、空白だけのとき。</exception>
+    public static string Required(string? value, string name) =>
+        string.IsNullOrWhiteSpace(value) ? throw new ArgumentException($"{name}を指定してください。", nameof(value)) : value;
+
     private static async Task<IResult> RunOutcomeAsync<TOutcome>(ILogger logger, string operation, string target, Func<Task<TOutcome>> action, Func<Exception, bool> isInvalid)
         where TOutcome : IOperationOutcome
     {

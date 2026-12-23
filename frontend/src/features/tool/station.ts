@@ -12,7 +12,7 @@ export type StationItemState =
   | { readonly kind: 'reserved'; readonly device: string }
   | { readonly kind: 'nominated'; readonly device: string }
   /** 要確認。reason は、要確認になったわけ（画面に出す文）。 */
-  | { readonly kind: 'needsCheck'; readonly reason: string }
+  | { readonly kind: 'needsCheck'; readonly reason: string; /** 要確認のまま、出庫も頼んである。 */ readonly shipmentRequested?: boolean }
   | { readonly kind: 'shipping' }
   /** 届けない中古品。 */
   | { readonly kind: 'notDeliverable' };
@@ -73,6 +73,11 @@ export function sortStationItems(items: readonly StationItem[]): StationItem[] {
   return [...items].sort((a, b) => check(b) - check(a) || byIdNumber(a.id, b.id));
 }
 
+/** 出庫を頼んで、まだ出ていないか（要確認のまま頼んだものも）。 */
+export function isShipmentRequested(item: StationItem): boolean {
+  return item.state.kind === 'shipping' || (item.state.kind === 'needsCheck' && item.state.shipmentRequested === true);
+}
+
 export function stateLabel(state: StationItemState): string {
   switch (state.kind) {
     case 'available':
@@ -82,7 +87,7 @@ export function stateLabel(state: StationItemState): string {
     case 'nominated':
       return `指名あり（${state.device}）`;
     case 'needsCheck':
-      return '要確認';
+      return state.shipmentRequested === true ? '要確認（出庫を頼んだ）' : '要確認';
     case 'shipping':
       return '出庫を頼んだ';
     case 'notDeliverable':
@@ -100,10 +105,18 @@ export function shipBlockedReason(item: StationItem, permissions: Permissions): 
   if (!permissions.has('consumableShip')) {
     return '出庫には操作権限が必要です。';
   }
-  if (item.state.kind === 'shipping') {
+  if (isShipmentRequested(item)) {
     return '出庫を頼んでいます。';
   }
   return null;
+}
+
+/** 出庫の頼みを取り消すのを、押せない理由（押せるなら null）。パーミッションは出庫と同じ。 */
+export function cancelShipmentBlockedReason(permissions: Permissions, offline: boolean): string | null {
+  if (!permissions.has('consumableShip')) {
+    return '出庫の頼みを取り消すには操作権限が必要です。';
+  }
+  return offline ? 'サーバーとつながっていないので、出庫の頼みを取り消せません。' : null;
 }
 
 /** 要確認の消耗品を直すのを、押せない理由（押せるなら null）。 */

@@ -43,7 +43,7 @@ internal sealed class WorkPlanningSite
         Time = time;
 
         // 配車とのあいだのイベント（受け渡しの許可、スタート）は、本物と同じ購読で届ける。ワークの管理と搬送計画が出すイベントは、Events に覚えるだけ
-        _transfers = InMemoryWorks.CreateTransfers(ledger, Partners, Partners, dispatching, events, time);
+        _transfers = WorkTransfers.Create(ledger, Partners, Partners, dispatching, events, time);
         _bus = new InProcessEvents();
         WorksSubscriptions.Register(_bus.Subscriptions, _transfers);
         WorkPlanningSubscriptions.Register(_bus.Subscriptions, service);

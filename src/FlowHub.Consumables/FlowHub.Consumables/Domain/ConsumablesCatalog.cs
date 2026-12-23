@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
 
@@ -66,6 +67,21 @@ internal sealed class ConsumablesCatalog
         _varieties.TryGetValue(variety, out var setting)
             ? setting.Kind
             : throw new InvalidOperationException($"品種 {variety} は登録されていません。");
+
+    /// <summary>置き場所の設定（装置の設定がないか、その置き場所を決めていなければ false）。</summary>
+    public bool TryGetPlaceSetting(DeviceSerialNumber device, int place, [NotNullWhen(true)] out PlatePlaceSetting? setting)
+    {
+        setting = _settings.GetValueOrDefault(device)?.Places.GetValueOrDefault(place);
+        return setting is not null;
+    }
+
+    /// <summary>置き場所の優先度（決めていなければ、決めていない優先度）。</summary>
+    public DevicePriority PlacePriority(DeviceSerialNumber device, int place) =>
+        TryGetPlaceSetting(device, place, out var setting) ? setting.Priority : DevicePriority.Unranked;
+
+    /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
+    public StationSerialNumber[] StationsHandling(ConsumableKind kind) =>
+        [.. _stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal)];
 
     // ---- 登録する（もうあれば例外） ----
 
@@ -250,6 +266,7 @@ internal sealed class ConsumablesCatalog
             throw new InvalidOperationException($"{kind} {key} はすでに登録されています。");
         }
     }
+
     /// <summary>今の中身の写しを取り、写しに戻す処理を返す（保存に失敗したときに戻すため。2026-12-21）。</summary>
     public Action Snapshot()
     {
@@ -271,5 +288,4 @@ internal sealed class ConsumablesCatalog
             StateCopies.Refill(_settings, settings);
         };
     }
-
 }

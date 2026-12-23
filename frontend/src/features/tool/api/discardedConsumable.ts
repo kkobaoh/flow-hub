@@ -1,4 +1,5 @@
-import { getFrom, type ServerTarget } from '../../../shared/api/serverTarget';
+import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
+import { isRecord } from '../../../shared/api/wire';
 
 /** 「廃棄した」消耗品の記録（ステーションが廃棄品として排出したもの。今の在庫にはない）。 */
 export interface DiscardedConsumable {
@@ -12,7 +13,6 @@ export interface DiscardedConsumable {
   readonly at: Date;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /** 届いた「廃棄した」記録を確かめる。形が正しくなければ例外。 */
@@ -36,16 +36,6 @@ export function parseDiscarded(value: unknown): DiscardedConsumable | 'notFound'
 }
 
 /** その ID の「廃棄した」記録を読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
-export async function loadDiscardedConsumable(baseUrl: ServerTarget, id: string, timeoutMs: number): Promise<DiscardedConsumable | 'notFound' | 'failed'> {
-  try {
-    const response = await getFrom(baseUrl, `/consumables/${encodeURIComponent(id)}/discarded`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) {
-      console.warn(`廃棄した記録を読めませんでした（${response.status}）。`);
-      return 'failed';
-    }
-    return parseDiscarded(await response.json());
-  } catch (error) {
-    console.warn('廃棄した記録を読めませんでした。', error);
-    return 'failed';
-  }
+export function loadDiscardedConsumable(baseUrl: ServerTarget, id: string, timeoutMs: number): Promise<DiscardedConsumable | 'notFound' | 'failed'> {
+  return getParsed(baseUrl, `/consumables/${encodeURIComponent(id)}/discarded`, timeoutMs, parseDiscarded, '廃棄した記録');
 }

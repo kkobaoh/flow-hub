@@ -3,7 +3,7 @@ import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
 import { COMMAND_TIMEOUT_MS, type ServerHandlers, type ServerLink } from '../../realtime/link';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
-import { postCommand } from '../../../shared/api/postCommand';
+import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult, type ManualRecord } from '../../../features/tool/api/consumableCommands';
 import {
@@ -86,7 +86,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     }, (r) => r !== 'stale' && accepted(r));
 
   const notice = (title: string, detail: string) => {
-    world.messages.push({ sequence: world.nextMessage++, at: new Date(), title, detail });
+    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail });
   };
 
   return {
@@ -96,8 +96,8 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       publish();
       return () => listeners.delete(handlers);
     },
-    startSystem: () => postCommand(serve(() => { world.running = true; return 'started'; }, () => true), '/system/start', TIMEOUT_MS),
-    stopSystem: () => postCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), '/system/stop', TIMEOUT_MS),
+    startSystem: () => sendRunCommand(serve(() => { world.running = true; return 'started'; }, () => true), 'start', TIMEOUT_MS),
+    stopSystem: () => sendRunCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
       const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
@@ -221,7 +221,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
         if (revision !== world.draft.revision) {
           return jsonResponse({ result: 'stale', revision: world.draft.revision });
         }
-        world.draft = { revision: revision + 1, savedAt: new Date(), draft };
+        world.draft = { revision: revision + 1, savedAt: world.clock(), draft };
         return jsonResponse({ result: 'saved', revision: world.draft.revision });
       }, revision, draft, TIMEOUT_MS),
     validateMapDraft: (draft) => validateMapDraft(() => jsonResponse({ problems: validate(world, draft) }), draft, TIMEOUT_MS),
@@ -236,7 +236,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           delete world.heights[panel];
           return jsonResponse({ result: 'saved', height: null });
         }
-        const height = { heightMm, source: 'manual' as const, at: new Date() };
+        const height = { heightMm, source: 'manual' as const, at: world.clock() };
         world.heights[panel] = height;
         return jsonResponse({ result: 'saved', height: heightView(panel, height) });
       }, panel, heightMm, TIMEOUT_MS),
@@ -362,6 +362,14 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       world.consumables = world.consumables.filter((x) => x !== c); // 出したことにする
       return 'requested';
     }
+    case 'cancelShipment': {
+      const c = find(command.consumable);
+      if (c === undefined || !c.shipping) {
+        return 'notRequested';
+      }
+      world.consumables = world.consumables.map((x) => (x === c ? { ...c, shipping: false } : x));
+      return 'canceled';
+    }
     case 'correct': {
       const c = find(command.consumable);
       if (c === undefined || c.checkReason === null) {
@@ -403,7 +411,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
         },
       ];
       if (command.record.location.kind === 'station') {
-        world.arrivedAt[command.record.id] = new Date();
+        world.arrivedAt[command.record.id] = world.clock();
       }
       return 'saved';
     }

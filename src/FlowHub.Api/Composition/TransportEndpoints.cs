@@ -1,9 +1,7 @@
 using FlowHub.Identity.Contracts;
 using FlowHub.Api.Composition.Screens;
-using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
-using FlowHub.Dispatching.Application;
 using FlowHub.HostLink.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,15 +14,21 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
+    /// <param name="retryPermission">受け渡しの許可を断った搬送の、許可を頼み直す（消耗品の管理）。</param>
     /// <param name="cancelHeld">
     /// 待たせている上位の頼み（コネクテッド：まだ配車へ頼んでいないので、搬送の番号がない）を、コマンド ID で取りやめる（上位との連携が、取りやめて上位へ報告する）。
     /// </param>
     public static RouteGroupBuilder MapTransportEndpoints(
-        this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables, Func<HostCommandId, CancellationToken, Task<HostHeldCancelResult>> cancelHeld)
+        this IEndpointRouteBuilder endpoints,
+        IDispatchingService dispatching,
+        IInterruptedTransports interrupted,
+        Func<TransportId, CancellationToken, Task<PermissionRetryResult>> retryPermission,
+        Func<HostCommandId, CancellationToken, Task<HostHeldCancelResult>> cancelHeld)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
-        ArgumentNullException.ThrowIfNull(consumables);
+        ArgumentNullException.ThrowIfNull(interrupted);
+        ArgumentNullException.ThrowIfNull(retryPermission);
         ArgumentNullException.ThrowIfNull(cancelHeld);
 
         var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
@@ -54,15 +58,15 @@ internal static class TransportEndpoints
         // 上位の頼みの搬送（要求元が上位との連携）は、やり直しを断る（hostRequested。配車へは頼まない）：中断は上位へ報告してあり、上位の次の頼みを待つ。
         // 取りやめは受ける（取りやめたことは、配車の知らせで、上位へ報告する）。搬送の要求元は変わらないので、ここで読んで判断してよい
         group.MapPost("/{id:long}/retry", (long id, CancellationToken cancellationToken) =>
-            HostRequestedTransports.Includes(new TransportId(id), dispatching.ListTransports())
+            HostRequestedTransports.Includes(new TransportId(id), interrupted.ListTransports())
                 ? Task.FromResult(Results.Json(new { result = "hostRequested" }))
-                : OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
+                : OnInterruptedAsync(() => interrupted.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
         group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
-            OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
+            OnInterruptedAsync(() => interrupted.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
 
         // 受け渡しの許可を断った搬送の、許可を頼み直す（docs/domain/consumables.md「許可を断ったあとの頼み直し」）
         group.MapPost("/{id:long}/retry-permission", async (long id, CancellationToken cancellationToken) =>
-            Results.Json(await consumables.RetryTransferPermissionAsync(new TransportId(id), cancellationToken).ConfigureAwait(false) switch
+            Results.Json(await retryPermission(new TransportId(id), cancellationToken).ConfigureAwait(false) switch
             {
                 PermissionGranted => new { result = "granted" },
                 PermissionNotRefused => new { result = "notRefused" },

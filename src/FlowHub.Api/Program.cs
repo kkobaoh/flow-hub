@@ -28,7 +28,7 @@ WindowsServiceHosting.Configure(builder.Services);
 using var certificates = migrateOnly ? null : ServerCertificates.Read(builder.Configuration, TimeProvider.System);
 certificates?.Use(builder.WebHost);
 var settings = FlowHubSettings.Read(builder.Configuration, builder.Environment.ContentRootPath);
-FlowHubSystem.AddScreenServices(builder.Services, settings.Database);
+FlowHubSystem.AddScreenServices(builder.Services, settings.Database, TimeProvider.System);
 await using var app = builder.Build();
 var readFrom = SiteSettings.Describe(place);
 StartupLog.SettingsPlace(app.Logger, readFrom);
