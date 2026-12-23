@@ -91,13 +91,7 @@ internal static class AgvApproachRules
                 staying.Id, near, TimeSpan.Zero, $"{staying.Id} が、もう受け渡しパネル {near} に空で止まっているので、動かしません（寄せ終えたものとして扱います）。");
         }
 
-        var reachable = usable
-            .Select(agv => (Agv: agv, Cost: costOf(agv)))
-            .Where(pair => pair.Cost is not null)
-            .OrderBy(pair => pair.Cost)
-            .ThenBy(pair => pair.Agv.CumulativeDistanceMm)
-            .ThenBy(pair => pair.Agv.Id.Value, StringComparer.Ordinal)
-            .ToArray();
+        var reachable = AgvAssigner.NearestFirst(usable, costOf);
         if (reachable is not [var (chosen, cost), ..])
         {
             return new AgvApproachChoice.None(
@@ -107,8 +101,8 @@ internal static class AgvApproachRules
         return new AgvApproachChoice.Chosen(
             chosen.Id,
             spot,
-            cost!.Value,
-            string.Create(CultureInfo.InvariantCulture, $"寄せられる AGV {reachable.Length} 台のうち、寄せる先に一番近い {chosen.Id}（移動コスト {cost.Value.TotalSeconds:0.#} 秒）を選びました。"));
+            cost,
+            string.Create(CultureInfo.InvariantCulture, $"寄せられる AGV {reachable.Count} 台のうち、寄せる先に一番近い {chosen.Id}（移動コスト {cost.TotalSeconds:0.#} 秒）を選びました。"));
     }
 }
 

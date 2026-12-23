@@ -148,6 +148,19 @@ public sealed record LoaderNotConfigured : LoaderSettingState
 /// <summary>ローダーの一覧の1行（登録と、ワークの設定）。</summary>
 public sealed record LoaderEntry(LoaderRegistration Registration, LoaderSettingState Setting);
 
+/// <summary>ワークの設定の読み方。</summary>
+public static class WorkSettingsReading
+{
+    /// <summary>ワークの設定があるローダーと、その設定（登録にだけあって、設定のないローダーは入れない）。</summary>
+    public static IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> ConfiguredLoaders(this IWorkSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.Loaders()
+            .Where(loader => loader.Setting is LoaderConfigured)
+            .ToDictionary(loader => loader.Registration.SerialNumber, loader => ((LoaderConfigured)loader.Setting).Setting);
+    }
+}
+
 /// <summary>入庫したワークに、レシピ・サイズ・優先度を指定するのはだれか（現場ごとに1つだけ。docs/domain/works.md「レシピ」）。</summary>
 public enum DesignationSource
 {

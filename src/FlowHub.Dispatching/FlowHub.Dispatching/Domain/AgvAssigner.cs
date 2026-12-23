@@ -7,41 +7,6 @@ using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Dispatching.Domain;
 
 /// <summary>
-/// 充電の設定。値は AGV の種類や構成ごとに変えられる。
-/// </summary>
-internal sealed record ChargingPolicy
-{
-    /// <param name="GoChargeBelowPercent">充電残量がこの値を下回ったら、搬送を割り当てず充電に向かわせる（0〜100）。</param>
-    /// <param name="ResumeAtPercent">充電に向かった AGV は、この値以上に回復したら割り当てに戻す（0〜100）。充電に向かう値以上（同じ値はよい）。</param>
-    public ChargingPolicy(int GoChargeBelowPercent, int ResumeAtPercent)
-    {
-        ThrowIfNotPercent(GoChargeBelowPercent, nameof(GoChargeBelowPercent));
-        ThrowIfNotPercent(ResumeAtPercent, nameof(ResumeAtPercent));
-        ArgumentOutOfRangeException.ThrowIfLessThan(ResumeAtPercent, GoChargeBelowPercent, nameof(ResumeAtPercent));
-        this.GoChargeBelowPercent = GoChargeBelowPercent;
-        this.ResumeAtPercent = ResumeAtPercent;
-    }
-
-    public int GoChargeBelowPercent { get; }
-
-    public int ResumeAtPercent { get; }
-
-    /// <summary>
-    /// 充電残量の点で、搬送を割り当てられるか。
-    /// </summary>
-    /// <param name="batteryPercent">今の充電残量。</param>
-    /// <param name="recoveringCharge">充電に向かったあと、まだ割り当てに戻していないか。</param>
-    public bool AllowsAssignment(int batteryPercent, bool recoveringCharge) =>
-        recoveringCharge ? batteryPercent >= ResumeAtPercent : batteryPercent >= GoChargeBelowPercent;
-
-    private static void ThrowIfNotPercent(int value, string paramName)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(value, paramName);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 100, paramName);
-    }
-}
-
-/// <summary>
 /// 割り当ての候補の AGV。
 /// </summary>
 /// <param name="Id">AGV の ID。</param>
@@ -81,9 +46,14 @@ internal sealed record AgvCandidate(
         ArgumentNullException.ThrowIfNull(request);
         return Reassignable
             && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge)
-            && !Loaded
-            && Carrier == request.Carrier
-            && (!request.RequiresSpecialTransfer || CanTravelSpecialTransfer);
+            && CanCarry(request);
+    }
+
+    /// <summary>その搬送を運べるか（ものを積んだまま止まっておらず、キャリアの種類と特殊消耗品受け渡しパネルが合う）。</summary>
+    public bool CanCarry(AssignmentRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return !Loaded && Carrier == request.Carrier && (!request.RequiresSpecialTransfer || CanTravelSpecialTransfer);
     }
 }
 
@@ -93,7 +63,18 @@ internal sealed record AgvCandidate(
 /// <param name="Source">搬送元の受け渡しパネル。</param>
 /// <param name="Carrier">搬送の要求が求めるキャリアの種類。</param>
 /// <param name="RequiresSpecialTransfer">搬送元か搬送先が特殊消耗品受け渡しパネルか（走れる AGV にだけ割り当てる）。</param>
-internal sealed record AssignmentRequest(PanelId Source, CarrierTypeId Carrier, bool RequiresSpecialTransfer = false);
+internal sealed record AssignmentRequest(PanelId Source, CarrierTypeId Carrier, bool RequiresSpecialTransfer = false)
+{
+    /// <summary>搬送の要求から、割り当ての依頼を作る。</summary>
+    /// <param name="isSpecialTransfer">特殊消耗品受け渡しパネルか。</param>
+    public static AssignmentRequest For(TransportRequest request, Func<PanelId, bool> isSpecialTransfer)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(isSpecialTransfer);
+        return new AssignmentRequest(
+            request.Source.Panel, request.Carrier, isSpecialTransfer(request.Source.Panel) || isSpecialTransfer(request.Destination.Panel));
+    }
+}
 
 /// <summary>
 /// 搬送の要求に、どの AGV を割り当てるかを決める。
@@ -116,19 +97,20 @@ internal static class AgvAssigner
         ArgumentNullException.ThrowIfNull(costOf);
 
         // 移動コストの計算（経路探索）は重いので、割り当てられる AGV だけで求める
-        var reachable = candidates
-            .Where(agv => agv.CanTakeTransport
-                && !agv.Loaded
-                && agv.Carrier == request.Carrier
-                && (!request.RequiresSpecialTransfer || agv.CanTravelSpecialTransfer))
-            .Select(agv => (Agv: agv, Cost: costOf(agv)))
-            .Where(pair => pair.Cost is not null);
+        var usable = candidates.Where(agv => agv.CanTakeTransport && agv.CanCarry(request));
+        return NearestFirst(usable, costOf) is [var nearest, ..] ? nearest.Agv.Id : null;
+    }
 
-        return reachable
+    /// <summary>
+    /// 行ける AGV を、近い順に並べる。近さが同じなら累計の走行距離が短い AGV、それも同じなら AGV の ID の順。
+    /// </summary>
+    /// <param name="costOf">AGV の今の位置からの移動コスト。経路が見つからなければ null（並びに入れない）。</param>
+    public static IReadOnlyList<(AgvCandidate Agv, TimeSpan Cost)> NearestFirst(IEnumerable<AgvCandidate> candidates, Func<AgvCandidate, TimeSpan?> costOf) =>
+        [.. candidates
+            .Select(agv => (Agv: agv, Cost: costOf(agv)))
+            .Where(pair => pair.Cost is not null)
+            .Select(pair => (pair.Agv, Cost: pair.Cost!.Value))
             .OrderBy(pair => pair.Cost)
             .ThenBy(pair => pair.Agv.CumulativeDistanceMm)
-            .ThenBy(pair => pair.Agv.Id.Value, StringComparer.Ordinal)
-            .Select(pair => (AgvSerialNumber?)pair.Agv.Id)
-            .FirstOrDefault();
-    }
+            .ThenBy(pair => pair.Agv.Id.Value, StringComparer.Ordinal)];
 }

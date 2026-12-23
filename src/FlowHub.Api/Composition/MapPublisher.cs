@@ -85,7 +85,7 @@ internal static class MapPublishRules
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(partners);
-        var transfer = snapshot.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
+        var transfer = snapshot.Panels.Where(p => p.IsTransfer).Select(p => p.Id).ToHashSet();
         return [.. partners
             .Where(e => !transfer.Contains(e.Panel))
             .Select(e => $"{e.Kind} {e.SerialNumber} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind}を消してください。")];
@@ -129,7 +129,7 @@ internal sealed partial class MapPublisher(
         return result.IsValid ? [.. EquipmentProblems(result.Snapshot), .. AgvProblems(result.Snapshot)] : [.. result.Errors.Select(e => e.Message)];
     }
 
-    public async Task<MapDraftSave> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
+    public async Task<MapDraftSaveOutcome> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

@@ -359,7 +359,7 @@ public sealed record HostCellNotDesignated : HostCellRecipeProgress
 public sealed record HostCellDesignated(RecipeId Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps, int TotalSteps) : HostCellRecipeProgress;
 
 /// <summary>ワークの一覧の1個ぶん（所在と進み具合）。</summary>
-public sealed record HostCellWork(WorkId Work, HostWorkPlace Place, HostCellWorkState State, HostCellRecipeProgress Recipe);
+public sealed record HostCellWork(WorkId Work, HostPlace Place, HostCellWorkState State, HostCellRecipeProgress Recipe);
 
 /// <summary>入庫の前に覚えた指定（まだ当てていないもの）。</summary>
 public sealed record HostCellPendingDesignation(HostCommandId Command, WorkId Work, RecipeId Recipe, WorkSizeId Size, WorkPriority Priority);

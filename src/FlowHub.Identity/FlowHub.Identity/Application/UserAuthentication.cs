@@ -46,9 +46,9 @@ internal sealed class UserAuthentication(IIdentityRepository repository)
 
             return result switch
             {
-                SetupLoginResult.Allowed => new UserLoginResult.Accepted(SessionOf(user)),
-                SetupLoginResult.Locked => new UserLoginResult.Locked(),
-                SetupLoginResult.Denied => new UserLoginResult.Denied(),
+                LoginAttemptResult.Allowed => new UserLoginResult.Accepted(SessionOf(user)),
+                LoginAttemptResult.Locked => new UserLoginResult.Locked(),
+                LoginAttemptResult.Denied => new UserLoginResult.Denied(),
                 _ => throw new InvalidOperationException("未対応のログイン結果です。"),
             };
         }

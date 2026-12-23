@@ -13,6 +13,13 @@ export const th = 'border-b border-line px-3 py-2 text-left font-bold whitespace
 export const td = 'px-3 py-2.5 align-top';
 export const section = 'flex flex-col gap-3 rounded-[10px] border border-line bg-paper p-5';
 
+/** 横に広いボタンと、間の広い囲み（消耗品と装置の画面）。 */
+const wideButtonBase =
+  'min-h-11 rounded-lg px-4 text-sm font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
+export const widePlainButton = `${wideButtonBase} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`;
+export const wideDarkButton = `${wideButtonBase} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`;
+export const wideSection = 'flex flex-col gap-4 rounded-[10px] border border-line bg-paper p-5';
+
 /** 入力用のダイアログ。開いたら最初の入力欄に焦点を置き、Esc で閉じる。 */
 export function FormDialog({ title, onCancel, children }: { readonly title: string; readonly onCancel: () => void; readonly children: ReactNode }) {
   const titleId = useId();

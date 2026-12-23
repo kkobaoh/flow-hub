@@ -1,11 +1,13 @@
+import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { panelId, type MapLayout } from '../../../features/routing/model';
-import type { DeviceWorkSetting, KindSetup, LoaderConfig, RecipeConfig } from '../../../features/tool/config';
+import type { KindSetup } from '../../../features/tool/config';
+import type { DeviceWorkSetting, LoaderConfig, RecipeConfig } from '../../../features/work/workConfig';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
-import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/hostLink';
+import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/api/hostLinkSnapshot';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
-import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
+import type { AgvEntry, AgvType } from '../../../features/fleet/agvRegistration';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ServerMessage } from '../../../features/alarm/api/messages';
@@ -70,6 +72,8 @@ export interface MockWorld {
   containers: ContainerData[];
   /** 設定のタブごとの版の数（変えるたびに進む。ないタブは 0。サーバーの SettingsRevisions と同じ決まり）。 */
   revisions: Partial<Record<SettingsTab, number>>;
+  /** 世界の時計（操作した日時に使う）。 */
+  clock: Clock;
 }
 
 /** 版を持つ設定のタブ（消耗品の構成の各タブ、AGV の登録、AGV の種類、ストッカーの設定）。 */
@@ -80,7 +84,8 @@ export function revisionOf(world: MockWorld, tab: SettingsTab): string {
   return `mock-${world.revisions[tab] ?? 0}`;
 }
 
-const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+/** 今から何分前の日時（負なら、これから）を出す関数を作る。 */
+const minutesAgoFrom = (clock: Clock) => (minutes: number) => new Date(clock().getTime() - minutes * 60_000);
 
 /**
  * 見本の世界の、上位システムとの連携。
@@ -99,8 +104,8 @@ export function mockHostOf(value: string | null): MockHost {
 }
 
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
-export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
-  const world = createIntegratedWorld();
+export function createMockWorld(host: MockHost = 'integrated', clock: Clock = deviceClock): MockWorld {
+  const world = createIntegratedWorld(clock);
   if (host === 'integrated') {
     return world;
   }
@@ -110,6 +115,7 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
   if (host === 'consumableStandard') {
     return createConsumableStandardWorld(world);
   }
+  const at = minutesAgoFrom(clock);
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
   return {
     ...world,
@@ -151,6 +157,7 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
  * - P-0001：ステーション ST0001 にある。P-0002：AA0001 へ運んでいる途中（AG0001 の中。搬送 31）。P-0003：受け渡しで ID が食い違い、所在不明。
  */
 function createConsumableStandardWorld(world: MockWorld): MockWorld {
+  const at = minutesAgoFrom(world.clock);
   const plate = 'BLADE-PLATE';
   return {
     ...world,
@@ -196,6 +203,7 @@ function createConsumableStandardWorld(world: MockWorld): MockWorld {
  * - 待たせている頼み：AA0001 へ運ぶ頼み（搬送先が受け入れできない）と、BB0001 から運ぶ頼み（搬送元の加工が終わっていない）。
  */
 function createConnectedWorld(world: MockWorld): MockWorld {
+  const at = minutesAgoFrom(world.clock);
   const onDevice = (id: string, device: string, minutesAgo: number): WorkView => ({
     id,
     temporary: false,
@@ -259,7 +267,8 @@ function createConnectedWorld(world: MockWorld): MockWorld {
   };
 }
 
-function createIntegratedWorld(): MockWorld {
+function createIntegratedWorld(clock: Clock): MockWorld {
+  const at = minutesAgoFrom(clock);
   const outlines = Object.fromEntries(sampleEquipment.map((e) => [e.panel, e.outlineMm]));
   const consumables: ConsumableData[] = [
     station('T-0101', 'DR-5'),
@@ -273,6 +282,7 @@ function createIntegratedWorld(): MockWorld {
     { ...base('T-0401', 'DR-5'), location: { kind: 'processing', device: 'BB0001' }, condition: 'used' },
   ];
   return {
+    clock,
     running: false,
     hostLink: { workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked', workHost: 'none', stoppedBy: 'none' },
     map: { version: 1, layout: sampleLayout, outlines },

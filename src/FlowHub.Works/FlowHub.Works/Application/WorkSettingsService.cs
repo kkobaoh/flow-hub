@@ -73,13 +73,6 @@ internal interface IWorkSettingsRepository
     Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// ワークの設定（サイズ、フレームの種類、装置のワークの設定）。設定はメモリに持ち、変えるたびに先に保存する（保存に失敗したら、メモリは変えない）。
-/// </summary>
-/// <remarks>
-/// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
-/// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
-/// </remarks>
 /// <summary>ワークの設定を使っている相手（ワークの記録）をつなぐ口。</summary>
 internal interface IWorkSettingsUsage
 {
@@ -97,6 +90,13 @@ internal interface IWorkLedgerLock
     Task<TResult> WhileLockedAsync<TResult>(Func<WorksInUse, Task<TResult>> action, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// ワークの設定（サイズ、フレームの種類、装置のワークの設定）。設定はメモリに持ち、変えるたびに先に保存する（保存に失敗したら、メモリは変えない）。
+/// </summary>
+/// <remarks>
+/// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
+/// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
+/// </remarks>
 internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
     : IWorkSettings, IWorkSettingsUsage, IDisposable
 {
@@ -391,8 +391,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public void Dispose() => _gate.Dispose();
 
     /// <summary>設定を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
-    private Task<WorkSettingChangeResult> ChangeAsync(
-        Func<WorkSettingsSnapshot, Task<(WorkSettingChangeResult Result, WorkSettingsSnapshot Next)>> change,
+    private Task<TResult> ChangeAsync<TResult>(
+        Func<WorkSettingsSnapshot, Task<(TResult Result, WorkSettingsSnapshot Next)>> change,
         CancellationToken cancellationToken) =>
         LockedAsync(async () => Apply(await change(_settings).ConfigureAwait(false)), cancellationToken);
 
@@ -408,7 +408,7 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
             cancellationToken);
 
     /// <summary>決めた次の設定に入れ替え、結果を返す（ロックの中で呼ぶ）。</summary>
-    private WorkSettingChangeResult Apply((WorkSettingChangeResult Result, WorkSettingsSnapshot Next) changed)
+    private TResult Apply<TResult>((TResult Result, WorkSettingsSnapshot Next) changed)
     {
         _settings = changed.Next.Sorted();
         return changed.Result;

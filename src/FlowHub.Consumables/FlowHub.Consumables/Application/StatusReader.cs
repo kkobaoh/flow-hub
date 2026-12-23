@@ -94,7 +94,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
         var slots = state.Layout(device).AllSlots
             .Select(slot => new StockerSlot(
                 slot,
-                atDevice.FirstOrDefault(c => SlotOfLocation(c.Location) == slot) is { } here ? new OccupiedSlot(Held(here)) : new EmptySlot()))
+                atDevice.FirstOrDefault(c => SlotPlanner.StockerSlotOf(device, c) == slot) is { } here ? new OccupiedSlot(Held(here)) : new EmptySlot()))
             .ToArray();
 
         return new DeviceStatus(
@@ -115,14 +115,6 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
                 : new PlatePlaceLine(place, [])) with { Plate = PlacePlateOf(device, place, Held), NeedsCheck = state.PlatePlaces.NeedsCheck(device, place) })],
         };
     }
-
-    /// <summary>ストッカーにあるもの、現物がスロットにある所在不明のもののスロット。</summary>
-    private static SlotRef? SlotOfLocation(ConsumableLocation location) => location switch
-    {
-        InStocker s => s.Slot,
-        LostInSlot u => u.Slot,
-        _ => null,
-    };
 
     private StationStatus StationStatusOf(StationSerialNumber station)
     {
@@ -176,7 +168,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
     {
         if (consumable.NeedsCheck)
         {
-            return new CheckNeeded(consumable.Check);
+            return new CheckNeeded(consumable.Check) { ShipmentRequested = state.Ledger.IsShipping(consumable.Id) };
         }
 
         if (state.Ledger.IsShipping(consumable.Id))

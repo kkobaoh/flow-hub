@@ -210,7 +210,7 @@ public class PlanningRulesTests
         static PlateNeed Need(DeviceSerialNumber device, int place, DevicePriority priority, int minutes) =>
             new(device, place, ConsumableKind.DicingBlade, new PlateTypeId("PL"), [new PlaceCount(DrillA, 1)], [], priority, T0.AddMinutes(minutes));
 
-        var sorted = PlateRequestOrder.Sort(
+        var sorted = PlateSequence.Sort(
         [
             Need(D2, 1, DevicePriority.Unranked, 0),
             Need(D1, 2, DevicePriority.Rank(2), 5),

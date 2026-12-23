@@ -29,7 +29,7 @@ public class TransferDeskTests
     {
         var gateway = new RecordingGateway();
         var events = new RecordingPublisher();
-        return (InMemoryEquipment.CreateTransferDesk(gateway, events, new FakeTimeProvider(Now)), gateway, events);
+        return (new TransferDesk(gateway, events, new FakeTimeProvider(Now)), gateway, events);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class TransferDeskTests
     {
         var time = new FakeTimeProvider(Now);
         var events = new RecordingPublisher();
-        using var desk = InMemoryEquipment.CreateTransferDesk(new RecordingGateway(), events, time);
+        using var desk = new TransferDesk(new RecordingGateway(), events, time);
         await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
         time.Advance(TimeSpan.FromMinutes(3)); // 許可を出してから、完了が届くまで
 
@@ -178,7 +178,7 @@ public class TransferDeskTests
         for (var round = 0; round < 50; round++)
         {
             var events = new RecordingPublisher();
-            using var desk = InMemoryEquipment.CreateTransferDesk(new RecordingGateway(), events, new FakeTimeProvider(Now));
+            using var desk = new TransferDesk(new RecordingGateway(), events, new FakeTimeProvider(Now));
             await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
             using var start = new Barrier(2);
 

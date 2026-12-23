@@ -64,8 +64,8 @@ internal sealed class ConsumableLedger
     /// <summary>廃棄リクエストを受けた消耗品と装置。装置から積み込んだら外す。</summary>
     private readonly Dictionary<ConsumableId, DeviceSerialNumber> _discards = [];
 
-    /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
-    private readonly HashSet<ConsumableId> _shipping = [];
+    /// <summary>出庫を頼んで、まだ出ていない消耗品と、頼んだ時刻（届ける候補にしない）。</summary>
+    private readonly Dictionary<ConsumableId, DateTimeOffset> _shipping = [];
 
     /// <summary>指名（消耗品 → 届け先の装置）。条件に合わなくなったものは、参照する前に外す（<see cref="ForgetInvalidDesignations"/>）。</summary>
     private readonly Dictionary<ConsumableId, DeviceSerialNumber> _designations = [];
@@ -98,7 +98,7 @@ internal sealed class ConsumableLedger
                 Arrival = _arrivals.TryGetValue(id, out var arrival) ? StoredArrival.Of(arrival.Order, arrival.At) : StoredArrival.None,
                 Origin = _origins.TryGetValue(id, out var origin) ? ConsumableOrigin.From(origin) : ConsumableOrigin.Unknown,
                 Discard = _discards.TryGetValue(id, out var discard) ? StoredDiscard.By(discard) : StoredDiscard.None,
-                ShippingRequested = _shipping.Contains(id),
+                Shipment = _shipping.TryGetValue(id, out var requestedAt) ? StoredShipment.Requested(requestedAt) : StoredShipment.None,
                 Designation = _designations.TryGetValue(id, out var designated) ? DeviceTarget.To(designated) : DeviceTarget.None,
                 ArrivedUnregistered = arrivedUnregistered,
             }
@@ -127,9 +127,9 @@ internal sealed class ConsumableLedger
             _discards[record.Id] = discard.Device;
         }
 
-        if (record.ShippingRequested)
+        if (record.Shipment is ShipmentWaiting shipment)
         {
-            _shipping.Add(record.Id);
+            _shipping[record.Id] = shipment.RequestedAt;
         }
 
         if (record.Designation is DeviceTargeted designated)
@@ -329,10 +329,24 @@ internal sealed class ConsumableLedger
         _changed.Add(id);
     }
 
-    public void RequestShipping(ConsumableId id)
+    /// <summary>出庫を頼んだ。</summary>
+    public void RequestShipping(ConsumableId id, DateTimeOffset now)
     {
-        _shipping.Add(id);
+        _shipping[id] = now;
         _changed.Add(id);
+    }
+
+    /// <summary>出庫の頼みを取り消す（また届けられるものになる）。</summary>
+    /// <returns>取り消したか。頼んでいなければ、何も変えない。</returns>
+    public bool CancelShipping(ConsumableId id)
+    {
+        if (!_shipping.Remove(id))
+        {
+            return false;
+        }
+
+        _changed.Add(id);
+        return true;
     }
 
     /// <summary>届ける・回収する予約を解く（搬送の要求を取りやめたとき）。廃棄リクエストと出庫の頼みは残す。</summary>
@@ -427,13 +441,16 @@ internal sealed class ConsumableLedger
 
     public bool IsDiscardRequested(ConsumableId id) => _discards.ContainsKey(id);
 
-    public bool IsShipping(ConsumableId id) => _shipping.Contains(id);
+    public bool IsShipping(ConsumableId id) => _shipping.ContainsKey(id);
+
+    /// <summary>出庫を頼んで、まだ出ていない消耗品と、頼んだ時刻。</summary>
+    public IReadOnlyDictionary<ConsumableId, DateTimeOffset> Shipping => _shipping;
 
     // ---- 届けられるものと、指名 ----
 
     /// <summary>ステーションにある、要確認でない新品で、出庫を頼んでいないもの（届けられるもの）か。</summary>
     public bool IsDeliverable(ConsumableItem item) =>
-        item is { Location: AtStation, Condition: ConsumableCondition.New, NeedsCheck: false, Variety: not null } && !_shipping.Contains(item.Id);
+        item is { Location: AtStation, Condition: ConsumableCondition.New, NeedsCheck: false, Variety: not null } && !_shipping.ContainsKey(item.Id);
 
     /// <summary>届けられるもののうち、届ける予約も指名もしていないもの（だれでも使える在庫）か。</summary>
     public bool IsFreeStock(ConsumableItem item) => IsDeliverable(item) && !_deliveries.ContainsKey(item.Id) && !_designations.ContainsKey(item.Id);
@@ -486,7 +503,7 @@ internal sealed class ConsumableLedger
     public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceSerialNumber device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
 
     /// <summary>その装置へ届けるように指名した、その品種の消耗品のうち、届ける予約をしていないもの（入庫した順）。</summary>
-    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceSerialNumber device, VarietyId variety) =>
+    public IReadOnlyList<ConsumableId> UnreservedDesignated(DeviceSerialNumber device, VarietyId variety) =>
         [.. _designations
             .Where(pair => pair.Value == device && _items[pair.Key].Variety == variety && !_deliveries.ContainsKey(pair.Key))
             .Select(pair => pair.Key)
@@ -510,7 +527,7 @@ internal sealed class ConsumableLedger
         var deliveries = new Dictionary<ConsumableId, DeviceSerialNumber>(_deliveries, _deliveries.Comparer);
         var recoveries = new HashSet<ConsumableId>(_recoveries, _recoveries.Comparer);
         var discards = new Dictionary<ConsumableId, DeviceSerialNumber>(_discards, _discards.Comparer);
-        var shipping = new HashSet<ConsumableId>(_shipping, _shipping.Comparer);
+        var shipping = new Dictionary<ConsumableId, DateTimeOffset>(_shipping, _shipping.Comparer);
         var designations = new Dictionary<ConsumableId, DeviceSerialNumber>(_designations, _designations.Comparer);
         var waitNoticed = new HashSet<(ConsumableId Id, TransportWaitReason Reason)>(_waitNoticed, _waitNoticed.Comparer);
         var changed = new HashSet<ConsumableId>(_changed, _changed.Comparer);

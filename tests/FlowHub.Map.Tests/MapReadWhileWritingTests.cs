@@ -67,7 +67,7 @@ public class MapReadWhileWritingTests
         var repository = new BlockingRepository();
         var service = new MapService(repository);
         service.Publish(WithTransfer());
-        service.SetCarrierHeight(T, 120, T0);
+        service.SetMeasuredCarrierHeight(T, 120, T0);
         repository.BlockSaveVersion = true;
 
         var publishing = Task.Run(() => service.Publish(WithTransfer()), TestContext.Current.CancellationToken);
@@ -98,7 +98,7 @@ public class MapReadWhileWritingTests
         var saving = Task.Run(() => service.SaveDraft(0, new MapDraft(1000, [], []), T0), TestContext.Current.CancellationToken);
         Assert.True(repository.Entered.Wait(Wait, TestContext.Current.CancellationToken));
 
-        var set = Task.Run(() => service.SetCarrierHeight(T, 130, T0), TestContext.Current.CancellationToken);
+        var set = Task.Run(() => service.SetMeasuredCarrierHeight(T, 130, T0), TestContext.Current.CancellationToken);
         var finished = await Task.WhenAny(set, Task.Delay(Wait, TestContext.Current.CancellationToken));
 
         repository.Release.Set();

@@ -98,7 +98,7 @@ public class HostWorkLinkConnectedTests
         Assert.Equal(new OnLoader(Ld1), site.Ledger.Works().Single(w => w.Id == W2).Location); // ワークは、搬送元に置いたまま（記録は、上位が言うとおりに作る）
         Assert.Equal([Progress(C2, HostTransportProgress.Accepted), Progress(C2, HostTransportProgress.Waiting, HostWaitingReason.DestinationNotAccepting)], ProgressOf(site, C2));
         var waiting = new HostTransportStatus(
-            C2, W2, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Of(WorkAcceptor.Device(Fr1)), HostTransportProgress.Waiting, HostWaitingReason.DestinationNotAccepting);
+            C2, W2, HostPlace.Of(WorkAcceptor.Loader(Ld1)), HostPlace.Of(WorkAcceptor.Device(Fr1)), HostTransportProgress.Waiting, HostWaitingReason.DestinationNotAccepting);
         Assert.Equal([waiting], site.Link.HeldBack());
         Assert.Contains(waiting, site.Link.Transports()); // 上位の問い合わせ（搬送の一覧）にも、待っているわけを出す
         Assert.Equal(T1, Assert.Single(site.Link.ActiveTrips().Keys)); // 配車の搬送があるのは、1個めだけ

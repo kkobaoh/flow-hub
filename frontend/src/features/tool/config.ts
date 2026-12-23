@@ -1,3 +1,5 @@
+import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
+
 
 /** 加工の種類（名前だけ。消耗品の種類をどの加工の種類に入れるかは、消耗品の種類の設定で決める）。 */
 export interface ProcessKind {
@@ -111,7 +113,7 @@ export function kindProblem(draft: KindDraft, kind: ConsumableKindConfig): strin
         ? 'プレートの種類を選んでください。'
         : null
       : (draft.carrier.trim() === '' ? 'キャリアの種類を入れてください。' : null) ??
-        (positive(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
+        (isPositiveWholeNumber(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
   );
 }
 
@@ -124,7 +126,7 @@ export function kindSetupOf(draft: KindDraft, kind: ConsumableKindConfig): KindS
 
 /** プレートの種類を保存できない理由。original は直す前のプレートの種類（加えるときは null）。 */
 export function plateTypeProblem(draft: { readonly id: string; readonly capacity: string }, existing: readonly string[], original: PlateTypeConfig | null): string | null {
-  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (positive(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
+  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (isPositiveWholeNumber(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
 }
 
 /** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
@@ -174,7 +176,7 @@ export const slotRankKey = (stocker: number, slot: number) => `${stocker}-${slot
 /** 下書きのスロット（ストッカーの番号の順、スロットの番号の順）。スロットの数が整数でないストッカーは含めない。 */
 function draftSlots(draft: DeviceDraft): { stocker: number; slot: number; text: string }[] {
   return draft.slots.flatMap((count, i) =>
-    positive(count)
+    isPositiveWholeNumber(count)
       ? Array.from({ length: Number(count) }, (_, j) => ({ stocker: i + 1, slot: j + 1, text: (draft.ranks[slotRankKey(i + 1, j + 1)] ?? '').trim() }))
       : [],
   );
@@ -187,10 +189,8 @@ export function draftSlotRanks(draft: DeviceDraft): SlotRank[] {
     .map((s) => ({ stocker: s.stocker, slot: s.slot, rank: Number(s.text) }));
 }
 
-const POSITIVE = /^\d+$/;
-const positive = (text: string) => POSITIVE.test(text.trim()) && Number(text) >= 1;
-
-function nameProblem(name: string, label: string, existing: readonly string[], original: string | null): string | null {
+/** 名前（か ID）を付けられない理由。空と、ほかと重なるものを断る（original は、変える前の名前。加えるときは null）。 */
+export function nameProblem(name: string, label: string, existing: readonly string[], original: string | null): string | null {
   const n = name.trim();
   if (n === '') {
     return `${label}を入れてください。`;
@@ -289,18 +289,18 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   const basic =
     nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (!/^\d+$/.test(draft.places.trim()) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
+    (!isWholeNumber(draft.places) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
     (draft.kind.trim() === '' && !hasDefaultDeviceKind(draft.id)
       ? '装置の種類を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。'
       : null);
   if (basic !== null) {
     return basic;
   }
-  const bad = draft.slots.findIndex((s) => !positive(s));
+  const bad = draft.slots.findIndex((s) => !isPositiveWholeNumber(s));
   if (bad >= 0) {
     return `ストッカー${bad + 1} のスロットの数を、1 以上の整数で入れてください。`;
   }
-  const badRank = draftSlots(draft).find((s) => s.text !== '' && !positive(s.text));
+  const badRank = draftSlots(draft).find((s) => s.text !== '' && !isPositiveWholeNumber(s.text));
   if (badRank !== undefined) {
     return `ストッカー${badRank.stocker} のスロット${badRank.slot} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
   }
@@ -333,152 +333,6 @@ export function deviceDeleteBlockedReason(device: DeviceConfig, hasWorkSetting: 
     return `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。`;
   }
   return hasWorkSetting ? `${device.id} は、ワークの設定があるので、消せません。先に、装置のワークのタブで外してください。` : null;
-}
-
-/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
-export type WorkForm = 'framed' | 'bare';
-
-export const WORK_FORMS: readonly (readonly [WorkForm, string])[] = [
-  ['framed', 'フレームに載っている'],
-  ['bare', 'そのまま'],
-];
-
-/** 画面に出す、ワークの形の名前。 */
-export function workFormName(form: WorkForm): string {
-  return WORK_FORMS.find(([f]) => f === form)?.[1] ?? form;
-}
-
-/** 装置のワークの設定。これがある装置が、ワークを扱う装置。 */
-export interface DeviceWorkSetting {
-  readonly device: string;
-  readonly input: WorkForm;
-  readonly output: WorkForm;
-  /** 同時に持てるワークの数（1 以上）。 */
-  readonly capacity: number;
-}
-
-/** 入れている途中の、装置のワークの設定（形は、まだ選んでいなければ空）。 */
-export interface DeviceWorkDraft {
-  readonly input: WorkForm | '';
-  readonly output: WorkForm | '';
-  readonly capacity: string;
-}
-
-/** ローダー。setting が null なら、登録だけがあって設定がない（設定し直すか消す）。 */
-export interface LoaderConfig {
-  readonly id: string;
-  readonly panel: string;
-  readonly setting: { readonly input: WorkForm; readonly output: WorkForm; readonly capacity: number } | null;
-}
-
-/** 保存するローダー。 */
-export interface LoaderToSave {
-  readonly id: string;
-  readonly panel: string;
-  readonly input: WorkForm;
-  readonly output: WorkForm;
-  readonly capacity: number;
-}
-
-/** 入れている途中のローダー（形は、まだ選んでいなければ空）。 */
-export interface LoaderDraft {
-  readonly id: string;
-  readonly panel: string;
-  readonly input: WorkForm | '';
-  readonly output: WorkForm | '';
-  readonly capacity: string;
-}
-
-/** ローダーを保存できない理由。加えるときは、シリアルナンバーが空でなく、ほかと重ならないこと。 */
-export function loaderProblem(draft: LoaderDraft, existing: readonly string[], adding: boolean): string | null {
-  return (
-    (adding ? nameProblem(draft.id, 'ローダーのシリアルナンバー', existing, null) : null) ??
-    (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (draft.input === '' ? '入庫する形を選んでください。' : null) ??
-    (draft.output === '' ? '出庫する形を選んでください。' : null) ??
-    (/^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '置ける数を、1 以上の整数で入れてください。')
-  );
-}
-
-/** レシピの工程に指定した装置と、デバイスデータの名前。 */
-export interface RecipeStepDevice {
-  readonly device: string;
-  readonly data: string;
-}
-
-/** レシピ（工程の順。工程は、装置とデバイスデータの名前の組を1つ以上）。 */
-export interface RecipeConfig {
-  readonly id: string;
-  readonly steps: readonly (readonly RecipeStepDevice[])[];
-}
-
-/**
- * レシピを保存できない理由（なければ空）。形の誤り（名前、工程、装置、デバイスデータの名前）を先に、
- * そのあと、サーバーと同じ決まり（ワークを扱わない装置、装置の種類のずれ、前後の工程の形のつながり）を、工程の順に出す。
- */
-export function recipeProblems(
-  draft: RecipeConfig,
-  existing: readonly string[],
-  adding: boolean,
-  settings: readonly DeviceWorkSetting[],
-  devices: readonly DeviceConfig[],
-): readonly string[] {
-  const named = adding ? nameProblem(draft.id, 'レシピの名前', existing, null) : null;
-  if (named !== null) {
-    return [named];
-  }
-  if (draft.steps.length === 0) {
-    return ['工程を1つ以上入れてください。'];
-  }
-  const shape = draft.steps.flatMap((step, i) => {
-    const n = i + 1;
-    if (step.length === 0) {
-      return [`工程${n}：装置を1台以上選んでください。`];
-    }
-    return [
-      ...step.filter((d) => d.device === '').map(() => `工程${n}：装置を選んでください。`),
-      ...step.filter((d) => d.device !== '' && d.data.trim() === '').map((d) => `工程${n}：${d.device} のデバイスデータの名前を入れてください。`),
-      ...[...new Set(step.map((d) => d.device).filter((d, j, all) => d !== '' && all.indexOf(d) !== j))].map((d) => `工程${n}：${d} を2回並べています。`),
-    ];
-  });
-  if (shape.length > 0) {
-    return shape;
-  }
-  const settingOf = (device: string) => settings.find((s) => s.device === device);
-  const kindOf = (device: string) => devices.find((d) => d.id === device)?.kind ?? '';
-  return draft.steps.flatMap((step, i) => {
-    const n = i + 1;
-    const ids = step.map((d) => d.device);
-    const kinds = [...new Set(ids.map(kindOf))];
-    const disconnected =
-      i === 0
-        ? []
-        : draft.steps[i - 1]!.flatMap((from) =>
-            ids.flatMap((to) => {
-              const before = settingOf(from.device);
-              const after = settingOf(to);
-              return before !== undefined && after !== undefined && before.output !== after.input
-                ? [`工程${n}：${from.device} が出す形（${workFormName(before.output)}）と、${to} が受け取る形（${workFormName(after.input)}）が合いません。`]
-                : [];
-            }),
-          );
-    return [
-      ...ids.filter((d) => settingOf(d) === undefined).map((d) => `工程${n}：${d} は、ワークを扱う装置ではありません（装置のワークのタブで決めてください）。`),
-      ...(kinds.length > 1 ? [`工程${n}：装置の種類がそろっていません（${kinds.join('、')}）。`] : []),
-      ...disconnected,
-    ];
-  });
-}
-
-/** 装置のワークの設定を保存できない理由（形は既定の値を置かず、必ず選ぶ）。 */
-export function deviceWorkProblem(draft: DeviceWorkDraft): string | null {
-  if (draft.input === '') {
-    return '受け取る形を選んでください。';
-  }
-  if (draft.output === '') {
-    return '出す形を選んでください。';
-  }
-  return /^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '持てる数を、1 以上の整数で入れてください。';
 }
 
 export function stationDeleteBlockedReason(station: StationConfig): string | null {

@@ -88,7 +88,7 @@ public static class HostLinkDatabase
     /// <param name="workMode">
     /// ワークの搬送のモード（スタンダードかコネクテッド）。コネクテッドなら、装置とローダーの知らせを受けて覚え、残してある覚えを読む。スタンダードなら、知らせを受けず、残っている覚えも読まない。
     /// </param>
-    public static async Task<HostWorkLinkService> OpenAsync(
+    public static async Task<HostWorkLinkService> OpenWorksAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         HostReportChannel reports,
@@ -260,8 +260,8 @@ internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> create
                     new RecipeId(row.Recipe),
                     new WorkSizeId(row.Size),
                     row.Priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None),
-                DbHostReportRepository.Parse<HostDesignationState>(row.Answered),
-                DbHostReportRepository.Parse<HostDesignationStatus>(row.Status),
+                HostLinkColumns.ParseEnum<HostDesignationState>(row.Answered),
+                HostLinkColumns.ParseEnum<HostDesignationStatus>(row.Status),
                 row.ReceivedAt) { StatusAt = row.StatusAt }),
         ];
     }
@@ -290,12 +290,7 @@ internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> create
         row.WorkId = request.Work.Value;
         row.Recipe = request.Recipe.Value;
         row.Size = request.Size.Value;
-        row.Priority = request.Priority switch
-        {
-            RankedPriority { Order: var rank } => rank,
-            UnrankedPriority => null,
-            var other => throw new ArgumentOutOfRangeException(nameof(designation), other, "知らない優先度です。"),
-        };
+        row.Priority = HostLinkColumns.RankOf(request.Priority);
         row.Answered = designation.Answered.ToString();
         row.Status = designation.Status.ToString();
         row.ReceivedAt = designation.ReceivedAt.ToUniversalTime();
@@ -307,9 +302,6 @@ internal sealed class DbHostDesignationRepository(Func<HostLinkDbContext> create
 /// <summary>受けた頼みを残す先（DB）。</summary>
 internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createContext) : IHostCommandRepository
 {
-    private const string Device = "device";
-    private const string Loader = "loader";
-
     public async Task<IReadOnlyList<HostCommand>> LoadAsync(CancellationToken cancellationToken)
     {
         await using var context = createContext();
@@ -332,26 +324,16 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
         var request = command.Request;
         row.WorkId = request.Work.Value;
         row.WorkNumber = command.Work.Value;
-        (row.DestinationKind, row.DestinationSerial) = PlaceText(request.Destination);
+        (row.DestinationKind, row.DestinationSerial) = HostLinkColumns.PlaceText(request.Destination);
         (row.RequestedSourceKind, row.RequestedSourceSerial) = request.Source switch
         {
-            SourceGiven { Place: var place } => PlaceText(place),
+            SourceGiven { Place: var place } => HostLinkColumns.PlaceText(place),
             SourceNotGiven => ((string?)null, (string?)null),
             var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない、添えた搬送元です。"),
         };
-        row.Priority = request.Priority switch
-        {
-            RankedPriority { Order: var rank } => rank,
-            UnrankedPriority => null,
-            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない優先度です。"),
-        };
-        row.NeededBy = request.NeededBy switch
-        {
-            NeededByGiven { Time: var at } => at.ToUniversalTime(),
-            NeededByNotGiven => null,
-            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない必要時刻です。"),
-        };
-        (row.SourceKind, row.SourceSerial) = PlaceText(command.Source);
+        row.Priority = HostLinkColumns.RankOf(request.Priority);
+        row.NeededBy = HostLinkColumns.UtcOf(request.NeededBy);
+        (row.SourceKind, row.SourceSerial) = HostLinkColumns.PlaceText(command.Source);
         row.TransportId = command.Dispatch is HostDispatch.Requested { Transport: var transport } ? transport.Value : null;
         row.AnswerWaiting = command.Answer.Waiting.ToString();
         row.Progress = command.Progress.ToString();
@@ -372,39 +354,23 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
 
     private static HostCommand ToCommand(HostCommandRow row) =>
         new(
-            new HostWorkTransportRequest(new HostCommandId(row.CommandId), new WorkId(row.WorkId), Place(row.DestinationKind, row.DestinationSerial))
+            new HostWorkTransportRequest(new HostCommandId(row.CommandId), new WorkId(row.WorkId), HostLinkColumns.Place(row.DestinationKind, row.DestinationSerial))
             {
-                Source = row is { RequestedSourceKind: { } kind, RequestedSourceSerial: { } serial } ? HostRequestedSource.At(Place(kind, serial)) : HostRequestedSource.NotGiven,
+                Source = row is { RequestedSourceKind: { } kind, RequestedSourceSerial: { } serial } ? HostRequestedSource.At(HostLinkColumns.Place(kind, serial)) : HostRequestedSource.NotGiven,
                 Priority = row.Priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None,
                 NeededBy = row.NeededBy is { } neededBy ? HostNeededBy.At(neededBy) : HostNeededBy.NotGiven,
             },
             new WorkNumber(row.WorkNumber),
-            Place(row.SourceKind, row.SourceSerial),
+            HostLinkColumns.Place(row.SourceKind, row.SourceSerial),
             row.TransportId is { } transport ? new HostDispatch.Requested(new TransportId(transport)) : HostDispatch.NotRequested,
-            new HostRequestAccepted(DbHostReportRepository.Parse<HostWaitingReason>(row.AnswerWaiting)),
+            new HostRequestAccepted(HostLinkColumns.ParseEnum<HostWaitingReason>(row.AnswerWaiting)),
             row.AcceptedAt)
         {
-            Progress = DbHostReportRepository.Parse<HostTransportProgress>(row.Progress),
-            Waiting = DbHostReportRepository.Parse<HostWaitingReason>(row.Waiting),
+            Progress = HostLinkColumns.ParseEnum<HostTransportProgress>(row.Progress),
+            Waiting = HostLinkColumns.ParseEnum<HostWaitingReason>(row.Waiting),
             Ended = row.Ended,
             ProgressAt = row.ProgressAt,
         };
-
-    /// <summary>装置かローダーを、DB に残す形（種類とシリアルナンバー）にする。</summary>
-    internal static (string Kind, string Serial) PlaceText(WorkAcceptor place) => place switch
-    {
-        DeviceAcceptor { SerialNumber: var device } => (Device, device.Value),
-        LoaderAcceptor { SerialNumber: var loader } => (Loader, loader.Value),
-        _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
-    };
-
-    /// <summary>DB に残した種類とシリアルナンバーを、装置かローダーに戻す。</summary>
-    internal static WorkAcceptor Place(string kind, string serial) => kind switch
-    {
-        Device => WorkAcceptor.Device(new DeviceSerialNumber(serial)),
-        Loader => WorkAcceptor.Loader(new LoaderSerialNumber(serial)),
-        _ => throw new InvalidOperationException($"DB に、知らない種類の相手があります（{kind}）。"),
-    };
 }
 
 /// <summary>受けた入れ物の頼みを残す先（DB。消耗品のスタンダード）。</summary>
@@ -442,18 +408,8 @@ internal sealed class DbHostContainerCommandRepository(Func<HostLinkDbContext> c
             ContainerSourceNotGiven => ((string?)null, (string?)null),
             var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない、添えた搬送元です。"),
         };
-        row.Priority = request.Priority switch
-        {
-            RankedPriority { Order: var rank } => rank,
-            UnrankedPriority => null,
-            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない優先度です。"),
-        };
-        row.NeededBy = request.NeededBy switch
-        {
-            NeededByGiven { Time: var at } => at.ToUniversalTime(),
-            NeededByNotGiven => null,
-            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない必要時刻です。"),
-        };
+        row.Priority = HostLinkColumns.RankOf(request.Priority);
+        row.NeededBy = HostLinkColumns.UtcOf(request.NeededBy);
         (row.SourceKind, row.SourceSerial) = PlaceText(command.Source);
         row.TransportId = command.Transport.Value;
         row.AnswerWaiting = command.Answer.Waiting.ToString();
@@ -483,11 +439,11 @@ internal sealed class DbHostContainerCommandRepository(Func<HostLinkDbContext> c
             },
             Place(row.SourceKind, row.SourceSerial),
             new TransportId(row.TransportId),
-            new HostRequestAccepted(DbHostReportRepository.Parse<HostWaitingReason>(row.AnswerWaiting)),
+            new HostRequestAccepted(HostLinkColumns.ParseEnum<HostWaitingReason>(row.AnswerWaiting)),
             row.AcceptedAt)
         {
-            Progress = DbHostReportRepository.Parse<HostTransportProgress>(row.Progress),
-            Waiting = DbHostReportRepository.Parse<HostWaitingReason>(row.Waiting),
+            Progress = HostLinkColumns.ParseEnum<HostTransportProgress>(row.Progress),
+            Waiting = HostLinkColumns.ParseEnum<HostWaitingReason>(row.Waiting),
             Ended = row.Ended,
             ProgressAt = row.ProgressAt,
         };
@@ -520,7 +476,7 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
         return
         [
             .. equipment.Select(row => new HostHeardEquipment(
-                DbHostCommandRepository.Place(row.Kind, row.SerialNumber),
+                HostLinkColumns.Place(row.Kind, row.SerialNumber),
                 SignalsOf(row.HeardSignals),
                 row.AcceptingSince is { } since ? HostAcceptance.OpenSince(since) : HostAcceptance.NotOpen,
                 [.. works.Where(w => w.Kind == row.Kind && w.SerialNumber == row.SerialNumber).OrderBy(w => w.Position).Select(w => new WorkId(w.WorkId))])),
@@ -530,7 +486,7 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
     public async Task SaveAsync(HostHeardEquipment heard, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(heard);
-        var (kind, serial) = DbHostCommandRepository.PlaceText(heard.Place);
+        var (kind, serial) = HostLinkColumns.PlaceText(heard.Place);
         await using var context = createContext();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var row = await context.HeardEquipment.SingleOrDefaultAsync(e => e.Kind == kind && e.SerialNumber == serial, cancellationToken).ConfigureAwait(false);
@@ -706,12 +662,6 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
         await context.Reports.Where(r => r.Sequence == sequence).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>DB に残した enum の名前を読む。</summary>
-    /// <exception cref="InvalidOperationException">決めていない名前のとき。</exception>
-    internal static TEnum Parse<TEnum>(string? name)
-        where TEnum : struct, Enum =>
-        Enum.TryParse<TEnum>(name, out var value) && Enum.IsDefined(value) ? value : throw new InvalidOperationException($"DB に、知らない値があります（{typeof(TEnum).Name}：{name}）。");
-
     private static HostReportRow ToRow(HostReport report)
     {
         var row = new HostReportRow { Sequence = report.Sequence, At = report.At.ToUniversalTime() };
@@ -822,35 +772,35 @@ internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createConte
 
     private static HostReport ToReport(HostReportRow row) => new(row.Sequence, row.At, row.Kind switch
     {
-        Progress => new HostTransportProgressReport(new HostCommandId(Required(row.CommandId)), Parse<HostTransportProgress>(row.Code), Parse<HostWaitingReason>(row.Waiting)),
+        Progress => new HostTransportProgressReport(new HostCommandId(Required(row.CommandId)), HostLinkColumns.ParseEnum<HostTransportProgress>(row.Code), HostLinkColumns.ParseEnum<HostWaitingReason>(row.Waiting)),
         Location => new HostWorkLocationReport(
             new WorkId(Required(row.WorkId)),
-            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.BeforeKind), row.BeforeSerial ?? string.Empty),
-            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.AfterKind), row.AfterSerial ?? string.Empty)),
+            HostPlace.Of(HostLinkColumns.ParseEnum<HostPlaceKind>(row.BeforeKind), row.BeforeSerial ?? string.Empty),
+            HostPlace.Of(HostLinkColumns.ParseEnum<HostPlaceKind>(row.AfterKind), row.AfterSerial ?? string.Empty)),
         IdMismatch => new HostIdMismatchReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), new WorkId(Required(row.ReportedWorkId))),
-        Alarm => new HostAlarmReport(Parse<HostAlarm>(row.Code), row.Detail ?? string.Empty),
-        Operation => new HostOperationReport(Parse<HostOperationState>(row.Code)),
-        Entered => new HostWorkEnteredReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial)), Parse<HostEntryDesignation>(row.Code)),
-        Designated => new HostWorkDesignatedReport(new WorkId(Required(row.WorkId)), new RecipeId(Required(row.Recipe)), Parse<HostDesignator>(row.Code)),
-        DesignationRefused => new HostDesignationRefusedReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), Parse<HostDesignationRefusal>(row.Code)),
+        Alarm => new HostAlarmReport(HostLinkColumns.ParseEnum<HostAlarm>(row.Code), row.Detail ?? string.Empty),
+        Operation => new HostOperationReport(HostLinkColumns.ParseEnum<HostOperationState>(row.Code)),
+        Entered => new HostWorkEnteredReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial)), HostLinkColumns.ParseEnum<HostEntryDesignation>(row.Code)),
+        Designated => new HostWorkDesignatedReport(new WorkId(Required(row.WorkId)), new RecipeId(Required(row.Recipe)), HostLinkColumns.ParseEnum<HostDesignator>(row.Code)),
+        DesignationRefused => new HostDesignationRefusedReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), HostLinkColumns.ParseEnum<HostDesignationRefusal>(row.Code)),
         Step => new HostProcessStepReport(
             new WorkId(Required(row.WorkId)),
             row.Step ?? throw new InvalidOperationException("DB の報告に、工程の番号がありません。"),
             new DeviceSerialNumber(Required(row.AfterSerial)),
-            Parse<HostStepState>(row.Code)),
+            HostLinkColumns.ParseEnum<HostStepState>(row.Code)),
         ReadyToExit => new HostWorkReadyToExitReport(new WorkId(Required(row.WorkId)), new LoaderSerialNumber(Required(row.AfterSerial))),
         TakenOut => new HostWorkTakenOutReport(new WorkId(Required(row.WorkId))),
         Renamed => new HostWorkRenamedReport(new WorkId(Required(row.ReportedWorkId)), new WorkId(Required(row.WorkId))),
         CellTransport => new HostCellTransportReport(
             row.TransportId ?? throw new InvalidOperationException("DB の報告に、搬送の番号がありません。"),
             new WorkId(Required(row.WorkId)),
-            Parse<HostTransportProgress>(row.Code)),
+            HostLinkColumns.ParseEnum<HostTransportProgress>(row.Code)),
         ContainerProgress => new HostContainerProgressReport(
-            new HostCommandId(Required(row.CommandId)), new ContainerId(Required(row.WorkId)), Parse<HostTransportProgress>(row.Code), Parse<HostWaitingReason>(row.Waiting)),
+            new HostCommandId(Required(row.CommandId)), new ContainerId(Required(row.WorkId)), HostLinkColumns.ParseEnum<HostTransportProgress>(row.Code), HostLinkColumns.ParseEnum<HostWaitingReason>(row.Waiting)),
         ContainerLocation => new HostContainerLocationReport(
             new ContainerId(Required(row.WorkId)),
-            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.BeforeKind), row.BeforeSerial ?? string.Empty),
-            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.AfterKind), row.AfterSerial ?? string.Empty)),
+            HostPlace.Of(HostLinkColumns.ParseEnum<HostPlaceKind>(row.BeforeKind), row.BeforeSerial ?? string.Empty),
+            HostPlace.Of(HostLinkColumns.ParseEnum<HostPlaceKind>(row.AfterKind), row.AfterSerial ?? string.Empty)),
         ContainerIdMismatch => new HostContainerIdMismatchReport(new HostCommandId(Required(row.CommandId)), new ContainerId(Required(row.WorkId)), new ContainerId(Required(row.ReportedWorkId))),
         var other => throw new InvalidOperationException($"DB に、知らない種類の報告があります（{other}）。"),
     });

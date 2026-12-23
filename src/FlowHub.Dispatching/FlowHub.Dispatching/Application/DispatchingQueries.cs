@@ -9,10 +9,10 @@ internal static class DispatchingQueries
 {
     /// <summary>公開中のマップ。</summary>
     /// <exception cref="InvalidOperationException">マップがまだ公開されていないとき。</exception>
-    public static MapSnapshot CurrentMap(IMapStore mapStore)
+    public static MapSnapshot CurrentMap(IMapReader mapReader)
     {
-        ArgumentNullException.ThrowIfNull(mapStore);
-        return mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
+        ArgumentNullException.ThrowIfNull(mapReader);
+        return mapReader.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
     }
 
     /// <summary>配車の判断に渡す移動コスト（行けなければ、ない）。</summary>

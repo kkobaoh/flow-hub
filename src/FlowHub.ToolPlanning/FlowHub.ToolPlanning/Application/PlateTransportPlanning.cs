@@ -1,10 +1,10 @@
-using System.Globalization;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using static System.FormattableString;
 
 namespace FlowHub.ToolPlanning.Application;
 
@@ -69,7 +69,7 @@ internal sealed class PlateTransportPlanning(
             return;
         }
 
-        foreach (var plate in plates.PlatesToDeliver().Where(p => p.Stage == PlateRequestStage.Made && !plates.PlateMatchesSetting(p.Id)))
+        foreach (var plate in plates.PlatesToDeliver().Where(p => p.Stage == PlateRequestStage.Made && !plates.CanDeliverToRequestedPlace(p.Id)))
         {
             var source = layout.StationEndpoint(plate.Station);
             var destinations = plates.PlateDestinationsFor(plate.Id);
@@ -111,7 +111,7 @@ internal sealed class PlateTransportPlanning(
         var rule = layout.StationSelection;
         var plan = new List<(StationSerialNumber Station, PlateNeed Need)>();
         var reasons = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, int Place), string>();
-        foreach (var need in PlateRequestOrder.Sort(plates.PlateNeeds()))
+        foreach (var need in PlateSequence.Sort(plates.PlateNeeds()))
         {
             var candidates = plates.PlateStationCandidates(need);
             if (candidates.Count == 0)
@@ -139,7 +139,7 @@ internal sealed class PlateTransportPlanning(
                 {
                     await requests.DecidedAsync(
                         CorrelationIds.Of("plate", request),
-                        Text($"プレート {request}：{record.Device} の置き場所{record.Place} のプレートを {group.Key.Station} に頼む"),
+                        Invariant($"プレート {request}：{record.Device} の置き場所{record.Place} のプレートを {group.Key.Station} に頼む"),
                         reason,
                         cancellationToken).ConfigureAwait(false);
                 }
@@ -163,7 +163,7 @@ internal sealed class PlateTransportPlanning(
 
         foreach (var plate in plates.PlatesToDeliver())
         {
-            if (!plates.PlateMatchesSetting(plate.Id))
+            if (!plates.CanDeliverToRequestedPlace(plate.Id))
             {
                 continue; // 頼んだあとで、置き場所の設定が変わった。できるまで待つ（できたら、SettleChangedAsync が届け先を決め直す）
             }
@@ -253,7 +253,7 @@ internal sealed class PlateTransportPlanning(
                     plates.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
                 })
             {
-                Decision = new RequestDecision(Text($"{recovery.Device} の置き場所{recovery.Place} のプレート（{recovery.PlateType}）を {station} へ回収する"), returnTo.Reason),
+                Decision = new RequestDecision(Invariant($"{recovery.Device} の置き場所{recovery.Place} のプレート（{recovery.PlateType}）を {station} へ回収する"), returnTo.Reason),
             });
         }
 
@@ -319,6 +319,4 @@ internal sealed class PlateTransportPlanning(
         await distances.PrefetchAsync(from, destinations.Select(d => layout.DeviceEndpoint(d.Device).Panel), cancellationToken).ConfigureAwait(false);
         return destinations.Select(d => d.Device).Where(device => distances.Of(from, layout.DeviceEndpoint(device).Panel) is not null).ToHashSet();
     }
-
-    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

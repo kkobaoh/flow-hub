@@ -19,9 +19,9 @@ public sealed class WorkCellRunTests
 {
     private static readonly WorkId W1 = new("W-1");
     private static readonly HostCommandId D1 = new("D-1");
-    private static readonly HostWorkPlace AtLoader = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
-    private static readonly HostWorkPlace AtAa1 = HostWorkPlace.Of(WorkAcceptor.Device(Aa1));
-    private static readonly HostWorkPlace AtAb1 = HostWorkPlace.Of(WorkAcceptor.Device(Ab1));
+    private static readonly HostPlace AtLoader = HostPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostPlace AtAa1 = HostPlace.Of(WorkAcceptor.Device(Aa1));
+    private static readonly HostPlace AtAb1 = HostPlace.Of(WorkAcceptor.Device(Ab1));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -65,13 +65,13 @@ public sealed class WorkCellRunTests
             ReportsOf<HostProcessStepReport>(site));
         Assert.Equal(
             [
-                new HostWorkLocationReport(W1, AtLoader, HostWorkPlace.Agv),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtAa1),
-                new HostWorkLocationReport(W1, AtAa1, HostWorkPlace.Agv),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtAb1),
-                new HostWorkLocationReport(W1, AtAb1, HostWorkPlace.Agv),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtLoader),
-                new HostWorkLocationReport(W1, AtLoader, HostWorkPlace.Outside),
+                new HostWorkLocationReport(W1, AtLoader, HostPlace.Agv),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtAa1),
+                new HostWorkLocationReport(W1, AtAa1, HostPlace.Agv),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtAb1),
+                new HostWorkLocationReport(W1, AtAb1, HostPlace.Agv),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtLoader),
+                new HostWorkLocationReport(W1, AtLoader, HostPlace.Outside),
             ],
             ReportsOf<HostWorkLocationReport>(site));
         var trips = ReportsOf<HostCellTransportReport>(site).ToArray();

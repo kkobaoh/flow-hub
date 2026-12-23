@@ -1,10 +1,10 @@
-using System.Globalization;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using static System.FormattableString;
 
 namespace FlowHub.ToolPlanning.Application;
 
@@ -91,7 +91,7 @@ internal sealed class CarriedTransportPlanning(
 
                 await requests.DecidedAsync(
                     CorrelationIds.Of("transport", returned),
-                    Text($"搬送 #{returned}：搬送 #{loadedBy} で積んだまま止まった {carried.Length}個を {station.Station} へ返す"),
+                    Invariant($"搬送 #{returned}：搬送 #{loadedBy} で積んだまま止まった {carried.Length}個を {station.Station} へ返す"),
                     station.Reason,
                     cancellationToken).ConfigureAwait(false);
                 continue;
@@ -120,6 +120,4 @@ internal sealed class CarriedTransportPlanning(
         await distances.PrefetchAsync(from, handling.Select(station => snapshot.StationEndpoint(station).Panel), cancellationToken).ConfigureAwait(false);
         return StationChooser.ReturnCarriedTo(origins, handling, station => distances.Of(from, snapshot.StationEndpoint(station).Panel));
     }
-
-    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

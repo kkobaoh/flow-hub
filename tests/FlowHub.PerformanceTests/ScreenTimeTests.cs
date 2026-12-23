@@ -134,7 +134,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         }
 
         var builder = WebApplication.CreateSlimBuilder();
-        FlowHubSystem.AddScreenServices(builder.Services, Database);
+        FlowHubSystem.AddScreenServices(builder.Services, Database, TimeProvider.System);
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddSingleton<IScreenBroadcast, SerializingBroadcast>();
         _app = builder.Build();

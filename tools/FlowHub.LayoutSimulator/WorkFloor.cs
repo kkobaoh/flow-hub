@@ -166,13 +166,8 @@ internal sealed class WorkFloor
     /// <summary>
     /// そのワークの、その工程（0 から）の加工の時間：装置の決まり（平均 ± 幅）の中で、乱数の種・ワークの通し番号・工程の番号から決める。
     /// </summary>
-    public TimeSpan ProcessingTime(string device, int workOrdinal, int step)
-    {
-        var rule = _settings.Works.ProcessingOverrides.FirstOrDefault(o => o.Device == device) is { } special
-            ? new TimeSpread { Minutes = special.Minutes, SpreadMinutes = special.SpreadMinutes }
-            : _settings.Works.Processing;
-        return rule.Sample(new Random(unchecked((((_settings.Seed * 31) + workOrdinal) * 31) + step)));
-    }
+    public TimeSpan ProcessingTime(string device, int workOrdinal, int step) =>
+        _settings.Works.ProcessingTime(device, new Random(unchecked((((_settings.Seed * 31) + workOrdinal) * 31) + step)));
 
     private void Accept(Granted grant, DateTimeOffset now)
     {

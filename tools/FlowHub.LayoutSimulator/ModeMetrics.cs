@@ -109,12 +109,7 @@ internal sealed record ModeReport(
     public double AverageUtilization => Devices.Count > 0 ? Devices.Values.Average(d => d.Utilization(Measured)) : 0;
 
     /// <summary>中身を、決まった順の文字にする（同じ結果かを比べるため）。</summary>
-    public string Describe() => string.Join('\n',
-        [
-            string.Create(CultureInfo.InvariantCulture, $"{Measured} {PickupWait} {Entered} {Shipped} {AverageLeadTime} {InSystemAtEnd} {LastShippedAfter} {DistanceMm} {EmptyDistanceMm}"),
-            string.Create(CultureInfo.InvariantCulture, $"{ReservationWaitEmpty} {ReservationWaitLoaded} {TransferWaitAtSource} {TransferWaitAtDestination} {Connected} {Refused}"),
-            .. Devices.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
-        ]);
+    public string Describe() => ReportFingerprint.Of(this);
 }
 
 /// <summary>

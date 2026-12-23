@@ -12,7 +12,7 @@ internal sealed partial class WorkSettingsService
     public Task<RecipeSaveResult> AddRecipeAsync(Recipe recipe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipe);
-        return ChangeRecipeAsync(
+        return ChangeAsync(
             async current =>
             {
                 if (current.Recipes.Any(r => r.Id == recipe.Id))
@@ -35,7 +35,7 @@ internal sealed partial class WorkSettingsService
     public Task<RecipeSaveResult> UpdateRecipeAsync(Recipe recipe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipe);
-        return ChangeRecipeAsync(
+        return ChangeAsync(
             async current =>
             {
                 if (!current.Recipes.Any(r => r.Id == recipe.Id))
@@ -114,17 +114,4 @@ internal sealed partial class WorkSettingsService
         var settings = current.Devices.Where(d => d.Device != changed.Device).Append(changed).ToDictionary(d => d.Device);
         return current.Recipes.Where(r => r.Uses(changed.Device)).Any(r => RecipeRules.Problems(r, settings, KindsOf(r)).Count > 0);
     }
-
-    /// <summary>レシピを変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
-    private Task<RecipeSaveResult> ChangeRecipeAsync(
-        Func<WorkSettingsSnapshot, Task<(RecipeSaveResult Result, WorkSettingsSnapshot Next)>> change,
-        CancellationToken cancellationToken)
-        => LockedAsync(
-            async () =>
-            {
-                var (result, next) = await change(_settings).ConfigureAwait(false);
-                _settings = next.Sorted();
-                return result;
-            },
-            cancellationToken);
 }

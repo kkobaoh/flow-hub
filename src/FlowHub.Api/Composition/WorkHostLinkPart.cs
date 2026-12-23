@@ -207,7 +207,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override WorkTransferService CreateTransfers(
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
-            FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
+            FlowHub.Works.WorkTransfers.Create(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
 
         public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => works;
 
@@ -289,7 +289,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override bool WorkHostLinked => true;
 
-        public override HostConnectionState Connection => HostConnectionStates.From(_service.Reach);
+        public override HostConnectionState Connection => _service.Reach.ToConnectionState();
 
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => _service.ScreenDesignation();
 
@@ -303,7 +303,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override WorkTransferService CreateTransfers(
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
-            FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
+            FlowHub.Works.WorkTransfers.Create(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout);
 
         /// <summary>装置とローダーの知らせは、今までどおりワークの記録へ渡す。入庫だけ、渡したあとで、セルとしての窓口に伝える（覚えた指定を当て、上位へ報告する）。</summary>
         public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => new WorkEntriesToldToCell(works, _service);
@@ -370,22 +370,22 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override HostWindow<IHostWorkLink> Window => HostWindow.LinkedTo<IHostWorkLink>(_service);
 
-        public override HostConnectionState Connection => HostConnectionStates.From(_service.Reach);
+        public override HostConnectionState Connection => _service.Reach.ToConnectionState();
 
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _service.ActiveTrips();
 
         public override WorkTransferService CreateTransfers(
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
-            FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, new HostDirectedTransports(HostLinkTransports.WorkRequester), externalCallTimeout);
+            FlowHub.Works.WorkTransfers.Create(ledger, desk, processing, dispatching, publisher, timeProvider, new HostDirectedTransports(HostLinkTransports.WorkRequester), externalCallTimeout);
 
         public override IWorkSignals EquipmentSignalsTo(IWorkSignals works) => new WorkSignalsLeftToHost(_service);
 
         public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack()) { Timing = _service.TimingWatch() };
 
         /// <summary>先回りを見直すタイマーの処理を、終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
-        public Task WhenPrepositionIdleAsync() => _service.WhenPrepositionIdleAsync();
+        public Task WhenReviewIdleAsync() => _service.WhenReviewIdleAsync();
 
-        public override void Subscribe(IEventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
+        public override void Subscribe(IEventSubscriptions subscriptions) => HostWorkLinkSubscriptions.Register(subscriptions, _service);
 
         /// <summary>上位と連携しているときは、上位の役割の操作を画面から受けないので、ここには来ない（来ても、画面からの指定として、ワークの記録に渡す）。</summary>
         public override HostScreenDesignation ScreenDesignation(DesignationSource source) => HostScreenDesignation.OnScreen;
@@ -433,35 +433,6 @@ internal enum UpstreamDesignationChoice
 
     /// <summary>上位とつながないインテグレーテッド（スタンドアロン）なので、選べない（選んでも、だれも指定できなくなる）。</summary>
     NoHostLink,
-}
-
-/// <summary>上位との通信の様子（画面の頭に出す）。</summary>
-internal enum HostConnectionState
-{
-    /// <summary>上位と連携していない（切れているかを、見ていない）。</summary>
-    NotLinked,
-
-    /// <summary>上位へ報告が届いている（最後に送ったとき。起動してすぐの、まだわからないあいだも、画面にはこれを出す）。</summary>
-    Connected,
-
-    /// <summary>上位との通信が切れている（報告か、中身のない確かめが届かなかった）。</summary>
-    Disconnected,
-}
-
-/// <summary>上位との連携の窓口が持つ様子を、画面の頭に出す様子にする。</summary>
-internal static class HostConnectionStates
-{
-    /// <summary>
-    /// 起動してすぐの、まだわからないあいだは、画面には「届いている」と同じに出す（「切れている」を出さない。
-    /// 最初に届いたときに、画面の様子を変わったことにしない）。
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">決めていない値のとき。</exception>
-    public static HostConnectionState From(HostReach reach) => reach switch
-    {
-        HostReach.Unconfirmed or HostReach.Reachable => HostConnectionState.Connected,
-        HostReach.Unreachable => HostConnectionState.Disconnected,
-        _ => throw new ArgumentOutOfRangeException(nameof(reach), reach, "知らない、上位との通信の様子です。"),
-    };
 }
 
 /// <summary>

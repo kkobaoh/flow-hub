@@ -6,7 +6,7 @@
 
 - セルの中（何をどこへ運ぶか、加工のリクエスト）は、ワークの管理とワークの搬送計画が、今までどおり回します。**この窓口は、搬送を頼まず、装置に指示を出しません。** 指定・優先度の変更・取り消しは、ワークの指定の口（`IWorkDesignationDesk`）を呼びます。ワークの管理と配車は、モードも上位も知りません。
 - 報告の仕組み（報告の帳面 `HostReportBook`、ポート `IHostReportSink`、連番、送り直し、確かめ、切れたかの判断）は、搬送の頼みの窓口と同じものを使います。
-- 搬送の頼みの窓口とは、どちらか片方だけを組み込みます（購読の登録も、`HostLinkSubscriptions` か `HostCellSubscriptions` のどちらか）。コネクテッドの部品（知らせの覚え、待たせる、先回り、時間の実績）は、使いません。
+- 搬送の頼みの窓口とは、どちらか片方だけを組み込みます（購読の登録も、`HostWorkLinkSubscriptions` か `HostCellSubscriptions` のどちらか）。コネクテッドの部品（知らせの覚え、待たせる、先回り、時間の実績）は、使いません。
 
 ## システム構成（セルとしての窓口）
 
@@ -246,7 +246,7 @@ classDiagram
     class HostCellWork {
         <<ワークの一覧の1個ぶん>>
         WorkId Work
-        HostWorkPlace Place 所在
+        HostPlace Place 所在
         HostCellWorkState State ワークの様子
         HostCellRecipeProgress Recipe まだ指定していない HostCellNotDesignated・指定済み HostCellDesignated
     }

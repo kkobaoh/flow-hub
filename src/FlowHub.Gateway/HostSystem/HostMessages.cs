@@ -232,10 +232,10 @@ internal static class HostMessages
     }
 
     internal static HostCommandId? CommandId(JsonElement json) =>
-        String(json, "commandId") is { } value && !string.IsNullOrWhiteSpace(value) ? new HostCommandId(value) : null;
+        JsonFields.NonBlank(json, "commandId") is { } value ? new HostCommandId(value) : null;
 
     private static WorkId? WorkIdOf(JsonElement json, string name) =>
-        String(json, name) is { } value && !string.IsNullOrWhiteSpace(value) ? new WorkId(value) : null;
+        JsonFields.NonBlank(json, name) is { } value ? new WorkId(value) : null;
 
     /// <summary>なくてはならない項目を読む。ないか、読めなければ null。</summary>
     private static T? Required<T>(JsonElement json, string name, Func<JsonElement, T?> read)
@@ -272,12 +272,12 @@ internal static class HostMessages
     /// <summary>装置かローダー（<c>{ "kind": "device", "serialNumber": "FR0001" }</c>）。</summary>
     private static WorkAcceptor? Acceptor(JsonElement json)
     {
-        if (json.ValueKind != JsonValueKind.Object || String(json, "serialNumber") is not { } serialNumber || string.IsNullOrWhiteSpace(serialNumber))
+        if (json.ValueKind != JsonValueKind.Object || JsonFields.NonBlank(json, "serialNumber") is not { } serialNumber)
         {
             return null;
         }
 
-        return String(json, "kind") switch
+        return JsonFields.String(json, "kind") switch
         {
             Device => WorkAcceptor.Device(new DeviceSerialNumber(serialNumber)),
             Loader => WorkAcceptor.Loader(new LoaderSerialNumber(serialNumber)),
@@ -300,9 +300,6 @@ internal static class HostMessages
     private static bool HasOffset(string text) =>
         text.EndsWith('Z') || (text.Length >= 6 && text[^6] is '+' or '-' && text[^3] == ':');
 
-    internal static string? String(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
     private static string TimeText(DateTimeOffset time) => time.ToString("O", CultureInfo.InvariantCulture);
 
     internal static void AddProgress(JsonObject json, HostTransportProgress progress, HostWaitingReason waiting)
@@ -314,22 +311,22 @@ internal static class HostMessages
         }
     }
 
-    internal static JsonObject Place(HostWorkPlace place)
+    internal static JsonObject Place(HostPlace place)
     {
         var json = new JsonObject
         {
             ["kind"] = place.Kind switch
             {
-                HostWorkPlaceKind.Loader => Loader,
-                HostWorkPlaceKind.Device => Device,
-                HostWorkPlaceKind.Station => "station",
-                HostWorkPlaceKind.Agv => "agv",
-                HostWorkPlaceKind.Unknown => "unknown",
-                HostWorkPlaceKind.Outside => "outside",
+                HostPlaceKind.Loader => Loader,
+                HostPlaceKind.Device => Device,
+                HostPlaceKind.Station => "station",
+                HostPlaceKind.Agv => "agv",
+                HostPlaceKind.Unknown => "unknown",
+                HostPlaceKind.Outside => "outside",
                 _ => throw new ArgumentOutOfRangeException(nameof(place), place.Kind, "知らない、いるところの種類です。"),
             },
         };
-        if (place.Kind is HostWorkPlaceKind.Loader or HostWorkPlaceKind.Device or HostWorkPlaceKind.Station)
+        if (place.Kind is HostPlaceKind.Loader or HostPlaceKind.Device or HostPlaceKind.Station)
         {
             json["serialNumber"] = place.SerialNumber;
         }

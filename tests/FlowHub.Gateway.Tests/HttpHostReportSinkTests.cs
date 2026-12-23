@@ -42,7 +42,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
     {
         "accepted" => new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
         "waiting" => new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier),
-        "location" => new HostWorkLocationReport(W1, HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"), HostWorkPlace.Agv),
+        "location" => new HostWorkLocationReport(W1, HostPlace.Of(HostPlaceKind.Loader, "LD0001"), HostPlace.Agv),
         "mismatch" => new HostIdMismatchReport(C1, W1, new WorkId("W-9")),
         "alarm" => new HostAlarmReport(HostAlarm.AgvContactLost, "AG0001 から 60 秒、何も来ません。"),
         "holdLimit" => new HostAlarmReport(HostAlarm.HoldLimitPassed, "コマンド C-1：待たせる期限を過ぎたので、運びます。"),
@@ -63,7 +63,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
         "containerAccepted" => new HostContainerProgressReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostTransportProgress.Accepted),
         "containerWaiting" => new HostContainerProgressReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
         "containerLocation" => new HostContainerLocationReport(
-            new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostWorkPlace.Of(HostWorkPlaceKind.Station, "ST0001"), HostWorkPlace.Of(HostWorkPlaceKind.Device, "AA0001")),
+            new FlowHub.Consumables.Contracts.ContainerId("P-1"), HostPlace.Of(HostPlaceKind.Station, "ST0001"), HostPlace.Of(HostPlaceKind.Device, "AA0001")),
         "containerMismatch" => new HostContainerIdMismatchReport(C1, new FlowHub.Consumables.Contracts.ContainerId("P-1"), new FlowHub.Consumables.Contracts.ContainerId("P-9")),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らない報告です。"),
     };

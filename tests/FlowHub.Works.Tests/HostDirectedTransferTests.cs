@@ -94,8 +94,8 @@ public class HostDirectedTransferTests
         var gateway = new FakeGateway();
         var dispatching = new FakeDispatching();
         var transfers = hostDirected
-            ? InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time, new HostDirectedTransports(Host))
-            : InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time);
+            ? WorkTransfers.Create(ledger, gateway, gateway, dispatching, events, time, new HostDirectedTransports(Host))
+            : WorkTransfers.Create(ledger, gateway, gateway, dispatching, events, time);
         return new Fixture(transfers, ledger, gateway, dispatching, events);
     }
 
@@ -155,10 +155,10 @@ public class HostDirectedTransferTests
 
         Assert.Empty(f.Gateway.Grants);
         Assert.Equal(WorkTransferRefusal.WorkNotThere, Assert.Single(f.Events.Published.OfType<WorkTransferNotGranted>()).Reason);
-        Assert.False(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).Holds(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck)));
-        Assert.True(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).Holds(new OnDevice(Fr1, DeviceWorkPhase.Finished)));
-        Assert.True(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).Holds(new OnLoader(Ld1)));
-        Assert.False(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).Holds(new InAgv(T1)));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).CanLoadWhenDirectedByHost(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck)));
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).CanLoadWhenDirectedByHost(new OnDevice(Fr1, DeviceWorkPhase.Finished)));
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).CanLoadWhenDirectedByHost(new OnLoader(Ld1)));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).CanLoadWhenDirectedByHost(new InAgv(T1)));
     }
 
     [Fact]

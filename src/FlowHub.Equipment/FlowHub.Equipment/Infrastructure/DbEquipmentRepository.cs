@@ -43,7 +43,7 @@ public static class EquipmentDatabase
     public static async Task<IEquipmentRegistry> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
-        Dispatching.Contracts.ITransportEndpoints transports,
+        Dispatching.Contracts.ITransportPartnerUsage transports,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);

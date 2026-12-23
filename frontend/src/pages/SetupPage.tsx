@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { FirstAdministratorPage } from './FirstAdministratorPage';
-import { loginSetup } from '../features/auth/setupRequests';
+import { loginSetup } from '../features/auth/api/setupRequests';
 
 export function SetupPage({ login = loginSetup }: { readonly login?: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('');

@@ -46,6 +46,9 @@ internal sealed record FlowHubSettings(
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
     public TimeoutSetting TransferOverdue { get; init; } = TimeoutSetting.TransferOverdue(null);
 
+    /// <summary>出庫を頼んでから、出ないと知らせるまでの時間。</summary>
+    public TimeoutSetting ShipmentOverdue { get; init; } = TimeoutSetting.ShipmentOverdue(null);
+
     /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間。</summary>
     public TimeoutSetting ReplenishmentOverdue { get; init; } = TimeoutSetting.ReplenishmentOverdue(null);
 
@@ -64,7 +67,7 @@ internal sealed record FlowHubSettings(
     /// <summary>待つ時間の設定すべて（誤りを、起動のときに知らせるため）。</summary>
     public IReadOnlyList<TimeoutSetting> TimeoutSettings =>
     [
-        ExternalCallTimeout, StationPickTimeout, StationPickRetry, TransferOverdue, ReplenishmentOverdue, AgvContactLoss, PlateAnswerTimeout,
+        ExternalCallTimeout, StationPickTimeout, StationPickRetry, TransferOverdue, ReplenishmentOverdue, ShipmentOverdue, AgvContactLoss, PlateAnswerTimeout,
         HostReportRetry, HostCheck, HostPrepositionGiveUp, HostHoldLimit, .. TrafficTimeoutSettings,
     ];
 
@@ -178,14 +181,15 @@ internal sealed record FlowHubSettings(
             configuration.GetValue<bool>("System:StartOnLaunch"),
             configuration.GetValue("Notifications:Capacity", InMemoryNotices.DefaultCapacity),
             configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm),
-            !string.IsNullOrEmpty(configuration["Identity:SetupPassword"]),
-            configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"),
+            !string.IsNullOrEmpty(configuration[IdentitySettings.SetupPasswordKey]),
+            configuration.GetValue<TimeSpan?>(IdentitySettings.AdministratorIdleTimeoutKey),
             configuration.GetValue("Consumables:HistoryRetentionDays", DefaultHistoryRetentionDays))
         {
             ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),
             StationPickTimeout = TimeoutSetting.StationPick(configuration[TimeoutSetting.StationPickKey]),
             StationPickRetry = TimeoutSetting.StationPickRetry(configuration[TimeoutSetting.StationPickRetryKey]),
             TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
+            ShipmentOverdue = TimeoutSetting.ShipmentOverdue(configuration[TimeoutSetting.ShipmentOverdueKey]),
             ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue(configuration[TimeoutSetting.ReplenishmentOverdueKey]),
             AgvContactLoss = TimeoutSetting.AgvContactLoss(configuration[TimeoutSetting.AgvContactLossKey]),
             PlateAnswerTimeout = TimeoutSetting.PlateAnswer(configuration[TimeoutSetting.PlateAnswerKey]),

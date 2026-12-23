@@ -27,13 +27,12 @@ public sealed class ScenarioVariantTests : IDisposable
         return path;
     }
 
-    private Scenario Base(params ScenarioVariant[] variants) => new()
+    private ScenarioFile Base(params ScenarioVariant[] variants) => new(new Scenario
     {
         Name = "もと",
         InitialData = BaseFile(),
         Agvs = [new AgvPlacement("AG0001", "SB", 270), new AgvPlacement("AG0002", "SB2", 90), new AgvPlacement("AG0003", "SB3", 90)],
-        Variants = variants,
-    };
+    }, variants);
 
     [Fact]
     public void 案を書かなければAGVもステーションもすべて使う1回になる()
@@ -99,7 +98,7 @@ public sealed class ScenarioVariantTests : IDisposable
             }
             """);
 
-        var run = Assert.Single(Scenario.Load(path).Expand());
+        var run = Assert.Single(ScenarioFile.Load(path).Expand());
 
         Assert.Equal("もと／1台・ST0001", run.Name);
         Assert.Single(run.Agvs);
@@ -109,7 +108,7 @@ public sealed class ScenarioVariantTests : IDisposable
     [Fact]
     public void リポジトリに入っている見本のシナリオを読めて案に広げられる()
     {
-        var runs = Scenario.Load(RepositoryFiles.SampleScenario).Expand();
+        var runs = ScenarioFile.Load(RepositoryFiles.SampleScenario).Expand();
 
         Assert.Equal(["初期データ／AGV 1台", "初期データ／AGV 2台"], runs.Select(r => r.Name));
         Assert.Equal([1, 2], runs.Select(r => r.Agvs.Count));

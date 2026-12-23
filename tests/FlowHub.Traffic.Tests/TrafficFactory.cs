@@ -31,7 +31,7 @@ internal static class TrafficFactory
 
     /// <param name="fleetPlanner">全台の経路の計画。省略したら本物。輪になる計画を返す代わりなどに差し替える。</param>
     public static TrafficService Create(
-        IMapStore mapStore,
+        IMapEditor map,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         ICommandNumberStore? commandNumbers = null,
@@ -41,7 +41,7 @@ internal static class TrafficFactory
         IPathPlanner? fleetPlanner = null,
         IAgvTravelStore? travels = null,
         IRoutePlanner? routePlanner = null) =>
-        new(mapStore, publisher, timeProvider, routePlanner ?? new RoutePlanner(), fleetPlanner ?? new PrioritizedPlanner(timeProvider), commandNumbers, planning, controlStatuses, autoRegistrations, travels);
+        new(map, map, publisher, timeProvider, routePlanner ?? new RoutePlanner(), fleetPlanner ?? new PrioritizedPlanner(timeProvider), commandNumbers, planning, controlStatuses, autoRegistrations, travels);
 
     /// <summary>パネルと接続から、公開したマップを作る。</summary>
     public static IMapEditor MapOf(IEnumerable<Panel> panels, IEnumerable<Connection> connections)

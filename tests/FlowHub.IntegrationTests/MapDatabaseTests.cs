@@ -50,7 +50,7 @@ public class MapDatabaseTests
         store.Publish(latest);
 
         // PostgreSQL の日時の列は UTC しか受け付けないので、UTC 以外の時刻でも保存できることを確かめる
-        store.SetCarrierHeight(T, 120, new DateTimeOffset(2026, 11, 18, 18, 0, 0, TimeSpan.FromHours(9)));
+        store.SetMeasuredCarrierHeight(T, 120, new DateTimeOffset(2026, 11, 18, 18, 0, 0, TimeSpan.FromHours(9)));
 
         var reopened = await OpenAsync(options);
 

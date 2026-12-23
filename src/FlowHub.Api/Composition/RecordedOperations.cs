@@ -55,6 +55,7 @@ internal static class RecordedOperations
         ["/consumables/{id}/designate"] = "消耗品の届け先を指名する",
         ["/consumables/{id}/cancel-designation"] = "消耗品の指名を取り消す",
         ["/consumables/{id}/ship"] = "消耗品の出庫を頼む",
+        ["/consumables/{id}/cancel-shipment"] = "消耗品の出庫の頼みを取り消す",
         ["/consumables/replenishments/{variety}/reset"] = "補充の待ちを取り消す",
         ["/consumables/containers/{id}/location"] = "入れ物の所在を直す",
         ["/consumables/containers/{id}/remove"] = "入れ物を取り除いたことにする",

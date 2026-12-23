@@ -57,11 +57,11 @@ internal static class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ProcessTypeAdd).MapPost("/process-types", (ProcessTypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工の種類の追加", body.Id ?? "", () =>
-                consumables.AddProcessTypeAsync(new ProcessTypeId(Required(body.Id, "加工の種類")), cancellationToken)));
+                consumables.AddProcessTypeAsync(new ProcessTypeId(ScreenOperation.Required(body.Id, "加工の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ProcessTypeDelete).MapPost("/process-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工の種類の削除", id, () =>
-                consumables.DeleteProcessTypeAsync(new ProcessTypeId(Required(id, "加工の種類")), cancellationToken)));
+                consumables.DeleteProcessTypeAsync(new ProcessTypeId(ScreenOperation.Required(id, "加工の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.KindEdit).MapPost("/kinds/{id}/edit", (string id, KindBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "消耗品の種類の設定", id, () =>
@@ -77,31 +77,31 @@ internal static class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.PlateTypeEdit).MapPost("/plate-carrier", (PlateCarrierBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "プレートを運ぶキャリアの種類の設定", body.Carrier ?? "", () =>
-                consumables.SetPlateCarrierAsync(new CarrierTypeId(Required(body.Carrier, "キャリアの種類")), cancellationToken)));
+                consumables.SetPlateCarrierAsync(new CarrierTypeId(ScreenOperation.Required(body.Carrier, "キャリアの種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.PlateTypeDelete).MapPost("/plate-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "プレートの種類の削除", id, () =>
-                consumables.DeletePlateTypeAsync(new PlateTypeId(Required(id, "プレートの種類")), cancellationToken)));
+                consumables.DeletePlateTypeAsync(new PlateTypeId(ScreenOperation.Required(id, "プレートの種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyAdd).MapPost("/varieties", (VarietyBody body, CancellationToken cancellationToken) =>
             RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の追加", body.Id ?? "", () =>
-                consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
+                consumables.AddVarietyAsync(new VarietyId(ScreenOperation.Required(body.Id, "品種")), ConsumableKind.FromId(ScreenOperation.Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyEdit).MapPost("/varieties/{id}/edit", (string id, VarietyBody body, CancellationToken cancellationToken) =>
             RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の変更", id, () =>
-                consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
+                consumables.UpdateVarietyAsync(new VarietyId(ScreenOperation.Required(id, "品種")), ConsumableKind.FromId(ScreenOperation.Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.VarietyDelete).MapPost("/varieties/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunHostRoleAsync(consumableHostRoleOnScreen, logger, "品種の削除", id, () =>
-                consumables.DeleteVarietyAsync(new VarietyId(Required(id, "品種")), cancellationToken)));
+                consumables.DeleteVarietyAsync(new VarietyId(ScreenOperation.Required(id, "品種")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ArrivalAdd).MapPost("/varieties/{id}/expected-arrivals", (string id, ExpectedArrivalBody body, CancellationToken cancellationToken) =>
             RunHostRoleAsync(consumableHostRoleOnScreen, logger, "入庫の予定の追加", body.Consumable ?? "", () =>
-                consumables.AddExpectedArrivalAsync(new ConsumableId(Required(body.Consumable, "消耗品の ID")), new VarietyId(Required(id, "品種")), cancellationToken)));
+                consumables.AddExpectedArrivalAsync(new ConsumableId(ScreenOperation.Required(body.Consumable, "消耗品の ID")), new VarietyId(ScreenOperation.Required(id, "品種")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.ArrivalRemove).MapPost("/expected-arrivals/{consumableId}/delete", (string consumableId, CancellationToken cancellationToken) =>
             RunHostRoleAsync(consumableHostRoleOnScreen, logger, "入庫の予定の削除", consumableId, () =>
-                consumables.RemoveExpectedArrivalAsync(new ConsumableId(Required(consumableId, "消耗品の ID")), cancellationToken)));
+                consumables.RemoveExpectedArrivalAsync(new ConsumableId(ScreenOperation.Required(consumableId, "消耗品の ID")), cancellationToken)));
     }
 
     private static Task<IResult> RunHostRoleAsync(bool hostRoleOnScreen, ILogger logger, string operation, string target, Func<Task<ConfigurationChangeResult>> action) =>
@@ -121,7 +121,7 @@ internal static class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.EquipmentDelete).MapPost("/devices/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の削除", id, () =>
-                consumables.DeleteDeviceAsync(new DeviceSerialNumber(Required(id, "装置")), cancellationToken)));
+                consumables.DeleteDeviceAsync(new DeviceSerialNumber(ScreenOperation.Required(id, "装置")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.StationAdd).MapPost("/stations", (StationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの追加", body.SerialNumber ?? "", () =>
@@ -137,13 +137,13 @@ internal static class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.StationDelete).MapPost("/stations/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの削除", id, () =>
-                consumables.DeleteStationAsync(new StationSerialNumber(Required(id, "ステーション")), cancellationToken)));
+                consumables.DeleteStationAsync(new StationSerialNumber(ScreenOperation.Required(id, "ステーション")), cancellationToken)));
     }
 
     private static DeviceLayout ToDevice(string? id, DeviceBody body) =>
         new(
-            new DeviceSerialNumber(Required(id, "装置")),
-            new PanelId(Required(body.Panel, "受け渡しパネル")),
+            new DeviceSerialNumber(ScreenOperation.Required(id, "装置")),
+            new PanelId(ScreenOperation.Required(body.Panel, "受け渡しパネル")),
             body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)),
             body.PlatePlaces ?? 0)
         {
@@ -153,29 +153,27 @@ internal static class ConfigurationEndpoints
     /// <summary>画面から届いたステーションの構成にする。扱える消耗品の種類がないか、知らない ID なら頼みの誤り（400）。</summary>
     private static StationLayout ToStation(string? id, StationBody body) =>
         new(
-            new StationSerialNumber(Required(id, "ステーション")),
-            new PanelId(Required(body.Panel, "受け渡しパネル")),
-            [.. (body.Kinds ?? throw new ArgumentException("扱える消耗品の種類を指定してください。", nameof(body))).Select(kind => ConsumableKind.FromId(Required(kind, "消耗品の種類")))]);
+            new StationSerialNumber(ScreenOperation.Required(id, "ステーション")),
+            new PanelId(ScreenOperation.Required(body.Panel, "受け渡しパネル")),
+            [.. (body.Kinds ?? throw new ArgumentException("扱える消耗品の種類を指定してください。", nameof(body))).Select(kind => ConsumableKind.FromId(ScreenOperation.Required(kind, "消耗品の種類")))]);
 
     /// <summary>消耗品の種類の設定を作る。運び方に合わない項目が来たら、頼みの誤り（400）。</summary>
     private static ConsumableKindSettings ToKind(string? id, KindBody body)
     {
-        var kind = ConsumableKind.FromId(Required(id, "消耗品の種類"));
+        var kind = ConsumableKind.FromId(ScreenOperation.Required(id, "消耗品の種類"));
         KindCarriage carriage = (body.Plate, body.Carrier, body.Capacity) switch
         {
             ({ } plate, null, null) => new PlateCarriage(new PlateTypeId(plate)),
             (null, { } carrier, { } capacity) => new CarrierCarriage(new CarrierTypeId(carrier), capacity),
             _ => throw new ArgumentException("プレートの種類か、キャリアの種類と個数のどちらかを指定してください。", nameof(body)),
         };
-        return new ConsumableKindSettings(kind, new ProcessTypeId(Required(body.ProcessType, "加工の種類")), carriage);
+        return new ConsumableKindSettings(kind, new ProcessTypeId(ScreenOperation.Required(body.ProcessType, "加工の種類")), carriage);
     }
 
     private static PlateTypeSettings ToPlateType(string? id, PlateTypeBody body) =>
         new(
-            new PlateTypeId(Required(id, "プレートの種類")),
+            new PlateTypeId(ScreenOperation.Required(id, "プレートの種類")),
             body.Capacity ?? throw new ArgumentException("1枚に載る個数を指定してください。", nameof(body)));
-
-    /// <summary>画面から届いた順位を、品種の優先度にする（null なら設定しない）。1 未満は頼みの誤り（400）。</summary>
 
     /// <summary>画面から届いた選び方にする。知らない選び方は頼みの誤り（400）。</summary>
     private static StationSelectionRule ToSelection(string? rule) => rule switch
@@ -184,9 +182,6 @@ internal static class ConfigurationEndpoints
         "oldest" => StationSelectionRule.Oldest,
         _ => throw new ArgumentException($"知らないステーションの選び方です（{rule}）。", nameof(rule)),
     };
-
-    private static string Required(string? value, string name) =>
-        string.IsNullOrWhiteSpace(value) ? throw new ArgumentException($"{name}を指定してください。", nameof(value)) : value;
 
     private static string ResultText(ConfigurationChangeResult result) => result switch
     {

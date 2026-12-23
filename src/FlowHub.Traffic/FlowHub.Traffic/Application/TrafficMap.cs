@@ -10,7 +10,7 @@ namespace FlowHub.Traffic.Application;
 /// 交通整理が読む、今公開されているマップ（版）と、そこから引くもの（特殊消耗品受け渡しパネル、充電ピンのあるパネル）。
 /// 交通整理の窓口のロックの中で使う。
 /// </summary>
-internal sealed class TrafficMap(IMapStore mapStore)
+internal sealed class TrafficMap(IMapReader mapReader)
 {
     /// <summary>
     /// マップの版ごとに1回だけ作って持つもの（どれも、作ったあとは変わらない。入れ替えは参照の1回の書き込み）：
@@ -42,7 +42,7 @@ internal sealed class TrafficMap(IMapStore mapStore)
     /// <summary>今のマップ。</summary>
     /// <exception cref="InvalidOperationException">マップがまだ公開されていないとき。</exception>
     public MapSnapshot Current =>
-        mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
+        mapReader.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
     /// <summary>
     /// 今のマップの、経路のグラフ（移動コストの見積もりや、1台の経路に使う）。見積もりのたびに作り直すと重いので、マップの版ごとに1回だけ作って持つ。
@@ -64,7 +64,7 @@ internal sealed class TrafficMap(IMapStore mapStore)
 
     /// <summary>予約されている充電ポート（充電ピンのあるパネル）。マップがまだ公開されていなければ空。</summary>
     public HashSet<PanelId> ReservedChargingPorts(PanelReservations reservations) =>
-        (mapStore.Current is PublishedMap { Snapshot: var map } ? map.Panels : [])
+        (mapReader.Current is PublishedMap { Snapshot: var map } ? map.Panels : [])
             .Where(panel => panel.HasChargingPin && reservations.OwnerOf(panel.Id) is not null)
             .Select(panel => panel.Id)
             .ToHashSet();
@@ -74,7 +74,7 @@ internal sealed class TrafficMap(IMapStore mapStore)
     /// 後始末のたびに全台で引くので、充電ピンのあるパネルは、マップの版ごとに1回だけ集める。
     /// </summary>
     public bool HasChargingPin(string panel) =>
-        mapStore.Current is PublishedMap { Snapshot: var map } && DerivedOf(map).ChargingPins.Contains(panel);
+        mapReader.Current is PublishedMap { Snapshot: var map } && DerivedOf(map).ChargingPins.Contains(panel);
 
     /// <summary>その版から引いたもの。版が変わっていたら作り直す。</summary>
     private Derived DerivedOf(MapSnapshot map)

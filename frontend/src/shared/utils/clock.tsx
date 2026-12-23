@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useState } from 'react';
 /** 今の時刻を答える時計。 */
 export type Clock = () => Date;
 
-const deviceClock: Clock = () => new Date();
+/** 端末の時計。 */
+export const deviceClock: Clock = () => new Date();
 
 /**
  * 画面の時計。差し替えなければ、端末の時計を使う。

@@ -163,18 +163,18 @@ public class WorkLedgerTests
     public async Task 上位が知らせたローダーの上のワークは置ける数を超えても記録して知らせず同じIDと設定のないローダーは断る()
     {
         var f = await SetupAsync();
-        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
-        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-2"), Token));
+        Assert.Equal(FoundOnLoaderResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
+        Assert.Equal(FoundOnLoaderResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-2"), Token));
 
         // 置ける数（2）を超える
-        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-3"), Token));
+        Assert.Equal(FoundOnLoaderResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-3"), Token));
 
         Assert.Equal(3, f.Ledger.Works().Count);
         var work = f.Ledger.Works().Single(w => w.Id == new WorkId("W-3"));
         Assert.Equal((WorkForm.Bare, WorkEntrySource.Loader(Ld1), new OnLoader(Ld1), Start), (work.Form, work.EntrySource, work.Location, work.EnteredAt));
         Assert.Empty(f.Events.Published.OfType<LoaderOverfilled>());
-        Assert.Equal(LoaderEntryResult.AlreadyRegistered, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
-        Assert.Equal(LoaderEntryResult.LoaderNotHandlingWorks, await f.Ledger.ReportFoundOnLoaderAsync(new LoaderSerialNumber("LD0009"), new WorkId("W-4"), Token));
+        Assert.Equal(FoundOnLoaderResult.AlreadyRegistered, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
+        Assert.Equal(FoundOnLoaderResult.LoaderNotHandlingWorks, await f.Ledger.ReportFoundOnLoaderAsync(new LoaderSerialNumber("LD0009"), new WorkId("W-4"), Token));
         Assert.Equal(3, f.Ledger.Works().Count);
         Assert.Empty(f.Events.Published.OfType<WorkGivenTemporaryId>());
     }
@@ -184,15 +184,15 @@ public class WorkLedgerTests
     {
         var f = await SetupAsync();
 
-        Assert.Equal(DeviceEntryResult.Recorded, await f.Ledger.ReportFoundOnDeviceAsync(Fr1, new WorkId("W-1"), Token));
+        Assert.Equal(FoundOnDeviceResult.Recorded, await f.Ledger.ReportFoundOnDeviceAsync(Fr1, new WorkId("W-1"), Token));
 
         var work = Assert.Single(f.Ledger.Works());
         Assert.Equal(
             (new WorkId("W-1"), WorkForm.Framed, WorkEntrySource.Device(Fr1), new OnDevice(Fr1, DeviceWorkPhase.Processing), Start),
             (work.Id, work.Form, work.EntrySource, work.Location, work.EnteredAt));
         Assert.IsType<AwaitingDesignation>(work.Stage);
-        Assert.Equal(DeviceEntryResult.AlreadyRegistered, await f.Ledger.ReportFoundOnDeviceAsync(Dc1, new WorkId("W-1"), Token));
-        Assert.Equal(DeviceEntryResult.DeviceNotHandlingWorks, await f.Ledger.ReportFoundOnDeviceAsync(new DeviceSerialNumber("XX0009"), new WorkId("W-2"), Token));
+        Assert.Equal(FoundOnDeviceResult.AlreadyRegistered, await f.Ledger.ReportFoundOnDeviceAsync(Dc1, new WorkId("W-1"), Token));
+        Assert.Equal(FoundOnDeviceResult.DeviceNotHandlingWorks, await f.Ledger.ReportFoundOnDeviceAsync(new DeviceSerialNumber("XX0009"), new WorkId("W-2"), Token));
         Assert.Single(f.Ledger.Works());
 
         // 出庫先が決まらないので、指定は断る（インテグレーテッドでの動きは、まだ決まっていない）

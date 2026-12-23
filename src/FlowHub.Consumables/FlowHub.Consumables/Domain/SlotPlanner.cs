@@ -113,16 +113,7 @@ internal static class SlotPlanner
     public static bool IsTaken(InStocker target, ConsumableId? except, IReadOnlyCollection<ConsumableItem> items, IEnumerable<PendingTransfer> pending)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var occupied = items
-            .Where(c => c.Id != except)
-            .Any(c => c.Location switch
-            {
-                InStocker s => s.Device == target.Device && s.Slot == target.Slot,
-                LostInSlot u => u.Device == target.Device && u.Slot == target.Slot,
-                AtTransferUnit u => u.Device == target.Device && SlotOf(u.PlannedSlot) == target.Slot,
-                _ => false,
-            });
-        return occupied || pending.Any(p => p.IsAt(target.Device) && p.Side == TransferSide.Unload && p.Slots.Contains(target.Slot));
+        return TakenSlots(target.Device, items.Where(c => c.Id != except), pending).Contains(target.Slot);
     }
 
     /// <summary>
@@ -133,15 +124,24 @@ internal static class SlotPlanner
         items
             .Select(c => c.Location switch
             {
-                InStocker s when s.Device == device => s.Slot,
-                LostInSlot u when u.Device == device => u.Slot,
-                AtTransferUnit u when u.Device == device => SlotOf(u.PlannedSlot),
                 InProcessing { Home: ProcessingHome.HomeSlot home } p when p.Device == device => home.Slot,
-                _ => null,
+                _ => HeldSlotOf(device, c),
             })
             .OfType<SlotRef>()
             .Concat(pending.Where(p => p.IsAt(device)).SelectMany(p => p.Slots))
             .ToHashSet();
+
+    /// <summary>入れ先に使えないスロット：消耗品があるか入れ先に決めたスロットと、完了を待っている、降ろす受け渡しのスロット。</summary>
+    private static HashSet<SlotRef> TakenSlots(DeviceSerialNumber device, IEnumerable<ConsumableItem> items, IEnumerable<PendingTransfer> pending) =>
+        items
+            .Select(c => HeldSlotOf(device, c))
+            .OfType<SlotRef>()
+            .Concat(pending.Where(p => p.IsAt(device) && p.Side == TransferSide.Unload).SelectMany(p => p.Slots))
+            .ToHashSet();
+
+    /// <summary>その消耗品がふさいでいるスロット：現物があるスロット（<see cref="StockerSlotOf"/>）か、受け渡し部にあるものの入れ先に決めたスロット。なければ null。</summary>
+    private static SlotRef? HeldSlotOf(DeviceSerialNumber device, ConsumableItem item) =>
+        item.Location is AtTransferUnit unit && unit.Device == device ? SlotOf(unit.PlannedSlot) : StockerSlotOf(device, item);
 
     /// <summary>決まっていればそのスロット。</summary>
     public static SlotRef? SlotOf(SlotHint hint) => hint switch
@@ -158,17 +158,7 @@ internal static class SlotPlanner
     private static SlotDecision Allocate(DeviceLayout layout, IReadOnlyList<ConsumableId> cargo, IReadOnlyCollection<ConsumableItem> items, IEnumerable<PendingTransfer> pending)
     {
         var device = layout.Id;
-        var taken = items
-            .Select(c => c.Location switch
-            {
-                InStocker stocker when stocker.Device == device => stocker.Slot,
-                AtTransferUnit unit when unit.Device == device => SlotOf(unit.PlannedSlot),
-                LostInSlot lost when lost.Device == device => lost.Slot,
-                _ => null,
-            })
-            .OfType<SlotRef>()
-            .Concat(pending.Where(p => p.IsAt(device) && p.Side == TransferSide.Unload).SelectMany(p => p.Slots))
-            .ToHashSet();
+        var taken = TakenSlots(device, items, pending);
         var homes = items
             .Select(c => c.Location is InProcessing { Home: ProcessingHome.HomeSlot home } processing && processing.Device == device ? home.Slot : null)
             .OfType<SlotRef>()
@@ -186,9 +176,9 @@ internal static class SlotPlanner
     }
 
     /// <summary>
-    /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。なければ null。
+    /// 現物があるスロット（回収で取り出すスロット）。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。なければ null。
     /// </summary>
-    private static SlotRef? StockerSlotOf(DeviceSerialNumber device, ConsumableItem? item) => item?.Location switch
+    public static SlotRef? StockerSlotOf(DeviceSerialNumber device, ConsumableItem? item) => item?.Location switch
     {
         InStocker stocker when stocker.Device == device => stocker.Slot,
         LostInSlot lost when lost.Device == device => lost.Slot,

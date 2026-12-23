@@ -7,7 +7,7 @@ using FlowHub.Map.Contracts;
 namespace FlowHub.Equipment.Application;
 
 /// <summary>配車とつながない登録（初期データの投入、テストの下ごしらえ、DB を使わない組み立て）が使う：搬送はない。</summary>
-internal sealed class NoTransports : ITransportEndpoints
+internal sealed class NoTransports : ITransportPartnerUsage
 {
     public static NoTransports Instance { get; } = new();
 
@@ -93,7 +93,7 @@ internal interface IEquipmentRepository
 /// <param name="transports">
 /// 配車にある、まだ終わっていない搬送の受け渡しの相手。その相手との搬送があるあいだは、受け渡しパネルを変えさせない（ロックを取る順番は、Equipment → 配車）。
 /// </param>
-internal sealed class EquipmentRegistry(IEquipmentRepository repository, ITransportEndpoints transports) : IEquipmentRegistry, IDisposable
+internal sealed class EquipmentRegistry(IEquipmentRepository repository, ITransportPartnerUsage transports) : IEquipmentRegistry, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 

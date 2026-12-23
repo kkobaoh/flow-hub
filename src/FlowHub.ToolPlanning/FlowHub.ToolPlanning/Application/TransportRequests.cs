@@ -1,4 +1,3 @@
-using System.Globalization;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
@@ -6,6 +5,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using static System.FormattableString;
 
 namespace FlowHub.ToolPlanning.Application;
 
@@ -61,7 +61,7 @@ internal sealed class TransportRequests(
         {
             Reserve = delivery ? () => stock.ReserveForDelivery(trip.Device, trip.Cargo) : () => stock.ReserveForRecovery(trip.Cargo),
             Reserved = trip.Cargo,
-            Decision = new RequestDecision(Text($"{source.Endpoint} から {destination.Endpoint} へ {trip.Cargo.Count}個を{(delivery ? "届ける" : "回収する")}"), trip.Reason),
+            Decision = new RequestDecision(Invariant($"{source.Endpoint} から {destination.Endpoint} へ {trip.Cargo.Count}個を{(delivery ? "届ける" : "回収する")}"), trip.Reason),
         };
     }
 
@@ -104,7 +104,7 @@ internal sealed class TransportRequests(
         {
             if (request.Decision is { } decision)
             {
-                await DecidedAsync(CorrelationIds.Of("transport", id), Text($"搬送 #{id}：{decision.What}"), decision.Reason, cancellationToken).ConfigureAwait(false);
+                await DecidedAsync(CorrelationIds.Of("transport", id), Invariant($"搬送 #{id}：{decision.What}"), decision.Reason, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -154,6 +154,4 @@ internal sealed class TransportRequests(
     /// <summary>頼んだものと、そう選んだわけを残す（ログに出すだけ）。</summary>
     public Task DecidedAsync(string correlationId, string decision, string reason, CancellationToken cancellationToken) =>
         publisher.PublishAsync(new PlanningDecided(EventMetadata.CreateRoot(correlationId, timeProvider), decision, reason), cancellationToken);
-
-    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

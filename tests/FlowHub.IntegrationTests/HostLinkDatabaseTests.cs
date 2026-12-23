@@ -131,7 +131,7 @@ public class HostLinkDatabaseTests
         var open = await MigrateAsync();
         HostReport[] reports =
         [
-            new(1, Now, new HostWorkLocationReport(Work, HostWorkPlace.Outside, HostWorkPlace.Of(new OnLoader(Loader)))),
+            new(1, Now, new HostWorkLocationReport(Work, HostPlace.Outside, HostPlace.Of(new OnLoader(Loader)))),
             new(2, Now, new HostTransportProgressReport(Command, HostTransportProgress.Accepted)),
             new(3, Now, new HostTransportProgressReport(Command, HostTransportProgress.Waiting, HostWaitingReason.NoRoute)),
             new(4, Now, new HostIdMismatchReport(Command, Work, new WorkId("W-X"))),

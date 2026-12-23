@@ -45,7 +45,7 @@ internal sealed class HostCellSite : IDisposable
         Equipment = InMemoryEquipment.Create();
         Settings = InMemoryWorks.Create(Equipment);
         Ledger = InMemoryWorks.CreateLedger(Settings, Bus, time);
-        Transfers = InMemoryWorks.CreateTransfers(Ledger, Partners, Partners, Dispatching, Bus, time);
+        Transfers = WorkTransfers.Create(Ledger, Partners, Partners, Dispatching, Bus, time);
         WorksSubscriptions.Register(_subscriptions, Transfers);
         _owned.Add(Transfers);
     }

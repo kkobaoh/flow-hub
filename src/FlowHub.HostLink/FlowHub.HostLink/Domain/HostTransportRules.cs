@@ -246,7 +246,7 @@ internal static class HostTransportRules
             to,
             form,
             carrier,
-            HostRequestRules.PriorityOf(request.Priority),
+            request.Priority.ToTransportPriority(),
             HostRequestRules.NeededByOf(request.NeededBy, facts.Now),
             HostRequestRules.WaitingOf(facts.Running)));
     }

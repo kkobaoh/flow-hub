@@ -1,7 +1,8 @@
 import { workNotice } from '../features/work/api/worksSnapshot';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { ClockContext } from '../shared/utils/clock';
 import { matchesQuery } from '../shared/utils/listing';
 import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
@@ -14,7 +15,7 @@ import { fixProblem } from '../features/tool/station';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, type LocalMessage } from '../features/alarm/messageList';
-import type { CommandResult, StartRefusal } from '../shared/api/postCommand';
+import type { RunCommandResult, StartRefusal } from '../features/system/api/runCommands';
 import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
@@ -115,6 +116,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   link: ServerLink; route: Route; navigate: ReturnType<typeof useRoute>[1]; access: ReturnType<typeof useCurrentAccount>;
   onConnection: (state: ConnectionState) => void;
 }) {
+  const clock = useContext(ClockContext);
   const server = useServer(access.lastAccount ? link : null);
   useEffect(() => onConnection(server.connection), [server.connection, onConnection]);
   const { account, failed, refresh, lastAccount } = access;
@@ -155,7 +157,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     };
   }, [link, server.connection, advanceSeen]);
   const serverMessages = server.messages.kind === 'waiting' ? [] : server.messages.snapshot.messages;
-  const messages = railMessages(serverMessages, seenUpTo, localMessages, new Date());
+  const messages = railMessages(serverMessages, seenUpTo, localMessages, clock());
   const markAllSeen = () => {
     const latest = Math.max(seenUpTo, latestSequence(serverMessages));
     advanceSeen(latest); // 残せなくても、その画面の中では見たことにしておく（やり直さない）
@@ -272,7 +274,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   /** 運転の切り替えを送る。表示は、サーバーから届いた様子で変える。送れなかったら知らせる（やり直さない）。 */
   const sendRun = async (kind: 'start' | 'stop') => {
     setSending(true);
-    let result: CommandResult;
+    let result: RunCommandResult;
     try {
       result = await (kind === 'start' ? link.startSystem() : link.stopSystem());
     } finally {
@@ -282,7 +284,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
       messageCount.current += 1;
       const id = `run-${messageCount.current}`;
       const notice = result === 'failed' ? commandFailed[kind] : result === 'forbidden' ? commandForbidden[kind] : START_REFUSED[result];
-      setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
+      setLocalMessages((ms) => [...ms, { id, at: clock(), ...notice, unread: true }]);
     }
   };
   const { identity, session } = useIdentity();
@@ -315,8 +317,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     hostLink,
   };
 
-  const content = (r: Route): ReactNode => {
-    switch (r.screen) {
+  /** マップのほかの画面の中身（マップは、画面の全体を使うので、下で別に出す）。 */
+  const content = (screen: Exclude<ScreenKey, 'map'>, target: Route['target']): ReactNode => {
+    switch (screen) {
       case 'transports':
         return server.transports.kind === 'waiting' ? (
           <Loading what="搬送の一覧" />
@@ -342,7 +345,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <DevicesPage
             devices={deviceInsides}
-            selected={r.target}
+            selected={target}
             varieties={equipmentStatus.varieties}
             permissions={permissions}
             offline={offline}
@@ -366,12 +369,13 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <StationPage
             stations={stationInventories}
-            selected={r.target}
+            selected={target}
             varieties={equipmentStatus.varieties}
             permissions={permissions}
             offline={offline}
             onSelect={(id) => navigate('station', id)}
             onShip={(_, item) => operateConsumables({ kind: 'ship', consumable: item })}
+            onCancelShipment={(_, item) => operateConsumables({ kind: 'cancelShipment', consumable: item })}
             onFix={(_, item, fix) =>
               fix.condition === null
                 ? Promise.resolve(fixProblem(fix))
@@ -403,9 +407,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           <Loading what="消耗品の記録" />
         ) : (
           <ConsumablesPage
-            key={r.target ?? ''}
+            key={target ?? ''}
             records={records}
-            selected={r.target}
+            selected={target}
             stations={stationInventories.map((s) => s.id)}
             devices={deviceInsides}
             varieties={equipmentStatus.varieties}
@@ -526,7 +530,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
               const outcome = await link.saveMapDraft(load.revision, d);
               if (outcome.result === 'saved') {
                 // 画面はそのまま（選んでいるパネルなどを残す）。番号と保存した日時だけ進める
-                setDraftView((view) => (view.kind === 'loaded' ? { ...view, load: { ...view.load, revision: outcome.revision, savedAt: new Date(), draft: d } } : view));
+                setDraftView((view) => (view.kind === 'loaded' ? { ...view, load: { ...view.load, revision: outcome.revision, savedAt: clock(), draft: d } } : view));
               }
               return mapDraftNotice(outcome);
             }}
@@ -557,7 +561,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       default:
-        return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">この画面は、これから作ります。</p>;
+        throw new Error(`知らない画面です: ${JSON.stringify(screen satisfies never)}`);
     }
   };
 
@@ -605,7 +609,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         />
       ) : (
         <MainLayout {...frame} current={route.screen} title={screens.find((s) => s.key === route.screen)?.title ?? ''}>
-          <Suspense fallback={<Loading what="画面" />}>{content(route)}</Suspense>
+          <Suspense fallback={<Loading what="画面" />}>{content(route.screen, route.target)}</Suspense>
         </MainLayout>
       )}
       {leaving !== null && (

@@ -184,7 +184,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal(
             [
                 StoppedOnLaunch,
-                new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
+                new HostWorkLocationReport(W1, HostPlace.Outside, HostPlace.Of(WorkAcceptor.Loader(Ld1))),
                 new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
                 new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
                 // 配車は、スタートにすると、割り当てを試みてから、スタートを知らせる（AGV を登録していない現場なので、運べる AGV がいない）
@@ -225,7 +225,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Empty(system.WorkLedger.Works());
         var delivered = await DeliveredAsync(system, 6);
         Assert.Equal(
-            [new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Outside), new HostTransportProgressReport(C1, HostTransportProgress.Canceled)],
+            [new HostWorkLocationReport(W1, HostPlace.Of(WorkAcceptor.Loader(Ld1)), HostPlace.Outside), new HostTransportProgressReport(C1, HostTransportProgress.Canceled)],
             delivered.Skip(4)); // 起動したときの停止と、頼みを受けたときの3つのあと
     }
 
@@ -304,9 +304,9 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal(
             [
                 new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, HostPlace.Of(WorkAcceptor.Loader(Ld1)), HostPlace.Agv),
                 new HostTransportProgressReport(C1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))),
+                new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Device(Aa1))),
             ],
             delivered.Skip(4)); // 起動したときの停止と、頼みを受けたときの3つのあと
     }
@@ -343,13 +343,13 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal(
             [
                 StoppedOnLaunch,
-                new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
+                new HostWorkLocationReport(W1, HostPlace.Outside, HostPlace.Of(WorkAcceptor.Loader(Ld1))),
                 new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
                 new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
                 new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, HostPlace.Of(WorkAcceptor.Loader(Ld1)), HostPlace.Agv),
                 new HostTransportProgressReport(C1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))),
+                new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Device(Aa1))),
                 new HostTransportProgressReport(C1, HostTransportProgress.Completed),
             ],
             host.Received.Select(r => r.Content));
@@ -470,7 +470,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "corrected"), corrected);
         var work = Assert.Single(system.WorkLedger.Works());
         Assert.Equal((new OnDevice(Aa1, DeviceWorkPhase.Processing), WorkForm.Framed), (work.Location, work.Form)); // 加工の段階は知らないので、加工中。形は、装置の出す形
-        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Any(r => r.Content == new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))))),
+        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Any(r => r.Content == new HostWorkLocationReport(W1, HostPlace.Agv, HostPlace.Of(WorkAcceptor.Device(Aa1))))),
             "手直しした所在の変化が、上位へ届いていません。");
     }
 

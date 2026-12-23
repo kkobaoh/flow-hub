@@ -20,8 +20,9 @@ internal static class Timeline
             }
 
             var end = time + MotionGraph.DurationTicks(action, pose.Heading, motion);
-            steps.Add(new TimedStep(action, time, end));
-            pose = After(pose, new TimedStep(action, time, end));
+            var step = new TimedStep(action, time, end);
+            steps.Add(step);
+            pose = After(pose, step);
             time = end;
         }
 

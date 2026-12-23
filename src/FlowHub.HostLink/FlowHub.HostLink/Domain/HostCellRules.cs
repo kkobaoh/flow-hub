@@ -328,7 +328,7 @@ internal static class HostCellReports
             (OnLoader, HostCellDesignated { CompletedSteps: var done, TotalSteps: var total }) => done >= total ? HostCellWorkState.ReadyToExit : HostCellWorkState.WaitingForTransport,
             var unknown => throw new ArgumentOutOfRangeException(nameof(record), unknown, "知らない、ワークの所在です。"),
         };
-        return new HostCellWork(record.Id, HostWorkPlace.Of(record.Location), state, recipe);
+        return new HostCellWork(record.Id, HostPlace.Of(record.Location), state, recipe);
     }
 
     private static string LostText(WorkLostReason reason) => reason switch

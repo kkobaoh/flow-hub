@@ -4,6 +4,7 @@ import { parseVersion, type Versioned } from '../../../shared/realtime/versioned
 import { locationLabel, type ConsumableLocation, type ConsumableRecord } from '../consumables';
 import { equipmentId } from '../equipment';
 import type { CheckReason, ServerCondition } from './equipmentStatus';
+import { flag, isRecord, oneOf, optionalText, positive, text } from '../../../shared/api/wire';
 
 /** 届ける・回収するの予約（サーバーの ReservationView）。 */
 export interface ReservationData {
@@ -35,38 +36,6 @@ export interface ConsumablesSnapshot extends Versioned {
   readonly consumables: readonly ConsumableData[];
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-const optionalText = (value: unknown, what: string): string | null => (value === null ? null : text(value, what));
-
-function number(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function flag(value: unknown, what: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function oneOf<T extends string>(value: unknown, choices: readonly T[], what: string): T {
-  if (typeof value !== 'string' || !(choices as readonly string[]).includes(value)) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value as T;
-}
-
 function location(value: unknown, what: string): ConsumableLocation {
   if (!isRecord(value)) {
     throw new TypeError(`${what}の形が正しくありません。`);
@@ -76,9 +45,9 @@ function location(value: unknown, what: string): ConsumableLocation {
     case 'station':
       return { kind, station: text(value.stationSerialNumber, `${what}のステーション`) };
     case 'slot':
-      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), stocker: positive(value.stocker, `${what}のストッカー`), slot: positive(value.slot, `${what}のスロット`) };
     case 'plate':
-      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), place: number(value.place, `${what}の置き場所`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), place: positive(value.place, `${what}の置き場所`) };
     case 'processing':
     case 'handover':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
@@ -114,7 +83,7 @@ function parseConsumable(value: unknown): ConsumableData {
         : {
             kind: oneOf(r.kind, ['delivery', 'recovery'] as const, `${id} の予約`),
             device: optionalText(r.deviceSerialNumber, `${id} の予約の装置`),
-            transport: r.transport === null ? null : number(r.transport, `${id} の予約の搬送の番号`),
+            transport: r.transport === null ? null : positive(r.transport, `${id} の予約の搬送の番号`),
             assigned: flag(r.assigned, `${id} の予約の割り当て`),
           },
     designation: d === null ? null : { device: text(d.deviceSerialNumber, `${id} の指名の装置`), assigned: flag(d.assigned, `${id} の指名の割り当て`) },

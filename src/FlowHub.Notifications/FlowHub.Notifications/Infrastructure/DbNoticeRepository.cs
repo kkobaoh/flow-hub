@@ -30,16 +30,19 @@ public static class NotificationsDatabase
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="capacity">残す件数。</param>
+    /// <param name="permissions">見せる相手に使えるパーミッションの名前（知らない名前で知らせたら、例外にする）。読み直した古い知らせは確かめない。</param>
     public static async Task<INoticeBoard> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         TimeProvider timeProvider,
         int capacity,
+        IReadOnlySet<string> permissions,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(permissions);
 
         var builder = new DbContextOptionsBuilder<NotificationsDbContext>();
         configure(builder);
@@ -50,7 +53,7 @@ public static class NotificationsDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity);
+        var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity, permissions);
         await board.LoadAsync(cancellationToken).ConfigureAwait(false);
         return board;
     }
@@ -90,20 +93,12 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
     {
         ArgumentNullException.ThrowIfNull(notice);
         await using var context = createContext();
-        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = PermissionOf(notice.Audience) });
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.Audience.TryGetPermission(out var permission) ? permission : null });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
         await context.Notices.Where(n => n.Sequence <= oldestToDrop).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
-
-    /// <summary>DB に置く、見せるパーミッション（管理者だけなら、ない）。</summary>
-    private static string? PermissionOf(NoticeAudience audience) => audience switch
-    {
-        PermissionAudience permission => permission.Permission,
-        AdministratorsAudience => null,
-        _ => throw new ArgumentOutOfRangeException(nameof(audience), audience, "知らない見せる相手です。"),
-    };
 }
 
 /// <summary>どこまで見たかを残す先（DB）。</summary>

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <UseSharedRecordingLogs>true</UseSharedRecordingLogs>
     <UseSharedEventPublishers>true</UseSharedEventPublishers>
     <UseSharedTrafficShortcuts>true</UseSharedTrafficShortcuts>
   </PropertyGroup>

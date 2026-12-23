@@ -77,7 +77,25 @@ public sealed class ContainerLedger : IContainerLedger, IDisposable
     public TimeSpan ExternalCallTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>起動のときに、AGV の中にあったので所在不明にした入れ物（組み立てが、ログと画面で知らせる）。</summary>
-    public IReadOnlyList<ContainerRecord> LostOnRestart { get; internal set; } = [];
+    public IReadOnlyList<ContainerRecord> LostOnRestart { get; private set; } = [];
+
+    /// <summary>保存先を渡して、入れ物の記録の窓口を開く（残してある記録を読む。AGV の中だった入れ物は、所在不明にする）。</summary>
+    internal static async Task<ContainerLedger> OpenAsync(
+        IContainerStore store,
+        ConsumablesService consumables,
+        IDispatchingService dispatching,
+        ITransferDesk desk,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        string requester,
+        TimeSpan externalCallTimeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(consumables);
+        var ledger = new ContainerLedger(store, consumables.ContainerSetup, dispatching, desk, publisher, timeProvider, requester) { ExternalCallTimeout = externalCallTimeout };
+        ledger.LostOnRestart = await ledger.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return ledger;
+    }
 
     public void Dispose() => _gate.Dispose();
 

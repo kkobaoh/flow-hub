@@ -84,6 +84,22 @@ export function indicatorLight(status: AgvStatus, onChargingPin: boolean): Indic
   return { color: status.charging === 'charging' ? 'charging' : 'chargeFailed', blinking: status.carrierMoving };
 }
 
+/** 状態の灯の、背景の色（Tailwind のクラス）。 */
+export const LIGHT_BACKGROUND: Readonly<Record<LightColor, string>> = {
+  moving: 'bg-light-moving',
+  waiting: 'bg-light-waiting',
+  charging: 'bg-light-charging',
+  chargeFailed: 'bg-light-charge-failed',
+};
+
+/** 東西南北の角度と名前。 */
+export const CARDINALS = [
+  [0, '北'],
+  [90, '東'],
+  [180, '南'],
+  [270, '西'],
+] as const;
+
 /** 標示灯の状態を、読み上げる言葉にする。 */
 export function lightLabel(color: LightColor): string {
   switch (color) {

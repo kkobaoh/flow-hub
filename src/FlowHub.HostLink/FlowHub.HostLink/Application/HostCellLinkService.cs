@@ -550,11 +550,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
             ? Task.CompletedTask
             : OnAlarmAsync(
                 overdue.Metadata,
-                new HostAlarmReport(
-                    HostAlarm.TransferOverdue,
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"搬送 {overdue.Transport}：{TransferPartnerReference.DisplayName(overdue.Endpoint)} との受け渡し（{(overdue.Side == TransferSide.Load ? "積み込み" : "降ろし")}）が、{overdue.Waited.TotalSeconds:0} 秒を過ぎても終わりません。")),
+                HostEventReports.TransferOverdue($"搬送 {overdue.Transport}", overdue),
                 cancellationToken);
 
     /// <summary>
@@ -612,7 +608,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
             removed.Metadata,
             reports =>
             {
-                reports.Add(new HostWorkLocationReport(removed.Work, HostWorkPlace.Of(removed.LastLocation), HostWorkPlace.Outside));
+                reports.Add(new HostWorkLocationReport(removed.Work, HostPlace.Of(removed.LastLocation), HostPlace.Outside));
                 reports.Add(new HostWorkTakenOutReport(removed.Work));
                 return Task.CompletedTask;
             },
@@ -621,24 +617,14 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     internal Task OnWorkTransferNotGrantedAsync(WorkTransferNotGranted notGranted, CancellationToken cancellationToken) =>
         OnAlarmAsync(
             notGranted.Metadata,
-            new HostAlarmReport(
-                HostAlarm.TransferNotGranted,
-                $"搬送 {notGranted.Transport}：ワーク {notGranted.Cargo} の、{TransferPartnerReference.DisplayName(notGranted.Partner)} との受け渡しの許可を出しませんでした（{RefusalText(notGranted.Reason)}）。"),
+            HostEventReports.WorkTransferNotGranted($"搬送 {notGranted.Transport}", notGranted),
             cancellationToken);
 
     internal Task OnWorkTransferGrantFailedAsync(WorkTransferGrantFailed failed, CancellationToken cancellationToken) =>
         OnAlarmAsync(
             failed.Metadata,
-            new HostAlarmReport(HostAlarm.TransferGrantFailed, $"搬送 {failed.Transport}：ワーク {failed.Work} の受け渡しの許可を、{failed.Partner} へ送れませんでした（{failed.Error}）。"),
+            HostEventReports.WorkTransferGrantFailed($"搬送 {failed.Transport}", failed),
             cancellationToken);
-
-    private static string RefusalText(WorkTransferRefusal reason) => reason switch
-    {
-        WorkTransferRefusal.RequestUnreadable => "頼みを読めない",
-        WorkTransferRefusal.WorkNotFound => "ワークが記録にない",
-        WorkTransferRefusal.WorkNotThere => "ワークが、受け渡しの相手のところにない",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、許可を出さなかったわけです。"),
-    };
 
     // ---- ここから下は、ロックと後始末 ----
 

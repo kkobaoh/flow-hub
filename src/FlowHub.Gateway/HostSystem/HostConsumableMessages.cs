@@ -110,20 +110,20 @@ internal static class HostConsumableMessages
     }
 
     private static ContainerId? ContainerIdOf(JsonElement json) =>
-        HostMessages.String(json, "containerId") is { } value && !string.IsNullOrWhiteSpace(value) ? new ContainerId(value) : null;
+        JsonFields.NonBlank(json, "containerId") is { } value ? new ContainerId(value) : null;
 
     private static PlateTypeId? KindOf(JsonElement json) =>
-        HostMessages.String(json, "kind") is { } value && !string.IsNullOrWhiteSpace(value) ? new PlateTypeId(value.Trim()) : null;
+        JsonFields.NonBlank(json, "kind") is { } value ? new PlateTypeId(value.Trim()) : null;
 
     /// <summary>ステーションか装置（<c>{ "kind": "station", "serialNumber": "ST0001" }</c>）。</summary>
     private static ContainerPlace? Place(JsonElement json)
     {
-        if (json.ValueKind != JsonValueKind.Object || HostMessages.String(json, "serialNumber") is not { } serialNumber || string.IsNullOrWhiteSpace(serialNumber))
+        if (json.ValueKind != JsonValueKind.Object || JsonFields.NonBlank(json, "serialNumber") is not { } serialNumber)
         {
             return null;
         }
 
-        return HostMessages.String(json, "kind") switch
+        return JsonFields.String(json, "kind") switch
         {
             "station" => ContainerPlace.Station(new StationSerialNumber(serialNumber)),
             "device" => ContainerPlace.Device(new DeviceSerialNumber(serialNumber)),

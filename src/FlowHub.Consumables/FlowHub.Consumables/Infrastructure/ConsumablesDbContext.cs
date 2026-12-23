@@ -214,7 +214,8 @@ internal sealed class ConsumableRow
     [MaxLength(ConsumablesDbContext.IdLength)]
     public string? DiscardRequestedBy { get; set; }
 
-    public bool ShippingRequested { get; set; }
+    /// <summary>出庫を頼んだ時刻（まだ出ていないものだけ。頼んでいなければ null）。</summary>
+    public long? ShipmentRequestedAtUtcTicks { get; set; }
 
     [MaxLength(ConsumablesDbContext.IdLength)]
     public string? DesignatedTo { get; set; }

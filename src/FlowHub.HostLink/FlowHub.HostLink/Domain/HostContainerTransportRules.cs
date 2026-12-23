@@ -171,7 +171,7 @@ internal static class HostContainerTransportRules
             new HostTransferPlace(from.Panel, source.Endpoint),
             new HostTransferPlace(to.Panel, request.Destination.Endpoint),
             carrier,
-            HostRequestRules.PriorityOf(request.Priority),
+            request.Priority.ToTransportPriority(),
             HostRequestRules.NeededByOf(request.NeededBy, facts.Now),
             HostRequestRules.WaitingOf(facts.Running)));
     }

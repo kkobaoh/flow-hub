@@ -23,9 +23,13 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private ReplenishmentWatch? _replenishmentWatch;
+    private ShipmentWatch? _shipmentWatch;
 
     /// <summary>補充の待ちの見張り（まだ入庫されていない数が変わったら、ロックを外す前の後始末で知らせる）。</summary>
     public ReplenishmentWatch ReplenishmentWatch => _replenishmentWatch ??= new ReplenishmentWatch(this, outbound);
+
+    /// <summary>出庫の待ちの見張り。</summary>
+    public ShipmentWatch ShipmentWatch => _shipmentWatch ??= new ShipmentWatch(this, outbound);
 
     private PickRetry? _pickRetry;
 
@@ -255,7 +259,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>
     /// ロックの中で変えたもの（変わった消耗品と補充待ち、ためた書き込み、これまでの動き）を、1つの束で DB に残す（ロックの中で呼ぶ）。
     /// 残せなければ、最後に残せたときの状態に戻し、ためたものを捨てて、例外をそのまま返す（docs/domain/system.md「状態を変える処理の順番」。2026-12-21）。
-    /// 残せたら、補充待ちが変わったことを見張りに伝え、今の状態を、次に戻す先にする。
+    /// 残せたら、補充と出庫の待ちを見張りに伝え、今の状態を、次に戻す先にする。
     /// </summary>
     public void SaveNow()
     {
@@ -276,6 +280,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         }
 
         ReplenishmentWatch.Changed(changedOutstanding);
+        ShipmentWatch.Follow(Ledger.Shipping);
         if (_restoreSaved is not null)
         {
             _restoreSaved = Snapshot();
@@ -415,8 +420,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     /// <summary>置き場所の設定の品種の、消耗品の種類のプレートの種類。設定がないか空なら、わからない（null）。</summary>
     public PlateTypeId? PlateTypeOfSetting(DeviceSerialNumber device, int place) =>
-        Catalog.Settings.TryGetValue(device, out var setting)
-        && setting.Places.TryGetValue(place, out var placeSetting)
+        Catalog.TryGetPlaceSetting(device, place, out var placeSetting)
         && placeSetting.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
         && KindSettings(kind).Carriage is PlateCarriage carriage
             ? carriage.Plate
@@ -440,6 +444,21 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         {
             throw new ArgumentOutOfRangeException(nameof(slot), slot, $"装置 {device} に、そのスロットはありません。");
         }
+    }
+
+    public void EnsurePlace(DeviceSerialNumber device, int place)
+    {
+        if (!Layout(device).HasPlace(place))
+        {
+            throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+        }
+    }
+
+    /// <summary>置き場所にプレートがある記録にする（残してから、メモリーを変える）。</summary>
+    public void PutPlate(DeviceSerialNumber device, int place, PlateTypeId plateType)
+    {
+        Save(p => p.SavePlacedPlate(device, place, plateType));
+        PlatePlaces.Place(device, place, plateType);
     }
 
     /// <summary>その消耗品の種類の品種があるか。</summary>
@@ -468,15 +487,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public bool IsDeviceInUse(DeviceSerialNumber device)
     {
         ForgetInvalidDesignations();
-        return Ledger.Items.Any(c => c.Location switch
-            {
-                InStocker s => s.Device == device,
-                InProcessing p => p.Device == device,
-                AtTransferUnit u => u.Device == device,
-                LostInSlot u => u.Device == device,
-                OnPlate p => p.Device == device,
-                _ => false,
-            })
+        return Ledger.InDevice(device).Count > 0
             || PlatePlaces.HasPlacedAt(device)
             || PlatePlaces.HasNeedsCheckAt(device)
             || PlateRequests.All.Any(r => r.Device == device)
@@ -589,5 +600,5 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         _pendingHistory.AddRange(entries); // ロックの中で変えたものと同じ束で残す
     }
 
-    private static ConsumableState StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);
+    private static HistorySnapshot StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);
 }

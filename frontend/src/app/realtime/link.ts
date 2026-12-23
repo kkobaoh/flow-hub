@@ -1,6 +1,6 @@
 import type { HistoryPage } from '../../features/tool/api/consumableHistory';
 import type { DiscardedConsumable } from '../../features/tool/api/discardedConsumable';
-import type { CommandResult } from '../../shared/api/postCommand';
+import type { RunCommandResult } from '../../features/system/api/runCommands';
 import type { AgvId } from '../../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../../features/fleet/api/agvCommands';
 import type { ConfigurationCommand, ConfigurationResult } from '../../features/tool/api/configurationSnapshot';
@@ -40,9 +40,9 @@ export interface ServerLink {
   /** つないで、届いたものを渡す。返した関数で切る。 */
   connect(handlers: ServerHandlers): () => void;
   /** 運転状態をスタートにする。 */
-  startSystem(): Promise<CommandResult>;
+  startSystem(): Promise<RunCommandResult>;
   /** 運転状態を停止にする。 */
-  stopSystem(): Promise<CommandResult>;
+  stopSystem(): Promise<RunCommandResult>;
   /** AGV へ操作を送る（応答がなければ、あきらめて failed。やり直さない）。 */
   operateAgv(id: AgvId, command: AgvCommand): Promise<AgvCommandResult>;
   /** 消耗品の操作を送る（ストッカーの設定（読んだときの版を添える）、出庫、要確認を直す。応答がなければ、あきらめて failed。やり直さない）。 */

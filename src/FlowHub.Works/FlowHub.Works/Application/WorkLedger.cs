@@ -92,13 +92,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
         // ローダーの設定は、ロックの中で読む（ローダーを消すときは、このロックを取ったまま確かめて消すので、消したあとの設定を読む）
         return ChangeAsync(
-            current => settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is { Setting: LoaderConfigured { Setting: var loaderSetting } }
+            current => settings.ConfiguredLoaders().TryGetValue(loader, out var loaderSetting)
                 ? WorkEntries.Enter(current, loader, read, loaderSetting, timeProvider.GetUtcNow())
                 : LedgerDecision.Unchanged<WorkEntryResult>(new EntryLoaderUnknown(loader), current) with { Notices = [new LedgerNotice.EntryFromUnknownLoader(loader, read)] },
             cancellationToken);
     }
 
-    public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
+    public Task<FoundOnDeviceResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(work);
@@ -107,20 +107,20 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         return ChangeAsync(
             current => settings.DeviceSettings().FirstOrDefault(d => d.Device == device) is { } setting
                 ? WorkEntries.FoundOnDevice(current, device, work, setting, timeProvider.GetUtcNow())
-                : LedgerDecision.Unchanged(DeviceEntryResult.DeviceNotHandlingWorks, current),
+                : LedgerDecision.Unchanged(FoundOnDeviceResult.DeviceNotHandlingWorks, current),
             cancellationToken);
     }
 
-    public Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
+    public Task<FoundOnLoaderResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(work);
 
         // ローダーの設定は、ロックの中で読む（ローダーを消すときは、このロックを取ったまま確かめて消すので、消したあとの設定を読む）
         return ChangeAsync(
-            current => settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is { Setting: LoaderConfigured { Setting: var loaderSetting } }
+            current => settings.ConfiguredLoaders().TryGetValue(loader, out var loaderSetting)
                 ? WorkEntries.FoundOnLoader(current, loader, work, loaderSetting, timeProvider.GetUtcNow())
-                : LedgerDecision.Unchanged(LoaderEntryResult.LoaderNotHandlingWorks, current),
+                : LedgerDecision.Unchanged(FoundOnLoaderResult.LoaderNotHandlingWorks, current),
             cancellationToken);
     }
 
@@ -208,7 +208,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
-        return settings.Loaders().Any(l => l.Registration.SerialNumber == loader && l.Setting is LoaderConfigured)
+        return settings.ConfiguredLoaders().ContainsKey(loader)
             ? ChangeAsync(current => WorkSignals.RecordAcceptance(current, WorkAcceptor.Loader(loader), timeProvider.GetUtcNow()), cancellationToken)
             : Task.FromResult(SignalResult.NotWorkEquipment);
     }
@@ -291,7 +291,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         settings.Recipes(),
         settings.Sizes(),
         settings.DeviceSettings().ToDictionary(d => d.Device),
-        settings.Loaders().Where(l => l.Setting is LoaderConfigured).ToDictionary(l => l.Registration.SerialNumber, l => ((LoaderConfigured)l.Setting).Setting));
+        settings.ConfiguredLoaders());
 
     /// <summary>記録を変える（判断は、副作用のない関数）。</summary>
     private Task<TResult> ChangeAsync<TResult>(Func<WorkLedgerSnapshot, LedgerDecision<TResult>> decide, CancellationToken cancellationToken) =>

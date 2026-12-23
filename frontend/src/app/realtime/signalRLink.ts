@@ -1,6 +1,6 @@
 import { DefaultHttpClient, HttpError, type HttpRequest, HttpTransportType, HubConnectionBuilder, LogLevel, NullLogger } from '@microsoft/signalr';
 import { observeScreenStatus } from '../../shared/api/screenSession';
-import { postCommand } from '../../shared/api/postCommand';
+import { sendRunCommand } from '../../features/system/api/runCommands';
 import { COMMAND_TIMEOUT_MS, retryDelayMs, type ServerHandlers, type ServerLink } from './link';
 import { deliverSnapshot, snapshotKinds } from './snapshotKinds';
 import { sendAgvCommand } from '../../features/fleet/api/agvCommands';
@@ -23,8 +23,8 @@ import { loadSeenMessages, markMessagesSeen } from '../../features/alarm/api/see
 export function createSignalRLink(baseUrl = ''): ServerLink {
   return {
     connect: (handlers) => connect(baseUrl, handlers),
-    startSystem: () => postCommand(baseUrl, '/system/start', COMMAND_TIMEOUT_MS),
-    stopSystem: () => postCommand(baseUrl, '/system/stop', COMMAND_TIMEOUT_MS),
+    startSystem: () => sendRunCommand(baseUrl, 'start', COMMAND_TIMEOUT_MS),
+    stopSystem: () => sendRunCommand(baseUrl, 'stop', COMMAND_TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(baseUrl, id, command, COMMAND_TIMEOUT_MS),
     operateConsumables: (command) => sendConsumableCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     cancelTransport: (number) => sendCancelTransport(baseUrl, number, COMMAND_TIMEOUT_MS),

@@ -132,6 +132,8 @@ internal static class SimulationRun
                 system.UseWorkEquipmentTimings(device => workSettings.ProcessingTime(device.Value, workRandom), _ => workSettings.TakeOut.Sample(workRandom));
                 works = new WorkDemand(system.WorkLedger, system.WorkSettings, workSettings, workRandom, system.AfterWorkAsync, clock.GetUtcNow());
             }
+
+            var time = new SimulatedTime(system, clock, agvs);
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
             var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
             var nextObservation = Start;
@@ -162,14 +164,7 @@ internal static class SimulationRun
                 }
 
                 // 次に何かが起きる時刻（AGV が動作を終える、装置が使い終わる、タイマーの期限）まで飛ばす。何もなければ、終わりまで
-                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(demand?.NextDue).Append(works?.NextDue(clock.GetUtcNow())).Where(due => due is not null).Min() ?? end;
-                var target = next < end ? next : end;
-                clock.AdvanceTo(target > clock.GetUtcNow() ? target : clock.GetUtcNow());
-                await system.WhenSimulatorIdleAsync().ConfigureAwait(false); // 待ち時間が明けた通知は、別のスレッドで続くので、終わるのを待つ
-                foreach (var agv in agvs)
-                {
-                    await agv.AdvanceAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-                }
+                await time.AdvanceToNextAsync(end, [demand?.NextDue, works?.NextDue(clock.GetUtcNow())], cancellationToken).ConfigureAwait(false);
             }
 
             return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, demand?.Used ?? 0, metrics.Finish(clock.GetUtcNow())) { WorksEntered = works?.Entered ?? 0 };

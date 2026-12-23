@@ -133,6 +133,12 @@ public sealed record ShipmentRequested(OperatorName Operator) : HistoryChange
     public override HistoryCategory Category => HistoryCategory.Shipment;
 }
 
+/// <summary>出庫の頼みを取り消した。</summary>
+public sealed record ShipmentCanceled(OperatorName Operator) : HistoryChange
+{
+    public override HistoryCategory Category => HistoryCategory.Shipment;
+}
+
 /// <summary>
 /// これまでの動きの、所在（システムの外も含む）。
 /// </summary>

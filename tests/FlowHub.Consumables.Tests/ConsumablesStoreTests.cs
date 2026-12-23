@@ -110,6 +110,7 @@ public sealed class ConsumablesStoreTests : IDisposable
             new Designated(by, Device),
             new DesignationCanceled(by, Device),
             new ShipmentRequested(by),
+            new ShipmentCanceled(by),
         ];
         (await OpenAsync()).Append([.. changes.Select(change => new ConsumableHistoryEntry(c1, at, change))]);
         (await OpenAsync()).Append([new ConsumableHistoryEntry(new ConsumableId("C-2"), at, new CheckResolved())]);
@@ -790,6 +791,38 @@ public sealed class ConsumablesStoreTests : IDisposable
 
         var outstanding = Assert.Single((await (await OpenAsync()).LoadAsync(Token)).OutstandingReplenishments);
         Assert.Equal((VarietyA, 3, FixedNow), (outstanding.Variety, outstanding.Count, outstanding.WaitingSince));
+    }
+
+    [Fact]
+    public async Task 再起動しても出庫が終わらないと知らせる期限を頼んだ時刻から数え取り消したら残さない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var time = new FakeTimeProvider(FixedNow);
+        var (c1, c2) = (new ConsumableId("C-1"), new ConsumableId("C-2"));
+        using (var service = ConsumablesFixture.Create(time: time, persistence: store, deviceRegistry: _devices, stationRegistry: _devices))
+        {
+            service.LoadConfiguration(await store.LoadAsync(Token));
+            foreach (var id in new[] { c1, c2 })
+            {
+                service.RegisterConsumable(id, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+                await service.RequestShipmentAsync(id, new OperatorName("tester"), Token);
+            }
+
+            await service.CancelShipmentAsync(c2, new OperatorName("tester"), Token);
+        }
+
+        time.Advance(TimeSpan.FromMinutes(70)); // 止まっているあいだに、期限を過ぎた
+        var events = new RecordingPublisher();
+        var reopened = await OpenAsync();
+        using var restarted = ConsumablesFixture.Create(time: time, publisher: events, persistence: reopened, deviceRegistry: _devices, stationRegistry: _devices);
+        restarted.LoadConfiguration(await reopened.LoadAsync(Token));
+        time.Advance(TimeSpan.Zero);
+        await restarted.WhenTimersIdleAsync();
+
+        var overdue = Assert.Single(events.Published.OfType<ShipmentOverdue>());
+        Assert.Equal((c1, FixedNow), (overdue.Consumable, overdue.RequestedAt));
+        Assert.Equal(c2, Assert.Single(restarted.GetStationStock(VarietyA)).Consumable);
     }
 
     [Fact]

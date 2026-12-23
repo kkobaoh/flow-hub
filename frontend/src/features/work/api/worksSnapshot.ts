@@ -1,9 +1,8 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-
-/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
-export type WorkForm = 'framed' | 'bare';
+import { readWorkForm, type WorkForm } from '../workConfig';
+import { count, date, isRecord, text, texts } from '../../../shared/api/wire';
 
 /** 指定が済んだワークの、レシピ・サイズ・優先度と進み具合。 */
 export interface WorkDesignation {
@@ -159,44 +158,6 @@ export interface CorrectedPlaceOnly {
   readonly serialNumber: string;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function texts(value: unknown, what: string): readonly string[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value.map((v: unknown) => text(v, what));
-}
-
-function count(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new TypeError(`${what}が正しくありません。`);
-  }
-  return value;
-}
-
-function time(value: unknown, what: string): Date {
-  const parsed = new Date(text(value, what));
-  if (Number.isNaN(parsed.getTime())) {
-    throw new TypeError(`${what}が読めません。`);
-  }
-  return parsed;
-}
-
-function form(value: unknown, what: string): WorkForm {
-  if (value !== 'framed' && value !== 'bare') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
 function locationOf(value: unknown, id: string): WorkLocation {
   if (isRecord(value) && value.kind === 'loader') {
     return { kind: 'loader', loader: text(value.loader, `ワーク ${id} の所在のローダー`) };
@@ -248,7 +209,7 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
     id,
     temporary: value.temporary,
     location,
-    form: form(value.form, `ワーク ${id} の形`),
+    form: readWorkForm(value.form, `ワーク ${id} の形`),
     entrySource: entrySourceOf(value.entrySource, id),
     designation:
       stage !== 'designated'
@@ -260,8 +221,8 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
             completedSteps: count(value.completedSteps, `ワーク ${id} の終わった工程の数`),
             totalSteps: count(value.totalSteps, `ワーク ${id} の工程の数`),
           },
-    enteredAt: time(value.enteredAt, `ワーク ${id} を入庫した時刻`),
-    waitingSince: time(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
+    enteredAt: date(value.enteredAt, `ワーク ${id} を入庫した時刻`),
+    waitingSince: date(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
   };
 }
 
@@ -456,7 +417,7 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

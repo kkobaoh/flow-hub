@@ -146,6 +146,7 @@ internal static partial class ModeRun
 
             var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
+            var time = new SimulatedTime(system, clock, agvs);
             var firstRefusal = "";
             while (true)
             {
@@ -194,14 +195,7 @@ internal static partial class ModeRun
                     break;
                 }
 
-                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(floor.NextDue(clock.GetUtcNow())).Append(role.NextDue(clock.GetUtcNow())).Where(due => due is not null).Min() ?? end;
-                var target = next < end ? next : end;
-                clock.AdvanceTo(target > clock.GetUtcNow() ? target : clock.GetUtcNow());
-                await system.WhenSimulatorIdleAsync().ConfigureAwait(false);
-                foreach (var agv in agvs)
-                {
-                    await agv.AdvanceAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-                }
+                await time.AdvanceToNextAsync(end, [floor.NextDue(clock.GetUtcNow()), role.NextDue(clock.GetUtcNow())], cancellationToken).ConfigureAwait(false);
             }
 
             return new ModeSummary(scenario.Name, mode, clock.GetUtcNow() - Start, floor.Entered, metrics.Finish(clock.GetUtcNow()), firstRefusal);
@@ -231,7 +225,7 @@ internal static partial class ModeRun
         await system.WhenSimulatorIdleAsync().ConfigureAwait(false);
         await system.Traffic.WhenTimersIdleAsync().ConfigureAwait(false);
         await system.Dispatching.WhenTimersIdleAsync().ConfigureAwait(false);
-        await linked.WhenPrepositionIdleAsync().ConfigureAwait(false);
+        await linked.WhenReviewIdleAsync().ConfigureAwait(false);
         await deliveries.WhenDeliveredAsync(cancellationToken).ConfigureAwait(false);
         await linked.WhenReportsIdleAsync().ConfigureAwait(false);
     }
@@ -375,7 +369,7 @@ internal static partial class ModeRun
     /// </summary>
     private sealed class FloorPartners(SimulatedPartners inner, FloorGateway floor, Action<ExternalPartnerTargets> attached) : IExternalPartners
     {
-        public ITransferGateway Transfers { get; } = new Router(inner.Transfers, floor);
+        public ITransferGateway Transfers { get; } = new TransferGatewayRouter(inner.Transfers, floor);
 
         public IStationGateway Stations => inner.Stations;
 
@@ -396,11 +390,5 @@ internal static partial class ModeRun
         public Task NoticeEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType) => inner.NoticeEmptyPlatesShortAsync(station, plateType);
 
         public void Dispose() => inner.Dispose();
-
-        private sealed class Router(ITransferGateway others, FloorGateway works) : ITransferGateway
-        {
-            public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) =>
-                (contents is WorkTransferContents ? works : others).GrantTransferAsync(partner, transport, side, contents, cancellationToken);
-        }
     }
 }

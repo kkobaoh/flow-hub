@@ -1,8 +1,6 @@
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Identity.Contracts;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -39,9 +37,9 @@ internal static class SetupEndpoints
                 return Task.CompletedTask;
             };
         });
-        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IConfiguration, IWebHostEnvironment>((options, config, environment) =>
+        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IdentitySettings, IWebHostEnvironment>((options, settings, environment) =>
         {
-            options.ExpireTimeSpan = config.GetValue("Identity:Setup:IdleTimeout", TimeSpan.FromHours(8));
+            options.ExpireTimeSpan = settings.SetupIdleTimeout;
             if (environment.IsDevelopment()) options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         });
         services.AddAuthorizationBuilder().AddPolicy(Policy, policy =>
@@ -49,12 +47,8 @@ internal static class SetupEndpoints
         services.AddAntiforgery(options => options.HeaderName = "X-FlowHub-CSRF");
     }
 
-    internal static void Map(WebApplication app, IFirstAdministrator store, TimeProvider clock)
+    internal static void Map(WebApplication app, IFirstAdministrator store, IdentitySettings settings, TimeProvider clock)
     {
-        var failureLimit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
-        var lockDuration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(failureLimit);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
         app.UseWhen(context => context.Request.Path.StartsWithSegments("/identity"), branch => branch.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -67,14 +61,10 @@ internal static class SetupEndpoints
         }));
         app.MapGet("/identity/setup/login-form", (HttpContext context, IAntiforgery antiforgery) =>
             Results.Ok(new { requestToken = antiforgery.GetAndStoreTokens(context).RequestToken }));
-        app.MapPost("/identity/setup/login", async (LoginRequest request, HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
+        app.MapPost("/identity/setup/login", async (LoginRequest request, HttpContext context, CancellationToken token) =>
         {
-            if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
-            var configured = app.Configuration["Identity:SetupPassword"];
-            var matches = !string.IsNullOrEmpty(configured) && request.Password is not null &&
-                CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(configured)),
-                    SHA256.HashData(Encoding.UTF8.GetBytes(request.Password)));
-            var result = await store.CheckLoginAsync(matches, clock.GetUtcNow(), failureLimit, lockDuration, token).ConfigureAwait(false);
+            var matches = settings.MatchesSetupPassword(request.Password);
+            var result = await store.CheckLoginAsync(matches, clock.GetUtcNow(), settings.LoginFailureLimit, settings.LockDuration, token).ConfigureAwait(false);
             switch (result)
             {
                 case SetupLoginResult.Completed: return Results.Json(new { result = "completed" }); // 業務の断りは 200 と result（2026-12-21）
@@ -87,7 +77,7 @@ internal static class SetupEndpoints
                     return Results.Json(new { result = "allowed" });
                 default: throw new InvalidOperationException("未対応の初期設定のログイン結果です。");
             }
-        });
+        }).RequireCsrfToken();
         var group = app.MapGroup("/identity/setup").RequireAuthorization(Policy);
         group.MapGet("/form", async (HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
         {
@@ -99,14 +89,9 @@ internal static class SetupEndpoints
 
             return Results.Json(new { result = "ready", requestToken = antiforgery.GetAndStoreTokens(context).RequestToken });
         });
-        group.MapPost("/administrator", async (CreateRequest request, HttpContext context, IAntiforgery antiforgery, CancellationToken token) =>
+        group.MapPost("/administrator", async (CreateRequest request, HttpContext context, CancellationToken token) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false))
-            {
-                return Results.BadRequest();
-            }
-
             var result = await store.CreateAsync(request.UserId, token).ConfigureAwait(false);
             if (result is FirstAdministratorResult.InvalidId)
             {
@@ -120,6 +105,6 @@ internal static class SetupEndpoints
                 FirstAdministratorResult.AlreadyCompleted => Results.Json(new { result = "completed" }),
                 _ => throw new InvalidOperationException("未対応の初期設定結果です。"),
             };
-        });
+        }).RequireCsrfToken();
     }
 }

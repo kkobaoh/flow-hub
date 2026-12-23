@@ -95,7 +95,7 @@ flowchart LR
         Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、<br/>mock（mockLink、mockWorld、mockSnapshots、mockIdentity）"]
         App["app<br/>App、router、screens、lazyPages、layouts（AppHeader、<br/>MainLayout、ConnectionBanner、StaleNotice）"]
         Realtime["app/realtime<br/>ServerLink（ポート）、snapshotKinds（様子の種類の表）、<br/>signalRLink、useServer"]
-        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings（tool-settings のタブ）・<br/>UserDirectory（Users）・UserLogin・Setup（FirstAdministrator）"]
+        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings（タブは features の settings）・<br/>UserDirectory（Users）・UserLogin・Setup（FirstAdministrator）"]
         Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management・work"]
         Shared["shared<br/>api（CSRF つきの送り方、ログインの見張り）、<br/>components、realtime（番号つきの様子）、utils"]
     end
@@ -132,9 +132,9 @@ flowchart LR
 | フォルダー | 受け持つこと | 知らないこと |
 | --- | --- | --- |
 | `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
-| `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成は `pages/tool-settings/` にタブごとの部品）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
-| `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts` の「保存できない理由」、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
-| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`。 | `features/`（参照しません） |
+| `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成のタブごとの部品は、`features/tool/settings/` と `features/work/settings/`）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
+| `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts`・`workConfig.ts` の「保存できない理由」、`work.ts` のワークの入力の読み方、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
+| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、GET で読む `serverTarget.ts`、届いた JSON の値を確かめる `wire.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`（送って断られたら理由を出す `useCommand.ts`、整数の入力の確かめ `numberInput.ts`、日時の形 `dateTime.ts` など）。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
 
 - `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
@@ -142,14 +142,14 @@ flowchart LR
 
 #### 様子の受け方
 
-サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 11 個です（`SnapshotKind`）。
+サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 13 個です（`SnapshotKind`）。
 
 種類は、`app/realtime/snapshotKinds.ts` の **表（`SNAPSHOT_KINDS`）1つ** にまとめています。種類ごとに、読み方（`parse…`）、画面に出す名前（「最新ではない」の知らせ）、ログに出す名前を持ちます。受け取り（`signalRLink`、モック）、持ち方（`useServer`）、知らせ（`StaleNotice`）、偽物のつながり（`createFakeLink` の `emit…`）は、この表を回します。種類を足すときは、表と `SnapshotTypes` に1行ずつ足し、`ServerView` を使う画面を直します。受け取り口の名前は、種類の名前から決まります（`agvs` なら `onAgvs`。`ServerView` では、運転状態だけ `status` の名前で持ちます）。
 
 | 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
 | --- | --- | --- | --- |
-| `systemStatus` | 運転状態 | `system/systemStatus.ts` | 上の帯、運転の切り替え |
-| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか、ワークのインテグレーテッドで上位とつないでいるか `workHost`、だれが運転を止めたか `stoppedBy`、サーバーが決めた連携の判定 `workLinked`・`consumableLinked`・`workCellLinked`・`sendsReports`） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
+| `systemStatus` | 運転状態 | `system/api/systemStatusSnapshot.ts` | 上の帯、運転の切り替え |
+| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか、ワークのインテグレーテッドで上位とつないでいるか `workHost`、だれが運転を止めたか `stoppedBy`、サーバーが決めた連携の判定 `workLinked`・`consumableLinked`・`workCellLinked`・`sendsReports`） | `system/api/hostLinkSnapshot.ts` | 上の帯、ワーク、消耗品の構成 |
 | `agvs` | AGV の位置、状態、充電しているか、搬送、待っているわけ | `fleet/api/agvSnapshots.ts` | マップ |
 | `messages` | 画面のメッセージ | `alarm/api/messages.ts` | メッセージの列 |
 | `map` | 公開中のマップと、装置・ステーションの外形 | `routing/api/mapSnapshot.ts` | マップ |
@@ -179,20 +179,20 @@ flowchart LR
 
 1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
 2. `App.tsx` が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
-3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。
    - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
    - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
 4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。
 5. `…Notice` が、結果を画面に出す文にします（受け付けたら null）。画面は、文があれば `role="alert"` で出します。
-   - 断りの文は、「わけ ＋（何も変えていません）＋ 表示を確かめてください。」の形にそろえます（docs/screens.md「断りの文の形」。2026-12-16）。組み立ては `shared/api/postCommand.ts` の `refusalNotice`（わけ、次にすること）で、400・404・403 の文（`invalidText`、`notFoundText`、`forbiddenText`）も、これを通します。わけだけで次にすることが明らかなもの（入力の形の誤り、ほかの名前や ID を選ぶ、など）は、「表示を確かめてください。」の代わりに直し方を渡します。応答がない（`failed`）、装置やステーションの答え（加工のリクエストを断った、許可をまた断った）は、断りの文ではないので、この形にしません。
+   - 断りの文は、「わけ ＋（何も変えていません）＋ 表示を確かめてください。」の形にそろえます（docs/screens.md「断りの文の形」。2026-12-16）。組み立ては `shared/api/postCommand.ts` の `refusalNotice`（わけ、次にすること）で、400・404・403 の文（`invalidText`、`notFoundText`、`forbiddenText`）と、ほかの人が先に保存していたときの文（`staleText`）も、これを通します。応答がないときの文は `noReplyText` です。わけだけで次にすることが明らかなもの（入力の形の誤り、ほかの名前や ID を選ぶ、など）は、「表示を確かめてください。」の代わりに直し方を渡します。応答がない（`failed`）、装置やステーションの答え（加工のリクエストを断った、許可をまた断った）は、断りの文ではないので、この形にしません。
 
 - **表示は、操作の答えでは変えません。** 受け付けたあとにサーバーが送り直す様子で変わります（画面は、サーバーの様子の写しに徹する）。
 - 送っているあいだは、同じ画面の操作を押せなくします（AGV の操作は AGV ごと。緊急停止のほかは）。
 - つながっていない（`offline`）あいだは、操作を押せなくして、理由を出します。
-- 確かめる画面と入力の画面は、相手（搬送、消耗品、AGV、ワーク、ロール、構成の項目など）を ID だけで持ち、描くたびと送るときに今の様子から引き直します。相手がなくなっていたら、送らずに閉じて知らせます（docs/screens.md「どの画面にも共通の決まり」）。ステーションの在庫で補充の待ちを 0 に戻す確かめる画面は、品種の名前だけを持ち、待ちの数を引き直して出し、待ちがなくなっていたら閉じて知らせます。消耗品の構成のタブでは、`tool-settings/parts.tsx` の `useEditDialog`（入力の画面）と `useDeleteConfirm`（消す確かめる画面）を使います。
+- 確かめる画面と入力の画面は、相手（搬送、消耗品、AGV、ワーク、ロール、構成の項目など）を ID だけで持ち、描くたびと送るときに今の様子から引き直します。相手がなくなっていたら、送らずに閉じて知らせます（docs/screens.md「どの画面にも共通の決まり」）。ステーションの在庫で補充の待ちを 0 に戻す確かめる画面は、品種の名前だけを持ち、待ちの数を引き直して出し、待ちがなくなっていたら閉じて知らせます。消耗品の構成のタブでは、`features/tool/settings/parts.tsx` の `useEditDialog`（入力の画面）と `useDeleteConfirm`（消す確かめる画面）を使います。
 - マップの下書きの POST（キャリアの高さ、保存、検証、公開）も、ほかの操作と同じ送り口（`sendPost`）を通り、400・403・404 はそれぞれの文にします。
-- 送り口（`shared/api/postCommand.ts`）は、200 の `{ "result": "notFound" }` も 404 と同じ「知らない相手」として読みます。AGV の操作（`postOperation`）は、200 の `notAllowed` を「今の状態では受け付けられない（refused）」として読みます。運転のスタートは、200 の `started` で受け付け、断りのわけ（`mapPublishing` など）も 200 で届きます（サーバーの断りの形を上位の窓口にそろえた。2026-12-21）。
-- 利用者の管理（`features/user-management/userDirectory.ts`）と初期設定（`features/auth/setupRequests.ts`）の送り口も、成功と断りを 200 の `result` で読みます（`duplicate`・`notFound`・`lastAdministrator`・`completed` など。2026-12-21）。
+- 送り口（`shared/api/postCommand.ts`）は、200 の `{ "result": "notFound" }` も 404 と同じ「知らない相手」として読みます。AGV の操作（`features/fleet/api/agvCommands.ts`）は、200 の `notAllowed` を「今の状態では受け付けられない（refused）」として読みます。運転のスタートは、200 の `started` で受け付け、断りのわけ（`mapPublishing` など）も 200 で届きます（サーバーの断りの形を上位の窓口にそろえた。2026-12-21）。
+- 利用者の管理（`features/user-management/api/userDirectory.ts`）と初期設定（`features/auth/api/setupRequests.ts`）の送り口も、成功と断りを 200 の `result` で読みます（`duplicate`・`notFound`・`lastAdministrator`・`completed` など。2026-12-21）。
 
 #### モックの作り
 
@@ -248,7 +248,7 @@ flowchart LR
         U7(["運転状態を切り替える・緊急停止する"])
         U8(["搬送を取りやめる・やり直す・<br/>許可を頼み直す"])
         U9(["段取り替えをする（ストッカーの設定）"])
-        U10(["消耗品を出庫する・要確認を直す・<br/>指名する・指名を取り消す・<br/>補充の待ちを 0 に戻す"])
+        U10(["消耗品を出庫する・頼みを取り消す・要確認を直す・<br/>指名する・指名を取り消す・<br/>補充の待ちを 0 に戻す"])
         U11(["入庫したワークに指定する・優先度を変える<br/>（ワークが上位と連携していれば、出さない）"])
         U12(["ワークを手直しする（仮の ID を直す、所在を直す、<br/>取り除いた、加工のリクエストを出し直す。<br/>上位と連携していれば、出し直しは出さない）"])
         U21(["入れ物の一覧を見て、所在を直す・取り除く<br/>（消耗品のスタンダード）"])
@@ -288,11 +288,11 @@ flowchart LR
 - 図は、最初から用意する4つのロールです（`features/auth/permissions.ts` の `initialRoles`）。上のロールは、下のロールができることもできます（運用は閲覧のみの、保守は運用の、管理者は保守のぶんを含む）。閲覧のみも、設定の画面を開いて見ることはできます。
 - ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
-- 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` と、添えるタブの版を `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。版は、ダイアログでは開いたとき（`useEditDialog`・`useDeleteConfirm` が覚える）、その場で決める操作では押したときのものです。
+- 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、タブごとの部品にあります。消耗品のタブ（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`）と、どのタブも使う部品（`parts.tsx`、`tabs.ts`）は `features/tool/settings/`、ワークのタブ（`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）は `features/work/settings/` です。操作は、どのタブも `ConfigurationCommand` と、添えるタブの版を `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。版は、ダイアログでは開いたとき（`useEditDialog`・`useDeleteConfirm` が覚える）、その場で決める操作では押したときのものです。
 - 入庫したワークへの指定を、画面でするか（「指定する」を出すか）は、サーバーが送る `works` の `screenDesignation`（`onScreen`・`byHost`・`standingIn`）で決めます（`WorksPage` の `screenDesignation`。設定の `designationSource` では決めません）。
   - `byHost`（上位システムが指定する）では、「指定する」を出しません。`standingIn`（上位の代わりに画面で指定できる：上位との通信が切れているあいだ、または、上位とつないでいない設定）では、「指定する」を出し、わけを1行添えます（わけの文は、`hostLink` の `workHost` が `linked` かで選びます。`WorksPage` の `workHostLinked`）。
   - 読み方は `worksSnapshot.ts` の `parseWorks` です。項目がない（項目を足す前のサーバー）ときは、`designationSource` から今までどおりに決め（`standingIn` にはしません）、`designationSource` と食い違う値は、読めない様子（例外）にします。
-- **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
+- **上位システムと連携するとき**（docs/domain/host-link.md「上位と連携するときの画面」。様子 `hostLink`。読み方は `features/system/api/hostLinkSnapshot.ts`、判定は `features/system/hostLink.ts`）
   - 上位と連携しているか・上位とつないでいるか・頭にモードを出すかは、**サーバーが送る判定**（`workLinked`・`consumableLinked`・`workCellLinked`・`sendsReports`。サーバーの `HostLinkProfile`）だけで決めます。画面は、モードの言葉（`workMode`・`consumableMode`）を比べません（モードは、頭に出す名前のためだけに使う。2026-12-16。B7）。判定が届かない・真偽でない様子は、読めない様子（例外）にします。見本（`mockSnapshots.ts`）は、サーバーの代わりに、同じ決め方で判定を作って送ります。
   - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
   - **ワークのインテグレーテッドで上位とつないでいるとき**（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。`hostLink` に増えた `workHost` が `linked`。判定は `workHostLinked`）は、上の帯に「ワーク：インテグレーテッド（上位とつないでいる）」（`hostLinkWorkText`）と消耗品のモードを出します。運転状態が停止中なら、運転状態のとなりに、だれが止めたか（`hostLink` に増えた `stoppedBy`。`stoppedByText`）を「画面で停止（上位システムからは、スタートできません）」「上位システムが停止」と出します。`workHost` と `stoppedBy` の項目がない（項目を足す前のサーバー）ときは、`none` とみなします（今までの見た目のまま）。見本（`mockWorld.ts`）は、どれも `workHost: none`・`stoppedBy: none` です。
@@ -319,10 +319,10 @@ flowchart LR
 
 #### 権限の扱い
 
-- **パーミッションの名前** は、`features/auth/permissions.ts` の `Permission` にまとめています（サーバーが返す名前と同じ言葉）。画面に出す名前（`permissionLabels`）も同じファイルです。
+- **パーミッションの名前** は、`features/auth/permissions.ts` の `Permission` にまとめています（サーバーが返す名前と同じ言葉）。もとは、画面に出す名前と並べた一覧（`permissionLabels`）の1か所で、型はそこから引きます。サーバーの `PermissionName.cs` とそろっていることは、`permissions.test.ts` で確かめます。本人情報は `features/auth/account.ts` の `parseAccount` で確かめて受けます（この画面が知らないパーミッションは外す）。
 - **本人情報** は、`useCurrentAccount` が `IdentityClient.loadAccount` で読みます。読み直すのは、画面を移ったとき、つなぎ直したとき、操作が権限不足（403）で断られたときです。
 - **画面を開けるか** は、`app/screens.ts` の `pagePermission`（画面のキー → `view…` のパーミッション）で決めます。メニューには、開ける画面だけを並べます。開けない画面の URL を開いたら、「この画面を閲覧する権限がありません」と、開ける画面のボタンを出します。
-- **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`pages/tool-settings/tabs.ts` の `TAB_PERMISSIONS`）で持ち、`tabActions` で決めます。
+- **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`features/tool/settings/tabs.ts` の `TAB_PERMISSIONS`）で持ち、`tabActions` で決めます。
 - 本人情報を読み直しているあいだは、メニューは前のパーミッションで出したまま、操作は押せなくします（前のパーミッションで操作を送らないため）。
 - **最後に確かめるのはサーバー** です。画面のボタンが押せても、サーバーが 403 を返せば、結果は `forbidden` になり、理由の文を出して、本人情報を読み直します。
 - ログインが切れた（401）ら、`SessionGuard` が画面を閉じて、ログインの画面（`/login`）へ移します。

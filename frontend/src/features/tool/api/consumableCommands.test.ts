@@ -48,6 +48,7 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
   });
 
   it('出庫と、要確認を直す', () => {
+    expect(consumableCommandRequest({ kind: 'cancelShipment', consumable: 'T 1/x' })).toEqual({ path: '/consumables/T%201%2Fx/cancel-shipment', body: {} });
     expect(consumableCommandRequest({ kind: 'ship', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/ship', body: {} });
     expect(consumableCommandRequest({ kind: 'correct', consumable: 'X-1', variety: 'DR-5', condition: '中古品' })).toEqual({
       path: '/consumables/X-1/correct',
@@ -172,6 +173,8 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
     ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。'],
     ['ship', 'failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
+    ['cancelShipment', 'canceled', null],
+    ['cancelShipment', 'notRequested', '出庫を頼んでいないので、取り消しませんでした（何も変えていません）。もう出たか、ほかの人が取り消したかもしれません。表示を確かめてください。'],
     ['resetReplenishment', 'reset', null],
     ['resetReplenishment', 'notWaiting', 'その品種の補充を待っていないので、0 に戻しませんでした（何も変えていません）。全部入ったか、ほかの人が戻したかもしれません。表示を確かめてください。'],
   ] as const)('%s の %s', (kind, result, notice) => {

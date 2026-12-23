@@ -20,8 +20,8 @@ public sealed class WorkHostLinkRunTests
     private static readonly WorkId W4 = new("W-4");
     private static readonly HostCommandId C1 = new("C-1");
     private static readonly HostCommandId C2 = new("C-2");
-    private static readonly HostWorkPlace AtLoader1 = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
-    private static readonly HostWorkPlace AtDevice = HostWorkPlace.Of(WorkAcceptor.Device(Aa1));
+    private static readonly HostPlace AtLoader1 = HostPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostPlace AtDevice = HostPlace.Of(WorkAcceptor.Device(Aa1));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -82,13 +82,13 @@ public sealed class WorkHostLinkRunTests
             [
                 new HostOperationReport(HostOperationState.Stopped), // 起動したときの停止
                 new HostOperationReport(HostOperationState.Started),
-                new HostWorkLocationReport(W1, HostWorkPlace.Outside, AtLoader1),
+                new HostWorkLocationReport(W1, HostPlace.Outside, AtLoader1),
                 Progress(C1, HostTransportProgress.Accepted),
                 Progress(C1, HostTransportProgress.AgvAssigned),
                 Progress(C1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, AtLoader1, HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, AtLoader1, HostPlace.Agv),
                 Progress(C1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtDevice),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtDevice),
                 Progress(C1, HostTransportProgress.Completed),
             ],
             site.Reports.Select(r => r.Content));
@@ -287,8 +287,8 @@ public sealed class WorkHostLinkRunTests
         Assert.Empty(site.Server.Dispatching.ListTransports());
         Assert.Equal(new OnDevice(Aa1, DeviceWorkPhase.Processing), site.LocationOf(W4));
         Assert.Equal("AG0001", site.Watch.Prepositions.Single().Agv); // 寄せ終えた AGV は、そのまま待つ
-        Assert.True(site.Logs.Has("AA0001", "W-4", "Planned", "真ん中の値"));
-        Assert.True(site.Logs.Has("AA0001", "W-4", "Approaching", "AG0001"));
+        Assert.True(site.HasLog("AA0001", "W-4", "Planned", "真ん中の値"));
+        Assert.True(site.HasLog("AA0001", "W-4", "Approaching", "AG0001"));
 
         // 加工が終わって、上位の頼みが来たら、ふつうの割り当てで、寄せた AG0001 が選ばれる。先回りは役目を終える
         await site.RunUntilAsync(() => site.Device.Finished.Contains("W-4"), TimeSpan.FromMinutes(1), "W-4 の加工が終わりません。");
@@ -297,7 +297,7 @@ public sealed class WorkHostLinkRunTests
         Assert.Equal(AcceptedNow, await site.RequestAsync(OutToLoader(out4, W4)));
         Assert.Equal(Agv1, Assert.Single(site.Server.Dispatching.ListAssignments()).Agv);
         Assert.Empty(site.Watch.Prepositions);
-        Assert.True(site.Logs.Has("AA0001", "W-4", "Ended", "Served"));
+        Assert.True(site.HasLog("AA0001", "W-4", "Ended", "Served"));
 
         // 寄せた AGV が、積んで、ローダーへ運び終える
         await site.RunUntilAsync(() => !site.IsActive(out4), TimeSpan.FromMinutes(3), "OUT-4 が終わりません。");
@@ -326,13 +326,13 @@ public sealed class WorkHostLinkRunTests
         Assert.Equal(L3, site.PanelOf(Agv2));
         Assert.Equal((W, distance + 1600), (site.PanelOf(Agv1), site.DistanceOf(Agv1))); // P3 → P2 → W
         Assert.Empty(site.Watch.Prepositions);
-        Assert.True(site.Logs.Has("AA0001", "W-4", "Ended", "Displaced"));
+        Assert.True(site.HasLog("AA0001", "W-4", "Ended", "Displaced"));
 
         // どかされた AG0001 は、寄せ直さない（加工が終わっていて、積む頼みがまだなくても。先回りをやめる時刻：終わった時刻 ＋ 5分、を過ぎるまで見る）
         Assert.Contains("W-4", site.Device.Finished);
         await site.RunForAsync(TimeSpan.FromMinutes(6));
         Assert.Equal((W, distance + 1600), (site.PanelOf(Agv1), site.DistanceOf(Agv1)));
         Assert.Empty(site.Watch.Prepositions);
-        Assert.Single(site.Logs.Messages, m => m.Contains("W-4", StringComparison.Ordinal) && m.Contains("Approaching", StringComparison.Ordinal));
+        Assert.Single(site.LogMessages, m => m.Contains("W-4", StringComparison.Ordinal) && m.Contains("Approaching", StringComparison.Ordinal));
     }
 }

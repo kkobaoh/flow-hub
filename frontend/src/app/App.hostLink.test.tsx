@@ -4,7 +4,7 @@ import { click, render } from '../testing/render';
 import { App as BusinessApp, type AppProps } from './App';
 import { initialRoles } from '../features/auth/permissions';
 import { createFakeLink } from '../testing/fakeLink';
-import type { HostLinkSnapshot } from '../features/system/hostLink';
+import type { HostLinkSnapshot } from '../features/system/api/hostLinkSnapshot';
 import type { WorksSnapshot } from '../features/work/api/worksSnapshot';
 import type { ConfigurationSnapshot } from '../features/tool/api/configurationSnapshot';
 import type { ContainersSnapshot } from '../features/tool/api/containers';

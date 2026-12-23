@@ -104,10 +104,10 @@ internal static class AgvMessages
             return null;
         }
 
-        var type = String(json, "type");
+        var type = JsonFields.String(json, "type");
         AgvReport? report = type switch
         {
-            "error" => String(json, "kind") is { } kind && ErrorKinds.TryGetValue(kind, out var errorKind) ? new AgvErrorReport(errorKind) : null,
+            "error" => JsonFields.String(json, "kind") is { } kind && ErrorKinds.TryGetValue(kind, out var errorKind) ? new AgvErrorReport(errorKind) : null,
             "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 && ChargingOf(json) is { } charging ? new AgvBatteryReport(percent) { Charging = charging } : null,
             _ => Long(json, "number") is { } number ? ParseCompletion(json, type, number) : null,
         };
@@ -128,7 +128,7 @@ internal static class AgvMessages
     private static AgvReport? ParseCompletion(JsonElement json, string? type, long number) => type switch
     {
         "motionReceived" => new AgvMotionReceivedReport(number),
-        "moved" => Direction(String(json, "direction")) is { } direction && String(json, "panel") is { } panel && !string.IsNullOrWhiteSpace(panel)
+        "moved" => Direction(JsonFields.String(json, "direction")) is { } direction && JsonFields.NonBlank(json, "panel") is { } panel
             ? new AgvMovedReport(number, direction, new PanelId(panel))
             : null,
         "rotated" => Int(json, "heading") is { } heading && heading is >= 0 and < 360 ? new AgvRotatedReport(number, new Heading(heading)) : null,
@@ -146,9 +146,6 @@ internal static class AgvMessages
         "backward" => AgvMoveDirection.Backward,
         _ => null,
     };
-
-    private static string? String(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static long? Long(JsonElement json, string name) =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number : null;

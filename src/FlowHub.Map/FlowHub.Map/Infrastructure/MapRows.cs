@@ -4,7 +4,7 @@ namespace FlowHub.Map.Infrastructure;
 
 /// <summary>
 /// 版のパネルとつながりの、下書きの形と DB の行との写し。写し方は、ここにだけ置く。
-/// 値の型との行き来は、<see cref="DraftCopies"/> を通す（値の型 ⇔ 下書きの形 ⇔ DB の行）。
+/// 値の型との行き来は、<see cref="DraftConversions"/> を通す（値の型 ⇔ 下書きの形 ⇔ DB の行）。
 /// </summary>
 internal static class MapRows
 {

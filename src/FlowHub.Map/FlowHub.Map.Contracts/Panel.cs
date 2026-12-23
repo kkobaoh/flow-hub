@@ -32,6 +32,9 @@ public sealed record Panel(PanelId Id, PanelType Type, bool HasChargingPin)
     /// <summary>キャリアを下ろす角度（特殊消耗品受け渡しパネルだけが持つ）。</summary>
     public LoweringHeading CarrierLoweringHeading { get; init; } = LoweringHeading.None;
 
+    /// <summary>ものを受け渡すパネル（受け渡しパネルと、特殊消耗品受け渡しパネル）か。</summary>
+    public bool IsTransfer => Type is PanelType.Transfer or PanelType.SpecialTransfer;
+
     /// <summary>
     /// 行き止まりのパネル（前進でのみ入れて、後退でのみ出られる。中では回転できない）か。
     /// </summary>

@@ -160,7 +160,7 @@ function itemStateOf(state: StationItemStatus): StationItemState {
     case 'designated':
       return { kind: 'nominated', device: state.device };
     case 'needsCheck':
-      return { kind: 'needsCheck', reason: checkReasonText[state.reason] };
+      return { kind: 'needsCheck', reason: checkReasonText[state.reason], ...(state.shipmentRequested && { shipmentRequested: true }) };
     case 'shipping':
       return { kind: 'shipping' };
     case 'notDeliverable':

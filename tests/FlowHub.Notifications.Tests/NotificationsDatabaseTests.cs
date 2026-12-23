@@ -28,6 +28,7 @@ public sealed class NotificationsDatabaseTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             new FakeTimeProvider(T0),
             capacity,
+            new HashSet<string> { "viewTransports" },
             Token);
 
     [Fact]

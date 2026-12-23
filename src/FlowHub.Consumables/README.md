@@ -75,7 +75,7 @@ flowchart LR
 
     subgraph consumables["FlowHub.Consumables"]
         U1(["ストッカーの設定を変える（段取り替え）"])
-        U2(["出庫を頼む・要確認を直す"])
+        U2(["出庫を頼む・取り消す、<br/>要確認を直す"])
         U3(["届ける消耗品を指名する・取り消す"])
         U4(["在庫を手入力で登録・修正・削除する"])
         U5(["構成を編集する（装置、ステーション、<br/>種類、品種、プレートの種類、入庫の予定）。<br/>装置とステーションは、先に受け渡す相手の登録へ書く"])
@@ -444,13 +444,15 @@ classDiagram
 | `StatusReader` | 画面に出す様子（`ReadStatuses`、`ReadConsumables`、`ReadConfiguration`）と、これまでの動き |
 | `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
 | `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
-| `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveChanged`）から受け取る。起動のときに戻した数は、起動した時刻から待ちはじめる（`Restored`。待ちはじめた時刻は DB に残さない） |
+| `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveNow`。DB に残せたあと）から受け取る。待ちはじめた時刻は DB に残し、起動のときに戻した数は、その時刻から数える（`Restored`。もう過ぎていれば、すぐ知らせる） |
+| `ShipmentWatch` | 出庫の待ちの見張り。出庫を頼んだ時刻（DB に残す）から `ShipmentOverdueAfter`（既定 60分）たっても出なければ、消耗品ごとに1回 `ShipmentOverdue` を公開する |
+| `OverdueWatch<TKey>` | 上の2つの見張りの共通の部分（待ちごとのタイマー、1回だけ知らせる、古いタイマーの見分け） |
 | `PickRetry` | ステーションが出す ID を返さなかった（この回は届けないとした）品種の判断し直し。ステーションと品種ごとに、`PickRetryAfter`（既定 1分）のあとに1回だけ `StockChanged` を公開する（搬送計画が判断をやり直す）。それでもだめなら、そのステーションと品種でうまくいくまで、もう判断し直さない（ほかの変化を待つ）。うまくいったら止め、また1回判断し直せるようにする。覚えはメモリーにだけ持つ |
 | `ConsumablesTimers` | タイマー（プレートの応答待ち、補充の待ち、出す ID の判断し直し）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
 
 - `ConsumablesSubscriptions`（`Subscriptions.cs`）：購読の登録。購読するのは、配車の `TransferPermissionRequested`・`TransportCanceled` と、Equipment の `TransferReported` です。
 - `ConfigurationOutcome`：構成を変えた結果（ふつうの結果か、登録とのずれが残ったか）を、ロックの中から後始末へ渡す型です。
-- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）、`ReplenishmentOverdueAfter`（補充が入庫されないと知らせるまで。既定 60分）、`PickRetryAfter`（ステーションが出す ID を返さなかったときに、判断し直すまで。既定 1分）。
+- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）、`ShipmentOverdueAfter`（出庫が終わらないと知らせるまで。既定 60分）、`ReplenishmentOverdueAfter`（補充が入庫されないと知らせるまで。既定 60分）、`PickRetryAfter`（ステーションが出す ID を返さなかったときに、判断し直すまで。既定 1分）。
 
 ### Domain（`FlowHub.Consumables/Domain`）
 
@@ -466,7 +468,7 @@ classDiagram
 | `CompletedTransfers` | 完了を受けた搬送の覚え（新しいほうから 1,000 件。重なった知らせを見分ける） |
 | `HandledPermissionRequests` | 許可の頼みを受けた、搬送と積むか降ろすかの組の覚え（新しいほうから 1,000 件。同じ頼みが2回届いたら、2回目は何もしない。基本の原則3） |
 | `HistoryChanges` | 前と後の様子から、これまでの動きに残す変わり方を作る |
-| `DeviceKinds`、`DeviceRegistrations` | 装置の種類の決め方、登録の結果を構成の結果に写す |
+| `DeviceKinds`、`RegistrationResults` | 装置の種類の決め方、登録の結果を構成の結果に写す |
 
 ### Infrastructure と本体の直下
 
@@ -493,6 +495,7 @@ classDiagram
 | `StationPickFailed` | ステーションが、届けられる ID を返さなかった |
 | `PlateRequestUnanswered` | 頼んだプレートの応答が、決まった時間なかった |
 | `ReplenishmentOverdue` | 補充を頼んでから、決まった時間たっても入庫されない（品種ごとに、待ちはじめから1回） |
+| `ShipmentOverdue` | 出庫を頼んでから、決まった時間たっても出ない（消耗品ごとに、頼んだ時刻から1回） |
 | `ConsumableTransportWaiting`、`PlateTransportWaiting`、`PlateShortageNoticed`、`StockerJammed` | 搬送を頼めずに待っている、作れない、詰まっている（基本の原則5） |
 | `DeviceRegistrationDiverged`、`StationRegistrationDiverged` | 登録と消耗品の設定が、ずれたまま残った |
 | `ContainerLocationChanged`、`ContainerRemoved` | 消耗品のスタンダード：入れ物の所在が変わった、記録から外した（`Containers.cs`） |
@@ -506,7 +509,7 @@ classDiagram
 - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）、`discarded_consumables`（「廃棄した」記録。たまり続けるので起動では読まず、メモリーに持たない。要るときに `IDiscardedConsumableStore` で読む）
 - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
 - 段取り替え：`setup_errors`（装置と、ストッカーの設定になかった品種。品種の表とはつながない。装置を消すと一緒に消える。2026-12-17）
-- 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `ConsumablesContainers`）
+- 消耗品のスタンダードの入れ物：`containers`（入れ物の ID、種類、所在の種類、ステーションか装置のシリアルナンバー、積んだ搬送、所在不明のわけ、記録を作った時刻。マイグレーション `InitialConsumables`）
 
 マイグレーションは `Infrastructure/Migrations` にあります（PostgreSQL 用だけ）。
 
@@ -561,5 +564,5 @@ dotnet test --project tests/FlowHub.Consumables.Tests
 - 値の型と参照：`ConsumableIdsTests`、`LocationsTests`、`TransferEndpointNamesTests`
 - 窓口（偽物のポートと `ConsumablesService`）：`ConsumablesServiceTests`（受け渡し）、`ConsumablesPlanningTests`、`ConsumablesStationTests`、`ConsumablesStationKindTests`、`ConsumablesStationPickTests`、`ConsumablesDeviceNotificationsTests`、`ConsumablesDesignationTests`、`ConsumablesManualEntryTests`、`ConsumablesStatusTests`、`ConsumablesHistoryTests`、`ConsumablesConfigurationTests`、`ConsumablesEquipmentConfigurationTests`、`ConsumablesPlatePlaceTests`、`ConsumablesPlateRequestTests`、`ConsumablesPlateTransferTests`
 - 購読と DB：`ConsumablesSubscriptionsTests`、`ConsumablesStoreTests`
-- 共通の偽物：`TestDoubles.cs`（`EventRecorder`、`IgnoringPublisher`、`IgnoringReplenishment`）、`RecordingTransferDesk.cs`。時刻は公式の `FakeTimeProvider`（進めるとタイマーも動く）。準備は `ConsumablesFixture.cs`
+- 共通の偽物：`TestDoubles.cs`（`NoDispatching`、`RecordingStations`、`RecordingUpstream`、`IgnoringReplenishment`、`RecordingPersistence` など）、`RecordingTransferDesk.cs`。時刻は公式の `FakeTimeProvider`（進めるとタイマーも動く）。準備は `ConsumablesFixture.cs`
 - マイグレーションやテーブルの作りを変えたときは、PostgreSQL の統合テスト（`tests/FlowHub.IntegrationTests`）も流します。流し方は [AGENTS.md](../../AGENTS.md) にあります。

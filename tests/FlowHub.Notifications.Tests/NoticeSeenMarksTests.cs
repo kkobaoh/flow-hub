@@ -32,6 +32,7 @@ public sealed class NoticeSeenMarksTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero)),
             capacity: 10,
+            new HashSet<string>(),
             Token);
         return (board, NotificationsDatabase.OpenSeenMarks(Configure, board));
     }

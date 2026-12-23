@@ -184,9 +184,9 @@ public sealed class HostCellEndpointsTests : IAsyncDisposable
         var host = await StartAsync();
         _cell.WorkList =
         [
-            new HostCellWork(W1, HostWorkPlace.Of(HostWorkPlaceKind.Device, "FR0001"), HostCellWorkState.Processing, new HostCellDesignated(R1, Size12, WorkPriority.Rank(3), 0, 2)),
-            new HostCellWork(new WorkId("W-2"), HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"), HostCellWorkState.AwaitingDesignation, HostCellRecipeProgress.NotDesignated),
-            new HostCellWork(new WorkId("W-3"), HostWorkPlace.Unknown, HostCellWorkState.Lost, new HostCellDesignated(R1, Size12, WorkPriority.None, 1, 2)),
+            new HostCellWork(W1, HostPlace.Of(HostPlaceKind.Device, "FR0001"), HostCellWorkState.Processing, new HostCellDesignated(R1, Size12, WorkPriority.Rank(3), 0, 2)),
+            new HostCellWork(new WorkId("W-2"), HostPlace.Of(HostPlaceKind.Loader, "LD0001"), HostCellWorkState.AwaitingDesignation, HostCellRecipeProgress.NotDesignated),
+            new HostCellWork(new WorkId("W-3"), HostPlace.Unknown, HostCellWorkState.Lost, new HostCellDesignated(R1, Size12, WorkPriority.None, 1, 2)),
         ];
         _cell.Pending = [new HostCellPendingDesignation(D1, new WorkId("W-9"), R1, Size12, WorkPriority.Rank(1)), new HostCellPendingDesignation(new HostCommandId("D-2"), new WorkId("W-8"), R1, Size12, WorkPriority.None)];
 
@@ -219,7 +219,7 @@ public sealed class HostCellEndpointsTests : IAsyncDisposable
     public async Task ワークの様子の名前(HostCellWorkState state, string text)
     {
         var host = await StartAsync();
-        _cell.WorkList = [new HostCellWork(W1, HostWorkPlace.Agv, state, HostCellRecipeProgress.NotDesignated)];
+        _cell.WorkList = [new HostCellWork(W1, HostPlace.Agv, state, HostCellRecipeProgress.NotDesignated)];
 
         using var response = await host.GetAsync("/host/cell/works");
 

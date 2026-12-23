@@ -21,9 +21,9 @@ public sealed class HostCellLinkServiceTests
     private static readonly TransportId T1 = new(1);
     private static readonly TransportId T2 = new(2);
     private static readonly TransportId T3 = new(3);
-    private static readonly HostWorkPlace AtLoader = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
-    private static readonly HostWorkPlace AtFr1 = HostWorkPlace.Of(WorkAcceptor.Device(Fr1));
-    private static readonly HostWorkPlace AtDc1 = HostWorkPlace.Of(WorkAcceptor.Device(Dc1));
+    private static readonly HostPlace AtLoader = HostPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostPlace AtFr1 = HostPlace.Of(WorkAcceptor.Device(Fr1));
+    private static readonly HostPlace AtDc1 = HostPlace.Of(WorkAcceptor.Device(Dc1));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -376,26 +376,26 @@ public sealed class HostCellLinkServiceTests
                 new HostWorkEnteredReport(W1, Ld1, HostEntryDesignation.AwaitingDesignation),
                 new HostWorkDesignatedReport(W1, R1, HostDesignator.Host),
                 new HostCellTransportReport(1, W1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, AtLoader, HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, AtLoader, HostPlace.Agv),
                 new HostCellTransportReport(1, W1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtFr1),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtFr1),
                 new HostProcessStepReport(W1, 1, Fr1, HostStepState.Started),
                 new HostCellTransportReport(1, W1, HostTransportProgress.Completed),
                 new HostProcessStepReport(W1, 1, Fr1, HostStepState.Finished),
                 new HostCellTransportReport(2, W1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, AtFr1, HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, AtFr1, HostPlace.Agv),
                 new HostCellTransportReport(2, W1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtDc1),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtDc1),
                 new HostProcessStepReport(W1, 2, Dc1, HostStepState.Started),
                 new HostCellTransportReport(2, W1, HostTransportProgress.Completed),
                 new HostProcessStepReport(W1, 2, Dc1, HostStepState.Finished),
                 new HostCellTransportReport(3, W1, HostTransportProgress.Loaded),
-                new HostWorkLocationReport(W1, AtDc1, HostWorkPlace.Agv),
+                new HostWorkLocationReport(W1, AtDc1, HostPlace.Agv),
                 new HostCellTransportReport(3, W1, HostTransportProgress.Unloaded),
-                new HostWorkLocationReport(W1, HostWorkPlace.Agv, AtLoader),
+                new HostWorkLocationReport(W1, HostPlace.Agv, AtLoader),
                 new HostWorkReadyToExitReport(W1, Ld1),
                 new HostCellTransportReport(3, W1, HostTransportProgress.Completed),
-                new HostWorkLocationReport(W1, AtLoader, HostWorkPlace.Outside),
+                new HostWorkLocationReport(W1, AtLoader, HostPlace.Outside),
                 new HostWorkTakenOutReport(W1),
             ],
             site.Delivered);
@@ -424,7 +424,7 @@ public sealed class HostCellLinkServiceTests
         await site.PublishAsync(interrupted, Token);
 
         Assert.Equal(
-            [new HostCellTransportReport(1, W1, HostTransportProgress.Loaded), new HostWorkLocationReport(W1, AtLoader, HostWorkPlace.Agv), new HostCellTransportReport(1, W1, HostTransportProgress.Interrupted)],
+            [new HostCellTransportReport(1, W1, HostTransportProgress.Loaded), new HostWorkLocationReport(W1, AtLoader, HostPlace.Agv), new HostCellTransportReport(1, W1, HostTransportProgress.Interrupted)],
             site.Delivered.Skip(before));
     }
 

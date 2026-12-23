@@ -24,7 +24,7 @@ flowchart LR
     subgraph traffic["FlowHub.Traffic"]
         Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvDirectory、IAgvLink、ITrafficStore、<br/>AgvView、AgvSerialNumber、ControlStatus、<br/>AgvOutgoingCommand、AgvReport、イベント"]
         Service["Application<br/>TrafficService（窓口）と協力者<br/>（FleetPlanning、WaitCycleWatch、ChargingWatch、<br/>TrafficTimers、TrafficMap、AgvEntry）、<br/>AgvLink、TrafficStore"]
-        Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>FleetPlanOrder、WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualStepBuilder、RouteGraphFactory、PlanningMapFactory"]
+        Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>FleetPlanOrder、WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualSectionBuilder、RouteGraphFactory、PlanningMapFactory"]
         Repo["Infrastructure<br/>TrafficDatabase、DbTrafficRepository、<br/>TrafficDbContext"]
     end
 
@@ -78,7 +78,7 @@ flowchart LR
 | Domain | `FleetPlanOrder`、`PlanningRole` | 全台の計画での役（動かすか、どんなわけで障害物にするか）と、動かす AGV を計画する順番を決める計算です。 |
 | Domain | `WaitGraphs`、`WaitCycles`、`Escapes` | 待ちのグラフを作り、待ちの輪を見つけ、逃がす AGV と待機パネルを選びます（選んだ理由を返します）。 |
 | Domain | `ChargingJudge` | 充電しているかを決める計算です。 |
-| Domain | `ManualStepBuilder` | マニュアルの1つずつの動作を、マップの決まりを確かめて区間にします。 |
+| Domain | `ManualSectionBuilder` | マニュアルの1つずつの動作を、マップの決まりを確かめて区間にします。 |
 | Domain | `RouteGraphFactory`、`PlanningMapFactory` | マップのスナップショットを、ルーティングと全台の計画の入力の形に変えます。 |
 | Infrastructure | `TrafficDatabase`、`DbTrafficRepository`、`TrafficDbContext` | DB を開く入り口（公開）と、EF Core での読み書き（internal）です。 |
 | 直下 | `InMemoryCommandNumberStore`、`InMemoryControlStatusStore`、`NoAgvAutoRegistrationStore` | DB を使わないとき（テストなど）の、残す先の代わりです。 |

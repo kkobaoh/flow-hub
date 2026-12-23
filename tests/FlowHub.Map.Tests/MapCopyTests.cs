@@ -23,13 +23,13 @@ public class MapCopyTests
     [Fact]
     public void パネルと描き方を下書きのパネルにすると全項目を写す()
     {
-        Assert.Equal(SpecialDraft, DraftCopies.ToDraft(Special, Placed));
+        Assert.Equal(SpecialDraft, DraftConversions.ToDraft(Special, Placed));
     }
 
     [Fact]
     public void 下ろす角度と外形がなければ下書きでもない()
     {
-        var draft = DraftCopies.ToDraft(new Panel(new PanelId("A"), PanelType.Normal, false), new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None));
+        var draft = DraftConversions.ToDraft(new Panel(new PanelId("A"), PanelType.Normal, false), new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None));
 
         Assert.Equal(new DraftPanel("A", "Normal", false, DraftLoweringHeading.None, 0, 0, 0, 0, DraftPanelOutline.None), draft);
     }
@@ -37,8 +37,8 @@ public class MapCopyTests
     [Fact]
     public void 下書きのパネルからパネルと描き方を作ると全項目が戻る()
     {
-        Assert.Equal(Special, DraftCopies.ToPanel(SpecialDraft));
-        Assert.Equal(Placed, DraftCopies.ToPlacement(SpecialDraft));
+        Assert.Equal(Special, DraftConversions.ToPanel(SpecialDraft));
+        Assert.Equal(Placed, DraftConversions.ToPlacement(SpecialDraft));
     }
 
     [Fact]
@@ -46,17 +46,17 @@ public class MapCopyTests
     {
         var draft = new DraftPanel("A", "Standby", false, DraftLoweringHeading.None, 1, 2, 0, 0, DraftPanelOutline.None);
 
-        Assert.Equal(LoweringHeading.None, DraftCopies.ToPanel(draft).CarrierLoweringHeading);
-        Assert.Equal(PanelOutline.None, DraftCopies.ToPlacement(draft).Outline);
+        Assert.Equal(LoweringHeading.None, DraftConversions.ToPanel(draft).CarrierLoweringHeading);
+        Assert.Equal(PanelOutline.None, DraftConversions.ToPlacement(draft).Outline);
     }
 
     [Fact]
     public void つながりは下書きと行き来して同じになる()
     {
-        var draft = DraftCopies.ToDraft(OneWayEast);
+        var draft = DraftConversions.ToDraft(OneWayEast);
 
         Assert.Equal(new DraftConnection("A", "B", 750, 90, true), draft);
-        Assert.Equal(OneWayEast, DraftCopies.ToConnection(draft));
+        Assert.Equal(OneWayEast, DraftConversions.ToConnection(draft));
     }
 
     [Fact]

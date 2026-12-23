@@ -7,7 +7,9 @@ namespace FlowHub.Dispatching.Domain;
 /// <param name="IsMoving">AGV を動かしている段階（止める先へ動かせる。取りやめたら止める）。</param>
 /// <param name="IsCarrier">キャリアの上げ下げの段階（コマンドを出したあとに中断したら、積んだか降ろしたかわからない）。</param>
 /// <param name="IsTransferring">受け渡しの許可を頼み、完了を待つ段階。</param>
-internal sealed record TransportStageTraits(AssignedTransportStage? Shown, bool IsMoving, bool IsCarrier, bool IsTransferring);
+/// <param name="IsBoundForSource">搬送元へ向かっているか、搬送元で受け渡し中（積み終えてキャリアを上げるまで）。</param>
+/// <param name="IsBoundForDestination">これから搬送先へ行くか、搬送先で受け渡し中（割り当ててから、降ろし終えてキャリアを上げるまで）。</param>
+internal sealed record TransportStageTraits(AssignedTransportStage? Shown, bool IsMoving, bool IsCarrier, bool IsTransferring, bool IsBoundForSource = false, bool IsBoundForDestination = false);
 
 /// <summary>
 /// 搬送の段階ごとの性質の表（R7。2026-12-21）。段階を足すときは、<see cref="TransportStage"/> とこの表と、画面に出すなら
@@ -18,14 +20,14 @@ internal static class TransportStages
     private static readonly Dictionary<TransportStage, TransportStageTraits> Table = new()
     {
         [TransportStage.Waiting] = new(null, IsMoving: false, IsCarrier: false, IsTransferring: false),
-        [TransportStage.MovingToSource] = new(AssignedTransportStage.MovingToSource, IsMoving: true, IsCarrier: false, IsTransferring: false),
-        [TransportStage.LoweringAtSource] = new(AssignedTransportStage.LoweringAtSource, IsMoving: false, IsCarrier: true, IsTransferring: false),
-        [TransportStage.TransferringAtSource] = new(AssignedTransportStage.TransferringAtSource, IsMoving: false, IsCarrier: false, IsTransferring: true),
-        [TransportStage.RaisingAtSource] = new(AssignedTransportStage.RaisingAtSource, IsMoving: false, IsCarrier: true, IsTransferring: false),
-        [TransportStage.MovingToDestination] = new(AssignedTransportStage.MovingToDestination, IsMoving: true, IsCarrier: false, IsTransferring: false),
-        [TransportStage.LoweringAtDestination] = new(AssignedTransportStage.LoweringAtDestination, IsMoving: false, IsCarrier: true, IsTransferring: false),
-        [TransportStage.TransferringAtDestination] = new(AssignedTransportStage.TransferringAtDestination, IsMoving: false, IsCarrier: false, IsTransferring: true),
-        [TransportStage.RaisingAtDestination] = new(AssignedTransportStage.RaisingAtDestination, IsMoving: false, IsCarrier: true, IsTransferring: false),
+        [TransportStage.MovingToSource] = new(AssignedTransportStage.MovingToSource, IsMoving: true, IsCarrier: false, IsTransferring: false, IsBoundForSource: true, IsBoundForDestination: true),
+        [TransportStage.LoweringAtSource] = new(AssignedTransportStage.LoweringAtSource, IsMoving: false, IsCarrier: true, IsTransferring: false, IsBoundForSource: true, IsBoundForDestination: true),
+        [TransportStage.TransferringAtSource] = new(AssignedTransportStage.TransferringAtSource, IsMoving: false, IsCarrier: false, IsTransferring: true, IsBoundForSource: true, IsBoundForDestination: true),
+        [TransportStage.RaisingAtSource] = new(AssignedTransportStage.RaisingAtSource, IsMoving: false, IsCarrier: true, IsTransferring: false, IsBoundForSource: true, IsBoundForDestination: true),
+        [TransportStage.MovingToDestination] = new(AssignedTransportStage.MovingToDestination, IsMoving: true, IsCarrier: false, IsTransferring: false, IsBoundForDestination: true),
+        [TransportStage.LoweringAtDestination] = new(AssignedTransportStage.LoweringAtDestination, IsMoving: false, IsCarrier: true, IsTransferring: false, IsBoundForDestination: true),
+        [TransportStage.TransferringAtDestination] = new(AssignedTransportStage.TransferringAtDestination, IsMoving: false, IsCarrier: false, IsTransferring: true, IsBoundForDestination: true),
+        [TransportStage.RaisingAtDestination] = new(AssignedTransportStage.RaisingAtDestination, IsMoving: false, IsCarrier: true, IsTransferring: false, IsBoundForDestination: true),
         [TransportStage.Completed] = new(null, IsMoving: false, IsCarrier: false, IsTransferring: false),
         [TransportStage.Interrupted] = new(AssignedTransportStage.Interrupted, IsMoving: false, IsCarrier: false, IsTransferring: false),
         [TransportStage.RaisingForRetry] = new(AssignedTransportStage.RaisingForRetry, IsMoving: false, IsCarrier: true, IsTransferring: false),

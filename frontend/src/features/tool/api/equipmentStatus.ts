@@ -1,5 +1,6 @@
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+import { count, flag, isRecord, oneOf, optionalText, records, text, texts } from '../../../shared/api/wire';
 
 /** ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。 */
 export interface SlotPosition {
@@ -114,7 +115,8 @@ export type StationItemStatus =
   | { readonly kind: 'deliverable' }
   | { readonly kind: 'reserved'; readonly device: string }
   | { readonly kind: 'designated'; readonly device: string }
-  | { readonly kind: 'needsCheck'; readonly reason: CheckReason }
+  /** shipmentRequested：要確認のまま、出庫も頼んである。 */
+  | { readonly kind: 'needsCheck'; readonly reason: CheckReason; readonly shipmentRequested: boolean }
   | { readonly kind: 'shipping' }
   | { readonly kind: 'notDeliverable' };
 
@@ -155,54 +157,6 @@ export interface EquipmentStatusSnapshot extends Versioned {
   readonly varieties: readonly string[];
   /** 版（stocker：ストッカーの設定。すべての装置で1つ。保存するときに、読んだときの版を添える。docs/domain/system.md「設定を2人が同時に保存したとき」）。 */
   readonly revisions: Revisions<'stocker'>;
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-function count(value: unknown, what: string, min = 0): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function text(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
-function optionalText(value: unknown, what: string): string | null {
-  return value === null ? null : text(value, what);
-}
-
-function flag(value: unknown, what: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
-function records(value: unknown, what: string): readonly Record<string, unknown>[] {
-  if (!Array.isArray(value) || !value.every(isRecord)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value;
-}
-
-function texts(value: unknown, what: string): readonly string[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}の並びが正しくありません。`);
-  }
-  return value.map((v) => text(v, what));
-}
-
-function oneOf<T extends string>(value: unknown, choices: readonly T[], what: string): T {
-  if (typeof value !== 'string' || !(choices as readonly string[]).includes(value)) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value as T;
 }
 
 function condition(value: unknown, what: string): ServerCondition {
@@ -361,7 +315,7 @@ function itemState(value: unknown, what: string): StationItemStatus {
     case 'designated':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
-      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`) };
+      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`), shipmentRequested: flag(value.shipmentRequested, `${what}の出庫の頼み`) };
     case 'deliverable':
     case 'shipping':
     case 'notDeliverable':

@@ -18,7 +18,7 @@ internal sealed class HostReporting(IHostReportSink sink, HostReportChannel chan
     public HostReportChannel Channel => channel;
 
     /// <summary>上位との通信の様子（画面の頭に出す）。</summary>
-    public HostConnectionState Connection => HostConnectionStates.From(channel.Reach);
+    public HostConnectionState Connection => channel.Reach.ToConnectionState();
 
     /// <summary>仮の上位（届いた報告を覚え、上位の代わりに頼みを出せる）。</summary>
     /// <exception cref="InvalidOperationException">仮の上位を使っていない（設定した上位の URL へ送っている）とき。</exception>
