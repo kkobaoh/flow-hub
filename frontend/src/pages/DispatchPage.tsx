@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { clockOf } from '../shared/utils/dateTime';
+import { dateTimeOf } from '../shared/utils/dateTime';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import type { Permissions } from '../features/auth/permissions';
 import {
@@ -327,7 +327,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                       </div>
                       <div className="text-[13px] text-ink-muted">{t.cargo}</div>
                     </td>
-                    <td className={`${cell} font-number text-base font-semibold`}>{clockOf(t.neededBy)}</td>
+                    <td className={`${cell} font-number text-base font-semibold`}>{dateTimeOf(t.neededBy)}</td>
                     <td className={cell}>{t.agv ?? '－'}</td>
                     <td className={cell}>
                       <div className="font-bold">{t.step}</div>

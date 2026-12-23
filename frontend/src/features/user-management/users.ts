@@ -1,5 +1,5 @@
 import type { Permission, Permissions } from '../auth/permissions';
-import { clockOf } from '../../shared/utils/dateTime';
+import { dateTimeOf } from '../../shared/utils/dateTime';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
 
 export type DurationUnit = 'minutes' | 'hours' | 'days';
@@ -100,7 +100,7 @@ export function stateLabel(state: UserState): string {
     case 'active':
       return '使える';
     case 'locked':
-      return `ロック中（ログインの失敗が続いたため。${clockOf(state.until)} まで）`;
+      return `ロック中（ログインの失敗が続いたため。${dateTimeOf(state.until)} まで）`;
     case 'mustChangePassword':
       return '仮のパスワード（次のログインで変更を求める）';
   }
