@@ -21,6 +21,8 @@ internal interface IWorkTransferLedger
 
     Task LoadedAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken);
 
+    Task LoadedAsDirectedByHostAsync(WorkNumber work, TransportId transport, WorkAcceptor from, CancellationToken cancellationToken);
+
     Task UnloadedAsync(WorkNumber work, WorkAcceptor partner, CancellationToken cancellationToken);
 
     Task InterruptTransferAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken);
@@ -81,7 +83,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>許可を出して、完了を待っている受け渡し。</summary>
     /// <param name="Work">ワークの変わらない内部の番号（許可のあとに ID を直しても、同じワークを指す）。</param>
     /// <param name="Granted">許可で相手に伝えたワークの ID（出した許可は変えないので、相手はこの ID で完了を知らせる）。</param>
-    /// <param name="DirectedByHost">上位の頼みの搬送か（装置で降ろしても、加工のリクエストを出さない）。</param>
+    /// <param name="DirectedByHost">上位の頼みの搬送か（装置で降ろしても、加工のリクエストを出さない。積んだら、形を搬送元の設定に合わせる）。</param>
     private sealed record PendingWorkTransfer(WorkNumber Work, WorkId Granted, TransferSide Side, WorkAcceptor Partner, bool DirectedByHost);
 
     /// <summary>ワークの受け渡しが扱う搬送の要求元か（ワークの管理の要求元か、上位の頼みの搬送の要求元）。</summary>
@@ -194,6 +196,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             {
                 await (pending.Side switch
                 {
+                    TransferSide.Load when pending.DirectedByHost => _ledger.LoadedAsDirectedByHostAsync(pending.Work, transport, pending.Partner, cancellationToken),
                     TransferSide.Load => _ledger.LoadedAsync(pending.Work, transport, cancellationToken),
                     TransferSide.Unload => _ledger.UnloadedAsync(pending.Work, pending.Partner, cancellationToken),
                     _ => throw new InvalidOperationException($"知らない受け渡しの向きです（{pending.Side}）。"),

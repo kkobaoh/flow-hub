@@ -5,6 +5,7 @@ import { click, render } from '../../testing/render';
 import { EquipmentCard, type EquipmentCardProps, type EquipmentDetail } from './EquipmentCard';
 import { initialRoles } from '../auth/permissions';
 import { ClockContext } from '../../shared/utils/clock';
+import { byText } from '../../testing/queries';
 
 const device: EquipmentDetail = {
   id: equipmentId('AA0001'),
@@ -35,14 +36,6 @@ const station: EquipmentDetail = {
 
 function props(overrides: Partial<EquipmentCardProps> = {}): EquipmentCardProps {
   return { equipment: device, permissions: initialRoles.運用, onClose: () => {}, onOpen: () => {}, ...overrides };
-}
-
-function byText(root: ParentNode, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
-  if (!found) {
-    throw new Error(`「${text}」のボタンがありません`);
-  }
-  return found;
 }
 
 describe('EquipmentCard', () => {

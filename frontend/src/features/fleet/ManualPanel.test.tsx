@@ -4,6 +4,7 @@ import { heading, panelId } from '../routing/model';
 import { change, click, render } from '../../testing/render';
 import type { ManualInput, ManualOutcome } from './manual';
 import { ManualPanel, type ManualPanelProps } from './ManualPanel';
+import { byText } from '../../testing/queries';
 
 const idle: ManualInput = { operation: 'idle', activity: 'none', heading: heading(90) };
 const accepted = () => Promise.resolve<ManualOutcome>('accepted');
@@ -22,14 +23,6 @@ function props(overrides: Partial<ManualPanelProps> = {}): ManualPanelProps {
     offline: false,
     ...overrides,
   };
-}
-
-function byText(root: ParentNode, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
-  if (!found) {
-    throw new Error(`「${text}」のボタンがありません`);
-  }
-  return found;
 }
 
 function field<T extends HTMLElement>(root: ParentNode, label: string): T {

@@ -9,6 +9,7 @@ import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
 import { configurationRevisions, equipmentRevisions, fleetRevisions } from '../testing/revisions';
+import { byText } from '../testing/queries';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -77,22 +78,14 @@ const equipmentStatus: EquipmentStatusSnapshot = {
 const connected = (): FakeLink =>
   createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' }, map: serverMap, transports: { version: 1, transports: [] } });
 
-function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
-  if (!found) {
-    throw new Error(`「${text}」のボタンがありません`);
-  }
-  return found;
-}
-
 const runSwitch = (c: HTMLElement) => c.querySelector<HTMLElement>('[role="group"][aria-label="運転状態"]')!;
 const headerStatus = (c: HTMLElement) => c.querySelector('header [role="status"]')?.textContent;
 
 /** 運転の切り替えで「停止」を押し、確かめる画面で「停止する」を押す。 */
 async function stopFromSwitch(c: HTMLElement) {
-  click(buttonByText(runSwitch(c), '停止'));
+  click(byText(runSwitch(c), '停止'));
   await act(async () => {
-    click(buttonByText(c.querySelector('[role="alertdialog"]')!, '停止する'));
+    click(byText(c.querySelector('[role="alertdialog"]')!, '停止する'));
     await Promise.resolve();
   });
 }
@@ -155,9 +148,9 @@ describe('App', () => {
     expect(row.textContent).toContain('搬送元へ移動');
 
     link.respondToCancel('stoppingAfterTransfer');
-    click(buttonByText(row, '取りやめる'));
+    click(byText(row, '取りやめる'));
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
       await Promise.resolve();
     });
 
@@ -193,7 +186,7 @@ describe('App', () => {
     });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
     expect(item.textContent).toContain('ST0001');
-    expect(buttonByText(container, '手入力で登録する').disabled).toBe(false);
+    expect(byText(container, '手入力で登録する').disabled).toBe(false);
 
     const select = item.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!;
     act(() => {
@@ -201,7 +194,7 @@ describe('App', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await act(async () => {
-      click(buttonByText(item, '指名する'));
+      click(byText(item, '指名する'));
       await Promise.resolve();
     });
 
@@ -223,9 +216,9 @@ describe('App', () => {
       });
     });
 
-    click(buttonByText(container, '記録を消す'));
+    click(byText(container, '記録を消す'));
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '記録を消す'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '記録を消す'));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -251,13 +244,13 @@ describe('App', () => {
         carriers: ['X'],
       }),
     );
-    expect(buttonByText(container, 'AGV を加える').disabled).toBe(false);
+    expect(byText(container, 'AGV を加える').disabled).toBe(false);
 
     link.respondToAgvTypes('inUse');
     const row = [...container.querySelectorAll('[aria-labelledby="type-title"] tbody tr')].find((r) => r.textContent?.includes('小さい AGV'))!;
-    click(buttonByText(row, '消す'));
+    click(byText(row, '消す'));
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '種類を消す'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '種類を消す'));
       await Promise.resolve();
     });
 
@@ -282,13 +275,13 @@ describe('App', () => {
       }),
     );
 
-    click(buttonByText(container, 'AGV を加える'));
+    click(byText(container, 'AGV を加える'));
     const d = container.querySelector('[role="dialog"]')!;
     change(d.querySelector<HTMLInputElement>('input[aria-label="AGV の番号"]')!, 'AG0005');
     change(d.querySelector<HTMLSelectElement>('select[aria-label="AGV の種類"]')!, 'small');
     change(d.querySelector<HTMLSelectElement>('select[aria-label="キャリアの種類"]')!, 'X');
     await act(async () => {
-      click(buttonByText(d, 'AGV を保存する'));
+      click(byText(d, 'AGV を保存する'));
       await Promise.resolve();
     });
 
@@ -318,9 +311,9 @@ describe('App', () => {
     expect(container.querySelector('[aria-labelledby="inside-title"]')?.textContent).toContain('T-1');
 
     link.respondToConsumables('exceedsSlots');
-    click(buttonByText(container, '設定を変える（段取り替え）'));
+    click(byText(container, '設定を変える（段取り替え）'));
     await act(async () => {
-      click(buttonByText(container, '設定を保存する'));
+      click(byText(container, '設定を保存する'));
       await Promise.resolve();
     });
 
@@ -338,9 +331,9 @@ describe('App', () => {
 
     link.respondToConsumables('inAssignedTransport');
     const row = [...container.querySelectorAll('[aria-labelledby="items-title"] tbody tr')].find((r) => r.textContent?.includes('T-5'))!;
-    click(buttonByText(row, '出庫する'));
+    click(byText(row, '出庫する'));
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '出庫する'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '出庫する'));
       await Promise.resolve();
     });
 
@@ -355,7 +348,7 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     act(() => link.emitEquipment(equipmentStatus));
 
-    click(buttonByText(container, '確かめて直す'));
+    click(byText(container, '確かめて直す'));
     const dialog = container.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain('装置で ID が食い違ったので、回収しました。');
     const select = dialog.querySelector<HTMLSelectElement>('select')!;
@@ -366,7 +359,7 @@ describe('App', () => {
     });
     click(dialog.querySelector<HTMLInputElement>('input[value="中古品"]')!);
     await act(async () => {
-      click(buttonByText(dialog, '直して、要確認を外す'));
+      click(byText(dialog, '直して、要確認を外す'));
       await Promise.resolve();
     });
 
@@ -403,7 +396,7 @@ describe('App', () => {
     click(container.querySelector('[aria-label="置くもの"] button[data-tool="Normal"]')!);
     click(container.querySelector('[data-cell]')!);
     await act(async () => {
-      click(buttonByText(container, '下書きを保存する'));
+      click(byText(container, '下書きを保存する'));
       await Promise.resolve();
     });
     expect(link.savedMapDrafts.map((d) => d.revision)).toEqual([7]);
@@ -412,7 +405,7 @@ describe('App', () => {
     click(container.querySelector('[aria-label="置くもの"] button[data-tool="Normal"]')!);
     click(container.querySelectorAll('[data-cell]')[1]!);
     await act(async () => {
-      click(buttonByText(container, '下書きを保存する'));
+      click(byText(container, '下書きを保存する'));
       await Promise.resolve();
     });
     expect(link.savedMapDrafts.map((d) => d.revision)).toEqual([7, 8]);
@@ -421,7 +414,7 @@ describe('App', () => {
     // 検証は、サーバーが確かめた問題を出す
     link.respondToMapDraftValidation(['P9 がどこにもつながっていません。']);
     await act(async () => {
-      click(buttonByText(container, '確かめる（検証）'));
+      click(byText(container, '確かめる（検証）'));
       await Promise.resolve();
     });
     expect(link.validatedMapDrafts).toHaveLength(1);
@@ -437,13 +430,13 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     await act(() => Promise.resolve());
     await act(async () => {
-      click(buttonByText(container, '確かめる（検証）'));
+      click(byText(container, '確かめる（検証）'));
       await Promise.resolve();
     });
     link.respondToMapDraftLoad({ revision: 4, savedAt: null, publishedVersion: 2, draft: { layout: serverMap.layout, outlines: {} }, heights: {} });
-    click(buttonByText(container, '版2を公開する'));
+    click(byText(container, '版2を公開する'));
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '版2を公開する'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '版2を公開する'));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -460,11 +453,11 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     await act(() => Promise.resolve());
     await act(async () => {
-      click(buttonByText(container, '確かめる（検証）'));
+      click(byText(container, '確かめる（検証）'));
       await Promise.resolve();
     });
 
-    expect(buttonByText(container, '版2を公開する').disabled).toBe(true);
+    expect(byText(container, '版2を公開する').disabled).toBe(true);
     expect(container.textContent).toContain('走っている AGV がないかを確かめられません');
     window.location.hash = '';
   });
@@ -502,7 +495,7 @@ describe('App', () => {
     link.respondToConfiguration('inUse');
     click([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('mill'))!.querySelectorAll('button')[0]!);
     await act(async () => {
-      click(buttonByText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
       await Promise.resolve();
     });
 
@@ -664,7 +657,7 @@ describe('App', () => {
     const { container } = render(<App link={createFakeLink({ connection: 'connected', map: serverMap })} />);
 
     expect(headerStatus(container)).toBe('運転状態を確かめています');
-    expect(buttonByText(runSwitch(container), '停止').disabled).toBe(true);
+    expect(byText(runSwitch(container), '停止').disabled).toBe(true);
   });
 
   it('つながりが切れたら、帯で知らせ、運転の切り替えを押せなくする。つながったら戻す', () => {
@@ -674,14 +667,14 @@ describe('App', () => {
     act(() => link.emitConnection('reconnecting'));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('サーバーとつながっていません');
     expect(headerStatus(container)).toBe('運転中'); // 切れる前の様子を出したまま
-    expect(buttonByText(runSwitch(container), '停止').disabled).toBe(true);
+    expect(byText(runSwitch(container), '停止').disabled).toBe(true);
 
     act(() => {
       link.emitConnection('connected');
       link.emitSystemStatus({ version: 1, state: 'started' });
     });
     expect(container.textContent).not.toContain('サーバーとつながっていません');
-    expect(buttonByText(runSwitch(container), '停止').disabled).toBe(false);
+    expect(byText(runSwitch(container), '停止').disabled).toBe(false);
   });
 
   it('運転の切り替えはサーバーへ送り、表示は届いた様子で変える', async () => {
@@ -702,13 +695,13 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
 
     await stopFromSwitch(container);
-    expect(buttonByText(runSwitch(container), 'スタート').disabled).toBe(true);
+    expect(byText(runSwitch(container), 'スタート').disabled).toBe(true);
 
     await act(async () => {
       link.release();
       await Promise.resolve();
     });
-    expect(buttonByText(runSwitch(container), 'スタート').disabled).toBe(false);
+    expect(byText(runSwitch(container), 'スタート').disabled).toBe(false);
   });
 
   it('マップ公開中にスタートを断られたら公開後の再操作を案内する', async () => {
@@ -716,8 +709,8 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
     link.respondWith('mapPublishing');
-    click(buttonByText(runSwitch(container), 'スタート'));
-    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    click(byText(runSwitch(container), 'スタート'));
+    await act(async () => click(byText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
     expect(container.textContent).toContain('マップを公開中です。');
     expect(container.textContent).toContain('公開後にもう一度スタートしてください。');
     expect(link.sent).toEqual(['start']);
@@ -728,8 +721,8 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
     link.respondWith('mapNeedsRepublish');
-    click(buttonByText(runSwitch(container), 'スタート'));
-    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    click(byText(runSwitch(container), 'スタート'));
+    await act(async () => click(byText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
     expect(container.textContent).toContain('公開中のマップが、今の決まりに合いません。');
     expect(container.textContent).toContain('マップの編集で直して、公開し直してからスタートしてください。');
   });
@@ -739,8 +732,8 @@ describe('App', () => {
     const { container } = render(<App link={link} />);
     act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
     link.respondWith('mapNotPublished');
-    click(buttonByText(runSwitch(container), 'スタート'));
-    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    click(byText(runSwitch(container), 'スタート'));
+    await act(async () => click(byText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
     expect(container.textContent).toContain('マップを公開してください。');
     expect(container.textContent).toContain('マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。');
     expect(link.sent).toEqual(['start']);
@@ -803,7 +796,7 @@ describe('App', () => {
 
     click(tab());
     expect(container.querySelector('#message-rail')?.textContent).toContain('行ける充電ポートがありません');
-    click(buttonByText(container.querySelector('#message-rail')!, 'すべて見たことにする'));
+    click(byText(container.querySelector('#message-rail')!, 'すべて見たことにする'));
     await act(async () => {});
     click(tab());
     expect(tab().getAttribute('aria-label')).toContain('0件');
@@ -876,7 +869,7 @@ describe('App', () => {
   it('緊急停止は、確かめずにすぐサーバーへ送る', async () => {
     const { link, card } = openAgv1();
 
-    click(buttonByText(card(), '緊急停止'));
+    click(byText(card(), '緊急停止'));
     await flush();
 
     expect(link.agvCommands).toEqual([{ id: 'AG0001', command: { kind: 'emergencyStop' } }]);
@@ -885,9 +878,9 @@ describe('App', () => {
   it('アラームクリアは、確かめてから送る', async () => {
     const { link, card, container } = openAgv1();
 
-    click(buttonByText(card(), 'アラームクリア'));
+    click(byText(card(), 'アラームクリア'));
     expect(link.agvCommands).toEqual([]);
-    click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'アラームクリアする'));
+    click(byText(container.querySelector('[role="alertdialog"]')!, 'アラームクリアする'));
     await flush();
 
     expect(link.agvCommands).toEqual([{ id: 'AG0001', command: { kind: 'alarmClear' } }]);
@@ -897,7 +890,7 @@ describe('App', () => {
     const { link, card } = openAgv1();
     link.respondToAgv('refused');
 
-    click(buttonByText(card(), '緊急停止'));
+    click(byText(card(), '緊急停止'));
     await flush();
 
     expect(card().querySelector('[data-agv-notice]')?.textContent).toContain('今の AGV の状態では、受け付けられませんでした');
@@ -907,17 +900,17 @@ describe('App', () => {
     const { link, card } = openAgv1();
     link.holdResponses();
 
-    click(buttonByText(card(), '割り当て停止'));
+    click(byText(card(), '割り当て停止'));
     await flush();
-    expect(buttonByText(card(), 'アラームクリア').disabled).toBe(true);
-    expect(buttonByText(card(), '緊急停止').disabled).toBe(false);
+    expect(byText(card(), 'アラームクリア').disabled).toBe(true);
+    expect(byText(card(), '緊急停止').disabled).toBe(false);
 
     await act(async () => {
       link.release();
       await Promise.resolve();
     });
     await flush();
-    expect(buttonByText(card(), 'アラームクリア').disabled).toBe(false);
+    expect(byText(card(), 'アラームクリア').disabled).toBe(false);
   });
 
   it('つながりが切れたら、緊急停止も押せない', () => {
@@ -925,14 +918,14 @@ describe('App', () => {
 
     act(() => link.emitConnection('reconnecting'));
 
-    expect(buttonByText(card(), '緊急停止').disabled).toBe(true);
+    expect(byText(card(), '緊急停止').disabled).toBe(true);
   });
 
   it('マニュアルの行き先を、マップのパネルから選んで送る', async () => {
     const { link, card } = openAgv1('manual');
 
     await act(async () => {
-      click(buttonByText(card(), 'この行き先へ動かす'));
+      click(byText(card(), 'この行き先へ動かす'));
       await Promise.resolve();
     });
 
@@ -942,7 +935,7 @@ describe('App', () => {
   it('マニュアルで行き先へ走っている途中は、サーバーから届いた様子で、ほかの指示を押せなくする', () => {
     const { card } = openAgv1('manual', 'destination');
 
-    expect(buttonByText(card(), 'この行き先へ動かす').disabled).toBe(true);
+    expect(byText(card(), 'この行き先へ動かす').disabled).toBe(true);
     expect(card().textContent).toContain('行き先へ走っている途中は、ほかの指示を送れません。');
   });
 });

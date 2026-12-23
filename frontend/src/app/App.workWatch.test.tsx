@@ -9,6 +9,7 @@ import type { WorksSnapshot } from '../features/work/api/worksSnapshot';
 import type { WorkWatchSnapshot } from '../features/work/api/workWatch';
 import type { AgvsSnapshot } from '../features/fleet/api/agvSnapshots';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+import { queryRow, tab } from '../testing/queries';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -68,7 +69,6 @@ const agvs: AgvsSnapshot = {
   ],
 };
 
-const tab = (c: HTMLElement, name: string) => [...c.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(name))!;
 const row = (c: HTMLElement, id: string) => [...c.querySelectorAll('main table tbody tr')].find((r) => r.textContent?.startsWith(id));
 
 afterEach(() => {
@@ -99,7 +99,7 @@ describe('App（ワークのコネクテッドの見える化）', () => {
     const link = createFakeLink({ connection: 'connected', hostLink: standard, works });
     const { container } = render(<App link={link} />);
 
-    expect(row(container, 'W-0201')).toBeDefined();
+    expect(queryRow(container, 'W-0201')).toBeDefined();
     expect(container.querySelector('[data-device-watch]')).toBeNull();
 
     act(() => link.emitWorkWatch({ version: 1, devices: [], loaders: [], waiting: [], prepositions: [] }));

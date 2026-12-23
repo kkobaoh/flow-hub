@@ -6,6 +6,7 @@ import { click, render } from '../../testing/render';
 import { AgvCard, type AgvCardProps, type AgvDetail } from './AgvCard';
 import { initialRoles } from '../auth/permissions';
 import { ClockContext } from '../../shared/utils/clock';
+import { byText } from '../../testing/queries';
 
 const agv: AgvDetail = {
   id: agvId('AG0001'),
@@ -37,14 +38,6 @@ function props(overrides: Partial<AgvCardProps> = {}): AgvCardProps {
     notice: null,
     ...overrides,
   };
-}
-
-function byText(root: ParentNode, text: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll('button')].find((b) => b.textContent === text);
-  if (!found) {
-    throw new Error(`「${text}」のボタンがありません`);
-  }
-  return found;
 }
 
 const dialog = (c: HTMLElement) => c.querySelector<HTMLElement>('[role="alertdialog"]');

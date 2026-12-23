@@ -12,6 +12,12 @@ const apiPort = 5199;
 export const api = `http://localhost:${apiPort}`;
 export const screenSessionFile = 'test-results/.auth/screen.json';
 
+/**
+ * サーバーの状態（設定、記録、運転状態、AGV）を変える spec。互いの変更で落ちないように、1つずつ流す。新しい spec が状態を変えるなら、ここに足す。
+ * 自分専用の利用者だけを変えるもの（sessionExpiry）は、入れなくてよい。
+ */
+const changes = /(?:adversarial|agvOperations|configuration|connection|works)\.spec\.ts/;
+
 /** E2E 用の DB（SQLite）のフォルダー（Api のフォルダーから見た場所）。開発用の DB とは分ける。空なら、開発用の初期データが入る。 */
 const database = '../../frontend/.e2e-data';
 
@@ -25,7 +31,8 @@ const apiLogFile = `${apiLogDirectory}/api.log`;
 /**
  * 画面を本物のブラウザーで開いて確かめる E2E テスト（npm run e2e）。
  * ふだんの npm test（Vitest）には含めない。サーバー（FlowHub.Api）と開発用のサーバーは、テストが自分で起こす。
- * PC の幅（chromium）と、スマートフォンの幅（phone。phone.spec.ts だけ）で流す。
+ * PC の幅（chromium、changes）と、スマートフォンの幅（phone。phone.spec.ts だけ）で流す。
+ * どのテストも1つの Api と DB を使うので、サーバーの状態を変えるもの（changes）は1つずつ流し、見るだけのもの（chromium、phone）は並べて流す。
  */
 export default defineConfig({
   testDir: 'e2e',
@@ -34,7 +41,8 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}`, trace: 'off', launchOptions },
   projects: [
     { name: 'setup', use: { ...devices['Desktop Chrome'] }, testMatch: /setup\.spec\.ts/ },
-    { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: screenSessionFile }, testIgnore: /(?:phone|setup)\.spec\.ts/ },
+    { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: screenSessionFile }, testIgnore: [/(?:phone|setup)\.spec\.ts/, changes] },
+    { name: 'changes', dependencies: ['setup'], fullyParallel: false, workers: 1, use: { ...devices['Desktop Chrome'], storageState: screenSessionFile }, testMatch: changes },
     { name: 'phone', dependencies: ['setup'], use: { ...devices['Pixel 7'], storageState: screenSessionFile }, testMatch: /phone\.spec\.ts/ },
   ],
   webServer: [

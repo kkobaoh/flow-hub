@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-/** 画面で起きたエラー（コンソールとページのエラー）を集める。 */
-function collectErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
-  return errors;
-}
+import { collectErrors } from './page';
 
 const hostLink = (page: Page) => page.getByRole('group', { name: '上位システムとの連携' });
 const deviceCard = (page: Page, device: string) => page.locator(`[data-device-watch="${device}"]`);
