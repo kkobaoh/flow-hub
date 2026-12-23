@@ -60,6 +60,21 @@ public sealed class NoticeBoardTests
     }
 
     [Fact]
+    public async Task 知らないパーミッションの人への知らせは残さず例外にする()
+    {
+        var repository = new FailingRepository(failingSequence: -1);
+        var board = new NoticeBoard(repository, new FakeTimeProvider(T0), capacity: 10, new HashSet<string> { "viewMap" });
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => board.PostAsync("知らせ1", string.Empty, NoticeAudience.WithPermission("viewmap"), Token));
+        await board.PostAsync("知らせ2", string.Empty, NoticeAudience.WithPermission("viewMap"), Token);
+        await board.PostAsync("知らせ3", string.Empty, NoticeAudience.Administrators, Token);
+
+        Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
+        Assert.Equal([1, 2], repository.Added); // 断った知らせは、番号も使わない
+    }
+
+    [Fact]
     public async Task 残せなかった知らせは手元に入れず番号は欠番にして次へ進む()
     {
         var repository = new FailingRepository(failingSequence: 2);

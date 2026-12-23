@@ -22,6 +22,7 @@ public class NotificationsDatabaseTests
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             new FakeTimeProvider(Now),
             capacity,
+            FlowHub.Identity.Contracts.PermissionName.All.ToHashSet(),
             Token);
 
     [Fact]

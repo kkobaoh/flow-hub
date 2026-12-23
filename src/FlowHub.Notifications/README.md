@@ -13,7 +13,7 @@
 |---|---|---|---|
 | `INoticeBoard` | `FlowHub.Notifications.Contracts/INoticeBoard.cs` | public | メッセージの置き場の窓口。`PostAsync`（残す）と `Recent`（新しい順に読む）。 |
 | `Notice` | `FlowHub.Notifications.Contracts/Notice.cs` | public | 1つのメッセージ。番号（`Sequence`）、時刻（`At`）、見出し（`Title`）、くわしい中身（`Detail`）、見せる相手（`Audience`）。 |
-| `NoticeAudience`、`AdministratorsAudience`、`PermissionAudience` | `FlowHub.Notifications.Contracts/Notice.cs` | public | だれに見せるか。管理者だけか、そのパーミッションを持つ人か。 |
+| `NoticeAudience`、`AdministratorsAudience`、`PermissionAudience` | `FlowHub.Notifications.Contracts/NoticeAudience.cs` | public | だれに見せるか。管理者だけか、そのパーミッションを持つ人か。 |
 | `INoticeSeenMarks`、`SeenAdvanceResult`、`NoticeReader` | `FlowHub.Notifications.Contracts/INoticeSeenMarks.cs` | public | 見る人（利用者の ID）ごとに、どこまで見たか（メッセージの番号）の窓口。`SeenUpToAsync`（読む。まだなければ 0）と `AdvanceAsync`（進める。前より小さければ戻さない。まだ知らせていない番号は `NotYetPosted`）。 |
 | `NotificationsDatabase` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | public | DB に残す置き場を開く入り口（`OpenAsync`）、どこまで見たかを開く入り口（`OpenSeenMarks`）と、スキーマ名（`Schema`）。 |
 | `InMemoryNotices` | `FlowHub.Notifications/InMemoryNotices.cs` | public | DB に残さない置き場を作る入り口（`Create`）と、残す件数の既定値（`DefaultCapacity` = 200）。テストと、DB を使わない組み立てのためです。 |
@@ -64,7 +64,7 @@ flowchart LR
 
 - 参照するのは組み立て（FlowHub.Api）だけです。コンテキストは、画面のメッセージを知らずにイベントを公開します。
 - 組み立て（`FlowHubSystem`）が、起動のときに `NotificationsDatabase.OpenAsync` で置き場を1つ開きます。残す件数は、設定の `Notifications:Capacity` です。
-- 誰に見せるか（`NoticeAudience`）は、管理者だけか、パーミッションを持つ人か、で決めます。見せてよい人だけに絞るのは、組み立ての `ScreenAccess` です（管理者だけのメッセージは、`userAdmin` のパーミッションを持つ人に見せます）。このプロジェクトは、利用者もロールも知りません。パーミッションは、名前の文字で受け取るだけです（名前のもとは [FlowHub.Identity](../FlowHub.Identity/README.md)）。
+- 誰に見せるか（`NoticeAudience`）は、管理者だけか、パーミッションを持つ人か、で決めます。見せてよい人だけに絞るのは、組み立ての `ScreenAccess` です（管理者だけのメッセージは、`userAdmin` のパーミッションを持つ人に見せます）。このプロジェクトは、利用者もロールも知りません。パーミッションは、名前の文字で受け取るだけです（名前のもとは [FlowHub.Identity](../FlowHub.Identity/README.md)）。使える名前の一覧を、組み立てが開くときに渡し、一覧にない名前で知らせようとしたら例外にします（だれにも見えない知らせを残さないため）。
 - メッセージを残しても、このプロジェクトからは何も知らせません。画面へ送るのは、組み立ての後始末（`ScreenFeed`）が `Recent` を読んで、変わっていたときです。
 
 ## ユースケース

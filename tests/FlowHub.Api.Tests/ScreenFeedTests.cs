@@ -513,7 +513,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 中断した搬送にだけAGVがまだ動かせない理由を付ける()
     {
-        static string? NotReady(string agv) => "positionReset";
+        static InterruptedReadiness NotReady(string agv) => InterruptedReadiness.AgvNotIdle;
 
         var interrupted = TransportSnapshot.From(Listing(5, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.Interrupted, Paused: false)), null, n => n, NotReady);
         var duringTransfer = TransportSnapshot.From(Listing(6, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.InterruptedDuringTransfer, Paused: false)), null, n => n, NotReady);
@@ -522,6 +522,11 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(("interrupted", "positionReset"), (interrupted.Stage, interrupted.NotReady));
         Assert.Equal(("interruptedDuringTransfer", "positionReset"), (duringTransfer.Stage, duringTransfer.NotReady));
         Assert.Null(running.NotReady);
+        Assert.Equal("notAuto", Interrupted(InterruptedReadiness.AgvNotAuto).NotReady);
+        Assert.Null(Interrupted(InterruptedReadiness.Ready).NotReady);
+
+        static TransportSnapshot Interrupted(InterruptedReadiness readiness) =>
+            TransportSnapshot.From(Listing(5, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.Interrupted, Paused: false)), null, n => n, _ => readiness);
     }
 
     [Fact]

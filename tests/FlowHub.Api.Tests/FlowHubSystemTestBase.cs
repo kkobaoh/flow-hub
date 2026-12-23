@@ -164,7 +164,7 @@ public abstract class FlowHubSystemTestBase : IAsyncDisposable
         });
         if (setupLogin) builder.Configuration["Identity:SetupPassword"] = "initial-password";
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        FlowHubSystem.AddScreenServices(builder.Services, Database);
+        FlowHubSystem.AddScreenServices(builder.Services, Database, TimeProvider.System);
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         _app = builder.Build();
         system.MapEndpoints(_app);

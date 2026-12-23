@@ -1,8 +1,6 @@
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Identity.Contracts;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -39,9 +37,9 @@ internal static class SetupEndpoints
                 return Task.CompletedTask;
             };
         });
-        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IConfiguration, IWebHostEnvironment>((options, config, environment) =>
+        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IdentitySettings, IWebHostEnvironment>((options, settings, environment) =>
         {
-            options.ExpireTimeSpan = config.GetValue("Identity:Setup:IdleTimeout", TimeSpan.FromHours(8));
+            options.ExpireTimeSpan = settings.SetupIdleTimeout;
             if (environment.IsDevelopment()) options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         });
         services.AddAuthorizationBuilder().AddPolicy(Policy, policy =>
@@ -49,12 +47,8 @@ internal static class SetupEndpoints
         services.AddAntiforgery(options => options.HeaderName = "X-FlowHub-CSRF");
     }
 
-    internal static void Map(WebApplication app, IFirstAdministrator store, TimeProvider clock)
+    internal static void Map(WebApplication app, IFirstAdministrator store, IdentitySettings settings, TimeProvider clock)
     {
-        var failureLimit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
-        var lockDuration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(failureLimit);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
         app.UseWhen(context => context.Request.Path.StartsWithSegments("/identity"), branch => branch.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -69,11 +63,8 @@ internal static class SetupEndpoints
             Results.Ok(new { requestToken = antiforgery.GetAndStoreTokens(context).RequestToken }));
         app.MapPost("/identity/setup/login", async (LoginRequest request, HttpContext context, CancellationToken token) =>
         {
-            var configured = app.Configuration["Identity:SetupPassword"];
-            var matches = !string.IsNullOrEmpty(configured) && request.Password is not null &&
-                CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(configured)),
-                    SHA256.HashData(Encoding.UTF8.GetBytes(request.Password)));
-            var result = await store.CheckLoginAsync(matches, clock.GetUtcNow(), failureLimit, lockDuration, token).ConfigureAwait(false);
+            var matches = settings.MatchesSetupPassword(request.Password);
+            var result = await store.CheckLoginAsync(matches, clock.GetUtcNow(), settings.LoginFailureLimit, settings.LockDuration, token).ConfigureAwait(false);
             switch (result)
             {
                 case SetupLoginResult.Completed: return Results.Json(new { result = "completed" }); // 業務の断りは 200 と result（2026-12-21）

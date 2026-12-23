@@ -98,9 +98,9 @@ internal static class UserLoginEndpoints
             options.Events.OnRedirectToLogin = context => Status(context, StatusCodes.Status401Unauthorized);
             options.Events.OnRedirectToAccessDenied = context => Status(context, StatusCodes.Status403Forbidden);
         });
-        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IConfiguration, IWebHostEnvironment>((options, config, environment) =>
+        services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<IdentitySettings, IWebHostEnvironment>((options, settings, environment) =>
         {
-            options.ExpireTimeSpan = config.GetValue("Identity:Administrator:IdleTimeout", TimeSpan.FromHours(8));
+            options.ExpireTimeSpan = settings.AdministratorIdleTimeout;
             if (environment.IsDevelopment()) options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         });
         services.AddAuthorizationBuilder()
@@ -108,12 +108,11 @@ internal static class UserLoginEndpoints
             .AddPolicy(ScreenAuthorization.Ready, p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser().RequireClaim("stage", "ready"));
     }
 
-    internal static void Map(WebApplication app, TimeProvider clock, INoticeBoard notices, ILogger logger)
+    internal static void Map(WebApplication app, IdentitySettings settings, TimeProvider clock, INoticeBoard notices, ILogger logger)
     {
-        var limit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
-        var duration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));
-        var minimum = app.Configuration.GetValue("Identity:MinimumPasswordLength", 8);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minimum);
+        var limit = settings.LoginFailureLimit;
+        var duration = settings.LockDuration;
+        var minimum = settings.MinimumPasswordLength;
         app.Use(async (context, next) =>
         {
             // 認可ポリシーを持たない自動取得や SignalR のポーリングでも、その端末の認証 Cookie を更新する。

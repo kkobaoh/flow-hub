@@ -178,8 +178,8 @@ internal sealed record FlowHubSettings(
             configuration.GetValue<bool>("System:StartOnLaunch"),
             configuration.GetValue("Notifications:Capacity", InMemoryNotices.DefaultCapacity),
             configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm),
-            !string.IsNullOrEmpty(configuration["Identity:SetupPassword"]),
-            configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"),
+            !string.IsNullOrEmpty(configuration[IdentitySettings.SetupPasswordKey]),
+            configuration.GetValue<TimeSpan?>(IdentitySettings.AdministratorIdleTimeoutKey),
             configuration.GetValue("Consumables:HistoryRetentionDays", DefaultHistoryRetentionDays))
         {
             ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),

@@ -131,7 +131,7 @@ classDiagram
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings, subscribe)$
         StartAsync(settings, createPartners, subscribe)$
-        AddScreenServices(services)$
+        AddScreenServices(services, database, timeProvider)$
         MapEndpoints(app)
         AfterWorkAsync()
         Delivery
@@ -684,7 +684,7 @@ sequenceDiagram
 - ワークのスタンダード・コネクテッドでは、画面の、上位の役割の操作（`POST /works/{id}/designate`・`priority`・`retry-processing`、`POST /configuration/recipes`・`recipes/{id}/edit`・`recipes/{id}/delete`・`work-designation-source`）を断り、結果 `hostRole`（上位の役割だから断る）を返します（何も変えません）。現場の操作（仮の ID を直す、取り除いた、所在の手直し、搬送の取りやめ、運転のスタートと停止）は受けます。運転を停止にしたときは、上位との連携へ伝えます（配車が、停止をイベントで出さないため）。インテグレーテッドで上位とつないでいるとき（セルとしての窓口）は、これらの操作を、インテグレーテッドの今までどおり画面から受けます（入庫の指定だけ、入庫の指定をするもとと、上位との通信の様子で決まります。上の「HTTP の窓口」）。上位とつながないインテグレーテッド（スタンドアロン）では、入庫の指定をするもとを「上位」にする頼み（`work-designation-source` の `upstream`）を断り、結果 `noHostLink` を返します（何も変えません。「画面」にはできます。`WorkHostLinkPart.UpstreamDesignation`。構成の様子 `configuration` には `upstreamDesignation`：`selectable`｜`noHostLink` を添えます。2026-12-16）。所在の手直し（`POST /works/{id}/location`）は、スタンダードでは、所在だけを直します（`{ "kind": "loader" | "device", "serialNumber" }`。レシピを持たないので、加工の段階と終わった工程の数は受け付けません。`IWorkRecordDesk.CorrectPlaceAsync`）。所在の変化は、上位へ報告します。画面（frontend）の出し分けは、まだありません（docs/plan.md の M2b の残り）。画面のためのサーバー側の口（今のモードと、上位との通信の様子）は、`GET /system/host-link` と SignalR の `hostLink` です。
 - **中断した上位の頼みの搬送**（要求元が上位との連携。`HostRequestedTransports`）は、やり直し（`POST /transports/{id}/retry`）を断り、結果 `hostRequested`（上位の頼みの搬送だから断る）を返します（配車へは頼みません。取りやめ `cancel-interrupted` は受けます。2026-12-15 に決定。docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。画面へ送る搬送の一覧（`transports`）の1件ごとに、上位の頼みの搬送か（`hostRequested`）を入れるので、画面は「やり直す」を出しません。
 - **待たせている上位の頼みの取りやめ**（コネクテッド）：`POST /transports/held/cancel`（中身は `{ "commandId": "C-1" }`。パーミッションは、搬送の取りやめと同じ `transportCancel`）。上位との連携（`WorkHostLinkPart.CancelHeldAsync` → `HostWorkLinkService.CancelHeldAsync`）が、取りやめて、上位へ「取りやめた」と報告します。結果は `canceled`・`notHeld`（もう配車へ頼んだ、または終わった）・`unknownCommand`（上位と連携していないときも）。コマンド ID がないか読めなければ、400（`invalid`）です（2026-12-15）。
-- `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。
+- `Identity:` のログインと初期設定の項目は、`IdentitySettings` がまとめて読み（回数・時間・文字数が 0 以下なら、窓口を開くときに例外）、`UserLoginEndpoints` と `SetupEndpoints` に渡します。初期設定のパスワードは値を外に出さず、合っているかだけを答えます。
 - 開発用の設定（`appsettings.Development.json`）は、SQLite、初期データ、起動したらスタート、ワークの入庫が2分ごと、です。
 
 ## 初期データ
@@ -710,6 +710,8 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `WarningSubscriptionsTests.cs` | 購読者がイベントをログと画面のメッセージにすること |
 | `ScreenFeedTests.cs`・`ScreenTopicTests.cs`・`ScreenAccessTests.cs`・`AgvSnapshotTests.cs`・`WorksViewTests.cs` | 画面へ送る様子の番号の進め方、絞り方、形 |
 | `ScreenPermissionChangeTests.cs` | ロールやパーミッションを保存したら、そのロールの人の画面だけを切る |
+| `EndpointHost.cs`、`TransportEndpointsTests.cs` | 画面の窓口を1つだけ開く小さなサーバー（システムを起動せず、窓口に渡す相手は偽物。守り方は本物と同じものを通る）と、それで試す搬送の窓口。インターフェースだけを受け取る窓口は、これで試せる |
+| `IdentitySettingsTests.cs` | ログインと初期設定の設定の読み方 |
 | `MessageSeenEndpointsTests.cs` | どこまで見たかを読み進め、ほかの端末でも同じこと。断る頼み |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工（コネクテッドでは、降ろし終えたら加工を始める） |
 | `WorkHostSettingTests.cs` | インテグレーテッドで上位とつなぐかの設定（書いていなければつながない、大文字と小文字を区別しない、インテグレーテッドで読めない値は起動を止める、スタンダードとコネクテッドでは読まない）と、上位とつなぐときの上位の URL とキーの確かめ（なければ起動を止める、仮の上位ならなくてよい、つながなければ確かめない） |

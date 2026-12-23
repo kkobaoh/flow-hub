@@ -48,7 +48,7 @@ flowchart LR
 ```
 
 - 要求には、要求元、運ぶものの参照（中身のわからない ID）、搬送元と搬送先、キャリアの種類、優先度、必要時刻を持たせます。公開するイベントには要求元を入れ、各コンテキストは自分の頼んだ搬送のイベントだけを扱います。
-- ほかのコンテキストは `IDispatchingService` だけを使います。運転状態、AGV の登録、搬送の一覧、中断した搬送の操作は `DispatchingService` の公開メソッドで、組み立て（`FlowHub.Api`）だけが呼びます。
+- ほかのコンテキストは `IDispatchingService` だけを使います。搬送の一覧と中断した搬送の操作は `IInterruptedTransports`、運転状態と AGV の登録は `DispatchingService` の公開メソッドで、どちらも組み立て（`FlowHub.Api`）だけが呼びます。
 - 交通整理への頼みは `ITrafficService`、マップは `IMapReader`、時刻とタイマーは `TimeProvider` を、コンストラクターで受け取ります。
 - `DispatchingService` は、入り口とロック、搬送の状態遷移が返したことの実行（`ExecuteAsync`）、後始末を受け持ちます。そのほかは、Application の協力者に分けています（ロックは持たず、窓口のロックの中から呼びます）。
 
@@ -65,12 +65,13 @@ flowchart LR
 | 種類 | 型 | 中身 |
 |---|---|---|
 | 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`。後者は結果の型 `AgvTransportRequestResult` で返し、AGV がどこで止まるかわからなければ `Refused(StopPositionUnknown)` で断る。2026-12-17）、取りやめる（`CancelAsync`。範囲 `TransportCancelScope` で、割り当て前だけか、どの段階でもかを選ぶ。2026-12-21 に1つにした）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`。まとめて頼むなら `EstimateDistancesAsync`：1回のロックで、始まりごとに1回だけ経路を調べる。`PathDistance.ShortestTo`。2026-12-21。R17） |
+| 窓口 | `IInterruptedTransports` | 搬送の一覧（`ListTransports`）と、中断した搬送のやり直し・取りやめ（`RetryInterruptedAsync`・`CancelInterruptedAsync`）。いま選んでよいか（`InterruptedReadiness`）の決まりは `InterruptedReadinessRule` の1か所で、配車と画面が同じものを使う |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
 | 窓口 | `ITransportPartnerUsage` | まだ終わっていない搬送（割り当て待ちも、割り当てたあとも、中断したものも）が、その受け渡しの相手を搬送元か搬送先にしているか（`HasTransportWith`。受け渡しの相手の登録が、受け渡しパネルを変えてよいかを確かめる。2026-12-17） |
 | 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain/host-link.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
 | 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
 | 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
-| 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
+| 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`）、`InterruptedReadiness`（決まりは `InterruptedReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
 公開するイベントは、次の17個です（`DispatchingEvents.cs` の16個と、`AgvApproaches.cs` の `ApproachEnded`）。

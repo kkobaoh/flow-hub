@@ -113,7 +113,7 @@
 
 ## 第7段：通知・シミュレーター・API の組み立て
 - [ ] **Notifications**
-  - Contracts の [Notice.cs](../src/FlowHub.Notifications/FlowHub.Notifications.Contracts/Notice.cs) → [INoticeBoard.cs](../src/FlowHub.Notifications/FlowHub.Notifications.Contracts/INoticeBoard.cs) → [Application/NoticeBoard.cs](../src/FlowHub.Notifications/FlowHub.Notifications/Application/NoticeBoard.cs) → [Infrastructure/DbNoticeRepository.cs](../src/FlowHub.Notifications/FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs)
+  - Contracts の [Notice.cs](../src/FlowHub.Notifications/FlowHub.Notifications.Contracts/Notice.cs) → [NoticeAudience.cs](../src/FlowHub.Notifications/FlowHub.Notifications.Contracts/NoticeAudience.cs) → [INoticeBoard.cs](../src/FlowHub.Notifications/FlowHub.Notifications.Contracts/INoticeBoard.cs) → [Application/NoticeBoard.cs](../src/FlowHub.Notifications/FlowHub.Notifications/Application/NoticeBoard.cs) → [Infrastructure/DbNoticeRepository.cs](../src/FlowHub.Notifications/FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs)
   - [通知のテスト](../tests/FlowHub.Notifications.Tests/) と一緒に、通知への採番、保持件数、DB からの復元を追います。
 - [ ] [Simulator](../src/FlowHub.Simulator/)
 - [ ] [Api/Database](../src/FlowHub.Api/Database/) → [Composition/FlowHubSystem.cs](../src/FlowHub.Api/Composition/FlowHubSystem.cs) → [Subscriptions.cs](../src/FlowHub.Api/Subscriptions.cs) → [InitialData](../src/FlowHub.Api/InitialData/) → [Program.cs](../src/FlowHub.Api/Program.cs)

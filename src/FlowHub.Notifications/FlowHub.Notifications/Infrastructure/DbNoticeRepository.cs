@@ -30,16 +30,19 @@ public static class NotificationsDatabase
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="capacity">残す件数。</param>
+    /// <param name="permissions">見せる相手に使えるパーミッションの名前（知らない名前で知らせたら、例外にする）。読み直した古い知らせは確かめない。</param>
     public static async Task<INoticeBoard> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         TimeProvider timeProvider,
         int capacity,
+        IReadOnlySet<string> permissions,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(permissions);
 
         var builder = new DbContextOptionsBuilder<NotificationsDbContext>();
         configure(builder);
@@ -50,7 +53,7 @@ public static class NotificationsDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity);
+        var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity, permissions);
         await board.LoadAsync(cancellationToken).ConfigureAwait(false);
         return board;
     }
