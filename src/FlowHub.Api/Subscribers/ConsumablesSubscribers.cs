@@ -272,7 +272,7 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
             TransportWaitReason.HoldingAgvStopUnknown => "積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "消耗品の搬送を頼めずに待っています",
             $"消耗品 {ids} の搬送を、頼めずに待っています。{reason}",
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
@@ -291,7 +291,7 @@ internal sealed partial class StockerJammedNotifier(ILogger<StockerJammedNotifie
         var m = integrationEvent.Metadata;
         var lacking = string.Join("、", integrationEvent.Lacking.Select(l => $"{l.Variety} が{l.Count}個"));
         Log(logger, integrationEvent.Device.Value, lacking, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             $"{integrationEvent.Device} のストッカーに空きがなく、届けられません",
             $"{integrationEvent.Device} は {lacking}足りませんが、ストッカーに空きがなく、空きを作る回収もありません（廃棄リクエストを待っています）。装置から廃棄リクエストを出すか、運用で空きを作ってください。",
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
@@ -320,7 +320,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
             PlateWaitReason.HoldingAgvStopUnknown => "プレートを積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "プレートの搬送を頼めずに待っています",
             $"装置 {integrationEvent.Device} の置き場所{integrationEvent.Place} のプレートの搬送を、頼めずに待っています。{reason}",
             NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
@@ -338,7 +338,7 @@ internal sealed partial class PlateRequestUnansweredNotifier(ILogger<PlateReques
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "ステーションからプレートの応答がありません",
             $"ステーション {integrationEvent.Station} に頼んだ、{integrationEvent.Device} の置き場所{integrationEvent.Place} のプレート（#{integrationEvent.Request}）に、応答もできた知らせもありません。ステーションを確かめてください。",
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
@@ -356,7 +356,7 @@ internal sealed partial class ReplenishmentOverdueNotifier(ILogger<Replenishment
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Variety.ToString(), integrationEvent.Outstanding, integrationEvent.WaitingSince, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "補充が入庫されません",
             $"品種 {integrationEvent.Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数：{integrationEvent.Outstanding}個）。頼みが失われたおそれがあります。上位システムを確かめてください。届かないとわかったら、ステーションの画面でその品種の待ちの数を 0 に戻すと、次の判断で足りない数をまた頼みます。",
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
@@ -374,7 +374,7 @@ internal sealed partial class ShipmentOverdueNotifier(ILogger<ShipmentOverdueNot
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Consumable.ToString(), integrationEvent.Station.ToString(), integrationEvent.RequestedAt, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "頼んだ出庫が終わりません",
             $"ステーション {integrationEvent.Station} に消耗品 {integrationEvent.Consumable} の出庫を頼んでから、決めた時間がたっても、出た知らせが来ません。頼みが失われたおそれがあります。ステーションを確かめてください。出ないとわかったら、ステーションの画面で出庫の頼みを取り消すと、また届けたり、もう一度出庫を頼んだりできます。",
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
@@ -420,7 +420,7 @@ internal sealed partial class PlateShortageNoticedNotifier(ILogger<PlateShortage
 
         var what = parts.Count == 0 ? "載せるもの" : string.Join("と、", parts);
         Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, what, m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync(
+        return notices.PostWaitingAsync(
             "プレートを作れません",
             $"{integrationEvent.Device} の置き場所{integrationEvent.Place} に届けるプレートを、どのステーションでも作れません。{what}が足りません。足りるようになったら、頼みます。",
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);

@@ -25,11 +25,11 @@ public static class NotificationsDatabase
     }
 
     /// <summary>
-    /// DB に残す置き場を開く。DB を使える状態にしてから、新しいほうから決まった件数を読む。
+    /// DB に残す置き場を開く。DB を使える状態にしてから、種類ごとに新しいほうから決まった件数を読む。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    /// <param name="capacity">残す件数。</param>
+    /// <param name="capacity">残す件数（知らせの種類ごと）。</param>
     /// <param name="permissions">見せる相手に使えるパーミッションの名前（知らない名前で知らせたら、例外にする）。読み直した古い知らせは確かめない。</param>
     public static async Task<INoticeBoard> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
@@ -78,27 +78,37 @@ public static class NotificationsDatabase
 /// <summary>知らせを残す先（DB）。</summary>
 internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createContext) : INoticeRepository
 {
-    public async Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Notice>> LoadRecentAsync(NoticeKind kind, int count, CancellationToken cancellationToken)
     {
+        var waiting = IsWaiting(kind);
         await using var context = createContext();
         var rows = await context.Notices
+            .Where(n => n.Waiting == waiting)
             .OrderByDescending(n => n.Sequence)
             .Take(count)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { Audience = row.RequiredPermission is { } permission ? NoticeAudience.WithPermission(permission) : NoticeAudience.Administrators })];
+        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { Audience = row.RequiredPermission is { } permission ? NoticeAudience.WithPermission(permission) : NoticeAudience.Administrators, Kind = kind })];
     }
 
-    public async Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken)
+    public async Task AddAsync(Notice notice, long dropUpTo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(notice);
+        var waiting = IsWaiting(notice.Kind);
         await using var context = createContext();
-        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.Audience.TryGetPermission(out var permission) ? permission : null });
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.Audience.TryGetPermission(out var permission) ? permission : null, Waiting = waiting });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
-        await context.Notices.Where(n => n.Sequence <= oldestToDrop).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        // 同じ種類の、決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
+        await context.Notices.Where(n => n.Waiting == waiting && n.Sequence <= dropUpTo).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static bool IsWaiting(NoticeKind kind) => kind switch
+    {
+        NoticeKind.Occurrence => false,
+        NoticeKind.Waiting => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らない知らせの種類です。"),
+    };
 }
 
 /// <summary>どこまで見たかを残す先（DB）。</summary>
@@ -148,8 +158,8 @@ internal sealed class DbSeenMarkRepository(Func<NotificationsDbContext> createCo
 /// <summary>知らせを残す先（メモリーの中）。DB を使わないときに使う。残す件数は手元で決めるので、ここでは何も持たない。</summary>
 internal sealed class InMemoryNoticeRepository : INoticeRepository
 {
-    public Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Notice>> LoadRecentAsync(NoticeKind kind, int count, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Notice>>([]);
 
-    public Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task AddAsync(Notice notice, long dropUpTo, CancellationToken cancellationToken) => Task.CompletedTask;
 }

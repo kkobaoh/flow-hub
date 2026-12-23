@@ -9,7 +9,7 @@ namespace FlowHub.Notifications;
 /// </summary>
 public static class InMemoryNotices
 {
-    /// <summary>残す件数の既定値。</summary>
+    /// <summary>残す件数の既定値（知らせの種類ごと）。</summary>
     public const int DefaultCapacity = 200;
 
     /// <summary>まだ何も知らせていない、DB に残さない置き場。</summary>

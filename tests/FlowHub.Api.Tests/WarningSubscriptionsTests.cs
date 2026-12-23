@@ -40,6 +40,54 @@ public class WarningSubscriptionsTests
         return (Assert.Single(provider.Entries), Assert.Single(board.Recent));
     }
 
+    private static readonly AgvSerialNumber SomeAgv = new("AG0001");
+    private static readonly DeviceSerialNumber SomeDevice = new("DD0001");
+    private static readonly StationSerialNumber SomeStation = new("ST0002");
+
+    /// <summary>待ちはじめや期限に1回だけ出す知らせ（ほかの知らせに押し出されない枠に残す）。</summary>
+    private static readonly IIntegrationEvent[] WaitingEvents =
+    [
+        new TransportUnassignable(EventMetadata.CreateRoot("w", Time), new TransportId(7), "consumables", UnassignableReason.NoRoute, new CarrierTypeId("X"), new PanelId("ST")),
+        new TransferOverdue(EventMetadata.CreateRoot("w", Time), new TransportId(7), "consumables", SomeAgv, "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)),
+        new LoadedAgvWaitingForCharge(EventMetadata.CreateRoot("w", Time), SomeAgv),
+        new WorkTransportWaiting(EventMetadata.CreateRoot("w", Time), new WorkId("W-1"), WorkTransportWaitingReason.CarrierNotSet),
+        new ConsumableTransportWaiting(EventMetadata.CreateRoot("w", Time), [new ConsumableId("C-1")], TransportWaitReason.NoStationForKind),
+        new PlateTransportWaiting(EventMetadata.CreateRoot("w", Time), SomeDevice, 2, PlateWaitReason.CarrierNotSet),
+        new StockerJammed(EventMetadata.CreateRoot("w", Time), SomeDevice, [new LackingVariety(new VarietyId("DA"), 2)]),
+        new PlateShortageNoticed(EventMetadata.CreateRoot("w", Time), SomeDevice, 2, new PlateTypeId("PL"), new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [SomeStation])),
+        new PlateRequestUnanswered(EventMetadata.CreateRoot("w", Time), new PlateRequestId(3), SomeStation, SomeDevice, 2),
+        new ReplenishmentOverdue(EventMetadata.CreateRoot("w", Time), new VarietyId("DR-5"), 3, new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero)),
+        new ShipmentOverdue(EventMetadata.CreateRoot("w", Time), new ConsumableId("T-1"), SomeStation, new DateTimeOffset(2026, 12, 23, 9, 0, 0, TimeSpan.Zero)),
+    ];
+
+    [Fact]
+    public async Task 待ちはじめや期限に1回だけ出す知らせは待ちの枠に残す()
+    {
+        foreach (var integrationEvent in WaitingEvents)
+        {
+            var (_, notice) = await PublishAsync(integrationEvent);
+
+            Assert.True(notice.Kind == NoticeKind.Waiting, integrationEvent.GetType().Name);
+        }
+    }
+
+    [Fact]
+    public async Task 届くたびや起きるたびに出す知らせは待ちの枠に入れない()
+    {
+        foreach (var integrationEvent in (IIntegrationEvent[])
+        [
+            new MoveBlocked(EventMetadata.CreateRoot("o", Time), SomeAgv, new PanelId("T")),
+            new NoChargingPortAvailable(EventMetadata.CreateRoot("o", Time), SomeAgv),
+            new AgvContactLost(EventMetadata.CreateRoot("o", Time), SomeAgv, new DateTimeOffset(2026, 12, 11, 0, 30, 15, TimeSpan.Zero)),
+            new AgvChargingFailed(EventMetadata.CreateRoot("o", Time), SomeAgv, new PanelId("SB2")),
+        ])
+        {
+            var (_, notice) = await PublishAsync(integrationEvent);
+
+            Assert.True(notice.Kind == NoticeKind.Occurrence, integrationEvent.GetType().Name);
+        }
+    }
+
     [Fact]
     public async Task 搬送の中断を警告としてログに残し画面で知らせる()
     {

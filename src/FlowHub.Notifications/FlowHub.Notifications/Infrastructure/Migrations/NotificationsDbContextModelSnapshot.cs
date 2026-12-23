@@ -44,6 +44,9 @@ namespace FlowHub.Notifications.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("Waiting")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Sequence");
 
                     b.ToTable("notices", "notifications");

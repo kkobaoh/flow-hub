@@ -20,6 +20,10 @@ internal sealed class NoticeRow
     public string Title { get; set; } = string.Empty;
 
     public string? RequiredPermission { get; set; }
+
+    /// <summary>待ちの知らせか（そうでなければ、起きたこと）。残す件数は、この種類ごとに数える。</summary>
+    public bool Waiting { get; set; }
+
     [MaxLength(Notice.MaxDetailLength)]
     public string Detail { get; set; } = string.Empty;
 }

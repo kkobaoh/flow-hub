@@ -39,12 +39,42 @@ public sealed class NoticeBoardTests
         Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
     }
 
+    [Fact]
+    public async Task 待ちの知らせは起きたことの知らせに押し出されず番号の順に混ぜて出す()
+    {
+        var board = InMemoryNotices.Create(new FakeTimeProvider(T0), capacity: 2);
+
+        await board.PostAsync("起きた1", string.Empty, NoticeAudience.Administrators, Token);
+        var waiting = await board.PostWaitingAsync("待ち2", "中身", NoticeAudience.WithPermission("viewWorks"), Token);
+        for (var i = 3; i <= 5; i++)
+        {
+            await board.PostAsync($"起きた{i}", string.Empty, NoticeAudience.Administrators, Token);
+        }
+
+        Assert.Equal(["起きた5", "起きた4", "待ち2"], board.Recent.Select(n => n.Title));
+        Assert.Equal((2L, T0, "中身", NoticeKind.Waiting, NoticeAudience.WithPermission("viewWorks")), (waiting.Sequence, waiting.At, waiting.Detail, waiting.Kind, waiting.Audience));
+    }
+
+    [Fact]
+    public async Task 待ちの知らせも決まった件数までで起きたことの知らせを押し出さない()
+    {
+        var board = InMemoryNotices.Create(new FakeTimeProvider(T0), capacity: 2);
+
+        await board.PostAsync("起きた1", string.Empty, NoticeAudience.Administrators, Token);
+        for (var i = 2; i <= 4; i++)
+        {
+            await board.PostWaitingAsync($"待ち{i}", string.Empty, NoticeAudience.Administrators, Token);
+        }
+
+        Assert.Equal(["待ち4", "待ち3", "起きた1"], board.Recent.Select(n => n.Title));
+    }
+
     /// <summary>決めた番号の知らせだけ、残すのに失敗する保存先。</summary>
     private sealed class FailingRepository(long failingSequence) : INoticeRepository
     {
         public List<long> Added { get; } = [];
 
-        public Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Notice>> LoadRecentAsync(NoticeKind kind, int count, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Notice>>([]);
 
         public Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken)
@@ -67,6 +97,8 @@ public sealed class NoticeBoardTests
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => board.PostAsync("知らせ1", string.Empty, NoticeAudience.WithPermission("viewmap"), Token));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => board.PostWaitingAsync("待ち1", string.Empty, NoticeAudience.WithPermission("viewmap"), Token));
         await board.PostAsync("知らせ2", string.Empty, NoticeAudience.WithPermission("viewMap"), Token);
         await board.PostAsync("知らせ3", string.Empty, NoticeAudience.Administrators, Token);
 
