@@ -266,7 +266,7 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     public IReadOnlyList<HostCellWork> Works() => [.. _works.Works().Select(HostCellReports.WorkOf)];
 
     public IReadOnlyList<HostCellPendingDesignation> PendingDesignations() =>
-        [.. _pendingSnapshot.Select(d => new HostCellPendingDesignation(d.Request.Command, d.Request.Work, d.Request.Recipe, d.Request.Size, d.Request.Priority))];
+        [.. _pendingSnapshot.Select(d => new HostCellPendingDesignation(d.Request.Command, d.Request.Work, d.Request.Recipe, d.Request.Size, d.Request.Priority, d.ReceivedAt))];
 
     public IReadOnlyList<HostCellDevice> Devices()
     {

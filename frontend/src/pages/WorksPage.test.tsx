@@ -52,6 +52,22 @@ describe('WorksPage（ワーク）', () => {
     expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toContain('入庫のもと');
   });
 
+  it('上位が入庫の前に指定したものを、受けた順に並べて出す。なければ、欄ごと出さない', () => {
+    expect(setup().container.textContent).not.toContain('入庫を待っている指定');
+
+    const { container } = setup({
+      pendingDesignations: [
+        { work: 'W-9', recipe: 'R1', size: '12インチ', priority: 2, receivedAt: new Date(2026, 11, 23, 9, 5) },
+        { work: 'W-8', recipe: 'R2', size: '8インチ', priority: null, receivedAt: new Date(2026, 11, 23, 9, 10) },
+      ],
+    });
+    const rows = [...container.querySelectorAll('[aria-labelledby="pending-designations-title"] tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['W-9', 'R1', '12インチ', '2', '12/23 09:05'],
+      ['W-8', 'R2', '8インチ', '順位なし', '12/23 09:10'],
+    ]);
+  });
+
   it('指定を待っているワークに、レシピとサイズを選び優先度を入れて指定する（レシピとサイズは必ず選ぶ）', async () => {
     const { container, onOperate } = setup();
     click(byText(row(container, 'TMP-000001'), '指定する'));

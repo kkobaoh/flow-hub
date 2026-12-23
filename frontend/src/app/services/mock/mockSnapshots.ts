@@ -44,6 +44,7 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
       // 見本は、上位とつないでいる現場を持たないので、「上位の代わりに画面で指定できる」（standingIn）は送らない（今までの見本の見た目のまま）
       screenDesignation: !contentsHeldByHost && world.workDesignationSource === 'screen' ? 'onScreen' : 'byHost',
       contentsHeldByHost,
+      pendingDesignations: [], // 見本は、上位とつないでいる現場を持たないので、ない
     },
     workWatch: workWatchJson(world.workWatch, version),
     containers: { version, containers: world.containers.map(containerJson) },

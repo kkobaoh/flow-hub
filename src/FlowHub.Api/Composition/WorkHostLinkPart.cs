@@ -103,6 +103,9 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// <summary>インテグレーテッドで、上位とつないでいるか（セルとしての窓口があるか。画面の頭のモードの表示に使う）。</summary>
     public virtual bool WorkHostLinked => false;
 
+    /// <summary>上位が入庫の前に指定して、覚えている指定（まだ当てていないもの。受けた順）。上位とつなぐインテグレーテッドでなければ、ない。</summary>
+    public virtual IReadOnlyList<HostCellPendingDesignation> PendingDesignations() => [];
+
     /// <summary>
     /// 入庫の指定をするもとに「上位」を、画面から選べるか（docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
     /// 上位とつながないインテグレーテッド（スタンドアロン）では、だれも指定できなくなるので、選べない。上位と連携しているとき（スタンダード・コネクテッド）は、
@@ -288,6 +291,8 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override HostWindow<IHostCellLink> CellWindow => HostWindow.LinkedTo<IHostCellLink>(_service);
 
         public override bool WorkHostLinked => true;
+
+        public override IReadOnlyList<HostCellPendingDesignation> PendingDesignations() => _service.PendingDesignations();
 
         public override HostConnectionState Connection => _service.Reach.ToConnectionState();
 
