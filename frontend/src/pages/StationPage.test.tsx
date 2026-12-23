@@ -6,6 +6,7 @@ import { change, click, render } from '../testing/render';
 import { initialRoles } from '../features/auth/permissions';
 import type { StationInventory } from '../features/tool/station';
 import { StationPage, type StationPageProps } from './StationPage';
+import { byText, queryByText } from '../testing/queries';
 
 const at = new Date('2026-11-20T14:02:00');
 
@@ -58,7 +59,6 @@ function setup(overrides: Partial<StationPageProps> = {}) {
 
 const summary = (c: HTMLElement) => c.querySelector('[aria-labelledby="summary-title"]')!;
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const flush = () =>
   act(async () => {
     await Promise.resolve();
@@ -203,7 +203,7 @@ describe('StationPage（ステーションの在庫）', () => {
 
   it('出庫を頼んだものは、確かめてから、頼みを取り消せる', async () => {
     const { container, onCancelShipment, onShip } = setup({ stations: [withShipping] });
-    expect(byText(rowOf(container, 'T-0112'), '出庫する')).toBeUndefined();
+    expect(queryByText(rowOf(container, 'T-0112'), '出庫する')).toBeUndefined();
 
     click(byText(rowOf(container, 'T-0112'), '出庫の頼みを取り消す'));
     const dialog = container.querySelector('[role="alertdialog"]')!;

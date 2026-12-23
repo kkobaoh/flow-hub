@@ -6,6 +6,7 @@ import { initialRoles } from '../features/auth/permissions';
 import type { Transport } from '../features/dispatch/transports';
 import type { WaitingRequest } from '../features/work/api/workWatch';
 import { DispatchPage, type DispatchPageProps } from './DispatchPage';
+import { byText, queryByText, tab } from '../testing/queries';
 
 const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 
@@ -27,8 +28,6 @@ const list: Transport[] = [
 ];
 
 const rows = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map((r) => r.querySelector('td')?.textContent);
-const tab = (c: HTMLElement, name: string) => [...c.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(name))!;
-const button = (row: Element, name: string) => [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)!;
 const rowOf = (c: HTMLElement, number: number) => [...c.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent === `#${number}`)!;
 
 function setup(overrides: Partial<DispatchPageProps> = {}) {
@@ -55,9 +54,9 @@ function setup(overrides: Partial<DispatchPageProps> = {}) {
 
 /** 取りやめるを押し、確かめる画面で「取りやめる」を選ぶ。 */
 async function cancel(c: HTMLElement, number: number) {
-  click(button(rowOf(c, number), '取りやめる'));
+  click(byText(rowOf(c, number), '取りやめる'));
   await act(async () => {
-    click(button(c.querySelector('[role="alertdialog"]')!, '取りやめる'));
+    click(byText(c.querySelector('[role="alertdialog"]')!, '取りやめる'));
     await Promise.resolve();
   });
 }
@@ -93,9 +92,9 @@ describe('DispatchPage（搬送の一覧）', () => {
     const { container, onCancel } = setup();
     click(tab(container, '走っている'));
 
-    click(button(rowOf(container, 12), '取りやめる'));
+    click(byText(rowOf(container, 12), '取りやめる'));
     expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('#12');
-    click(button(container.querySelector('[role="alertdialog"]')!, 'やめる'));
+    click(byText(container.querySelector('[role="alertdialog"]')!, 'やめる'));
     expect(onCancel).not.toHaveBeenCalled();
 
     await cancel(container, 12);
@@ -116,18 +115,18 @@ describe('DispatchPage（搬送の一覧）', () => {
   it('中断した搬送は、AGV がまだ動かせなければ、やり直すも取りやめるも押せず、理由を出す', () => {
     const { container } = setup();
 
-    expect(button(rowOf(container, 11), 'やり直す').disabled).toBe(true);
-    expect(button(rowOf(container, 11), '取りやめる').disabled).toBe(true);
+    expect(byText(rowOf(container, 11), 'やり直す').disabled).toBe(true);
+    expect(byText(rowOf(container, 11), '取りやめる').disabled).toBe(true);
     expect(rowOf(container, 11).textContent).toContain('位置リセットのあとに選べます。');
   });
 
   it('中断した搬送のやり直すは、確かめる画面で「やり直す」を選んだときだけ送る', async () => {
     const { container, onRetry } = setup();
 
-    click(button(rowOf(container, 10), 'やり直す'));
+    click(byText(rowOf(container, 10), 'やり直す'));
     expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('#10 をやり直しますか');
     await act(async () => {
-      click(button(container.querySelector('[role="alertdialog"]')!, 'やり直す'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, 'やり直す'));
       await Promise.resolve();
     });
 
@@ -146,8 +145,8 @@ describe('DispatchPage（搬送の一覧）', () => {
   it('受け渡しの途中で中断した搬送は、やり直せず、取りやめだけ押せる', () => {
     const { container } = setup();
 
-    expect(button(rowOf(container, 9), 'やり直す').disabled).toBe(true);
-    expect(button(rowOf(container, 9), '取りやめる').disabled).toBe(false);
+    expect(byText(rowOf(container, 9), 'やり直す').disabled).toBe(true);
+    expect(byText(rowOf(container, 9), '取りやめる').disabled).toBe(false);
     expect(rowOf(container, 9).textContent).toContain('受け渡しの途中で中断したので、やり直せません');
   });
 
@@ -158,8 +157,8 @@ describe('DispatchPage（搬送の一覧）', () => {
     it('「やり直す」を出さず、取りやめだけを出し、上位システムの次の頼みを待つことを出す', async () => {
       const { container, onCancelInterrupted, onRetry } = setup({ transports: [...list, host] });
 
-      expect(button(rowOf(container, 8), 'やり直す')).toBeUndefined();
-      expect(button(rowOf(container, 8), '取りやめる').disabled).toBe(false);
+      expect(queryByText(rowOf(container, 8), 'やり直す')).toBeUndefined();
+      expect(byText(rowOf(container, 8), '取りやめる').disabled).toBe(false);
       expect(rowOf(container, 8).querySelector('[data-left-to-host]')?.textContent).toBe(NOTE);
 
       await cancel(container, 8);
@@ -171,14 +170,14 @@ describe('DispatchPage（搬送の一覧）', () => {
       const { container } = setup({ transports: [...list, host] });
 
       expect(rowOf(container, 10).querySelector('[data-left-to-host]')).toBeNull();
-      expect(button(rowOf(container, 10), 'やり直す').disabled).toBe(false);
+      expect(byText(rowOf(container, 10), 'やり直す').disabled).toBe(false);
     });
 
     it('AGV がまだ動かせなければ、取りやめも押せず、その理由も出す', () => {
       const { container } = setup({ transports: [{ ...host, status: { stage: 'suspended', retry: 'hostRequested', notReady: 'positionReset' } }] });
 
-      expect(button(rowOf(container, 8), 'やり直す')).toBeUndefined();
-      expect(button(rowOf(container, 8), '取りやめる').disabled).toBe(true);
+      expect(queryByText(rowOf(container, 8), 'やり直す')).toBeUndefined();
+      expect(byText(rowOf(container, 8), '取りやめる').disabled).toBe(true);
       expect(rowOf(container, 8).textContent).toContain('位置リセットのあとに選べます。');
       expect(rowOf(container, 8).textContent).toContain(NOTE);
     });
@@ -188,7 +187,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     const { container } = setup({ offline: true });
     click(tab(container, '走っている'));
 
-    expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
+    expect(byText(rowOf(container, 12), '取りやめる').disabled).toBe(true);
     expect(rowOf(container, 12).textContent).toContain('サーバーとつながっていないので、送れません。');
   });
 
@@ -196,7 +195,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     const { container } = setup({ permissions: initialRoles.閲覧のみ });
     click(tab(container, '走っている'));
 
-    expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
+    expect(byText(rowOf(container, 12), '取りやめる').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
   });
 
@@ -206,12 +205,12 @@ describe('DispatchPage（搬送の一覧）', () => {
     click(tab(container, '走っている'));
 
     expect(rowOf(container, 12).querySelector('[data-refusal]')?.textContent).toBe('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1）');
-    expect(button(rowOf(container, 13), '許可を頼み直す')).toBeUndefined(); // 断っていない搬送には出さない
+    expect(queryByText(rowOf(container, 13), '許可を頼み直す')).toBeUndefined(); // 断っていない搬送には出さない
 
-    click(button(rowOf(container, 12), '許可を頼み直す'));
+    click(byText(rowOf(container, 12), '許可を頼み直す'));
     expect(onRetryPermission).not.toHaveBeenCalled();
     await act(async () => {
-      click(button(container.querySelector('[role="alertdialog"]')!, '許可を頼み直す'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '許可を頼み直す'));
       await Promise.resolve();
     });
 
@@ -224,7 +223,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     const { container } = setup({ transports: [refused] });
     click(tab(container, '走っている'));
 
-    expect(button(rowOf(container, 12), '許可を頼み直す').disabled).toBe(true);
+    expect(byText(rowOf(container, 12), '許可を頼み直す').disabled).toBe(true);
     expect(rowOf(container, 12).textContent).toContain('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
   });
 
@@ -232,43 +231,43 @@ describe('DispatchPage（搬送の一覧）', () => {
     const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）' };
     const denied = setup({ transports: [refused], permissions: initialRoles.閲覧のみ });
     click(tab(denied.container, '走っている'));
-    expect(button(rowOf(denied.container, 12), '許可を頼み直す').disabled).toBe(true);
+    expect(byText(rowOf(denied.container, 12), '許可を頼み直す').disabled).toBe(true);
 
     const offline = setup({ transports: [refused], offline: true });
     click(tab(offline.container, '走っている'));
-    expect(button(rowOf(offline.container, 12), '許可を頼み直す').disabled).toBe(true);
+    expect(byText(rowOf(offline.container, 12), '許可を頼み直す').disabled).toBe(true);
   });
 
   it('確かめる画面を開いたあとに、つながりが切れたかパーミッションを失ったら、実行を押せなくし、理由を出す', () => {
     const { container, rerender, onCancel } = setup();
     click(tab(container, '走っている'));
-    click(button(rowOf(container, 12), '取りやめる'));
+    click(byText(rowOf(container, 12), '取りやめる'));
     const dialog = () => container.querySelector('[role="alertdialog"]')!;
     const props = { transports: list, onCancel, onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld: vi.fn() };
 
     rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline />);
-    expect(button(dialog(), '取りやめる').disabled).toBe(true);
+    expect(byText(dialog(), '取りやめる').disabled).toBe(true);
     expect(dialog().textContent).toContain('サーバーとつながっていないので、送れません。');
 
     rerender(<DispatchPage {...props} permissions={initialRoles.閲覧のみ} offline={false} />);
-    expect(button(dialog(), '取りやめる').disabled).toBe(true);
+    expect(byText(dialog(), '取りやめる').disabled).toBe(true);
     expect(dialog().textContent).toContain('操作権限が必要です');
 
     rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline={false} />);
-    expect(button(dialog(), '取りやめる').disabled).toBe(false);
+    expect(byText(dialog(), '取りやめる').disabled).toBe(false);
   });
 
   it('確かめる画面を開いたあとに搬送が中断したら、送るときに今の様子から引き直し、中断した搬送の取りやめとして送る', async () => {
     const { container, rerender, onCancel, onCancelInterrupted } = setup();
     click(tab(container, '走っている'));
-    click(button(rowOf(container, 12), '取りやめる'));
+    click(byText(rowOf(container, 12), '取りやめる'));
     const suspended: Transport = { ...list[1]!, status: { stage: 'suspended', retry: 'allowed', notReady: null }, step: '中断' };
 
     rerender(
       <DispatchPage transports={[suspended]} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={onCancelInterrupted} onRetryPermission={vi.fn()} onCancelHeld={vi.fn()} />,
     );
     await act(async () => {
-      click(button(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
+      click(byText(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
       await Promise.resolve();
     });
 
@@ -279,7 +278,7 @@ describe('DispatchPage（搬送の一覧）', () => {
   it('確かめる画面を開いたあとに搬送が一覧から消えたら、確かめる画面を閉じて知らせる', () => {
     const { container, rerender, onCancel } = setup();
     click(tab(container, '走っている'));
-    click(button(rowOf(container, 12), '取りやめる'));
+    click(byText(rowOf(container, 12), '取りやめる'));
 
     rerender(
       <DispatchPage transports={list.filter((t) => t.number !== 12)} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} onCancelHeld={vi.fn()} />,
@@ -292,7 +291,7 @@ describe('DispatchPage（搬送の一覧）', () => {
 
   it('確かめる画面を開いたあとに搬送が選べなくなったら（やり直せない段階になった）、実行を押せなくし、理由を出す', () => {
     const { container, rerender } = setup();
-    click(button(rowOf(container, 10), 'やり直す'));
+    click(byText(rowOf(container, 10), 'やり直す'));
     const notReady: Transport = { ...list[3]!, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' } };
 
     rerender(
@@ -300,7 +299,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     );
 
     const dialog = container.querySelector('[role="alertdialog"]')!;
-    expect(button(dialog, 'やり直す').disabled).toBe(true);
+    expect(byText(dialog, 'やり直す').disabled).toBe(true);
     expect(dialog.textContent).toContain('位置リセットのあとに選べます。');
   });
 
@@ -344,9 +343,9 @@ describe('DispatchPage（搬送の一覧）', () => {
     const alert = (c: HTMLElement) => c.querySelector('[role="alertdialog"]');
     /** 行の「取りやめ」を押し、確かめる画面で「取りやめる」を選ぶ。 */
     async function cancelHeld(c: HTMLElement, commandId: string) {
-      click(button(heldRow(c, commandId), '取りやめ'));
+      click(byText(heldRow(c, commandId), '取りやめ'));
       await act(async () => {
-        click(button(alert(c)!, '取りやめる'));
+        click(byText(alert(c)!, '取りやめる'));
         await Promise.resolve();
       });
     }
@@ -355,8 +354,8 @@ describe('DispatchPage（搬送の一覧）', () => {
       const { container } = setup({ waiting });
       click(tab(container, '待ち行列'));
 
-      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(false);
-      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
+      expect(byText(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(false);
+      expect(byText(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
       expect(held(container)?.textContent).not.toContain('この画面からは取りやめられません');
       expect(held(container)?.querySelector('p')?.textContent).toBe(
         '上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。取りやめるときは、行の「取りやめ」を使います（取りやめたことは、上位システムへ報告します）。待たせる期限（既定 30分）を過ぎても装置の知らせが来なければ、知らせを待たずに運び始めます。',
@@ -367,12 +366,12 @@ describe('DispatchPage（搬送の一覧）', () => {
       const { container, onCancelHeld, onCancel } = setup({ waiting });
       click(tab(container, '待ち行列'));
 
-      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      click(byText(heldRow(container, 'CMD-0031'), '取りやめ'));
       expect(alert(container)?.textContent).toContain('上位の頼みを取りやめますか');
       expect(alert(container)?.textContent).toContain(
         '上位システムの頼み CMD-0031（ワーク W-0204）は、まだ運び始めていません。取りやめると、ワークは搬送元に置いたままになり、上位システムへ「取りやめた」と報告します。',
       );
-      click(button(alert(container)!, 'やめる'));
+      click(byText(alert(container)!, 'やめる'));
       expect(onCancelHeld).not.toHaveBeenCalled();
 
       await cancelHeld(container, 'CMD-0031');
@@ -386,7 +385,7 @@ describe('DispatchPage（搬送の一覧）', () => {
       const { container } = setup({ waiting, permissions: initialRoles.閲覧のみ });
       click(tab(container, '待ち行列'));
 
-      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
+      expect(byText(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
       expect(container.textContent).toContain('操作権限が必要です');
       expect(held(container)?.textContent).not.toContain('操作権限が必要です');
     });
@@ -395,28 +394,28 @@ describe('DispatchPage（搬送の一覧）', () => {
       const { container } = setup({ waiting, offline: true });
       click(tab(container, '待ち行列'));
 
-      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
+      expect(byText(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
       expect(heldRow(container, 'CMD-0031').textContent).toContain('サーバーとつながっていないので、送れません。');
     });
 
     it('確かめる画面を開いたあとに、つながりが切れたら、実行を押せなくし、理由を出す', () => {
       const { container, rerender, onCancelHeld } = setup({ waiting });
       click(tab(container, '待ち行列'));
-      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      click(byText(heldRow(container, 'CMD-0031'), '取りやめ'));
       const props = { transports: list, waiting, onCancel: vi.fn(), onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld };
 
       rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline />);
 
-      expect(button(alert(container)!, '取りやめる').disabled).toBe(true);
+      expect(byText(alert(container)!, '取りやめる').disabled).toBe(true);
       expect(alert(container)?.textContent).toContain('サーバーとつながっていないので、送れません。');
-      click(button(alert(container)!, '取りやめる'));
+      click(byText(alert(container)!, '取りやめる'));
       expect(onCancelHeld).not.toHaveBeenCalled();
     });
 
     it('確かめる画面を開いたあとに、その頼みが待たなくなったら（運び始めた、取りやめられた）、送らずに閉じて知らせる', () => {
       const { container, rerender, onCancelHeld } = setup({ waiting });
       click(tab(container, '待ち行列'));
-      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      click(byText(heldRow(container, 'CMD-0031'), '取りやめ'));
       const props = { transports: list, onCancel: vi.fn(), onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld };
 
       rerender(<DispatchPage {...props} waiting={waiting.filter((w) => w.commandId !== 'CMD-0031')} permissions={initialRoles.運用} offline={false} />);
@@ -435,13 +434,13 @@ describe('DispatchPage（搬送の一覧）', () => {
       click(tab(container, '待ち行列'));
 
       await cancelHeld(container, 'CMD-0031');
-      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(true);
+      expect(byText(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(true);
 
       await act(async () => {
         answer(null);
         await Promise.resolve();
       });
-      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
+      expect(byText(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
     });
 
     it('待ち行列に搬送がなくても、待たせている頼みは出す', () => {

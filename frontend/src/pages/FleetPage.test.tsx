@@ -6,6 +6,7 @@ import type { AgvEntry, AgvType } from '../features/fleet/agvRegistration';
 import { FleetPage, type FleetPageProps } from './FleetPage';
 import { initialRoles } from '../features/auth/permissions';
 import { fleetRevisions } from '../testing/revisions';
+import { byText } from '../testing/queries';
 
 const entries: AgvEntry[] = [
   { id: agvId('AG0001'), type: 'type-a', carrier: '[キャリアA]', control: 'auto', registration: 'both' },
@@ -44,7 +45,6 @@ function setup(overrides: Partial<FleetPageProps> = {}) {
   return { ...view, ...handlers };
 }
 
-const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const agvRow = (c: HTMLElement, id: string) => [...c.querySelectorAll('[aria-labelledby="agv-title"] tbody tr')].find((r) => r.querySelector('td')?.textContent === id)!;
 const typeRow = (c: HTMLElement, name: string) => [...c.querySelectorAll('[aria-labelledby="type-title"] tbody tr')].find((r) => r.querySelector('td')?.textContent === name)!;
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;

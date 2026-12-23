@@ -1,29 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
-
-/** 画面で起きたエラー（コンソールとページのエラー）を集める。 */
-function collectErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
-  return errors;
-}
+import { expect, test } from '@playwright/test';
+import { collectErrors, startRun } from './page';
 
 test('ログインせずにマップの画面が開き、運転をスタートできる', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/');
 
-  const runSwitch = page.getByRole('group', { name: '運転状態' });
-  await expect(runSwitch).toBeVisible();
-  await runSwitch.getByRole('button', { name: /スタート/ }).click();
-  const dialog = page.getByRole('alertdialog');
-  if (await dialog.isVisible()) {
-    await dialog.getByRole('button', { name: /スタート/ }).click();
-  }
-  await expect(page.locator('header [role="status"]')).toContainText('運転中');
+  await startRun(page);
   expect(errors).toEqual([]);
 });
 
@@ -120,13 +102,7 @@ test('許可を断った搬送は、わけを出し、許可を頼み直せる',
 
   // マップの画面でスタートしてから、搬送の一覧に戻る（ハッシュだけ変えるので、見本の世界はそのまま）
   await page.goto('/#/');
-  const runSwitch = page.getByRole('group', { name: '運転状態' });
-  await runSwitch.getByRole('button', { name: /スタート/ }).click();
-  const start = page.getByRole('alertdialog');
-  if (await start.isVisible()) {
-    await start.getByRole('button', { name: /スタート/ }).click();
-  }
-  await expect(page.locator('header [role="status"]')).toContainText('運転中');
+  await startRun(page);
   await page.goto('/#/transports');
   await page.getByRole('tab', { name: /走っている/ }).click();
   await row.getByRole('button', { name: '許可を頼み直す' }).click();

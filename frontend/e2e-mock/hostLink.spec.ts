@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-/** 画面で起きたエラー（コンソールとページのエラー）を集める。 */
-function collectErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
-  return errors;
-}
+import { collectErrors } from './page';
 
 const hostLink = (page: Page) => page.getByRole('group', { name: '上位システムとの連携' });
 const disconnected = (page: Page) => page.getByRole('alert').filter({ hasText: '上位システムとの通信が切れています。' });
