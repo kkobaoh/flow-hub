@@ -9,9 +9,9 @@ import {
   type StationConfig,
   type StationDraft,
   type StationSelection,
-} from '../../features/tool/config';
-import { byIdNumber } from '../../shared/utils/listing';
-import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+} from '../config';
+import { byIdNumber } from '../../../shared/utils/listing';
+import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
 
 /** ステーションのタブ（届ける元のステーションの選び方と、ステーション）。 */

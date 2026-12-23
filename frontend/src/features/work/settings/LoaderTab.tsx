@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { loaderProblem, panelChoices, WORK_FORMS, workFormName, type LoaderConfig, type LoaderDraft, type LoaderToSave, type WorkForm } from '../../features/tool/config';
-import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
+import { panelChoices } from '../../tool/config';
+import { loaderProblem, WORK_FORMS, workFormName, type LoaderConfig, type LoaderDraft, type LoaderToSave, type WorkForm } from '../workConfig';
+import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
+import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from '../../tool/settings/parts';
 
 /** ローダーのタブ（ワークを入出庫する口）。 */
 export function LoaderTab({ data, context }: TabProps) {

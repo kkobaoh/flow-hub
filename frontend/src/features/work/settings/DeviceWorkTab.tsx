@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../../features/tool/config';
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../shared/components/forms';
-import { CarrierField, num, RowButtons, Table, type TabProps } from './parts';
+import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../workConfig';
+import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
+import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../../shared/components/forms';
+import { CarrierField, num, RowButtons, Table, type TabProps } from '../../tool/settings/parts';
 
 /**
  * 開いているダイアログ（ワークの設定を決める・変える、外す）。装置は ID だけ持ち、描くたびと送るときに今の様子から引き直す

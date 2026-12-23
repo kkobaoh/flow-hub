@@ -1,5 +1,5 @@
-import type { Permission, Permissions } from '../../features/auth/permissions';
-import type { ConfigurationTab } from '../../features/tool/api/configurationSnapshot';
+import type { Permission, Permissions } from '../../auth/permissions';
+import type { ConfigurationTab } from '../api/configurationSnapshot';
 
 /** 消耗品の構成のタブ（版を持つ単位でもある。サーバーと同じ名前）。 */
 export type Tab = ConfigurationTab;

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Permissions } from '../../features/auth/permissions';
-import type { ConfigurationCommand, ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
-import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { plainButton, RowActions, section, TextField, th } from '../../shared/components/forms';
+import type { Permissions } from '../../auth/permissions';
+import type { ConfigurationCommand, ConfigurationSnapshot } from '../api/configurationSnapshot';
+import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
+import { plainButton, RowActions, section, TextField, th } from '../../../shared/components/forms';
 import type { TabActions } from './tabs';
 
 /** サーバーから届いた、消耗品の構成とワークの設定（画面に出すもの）。 */

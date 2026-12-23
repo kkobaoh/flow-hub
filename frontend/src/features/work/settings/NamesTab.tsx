@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { nameOnlyProblem } from '../../features/tool/config';
-import type { ConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
-import { FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, type TabProps, type ToolSettingsData } from './parts';
+import { nameOnlyProblem } from '../../tool/config';
+import type { ConfigurationCommand } from '../../tool/api/configurationSnapshot';
+import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
+import { RowButtons, Table, useDeleteConfirm, type TabProps, type ToolSettingsData } from '../../tool/settings/parts';
 
 /** 名前だけを登録するもののタブの決まり（何の名前か、説明、並び、加える・消す操作）。 */
 const NAMES = {

@@ -5,6 +5,7 @@ import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
 import { PLACE_KINDS, PLACE_ONLY_KINDS, placeTargetName, readDesignation, readLocation, readPlaceOnly, readPriority, readWorkId, type CorrectedLocation, type Designation, type WorkInput } from '../features/work/work';
+import { workFormName } from '../features/work/workConfig';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 import { useCommand } from '../shared/utils/useCommand';
@@ -56,8 +57,6 @@ const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
   remove: '取り除いたにしませんでした。',
   location: '所在を直しませんでした。',
 };
-
-const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのまま' } as const;
 
 /** 入庫の指定で決まる項目の列（上位に任せていれば、出さない）。 */
 const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先度'] as const;
@@ -167,7 +166,7 @@ export function WorksPage(props: WorksPageProps) {
                       {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
                     </td>
                     <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
-                    <td className={td}>{FORM_NAMES[w.form]}</td>
+                    <td className={td}>{workFormName(w.form)}</td>
                     <td className={td}>{entrySourceText(w.entrySource)}</td>
                     {!props.hostRole && (
                       <>

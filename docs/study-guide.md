@@ -143,6 +143,7 @@
   - [revisions.ts](../frontend/src/shared/realtime/revisions.ts) で、設定の保存に今のタブの版を添える形を見ます（ダイアログは開いたときの版、その場の操作は今の版）。第7段の `SettingsRevisions.cs` と対になります。
 - [ ] **URL ごとの画面とアプリの組み立て**
   - [pages](../frontend/src/pages/) の [MapPage.tsx](../frontend/src/pages/MapPage.tsx) と [FleetPage.tsx](../frontend/src/pages/FleetPage.tsx) を題材に、業務の部品を画面として組み合わせる方法を学びます。
+  - 画面から判断を分ける形は、ワークの入力の判断 [work.ts](../frontend/src/features/work/work.ts) と、それを使う [WorksPage.tsx](../frontend/src/pages/WorksPage.tsx) で見ます。設定のタブの部品は [tool/settings](../frontend/src/features/tool/settings/)（消耗品）と [work/settings](../frontend/src/features/work/settings/)（ワーク）です。
   - [router.ts](../frontend/src/app/router.ts) → [MainLayout.tsx](../frontend/src/app/layouts/MainLayout.tsx) → [App.tsx](../frontend/src/app/App.tsx) → [main.tsx](../frontend/src/main.tsx) の順に、URL と画面、通信、起動処理のつながりを確認します。
   - 最後に [screens.spec.ts](../frontend/e2e/screens.spec.ts) で画面遷移と URL の復元、[connection.spec.ts](../frontend/e2e/connection.spec.ts) でサーバーから画面への反映を確認します。
   - [adversarial.spec.ts](../frontend/e2e/adversarial.spec.ts)（敵対する E2E）で、連打、2つのタブからの同時の保存、応答がないとき、不正な入力、現場からの変な知らせに、画面とサーバーがどう耐えるかを見ます。失敗したら、`frontend/.e2e-logs/api.log`（サーバーのログ）も見ます。

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { idProblem, kindName, removeIdBlockedReason, varietyDeleteBlockedReason, varietyKindChoices, varietyProblem, type Variety } from '../../features/tool/config';
-import { byIdNumber } from '../../shared/utils/listing';
-import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
+import { idProblem, kindName, removeIdBlockedReason, varietyDeleteBlockedReason, varietyKindChoices, varietyProblem, type Variety } from '../config';
+import { byIdNumber } from '../../../shared/utils/listing';
+import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../../shared/components/forms';
 import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
 
 /** 消耗品の閲覧の権限がなくて、在庫にある ID をサーバーが隠したときに出す文（ないとはしない）。 */

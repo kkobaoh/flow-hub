@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { click, render } from '../../testing/render';
+import { click, render } from '../../../testing/render';
 import { RowButtons, useDeleteConfirm, useEditDialog, type DeleteCheck, type TabContext } from './parts';
 
 function context(overrides: Partial<TabContext> = {}): TabContext {

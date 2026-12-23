@@ -10,11 +10,11 @@ import {
   type DeviceConfig,
   type DeviceDraft,
   type SlotRank,
-} from '../../features/tool/config';
-import { byIdNumber } from '../../shared/utils/listing';
-import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
+} from '../config';
+import { byIdNumber } from '../../../shared/utils/listing';
+import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
-import { isWholeNumber } from '../../shared/utils/numberInput';
+import { isWholeNumber } from '../../../shared/utils/numberInput';
 
 /** 送る装置の構成。 */
 type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number; readonly kind: string };

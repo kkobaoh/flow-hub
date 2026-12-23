@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { kindDraftOf, kindProblem, kindSetupOf, type ConsumableKindConfig, type KindDraft, type KindSetup } from '../../features/tool/config';
-import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+import { kindDraftOf, kindProblem, kindSetupOf, type ConsumableKindConfig, type KindDraft, type KindSetup } from '../config';
+import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
 import { num, RowButtons, Table, useEditDialog, type TabProps } from './parts';
 
 /** 消耗品の種類のタブ（種類はサーバーのコードで決まる。加工の種類と運び方の設定を決める・変える）。 */

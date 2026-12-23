@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { kindName, plateTypeDeleteBlockedReason, plateTypeProblem, type PlateTypeConfig } from '../../features/tool/config';
-import { FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+import { kindName, plateTypeDeleteBlockedReason, plateTypeProblem, type PlateTypeConfig } from '../config';
+import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
 import { CarrierField, num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
 
 /** プレートの種類のタブ（プレートを運ぶキャリアの種類と、プレートの種類）。 */

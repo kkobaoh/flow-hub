@@ -2,18 +2,18 @@ import { useState } from 'react';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { Permissions } from '../features/auth/permissions';
 import type { Revisions } from '../shared/realtime/revisions';
-import { shownTabs, tabActions, type Tab } from './tool-settings/tabs';
-import type { TabContext, TabProps, ToolSettingsData } from './tool-settings/parts';
-import { ProcessTab } from './tool-settings/ProcessTab';
-import { KindTab } from './tool-settings/KindTab';
-import { PlateTab } from './tool-settings/PlateTab';
-import { VarietyTab } from './tool-settings/VarietyTab';
-import { DeviceTab } from './tool-settings/DeviceTab';
-import { StationTab } from './tool-settings/StationTab';
-import { DeviceWorkTab } from './tool-settings/DeviceWorkTab';
-import { LoaderTab } from './tool-settings/LoaderTab';
-import { RecipeTab } from './tool-settings/RecipeTab';
-import { NamesTab } from './tool-settings/NamesTab';
+import { shownTabs, tabActions, type Tab } from '../features/tool/settings/tabs';
+import type { TabContext, TabProps, ToolSettingsData } from '../features/tool/settings/parts';
+import { ProcessTab } from '../features/tool/settings/ProcessTab';
+import { KindTab } from '../features/tool/settings/KindTab';
+import { PlateTab } from '../features/tool/settings/PlateTab';
+import { VarietyTab } from '../features/tool/settings/VarietyTab';
+import { DeviceTab } from '../features/tool/settings/DeviceTab';
+import { StationTab } from '../features/tool/settings/StationTab';
+import { DeviceWorkTab } from '../features/work/settings/DeviceWorkTab';
+import { LoaderTab } from '../features/work/settings/LoaderTab';
+import { RecipeTab } from '../features/work/settings/RecipeTab';
+import { NamesTab } from '../features/work/settings/NamesTab';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface ToolSettingsPageProps extends ToolSettingsData {
@@ -44,7 +44,7 @@ const OFFLINE = 'サーバーとつながっていないので、消耗品の構
 const WORK_HOST_ROLE = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
 const CONSUMABLE_HOST_ROLE = 'この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。';
 
-/** タブごとの部品（pages/tool-settings/）。 */
+/** タブごとの部品（消耗品は features/tool/settings/、ワークは features/work/settings/）。 */
 function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
   switch (tab) {
     case 'process':
@@ -75,7 +75,7 @@ function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
 
 /**
  * 消耗品の構成（docs/screens.md の「8 消耗品の構成」）。加工の種類、品種、装置、ステーション、ワークの設定を登録する。
- * タブを選び、送っている途中か、断られた理由を持つ。タブの中身は、タブごとの部品（pages/tool-settings/）。
+ * タブを選び、送っている途中か、断られた理由を持つ。タブの中身は、タブごとの部品（消耗品は features/tool/settings/、ワークは features/work/settings/）。
  */
 export function ToolSettingsPage({ permissions, offline, workHostRole, consumableHostRole = false, revisions, onOperate, ...data }: ToolSettingsPageProps) {
   const [chosen, setTab] = useState<Tab>('process');

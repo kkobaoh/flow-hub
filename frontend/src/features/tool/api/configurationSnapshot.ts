@@ -2,7 +2,8 @@ import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import { readWorkForm, type DeviceWorkSetting, type LoaderConfig, type LoaderToSave, type RecipeConfig, type WorkForm } from '../../work/workConfig';
 import { count, flag, isRecord, positive, records, text, texts } from '../../../shared/api/wire';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
@@ -193,8 +194,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       const device = text(w.serialNumber, '装置のワークの設定の装置');
       return {
         device,
-        input: workForm(w.input, `装置 ${device} の受け取る形`),
-        output: workForm(w.output, `装置 ${device} の出す形`),
+        input: readWorkForm(w.input, `装置 ${device} の受け取る形`),
+        output: readWorkForm(w.output, `装置 ${device} の出す形`),
         capacity: positive(w.capacity, `装置 ${device} の持てる数`),
       };
     }),
@@ -209,8 +210,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         id,
         panel,
         setting: {
-          input: workForm(l.input, `ローダー ${id} の入庫する形`),
-          output: workForm(l.output, `ローダー ${id} の出庫する形`),
+          input: readWorkForm(l.input, `ローダー ${id} の入庫する形`),
+          output: readWorkForm(l.output, `ローダー ${id} の出庫する形`),
           capacity: positive(l.capacity, `ローダー ${id} の置ける数`),
         },
       };
@@ -262,13 +263,6 @@ function upstreamDesignation(value: unknown): UpstreamDesignation {
   return value;
 }
 
-function workForm(value: unknown, what: string): 'framed' | 'bare' {
-  if (value !== 'framed' && value !== 'bare') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
 /** 画面から送る、消耗品の構成の操作。 */
 export type ConfigurationCommand =
   | { readonly kind: 'addProcessKind' | 'deleteProcessKind'; readonly name: string }
@@ -276,7 +270,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'addPlateType' | 'editPlateType'; readonly id: string; readonly capacity: number }
   | { readonly kind: 'deletePlateType'; readonly id: string }
   | { readonly kind: 'setPlateCarrier'; readonly carrier: string }
-  | { readonly kind: 'setWorkCarrier'; readonly form: 'framed' | 'bare'; readonly carrier: string }
+  | { readonly kind: 'setWorkCarrier'; readonly form: WorkForm; readonly carrier: string }
   | { readonly kind: 'setDesignationSource'; readonly source: DesignationSource }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }

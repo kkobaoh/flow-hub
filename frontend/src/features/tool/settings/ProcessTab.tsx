@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { processKindDeleteBlockedReason, processKindProblem } from '../../features/tool/config';
-import { FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+import { processKindDeleteBlockedReason, processKindProblem } from '../config';
+import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
 
 /** 加工の種類のタブ（名前だけを登録する。変えられない）。 */

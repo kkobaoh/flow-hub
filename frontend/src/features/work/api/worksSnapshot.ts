@@ -1,10 +1,8 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+import { readWorkForm, type WorkForm } from '../workConfig';
 import { count, date, isRecord, text, texts } from '../../../shared/api/wire';
-
-/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
-export type WorkForm = 'framed' | 'bare';
 
 /** 指定が済んだワークの、レシピ・サイズ・優先度と進み具合。 */
 export interface WorkDesignation {
@@ -160,13 +158,6 @@ export interface CorrectedPlaceOnly {
   readonly serialNumber: string;
 }
 
-function form(value: unknown, what: string): WorkForm {
-  if (value !== 'framed' && value !== 'bare') {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}
-
 function locationOf(value: unknown, id: string): WorkLocation {
   if (isRecord(value) && value.kind === 'loader') {
     return { kind: 'loader', loader: text(value.loader, `ワーク ${id} の所在のローダー`) };
@@ -218,7 +209,7 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
     id,
     temporary: value.temporary,
     location,
-    form: form(value.form, `ワーク ${id} の形`),
+    form: readWorkForm(value.form, `ワーク ${id} の形`),
     entrySource: entrySourceOf(value.entrySource, id),
     designation:
       stage !== 'designated'

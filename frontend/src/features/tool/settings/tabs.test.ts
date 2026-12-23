@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialRoles, type Permission } from '../../features/auth/permissions';
+import { initialRoles, type Permission } from '../../auth/permissions';
 import { shownTabs, TABS, tabActions } from './tabs';
 
 const only = (...permissions: Permission[]) => new Set<Permission>(permissions);

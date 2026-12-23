@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { recipeProblems, type DeviceConfig, type DeviceWorkSetting, type RecipeConfig, type RecipeStepDevice } from '../../features/tool/config';
-import { Choice, FormDialog, FormFooter, plainButton, td, TextField } from '../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
+import type { DeviceConfig } from '../../tool/config';
+import { recipeProblems, type DeviceWorkSetting, type RecipeConfig, type RecipeStepDevice } from '../workConfig';
+import { Choice, FormDialog, FormFooter, plainButton, td, TextField } from '../../../shared/components/forms';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from '../../tool/settings/parts';
 
 /** レシピのタブ（入庫したワークに指定するのはだれかと、レシピ）。 */
 export function RecipeTab({ data, context }: TabProps) {

@@ -1,6 +1,7 @@
 import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { panelId, type MapLayout } from '../../../features/routing/model';
-import type { DeviceWorkSetting, KindSetup, LoaderConfig, RecipeConfig } from '../../../features/tool/config';
+import type { KindSetup } from '../../../features/tool/config';
+import type { DeviceWorkSetting, LoaderConfig, RecipeConfig } from '../../../features/work/workConfig';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
 import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/api/hostLinkSnapshot';

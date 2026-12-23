@@ -1,19 +1,19 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { change, click, render } from '../../testing/render';
-import { initialRoles } from '../../features/auth/permissions';
-import type { TabContext, ToolSettingsData } from './parts';
-import { tabActions, type Tab } from './tabs';
-import { NamesTab } from './NamesTab';
-import { ProcessTab } from './ProcessTab';
-import { DeviceWorkTab } from './DeviceWorkTab';
-import { VarietyTab } from './VarietyTab';
-import { PlateTab } from './PlateTab';
-import { DeviceTab } from './DeviceTab';
-import { StationTab } from './StationTab';
-import { LoaderTab } from './LoaderTab';
-import { RecipeTab } from './RecipeTab';
-import { KindTab } from './KindTab';
+import { change, click, render } from '../testing/render';
+import { initialRoles } from '../features/auth/permissions';
+import type { TabContext, ToolSettingsData } from '../features/tool/settings/parts';
+import { tabActions, type Tab } from '../features/tool/settings/tabs';
+import { NamesTab } from '../features/work/settings/NamesTab';
+import { ProcessTab } from '../features/tool/settings/ProcessTab';
+import { DeviceWorkTab } from '../features/work/settings/DeviceWorkTab';
+import { VarietyTab } from '../features/tool/settings/VarietyTab';
+import { PlateTab } from '../features/tool/settings/PlateTab';
+import { DeviceTab } from '../features/tool/settings/DeviceTab';
+import { StationTab } from '../features/tool/settings/StationTab';
+import { LoaderTab } from '../features/work/settings/LoaderTab';
+import { RecipeTab } from '../features/work/settings/RecipeTab';
+import { KindTab } from '../features/tool/settings/KindTab';
 
 const data: ToolSettingsData = {
   processKinds: [{ name: 'drill' }],
