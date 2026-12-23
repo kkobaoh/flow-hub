@@ -8,6 +8,7 @@ namespace FlowHub.Routing;
 /// <remarks>
 /// 移動コスト ＝ 前進の距離 ÷ 前進速度 ＋ 後退の距離 ÷ 後退速度 ＋ 回転の角度（近い回り）÷ 回転速度。
 /// 移動コストが同じ経路が複数あるときは、回転の回数が少ないほう、それも同じなら後退の回数が少ないほうを選ぶ。
+/// それも同じなら、ノードの ID の順で決める（<see cref="Estimate"/>。グラフにノードや辺を渡した順には頼らない）。
 /// 移動コストは、小数の誤差で「同じ」を見落とさないように、動作ごとに tick（100ナノ秒）の整数にしてから足す。
 /// 調べる順は、移動コストに、行き先までの移動時間の下限（<see cref="RouteGraph.LowerBoundsTo"/>）を足したものの小さい順（A*）。
 /// </remarks>
@@ -31,13 +32,13 @@ public sealed class RoutePlanner : IRoutePlanner
 
         var costs = new Dictionary<Pose, PathCost> { [request.Start] = PathCost.Zero };
         var previous = new Dictionary<Pose, (Pose From, RouteStep Step)>();
-        var queue = new PriorityQueue<Pose, PathCost>();
-        queue.Enqueue(request.Start, PathCost.Zero.Plus(fromStart));
+        var queue = new PriorityQueue<Pose, Estimate>();
+        queue.Enqueue(request.Start, new Estimate(PathCost.Zero.Plus(fromStart), request.Start));
 
         while (queue.TryDequeue(out var current, out var estimate))
         {
             var cost = costs[current];
-            if (estimate.CompareTo(cost.Plus(toGoal[current.NodeId])) > 0)
+            if (estimate.Cost.CompareTo(cost.Plus(toGoal[current.NodeId])) > 0)
             {
                 continue; // より安い経路で、すでに処理済み
             }
@@ -56,14 +57,17 @@ public sealed class RoutePlanner : IRoutePlanner
                 }
 
                 var nextCost = cost.Add(step, stepCost);
-                if (costs.TryGetValue(next, out var known) && known.CompareTo(nextCost) <= 0)
+                var order = costs.TryGetValue(next, out var known) ? nextCost.CompareTo(known) : -1;
+                if (order < 0)
                 {
-                    continue;
+                    costs[next] = nextCost;
+                    previous[next] = (current, step);
+                    queue.Enqueue(next, new Estimate(nextCost.Plus(remaining), next));
                 }
-
-                costs[next] = nextCost;
-                previous[next] = (current, step);
-                queue.Enqueue(next, nextCost.Plus(remaining));
+                else if (order == 0 && previous.TryGetValue(next, out var link) && Estimate.Compare(current, link.From) < 0)
+                {
+                    previous[next] = (current, step); // 同じよさなら、ID の早いところから来る
+                }
             }
         }
 
@@ -73,6 +77,22 @@ public sealed class RoutePlanner : IRoutePlanner
     private static bool IsGoal(Pose pose, RouteRequest request) =>
         pose.NodeId == request.GoalNodeId
         && request.GoalHeading.Accepts(pose.Heading);
+
+    /// <summary>調べる順：行き先までの見込みのよい順。同じなら、ノードの ID、向きの順（いつも同じ順に調べ、同じ経路を選ぶため）。</summary>
+    private readonly record struct Estimate(PathCost Cost, Pose Pose) : IComparable<Estimate>
+    {
+        public int CompareTo(Estimate other)
+        {
+            var cost = Cost.CompareTo(other.Cost);
+            return cost != 0 ? cost : Compare(Pose, other.Pose);
+        }
+
+        public static int Compare(Pose a, Pose b)
+        {
+            var node = string.CompareOrdinal(a.NodeId, b.NodeId);
+            return node != 0 ? node : a.Heading.CompareTo(b.Heading);
+        }
+    }
 
     /// <summary>
     /// 経路のよさ。移動コスト（tick）、回転の回数、後退の回数の順に比べる（小さいほどよい）。

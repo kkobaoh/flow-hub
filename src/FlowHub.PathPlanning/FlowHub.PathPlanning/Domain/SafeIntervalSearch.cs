@@ -14,6 +14,7 @@ internal readonly record struct TimedStep(AgentAction Action, long Start, long E
 /// 一番早く着く経路を選び、同じ時刻なら回転の少ないほう、それも同じなら後退の少ないほうを選ぶ。
 /// ただし、空いている時間帯ごとに一番早く着く道だけを残すので、途中で待つときは、回転や後退が最少とは限らない（着く時刻は一番早い）。
 /// ゴールでは、そのあとずっと止まっていられる（空いている時間帯が終わらない）ことを求める。ゴールがずっとは空かないなら、探さずに諦める。
+/// 着く時刻、回転、後退がすべて同じ経路がいくつかあるときは、ノードの ID の順で決める（<see cref="Estimate"/>。マップのパネルやつながりを渡した順には頼らない）。
 /// 調べる順は、着いた時刻に、行き先までの移動時間の下限（<see cref="MotionGraph.LowerBounds"/>）を足したものの早い順（A*）。
 /// </remarks>
 internal static class SafeIntervalSearch
@@ -101,7 +102,7 @@ internal static class SafeIntervalSearch
         using var scratch = graph.Scratches.Rent();
         var (best, queue) = (scratch.Best, scratch.Queue);
         best[origin] = new Arrival(new Label(startTime, 0, 0), origin, null, startTime);
-        queue.Enqueue(origin, new Label(startTime + toGoal[startNode], 0, 0));
+        queue.Enqueue(origin, new Estimate(new Label(startTime + toGoal[startNode], 0, 0), origin));
 
         var expanded = 0;
         while (queue.TryDequeue(out var state, out var estimate))
@@ -115,7 +116,7 @@ internal static class SafeIntervalSearch
 
             var label = best[state].Label;
             var remaining = toGoal[state.Node];
-            if (label.CompareTo(estimate with { Time = estimate.Time - remaining }) < 0)
+            if (label.CompareTo(estimate.Label with { Time = estimate.Label.Time - remaining }) < 0)
             {
                 continue; // よりよい到着で、すでに処理済み
             }
@@ -188,13 +189,17 @@ internal static class SafeIntervalSearch
             void Push(State next, Label nextLabel, AgentAction action, long departure)
             {
                 ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(best, next, out var exists);
-                if (exists && known.Label.CompareTo(nextLabel) <= 0)
+                var order = exists ? nextLabel.CompareTo(known.Label) : -1;
+                if (order > 0 || (order == 0 && (known.Action is null || state.CompareTo(known.Previous) >= 0)))
                 {
                     return;
                 }
 
                 known = new Arrival(nextLabel, state, action, departure);
-                queue.Enqueue(next, nextLabel with { Time = nextLabel.Time + toGoal[next.Node] });
+                if (order < 0)
+                {
+                    queue.Enqueue(next, new Estimate(nextLabel with { Time = nextLabel.Time + toGoal[next.Node] }, next));
+                }
             }
         }
     }
@@ -243,7 +248,7 @@ internal static class SafeIntervalSearch
         {
             public Dictionary<State, Arrival> Best { get; } = [];
 
-            public PriorityQueue<State, Label> Queue { get; } = new();
+            public PriorityQueue<State, Estimate> Queue { get; } = new();
 
             /// <summary>空にして返す。</summary>
             public void Dispose()
@@ -256,7 +261,24 @@ internal static class SafeIntervalSearch
     }
 
     /// <summary>探索の状態（ノードの番号、向き、そのノードの何番目の空いている時間帯にいるか）。</summary>
-    internal readonly record struct State(int Node, int Heading, int Interval);
+    internal readonly record struct State(int Node, int Heading, int Interval) : IComparable<State>
+    {
+        /// <summary>ノードの番号（ID の順）、向き、時間帯の順。</summary>
+        public int CompareTo(State other) =>
+            Node != other.Node ? Node.CompareTo(other.Node)
+            : Heading != other.Heading ? Heading.CompareTo(other.Heading)
+            : Interval.CompareTo(other.Interval);
+    }
+
+    /// <summary>調べる順：行き先までの見込みのよい順。同じなら、ノードの ID の順（いつも同じ順に調べ、同じ経路を選ぶため）。</summary>
+    internal readonly record struct Estimate(Label Label, State State) : IComparable<Estimate>
+    {
+        public int CompareTo(Estimate other)
+        {
+            var label = Label.CompareTo(other.Label);
+            return label != 0 ? label : State.CompareTo(other.State);
+        }
+    }
 
     /// <summary>その状態への、今までで一番よい着き方。</summary>
     /// <param name="Action">着くまでの最後の動作。出発の状態なら null。</param>

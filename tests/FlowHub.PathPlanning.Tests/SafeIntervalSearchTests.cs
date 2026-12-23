@@ -141,4 +141,20 @@ public class SafeIntervalSearchTests
         var reserved = SafeIntervalSearch.Nearest(Line, Reserved("B", 100, endSeconds: null), Motion, new AgentPose("A", 0), 0, new HashSet<string> { "C", "B" }, Ticks(600));
         Assert.Equal(["C"], reserved.Select(found => found.Node));
     }
+
+    [Theory]
+    [InlineData("B", "C")]
+    [InlineData("C", "B")]
+    public void 時間も回転も後退も同じ経路がいくつかあればノードのIDの早いほうを通る(string first, string second)
+    {
+        // A から D へ、B を通っても C を通っても同じ（どちらも同じ向きに2回進む）
+        var graph = new MotionGraph(new PlanningMap(
+            [PlanningKit.Normal("A"), PlanningKit.Normal(first), PlanningKit.Normal(second), PlanningKit.Normal("D")],
+            [PlanningKit.Edge("A", first, 0), PlanningKit.Edge(first, "D", 0), PlanningKit.Edge("A", second, 0), PlanningKit.Edge(second, "D", 0)]));
+
+        var steps = SafeIntervalSearch.Search(
+            graph, new Occupancy(), ignoreProvisional: false, PlanningKit.Motion, new AgentPose("A", 0), 0, new AgentGoal("D", ArrivalHeading.Any), TimeSpan.FromMinutes(10).Ticks);
+
+        Assert.Equal(["B", "D"], steps!.Select(step => step.Action).OfType<MoveAction>().Select(move => move.To));
+    }
 }

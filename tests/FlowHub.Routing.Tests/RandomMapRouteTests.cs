@@ -41,7 +41,7 @@ public class RandomMapRouteTests
 
     [Theory]
     [MemberData(nameof(Seeds))]
-    public void つながりを渡す順を変えても経路のよさは変わらない(int seed)
+    public void つながりを渡す順を変えても同じ経路を返す(int seed)
     {
         var (map, motion, trips) = Scene(seed);
         var shuffled = map.Lines.ToArray();
@@ -52,12 +52,13 @@ public class RandomMapRouteTests
             var original = Planner.Plan(Request(map, map.Lines, motion, trip));
             var reordered = Planner.Plan(Request(map, shuffled, motion, trip));
 
-            // 動作の並びは比べない（よさが同じ経路の、最後の決め手はまだ作っていない。docs/backlog.md）
             Assert.True(
-                (original.Failure, ScoreOf(original)) == (reordered.Failure, ScoreOf(reordered)),
-                $"{ScoreOf(original)} が {ScoreOf(reordered)} に変わりました。{Environment.NewLine}{trip}{Environment.NewLine}{map}");
+                (original.Failure, ScoreOf(original)) == (reordered.Failure, ScoreOf(reordered)) && original.Steps.SequenceEqual(reordered.Steps),
+                $"{Describe(original)} が {Describe(reordered)} に変わりました。{Environment.NewLine}{trip}{Environment.NewLine}{map}");
         }
     }
+
+    private static string Describe(RouteResult result) => $"{ScoreOf(result)}［{string.Join("、", result.Steps)}］";
 
     [Fact]
     public void ふだん試す頼みの中にたどり着けるものもたどり着けないものもいくつもある()

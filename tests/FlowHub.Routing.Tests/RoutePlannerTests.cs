@@ -312,4 +312,19 @@ public class RoutePlannerTests
 
         Assert.Equal(["B", "D"], result.Steps.OfType<MoveStep>().Select(s => s.To));
     }
+
+    [Theory]
+    [InlineData("B", "C")]
+    [InlineData("C", "B")]
+    public void 時間も回転も後退も同じ経路がいくつかあればノードのIDの早いほうを通る(string first, string second)
+    {
+        // A から D へ、B を通っても C を通っても同じ（どちらも同じ向きに2回進む）
+        var graph = new RouteGraph(
+            new[] { "A", first, second, "D" }.Select(id => new RouteNode(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false)),
+            new[] { first, second }.SelectMany(via => new[] { new RouteEdge("A", via, 800, 0, OneWay: false), new RouteEdge(via, "D", 800, 0, OneWay: false) }));
+
+        var result = new RoutePlanner().Plan(new RouteRequest(graph, new Pose("A", 0), "D", GoalHeading.Any, new MotionProfile(500, 250, 90)));
+
+        Assert.Equal(["B", "D"], result.Steps.OfType<MoveStep>().Select(step => step.After.NodeId));
+    }
 }

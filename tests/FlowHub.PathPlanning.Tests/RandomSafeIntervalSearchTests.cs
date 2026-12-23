@@ -25,9 +25,7 @@ public class RandomSafeIntervalSearchTests
     {
         var random = new Random(seed);
         var map = RandomMap.Create(seed, random.Next(2, 5), random.Next(2, 5));
-        var graph = new MotionGraph(new PlanningMap(
-            map.Panels.Select(p => p.Kind == RandomPanelKind.DeadEnd ? PlanningKit.DeadEnd(p.Id) : PlanningKit.Normal(p.Id)),
-            map.Lines.Select(RandomFleet.ToEdge)));
+        var graph = GraphOf(map.Panels, map.Lines);
 
         for (var count = 0; count < TripsPerMap; count++)
         {
@@ -36,17 +34,7 @@ public class RandomSafeIntervalSearchTests
             var line = map.Lines.First(l => l.From == start || l.To == start);
             var trip = new Trip(start, (line.Heading + (random.Next(2) * 180)) % 360, map.Panels[random.Next(map.Panels.Count)].Id, [], new HashSet<string>());
 
-            var occupancy = new Occupancy();
-            foreach (var (panel, slots) in busy)
-            {
-                foreach (var (from, to) in slots)
-                {
-                    occupancy.Reserve(panel, new Reservation("AG9999", from * Slot, to == int.MaxValue ? Occupancy.Forever : to * Slot, Provisional: false));
-                }
-            }
-
-            var steps = SafeIntervalSearch.Search(
-                graph, occupancy, ignoreProvisional: false, PlanningKit.Motion, new AgentPose(trip.Start, trip.StartHeading), 0, new AgentGoal(trip.Goal, ArrivalHeading.Any), Horizon * Slot);
+            var steps = Search(graph, busy, trip);
 
             var expected = EarliestArrival(map, busy, trip);
             var actual = steps is null ? "着けない" : steps.Count == 0 ? "0" : $"{steps[^1].End / (double)Slot}";
@@ -55,6 +43,58 @@ public class RandomSafeIntervalSearchTests
                 $"総当たりの着く時刻は {expected}、探索は {actual} でした（0.2秒の刻み）。{Environment.NewLine}{trip}{Environment.NewLine}"
                 + $"塞がれた時間帯：{string.Join("、", busy.Where(b => b.Value.Length > 0).Select(b => $"{b.Key}={string.Join("", b.Value)}"))}{Environment.NewLine}{map}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void ノードとつながりを渡す順を変えても同じ動作を返す(int seed)
+    {
+        var random = new Random(seed);
+        var map = RandomMap.Create(seed, random.Next(2, 5), random.Next(2, 5));
+        var graph = GraphOf(map.Panels, map.Lines);
+        var (panels, lines) = (map.Panels.ToArray(), map.Lines.ToArray());
+        random.Shuffle(panels);
+        random.Shuffle(lines);
+        var reordered = GraphOf(panels, lines);
+
+        for (var count = 0; count < TripsPerMap; count++)
+        {
+            var busy = map.Panels.ToDictionary(p => p.Id, _ => ChooseBusy(random));
+            var start = map.Panels[random.Next(map.Panels.Count)].Id;
+            var line = map.Lines.First(l => l.From == start || l.To == start);
+            var trip = new Trip(start, (line.Heading + (random.Next(2) * 180)) % 360, map.Panels[random.Next(map.Panels.Count)].Id, [], new HashSet<string>());
+
+            var before = Describe(Search(graph, busy, trip));
+            var after = Describe(Search(reordered, busy, trip));
+
+            Assert.True(before == after, $"{before} が {after} に変わりました。{Environment.NewLine}{trip}{Environment.NewLine}{map}");
+
+            // どこも塞がれていなければ、同じよさの経路ができやすい
+            var free = map.Panels.ToDictionary(p => p.Id, _ => Array.Empty<(int From, int To)>());
+            Assert.Equal(Describe(Search(graph, free, trip)), Describe(Search(reordered, free, trip)));
+        }
+    }
+
+    private static string Describe(IReadOnlyList<TimedStep>? steps) => steps is null ? "着けない" : string.Join("、", steps);
+
+    private static MotionGraph GraphOf(IEnumerable<RandomPanel> panels, IEnumerable<RandomLine> lines) =>
+        new MotionGraph(new PlanningMap(
+            panels.Select(p => p.Kind == RandomPanelKind.DeadEnd ? PlanningKit.DeadEnd(p.Id) : PlanningKit.Normal(p.Id)),
+            lines.Select(RandomFleet.ToEdge)));
+
+    private static IReadOnlyList<TimedStep>? Search(MotionGraph graph, Dictionary<string, (int From, int To)[]> busy, Trip trip)
+    {
+        var occupancy = new Occupancy();
+        foreach (var (panel, slots) in busy)
+        {
+            foreach (var (from, to) in slots)
+            {
+                occupancy.Reserve(panel, new Reservation("AG9999", from * Slot, to == int.MaxValue ? Occupancy.Forever : to * Slot, Provisional: false));
+            }
+        }
+
+        return SafeIntervalSearch.Search(
+            graph, occupancy, ignoreProvisional: false, PlanningKit.Motion, new AgentPose(trip.Start, trip.StartHeading), 0, new AgentGoal(trip.Goal, ArrivalHeading.Any), Horizon * Slot);
     }
 
     /// <summary>塞がれた時間帯を 0〜3 個（重なってもよい）。ときどき、ずっと塞がれる。</summary>
