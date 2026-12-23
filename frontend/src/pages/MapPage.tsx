@@ -20,7 +20,7 @@ import type { ManualOutcome } from '../features/fleet/manual';
 import { ManualPanel, type DestinationOption, type ManualStepCommand } from '../features/fleet/ManualPanel';
 import { MessageRail, MessageTab, type Message } from '../features/alarm/MessageRail';
 import type { Permissions } from '../features/auth/permissions';
-import { RunSwitch } from '../features/system/RunSwitch';
+import { RunSwitch, type RunSwitchBlock } from '../features/system/RunSwitch';
 import type { ScreenKey } from '../app/screens';
 import { clickedInside } from '../shared/utils/outside';
 
@@ -32,8 +32,8 @@ export interface MapPageProps {
   readonly routes: readonly (readonly PanelId[])[];
   readonly messages: readonly Message[];
   readonly run: RunIndicator;
-  /** 運転の切り替えを押せないようにするか（サーバーとつながっていない、送っている途中など）。 */
-  readonly runSwitchDisabled: boolean;
+  /** 運転の切り替えを送れないわけ（サーバーとつながっていない、送っている途中）。送れるなら null。 */
+  readonly runSwitchBlocked: RunSwitchBlock | null;
   readonly user: SignedInUser;
   readonly permissions: Permissions;
   readonly mapVersion: string;
@@ -220,7 +220,7 @@ export function MapPage(props: MapPageProps) {
             <MessageTab open={railOpen} unreadCount={unreadCount} onToggle={() => setRailChoice(!railOpen)} />
           </div>
           <div data-keep-card="" className="absolute right-3 bottom-3 max-sm:bottom-14">
-            <RunSwitch run={props.run} disabled={props.runSwitchDisabled} canStart={permissions.has('systemStart')} canStop={permissions.has('systemStop')} onStart={props.onStart} onStop={props.onStop} />
+            <RunSwitch run={props.run} blocked={props.runSwitchBlocked} canStart={permissions.has('systemStart')} canStop={permissions.has('systemStop')} onStart={props.onStart} onStop={props.onStop} />
           </div>
         </section>
         {railOpen && (

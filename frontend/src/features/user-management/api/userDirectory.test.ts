@@ -17,7 +17,7 @@ it('変更待ちでもロック中を優先し、ロックのない変更待ち�
   const until = '2026-11-26T08:00:00Z';
   const user = { id: 'first', role: 'admin', mustChangePassword: true, lockedUntil: until, lastLogin: null };
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json([user, { ...user, lockedUntil: null, lastLogin: until }]))
-    .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json({ userId: 'first', roleName: '管理者', permissions: [] })));
+    .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json({ userId: 'first', roleName: '管理者', permissions: [], timeZone: 'Asia/Tokyo' })));
   const { users, canAddUser } = await fetchUserDirectory(new AbortController().signal);
   expect(canAddUser).toBe(false);
   expect(users[0]?.state).toEqual({ kind: 'locked', until: new Date(until) });
@@ -37,7 +37,7 @@ it('ロールの無操作時間と権限を既存の表示形式に変換する'
   const fetch = vi.fn().mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json([
     { id: 'viewer', name: '閲覧のみ', isDefault: true, fixed: false, idleTimeoutMinutes: 10080, permissions: [] },
     { id: 'admin', name: '管理者', isDefault: false, fixed: true, idleTimeoutMinutes: 480, permissions: ['userAdmin'] },
-  ])).mockResolvedValueOnce(Response.json({ userId: 'first', roleName: '管理者', permissions: ['userAdmin'] }));
+  ])).mockResolvedValueOnce(Response.json({ userId: 'first', roleName: '管理者', permissions: ['userAdmin'], timeZone: 'Asia/Tokyo' }));
   vi.stubGlobal('fetch', fetch);
   const { roles, canAddUser } = await fetchUserDirectory(new AbortController().signal);
   expect(canAddUser).toBe(true);

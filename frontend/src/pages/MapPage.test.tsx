@@ -36,7 +36,7 @@ function props(overrides: Partial<MapPageProps> = {}): MapPageProps {
     routes: [],
     messages,
     run: 'running',
-    runSwitchDisabled: false,
+    runSwitchBlocked: null,
     user: { name: '[ユーザー名]', role: '運用' },
     permissions: initialRoles.運用,
     mapVersion: 'マップ 版3（公開済み）',

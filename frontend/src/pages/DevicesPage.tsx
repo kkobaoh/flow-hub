@@ -25,6 +25,7 @@ import {
 import type { Permissions } from '../features/auth/permissions';
 import { useCommand } from '../shared/utils/useCommand';
 import { wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
+import { useEditing } from '../shared/utils/editing';
 
 export interface DevicesPageProps {
   readonly devices: readonly DeviceInside[];
@@ -306,6 +307,7 @@ function SettingSection({
   readonly onSave: (rows: readonly SavedRow[], revision: string) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState<DraftRow[] | null>(null);
+  useEditing(draft !== null);
   // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
   const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState('');
@@ -506,6 +508,7 @@ function PlaceSettingSection({
   readonly onSave: (places: readonly SavedPlace[], revision: string) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState<PlaceDraft[] | null>(null);
+  useEditing(draft !== null);
   // 変え始めたときの版（保存するときに添える。そのあいだにほかの人が変えていたら、サーバーが断る）
   const [opened, setOpened] = useState(revision);
   const [adding, setAdding] = useState<Readonly<Record<number, string>>>({});

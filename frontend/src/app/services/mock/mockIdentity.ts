@@ -25,7 +25,7 @@ export function createMockIdentity(): IdentityClient {
   return {
     loadAccount() {
       const mine = myRole();
-      return Promise.resolve({ userId: MOCK_USER, roleName: mine?.name ?? '管理者', permissions: [...(mine?.permissions ?? [])] });
+      return Promise.resolve({ userId: MOCK_USER, roleName: mine?.name ?? '管理者', permissions: [...(mine?.permissions ?? [])], timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     },
     directory: {
       loadOperations() {

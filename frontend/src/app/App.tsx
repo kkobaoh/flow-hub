@@ -3,6 +3,7 @@ import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState
 import { ConnectionBanner } from './layouts/ConnectionBanner';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { ClockContext } from '../shared/utils/clock';
+import { EditingContext, useEditingRegistry } from '../shared/utils/editing';
 import { matchesQuery } from '../shared/utils/listing';
 import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
@@ -107,9 +108,40 @@ export function App({ link, fixtureAccount }: AppProps) {
   const [route, navigate] = useRoute();
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const access = useCurrentAccount(route.screen, route.target, connection, fixtureAccount);
-  if (!access.lastAccount && !access.failed) return <Loading what="本人情報" />;
-  const accessKey = JSON.stringify([access.lastAccount?.userId, ...[...(access.lastAccount?.permissions ?? [])].sort()]);
-  return <BusinessScreen key={accessKey} link={link} route={route} navigate={navigate} access={access} onConnection={setConnection} />;
+  const [editingRegistry, editing] = useEditingRegistry();
+  // 画面に使っている本人情報。パーミッションが変わると画面を作り直すので、編集中のものがあれば、確かめるまで前のまま使う（docs/screens.md「権限」）
+  const latest = access.lastAccount;
+  const [used, setUsed] = useState(latest);
+  const holding = editing && used !== null && latest !== null && used.userId === latest.userId && accessKeyOf(used) !== accessKeyOf(latest);
+  if (!holding && used !== latest) {
+    setUsed(latest);
+  }
+  if (!latest && !access.failed) return <Loading what="本人情報" />;
+  return (
+    <EditingContext.Provider value={editingRegistry}>
+      {holding && (
+        <div role="alert" className="fixed inset-x-0 top-0 z-60 flex flex-wrap items-center justify-center gap-3 bg-attention px-4 py-3 text-sm font-bold text-white">
+          <span>あなたの権限が変わりました。編集中のものがあるので、画面をまだ切り替えていません。編集を終えるか、やめると、切り替わります。</span>
+          <button type="button" onClick={() => setUsed(latest)} className="min-h-11 rounded-lg bg-white px-4 font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
+            編集を捨てて切り替える
+          </button>
+        </div>
+      )}
+      <BusinessScreen
+        key={accessKeyOf(holding ? used : latest)}
+        link={link}
+        route={route}
+        navigate={navigate}
+        access={holding ? { ...access, lastAccount: used, account: used } : access}
+        onConnection={setConnection}
+      />
+    </EditingContext.Provider>
+  );
+}
+
+/** 本人情報が変わったかを比べる文字（変わったら、前の人・前の権限で受け取ったものを残さないように、画面を作り直す）。 */
+function accessKeyOf(account: Account | null): string {
+  return JSON.stringify([account?.userId, ...[...(account?.permissions ?? [])].sort()]);
 }
 
 function BusinessScreen({ link, route, navigate, access, onConnection }: {
@@ -157,7 +189,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     };
   }, [link, server.connection, advanceSeen]);
   const serverMessages = server.messages.kind === 'waiting' ? [] : server.messages.snapshot.messages;
-  const messages = railMessages(serverMessages, seenUpTo, localMessages, clock());
+  const messages = railMessages(serverMessages, seenUpTo, localMessages);
   const markAllSeen = () => {
     const latest = Math.max(seenUpTo, latestSequence(serverMessages));
     advanceSeen(latest); // 残せなくても、その画面の中では見たことにしておく（やり直さない）
@@ -593,7 +625,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           searchConsumables={(query) => hits.filter((c) => matchesQuery(c.id, query))}
           onOpenEquipment={(screen, id) => navigate(screen, id)}
           onOpenConsumable={(id) => navigate('consumables', id)}
-          runSwitchDisabled={server.connection !== 'connected' || sending}
+          runSwitchBlocked={offline ? 'offline' : sending ? 'sending' : null}
           onStart={() => void sendRun('start')}
           onStop={() => void sendRun('stop')}
           offline={offline}

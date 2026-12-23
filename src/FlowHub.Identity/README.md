@@ -450,7 +450,7 @@ sequenceDiagram
     end
 ```
 
-管理画面は `GET /identity/user/account` の `userId` と `permissions` で、操作中のユーザーと管理権限を確認します。サーバーは要求ごとにユーザーと現在のロールを照合し、そのロールのパーミッションを返します。
+`GET /identity/user/account` には、画面の時刻を出すための、サーバーの時間帯（`timeZone`）も組み立て（FlowHub.Api）が添えます。管理画面は、その `userId` と `permissions` で、操作中のユーザーと管理権限を確認します。サーバーは要求ごとにユーザーと現在のロールを照合し、そのロールのパーミッションを返します。
 
 業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
 

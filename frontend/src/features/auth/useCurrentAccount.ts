@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIdentity } from './identity';
+import { setServerTimeZone } from '../../shared/utils/dateTime';
 import type { Permissions } from './permissions';
 
 export interface Account {
@@ -33,7 +34,13 @@ export function useCurrentAccount(screen: string, target: string | null, connect
       try {
         const data = await identity.loadAccount(controller.signal);
         if (!controller.signal.aborted) {
-          const account = { ...data, permissions: new Set(data.permissions) };
+          try {
+            setServerTimeZone(data.timeZone);
+          } catch (error) {
+            // このブラウザーが知らない時間帯。時刻の見え方のために、緊急停止などの操作まで止めない（このブラウザーの時刻で出す）
+            console.error(`サーバーの時間帯（${data.timeZone}）を、このブラウザーは使えません。`, error);
+          }
+          const account = { userId: data.userId, roleName: data.roleName, permissions: new Set(data.permissions) };
           setLastAccount(account);
           setState({ kind: 'ready', account });
         }

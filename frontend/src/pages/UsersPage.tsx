@@ -19,6 +19,7 @@ import {
   type RoleDraft,
   type UserAccount,
 } from '../features/user-management/users';
+import { useEditing } from '../shared/utils/editing';
 
 /** 渡されていない操作は、押せなくする（管理者のロールだけに渡す）。 */
 export interface UsersPageProps {
@@ -342,6 +343,7 @@ function PermissionMatrix({
 }) {
   const allowed = onSave !== undefined;
   const [changes, setChanges] = useState<readonly PermissionChange[]>([]);
+  useEditing(changes.length > 0);
   const [saving, setSaving] = useState(false);
   const has = (role: Role, permission: Permission) =>
     changes.find(c => c.roleId === role.id && c.permission === permission)?.enabled ?? role.permissions.has(permission);
