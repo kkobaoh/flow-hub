@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Threading.Channels;
 
 namespace FlowHub.AgvSimulator;
@@ -8,6 +9,7 @@ namespace FlowHub.AgvSimulator;
 /// <remarks>
 /// - 起動したら、システムが把握していた位置を聞き（わかれば、そこから始める）、今の充電残量を知らせる。コマンドの番号は -1 から取りに行く（再起動と同じ）。
 /// - 通知は、出した順に1つずつ送る。つながらない・時間切れなら、待って同じ通知を送り直す（順番を崩さない）。断られた通知は、ログに残して飛ばす。
+/// - 応答の JSON が壊れているなど、やり直せない失敗をしたら、わけをログに出して、この AGV だけ止める（ほかの AGV は動き続ける。2026-12-23）。
 /// - AGV の状態（<see cref="SimulatedAgv"/>）は、ロックの中でだけ触り、ロックの中では通信しない。
 /// </remarks>
 internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSimulatorOptions options, TimeProvider clock, Action<string> log)
@@ -20,7 +22,24 @@ internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSi
     private SimulatedAgv? _agv;
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>止める合図まで動かす。合図で止めたら <see cref="OperationCanceledException"/>、失敗して止めたら、ログに出してふつうに終わる。</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await DriveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            log($"{agvSerialNumber}：システムの応答を読めないので、この AGV を止めます（{e.Message}）。");
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            log($"{agvSerialNumber}：思わぬ失敗をしたので、この AGV を止めます（{e}）。");
+        }
+    }
+
+    private async Task DriveAsync(CancellationToken cancellationToken)
     {
         var position = await RetryAsync(server.GetPositionAsync, cancellationToken).ConfigureAwait(false);
         var agv = new SimulatedAgv(options, clock.GetUtcNow());
@@ -40,7 +59,14 @@ internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSi
         }
 
         Publish([agv.BatteryNotification()]);
-        await Task.WhenAll(PollAsync(cancellationToken), TickAsync(cancellationToken), SendAsync(cancellationToken)).ConfigureAwait(false);
+
+        // どれか1つが失敗したら、残りも止めてから、その失敗を伝える（半分だけ動き続けないように）
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task[] works = [PollAsync(stop.Token), TickAsync(stop.Token), SendAsync(stop.Token)];
+        var first = await Task.WhenAny(works).ConfigureAwait(false);
+        await stop.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(works).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await first.ConfigureAwait(false);
     }
 
     /// <summary>コマンドを取りに行き、AGV に渡す。</summary>
