@@ -105,6 +105,16 @@ export interface WorkView {
   readonly waitingSince: Date;
 }
 
+/** 上位が入庫の前に指定して、サーバーが覚えている指定（まだ当てていない。入庫したら当てる）。 */
+export interface PendingDesignation {
+  readonly work: string;
+  readonly recipe: string;
+  readonly size: string;
+  /** 優先度の順位（1 が一番先）。順位なしは null。 */
+  readonly priority: number | null;
+  readonly receivedAt: Date;
+}
+
 /** サーバーから届く、ワークの一覧（「ワーク」の画面）。変わるたびに番号が進む。 */
 export interface WorksSnapshot extends Versioned {
   /** ワーク（ID の順）。 */
@@ -126,6 +136,8 @@ export interface WorksSnapshot extends Versioned {
    * （ワークの搬送が上位と連携しているとき）。true なら、どのワークも指定がなく、レシピとサイズの一覧は空で届く。
    */
   readonly contentsHeldByHost: boolean;
+  /** 上位が入庫の前に指定して、覚えている指定（受けた順。上位とつなぐインテグレーテッドのほかでは、空）。 */
+  readonly pendingDesignations: readonly PendingDesignation[];
 }
 
 /** ワークの一覧に付いてくる、入庫の指定をするもと（サーバーの言葉）。 */
@@ -201,10 +213,7 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
   if ((stage === 'heldByHost') !== contentsHeldByHost) {
     throw new TypeError(`ワーク ${id} の進み具合（${stage}）が、ワークの中身を上位が持つかの印と合いません。`);
   }
-  const priority = value.priority;
-  if (priority !== null && priority !== undefined && (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1)) {
-    throw new TypeError(`ワーク ${id} の優先度が正しくありません。`);
-  }
+  const priority = priorityOf(value.priority, id);
   return {
     id,
     temporary: value.temporary,
@@ -217,13 +226,47 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
         : {
             recipe: text(value.recipe, `ワーク ${id} のレシピ`),
             size: text(value.size, `ワーク ${id} のサイズ`),
-            priority: typeof priority === 'number' ? priority : null,
+            priority,
             completedSteps: count(value.completedSteps, `ワーク ${id} の終わった工程の数`),
             totalSteps: count(value.totalSteps, `ワーク ${id} の工程の数`),
           },
     enteredAt: date(value.enteredAt, `ワーク ${id} を入庫した時刻`),
     waitingSince: date(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
   };
+}
+
+/** 優先度の順位（1 以上の整数）を読む。順位なし（null か、項目がない）は null。 */
+function priorityOf(value: unknown, work: string): number | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new TypeError(`ワーク ${work} の優先度が正しくありません。`);
+  }
+  return value;
+}
+
+/** 覚えている入庫の前の指定を読む。項目がなければ（項目を足す前のサーバー）、ないものとする。 */
+function pendingOf(value: unknown): readonly PendingDesignation[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new TypeError('覚えている入庫の前の指定の形が正しくありません。');
+  }
+  return value.map((item: unknown) => {
+    if (!isRecord(item)) {
+      throw new TypeError('覚えている入庫の前の指定の形が正しくありません。');
+    }
+    const work = text(item.work, '入庫の前の指定のワークの ID');
+    return {
+      work,
+      recipe: text(item.recipe, `ワーク ${work} のレシピ`),
+      size: text(item.size, `ワーク ${work} のサイズ`),
+      priority: priorityOf(item.priority, work),
+      receivedAt: date(item.receivedAt, `ワーク ${work} の指定を受けた時刻`),
+    };
+  });
 }
 
 /** サーバーから届いた値を検証して、ワークの一覧にする。形が正しくなければ例外にする。 */
@@ -246,6 +289,7 @@ export function parseWorks(value: unknown): WorksSnapshot {
     designationSource,
     screenDesignation: screenDesignationOf(value.screenDesignation, designationSource),
     contentsHeldByHost,
+    pendingDesignations: pendingOf(value.pendingDesignations),
   };
 }
 

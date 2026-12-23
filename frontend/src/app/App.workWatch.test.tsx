@@ -45,6 +45,7 @@ const works: WorksSnapshot = {
   designationSource: 'heldByHost',
   screenDesignation: 'byHost',
   contentsHeldByHost: true,
+  pendingDesignations: [],
 };
 
 const watch = (): WorkWatchSnapshot => ({

@@ -165,10 +165,12 @@ public sealed class FlowHubSystemWorkCellTests : FlowHubSystemTestBase
         Assert.Equal(new HostDesignationAccepted(HostDesignationState.AwaitingEntry), await HostOf(system).DesignateAsync(Designation(new HostCommandId("D-2"), W2), Token));
         Assert.IsType<WorkDesignated>(StageOf(system, W1));
         Assert.Equal(W2, Assert.Single(CellOf(system).Link.PendingDesignations()).Work);
+        Assert.Equal(W2, Assert.Single(system.ReadWorks().PendingDesignations).Work); // ワークの画面にも出す
 
         // 入庫したら、覚えていた指定が当たる
         await EnterAsync(system, W2);
         Assert.IsType<WorkDesignated>(StageOf(system, W2));
+        Assert.Empty(system.ReadWorks().PendingDesignations);
 
         Assert.Equal(
             [

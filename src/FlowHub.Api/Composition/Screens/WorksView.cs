@@ -41,10 +41,13 @@ internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOn
     /// </summary>
     public HostScreenDesignation ScreenDesignation { get; init; } = HostScreenDesignation.OnScreen;
 
+    /// <summary>上位が入庫の前に指定して、覚えている指定（まだ当てていないもの。受けた順）。</summary>
+    public IReadOnlyList<HostCellPendingDesignation> PendingDesignations { get; init; } = [];
+
     public bool Equals(WorksScreenState? other) =>
         other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
         && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource
-        && ScreenDesignation == other.ScreenDesignation && WorkContents == other.WorkContents;
+        && ScreenDesignation == other.ScreenDesignation && WorkContents == other.WorkContents && PendingDesignations.SequenceEqual(other.PendingDesignations);
 
     public override int GetHashCode() => HashCode.Combine(Works.Count, Recipes.Count, Sizes.Count);
 }
@@ -73,6 +76,9 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     /// </summary>
     public string ScreenDesignation { get; init; } = "onScreen";
 
+    /// <summary>上位が入庫の前に指定して、覚えている指定（まだ当てていないもの。受けた順）。</summary>
+    public IReadOnlyList<PendingDesignationWire> PendingDesignations { get; init; } = [];
+
     /// <summary>
     /// ワークの中身（段階、レシピ、サイズ、優先度、終わった工程の数、装置の上の加工の段階、レシピの一覧、サイズの一覧、入庫の指定をするもと）を、
     /// 上位が持つので、送っていないか。送っていないとき、ワークの stage は <c>heldByHost</c>、装置の上の phase は <c>notTracked</c>（要確認は <c>needsCheck</c> のまま）、
@@ -96,6 +102,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
             {
                 Loaders = places.Loaders,
                 Devices = places.Devices,
+                PendingDesignations = [.. state.PendingDesignations.Select(PendingDesignationWire.From)],
                 DesignationSource = ConfigurationSnapshot.SourceText(state.DesignationSource),
                 ScreenDesignation = state.ScreenDesignation switch
                 {
@@ -122,9 +129,19 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public bool Equals(WorksSnapshot? other) =>
         other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
         && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource
-        && ScreenDesignation == other.ScreenDesignation && ContentsHeldByHost == other.ContentsHeldByHost;
+        && ScreenDesignation == other.ScreenDesignation && ContentsHeldByHost == other.ContentsHeldByHost && PendingDesignations.SequenceEqual(other.PendingDesignations);
 
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
+}
+
+/// <summary>画面へ送る、上位が入庫の前に指定して覚えている指定1つ。優先度は順位（順位なしは null）。</summary>
+internal sealed record PendingDesignationWire(string Work, string Recipe, string Size, int? Priority, DateTimeOffset ReceivedAt)
+{
+    public static PendingDesignationWire From(HostCellPendingDesignation pending)
+    {
+        ArgumentNullException.ThrowIfNull(pending);
+        return new(pending.Work.Value, pending.Recipe.Value, pending.Size.Value, WorkWire.RankOf(pending.Priority), pending.ReceivedAt);
+    }
 }
 
 /// <summary>
@@ -194,6 +211,14 @@ internal sealed record WorkWire(
         TotalSteps = 0,
     };
 
+    /// <summary>優先度の順位（1 以上）。順位なしは null。</summary>
+    internal static int? RankOf(WorkPriority priority) => priority switch
+    {
+        RankedPriority { Order: var order } => order,
+        UnrankedPriority => null,
+        _ => throw new InvalidOperationException($"知らない優先度です（{priority}）。"),
+    };
+
     public static WorkWire From(WorkRecord work)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -239,12 +264,7 @@ internal sealed record WorkWire(
                 Stage = "designated",
                 Recipe = d.Recipe.Id.Value,
                 Size = d.Size.Value,
-                Priority = d.Priority switch
-                {
-                    RankedPriority { Order: var order } => order,
-                    UnrankedPriority => null,
-                    _ => throw new InvalidOperationException($"知らない優先度です（{d.Priority}）。"),
-                },
+                Priority = RankOf(d.Priority),
                 CompletedSteps = d.CompletedSteps,
                 TotalSteps = d.Recipe.Steps.Count,
             },

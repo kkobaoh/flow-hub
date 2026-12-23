@@ -499,6 +499,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
             workHostRole={hostRole || server.configuration.snapshot.workDesignationSource === 'heldByHost'}
             consumableHostRole={consumableStandard === true}
+            workStandard={hostLink.kind === 'known' && hostLink.work === 'standard'}
             onOperate={operateConfiguration}
           />
         );
@@ -516,6 +517,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             // 「指定する」を出すかは、サーバーが決めた扱いで決める（上位の代わりに指定できるあいだは、わけを添えて出す）
             screenDesignation={server.works.snapshot.screenDesignation}
             workHostLinked={workHostLinked(hostLink)}
+            pendingDesignations={server.works.snapshot.pendingDesignations}
             // サーバーがもうワークの中身を送っていなければ（モードの様子と入れ違いに届いた）、出さない側にそろえる
             hostRole={hostRole || server.works.snapshot.contentsHeldByHost}
             watch={workWatch}

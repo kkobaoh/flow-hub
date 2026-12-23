@@ -188,7 +188,7 @@ public sealed class HostCellEndpointsTests : IAsyncDisposable
             new HostCellWork(new WorkId("W-2"), HostPlace.Of(HostPlaceKind.Loader, "LD0001"), HostCellWorkState.AwaitingDesignation, HostCellRecipeProgress.NotDesignated),
             new HostCellWork(new WorkId("W-3"), HostPlace.Unknown, HostCellWorkState.Lost, new HostCellDesignated(R1, Size12, WorkPriority.None, 1, 2)),
         ];
-        _cell.Pending = [new HostCellPendingDesignation(D1, new WorkId("W-9"), R1, Size12, WorkPriority.Rank(1)), new HostCellPendingDesignation(new HostCommandId("D-2"), new WorkId("W-8"), R1, Size12, WorkPriority.None)];
+        _cell.Pending = [new HostCellPendingDesignation(D1, new WorkId("W-9"), R1, Size12, WorkPriority.Rank(1), DateTimeOffset.UnixEpoch), new HostCellPendingDesignation(new HostCommandId("D-2"), new WorkId("W-8"), R1, Size12, WorkPriority.None, DateTimeOffset.UnixEpoch)];
 
         using var response = await host.GetAsync("/host/cell/works");
 

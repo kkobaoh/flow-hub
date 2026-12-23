@@ -8,7 +8,7 @@ namespace FlowHub.Routing;
 /// <remarks>
 /// 移動コスト ＝ 前進の距離 ÷ 前進速度 ＋ 後退の距離 ÷ 後退速度 ＋ 回転の角度（近い回り）÷ 回転速度。
 /// 移動コストが同じ経路が複数あるときは、回転の回数が少ないほう、それも同じなら後退の回数が少ないほうを選ぶ。
-/// それも同じなら、ノードの ID の順で決める（<see cref="Estimate"/>。グラフにノードや辺を渡した順には頼らない）。
+/// すべて同じなら、出発から順に、動作のあとにいるノードの ID（同じなら向き）を比べ、はじめに違うところで小さいほうを選ぶ（辺を渡した順に頼らない）。
 /// 移動コストは、小数の誤差で「同じ」を見落とさないように、動作ごとに tick（100ナノ秒）の整数にしてから足す。
 /// 調べる順は、移動コストに、行き先までの移動時間の下限（<see cref="RouteGraph.LowerBoundsTo"/>）を足したものの小さい順（A*）。
 /// </remarks>
@@ -31,21 +31,28 @@ public sealed class RoutePlanner : IRoutePlanner
         }
 
         var costs = new Dictionary<Pose, PathCost> { [request.Start] = PathCost.Zero };
-        var previous = new Dictionary<Pose, (Pose From, RouteStep Step)>();
-        var queue = new PriorityQueue<Pose, Estimate>();
-        queue.Enqueue(request.Start, new Estimate(PathCost.Zero.Plus(fromStart), request.Start));
+        var arrivals = new Dictionary<Pose, List<Arrival>>(); // 姿勢ごとの、いちばんよい着き方（同じよさのものは、すべて）
+        var goals = new List<Pose>(); // いちばんよい、着いた姿勢（向きを問わなければ、いくつもありうる）
+        var queue = new PriorityQueue<Pose, PathCost>();
+        queue.Enqueue(request.Start, PathCost.Zero.Plus(fromStart));
 
         while (queue.TryDequeue(out var current, out var estimate))
         {
+            if (goals.Count > 0 && estimate.CompareTo(costs[goals[0]]) > 0)
+            {
+                break; // 同じよさの着き方は、すべて調べた
+            }
+
             var cost = costs[current];
-            if (estimate.Cost.CompareTo(cost.Plus(toGoal[current.NodeId])) > 0)
+            if (estimate.CompareTo(cost.Plus(toGoal[current.NodeId])) > 0)
             {
                 continue; // より安い経路で、すでに処理済み
             }
 
             if (IsGoal(current, request))
             {
-                return RouteResult.Success(Reconstruct(current, previous), TimeSpan.FromTicks(cost.Ticks));
+                goals.Add(current);
+                continue;
             }
 
             foreach (var (step, stepCost) in NextSteps(current, request))
@@ -57,42 +64,34 @@ public sealed class RoutePlanner : IRoutePlanner
                 }
 
                 var nextCost = cost.Add(step, stepCost);
-                var order = costs.TryGetValue(next, out var known) ? nextCost.CompareTo(known) : -1;
-                if (order < 0)
+                if (costs.TryGetValue(next, out var known) && known.CompareTo(nextCost) is var compared && compared <= 0)
                 {
-                    costs[next] = nextCost;
-                    previous[next] = (current, step);
-                    queue.Enqueue(next, new Estimate(nextCost.Plus(remaining), next));
+                    // 同じよさの着き方も覚える（コストの増えない動作は、行き来をくり返す形になりうるので、はじめのものだけ）
+                    if (compared == 0 && nextCost.CompareTo(cost) > 0)
+                    {
+                        arrivals[next].Add(new Arrival(current, step));
+                    }
+
+                    continue;
                 }
-                else if (order == 0 && previous.TryGetValue(next, out var link) && Estimate.Compare(current, link.From) < 0)
-                {
-                    previous[next] = (current, step); // 同じよさなら、ID の早いところから来る
-                }
+
+                costs[next] = nextCost;
+                arrivals[next] = [new Arrival(current, step)];
+                queue.Enqueue(next, nextCost.Plus(remaining));
             }
         }
 
-        return RouteResult.Fail(RouteFailure.NoRoute);
+        return goals.Count == 0
+            ? RouteResult.Fail(RouteFailure.NoRoute)
+            : RouteResult.Success(FirstInOrder(request.Start, goals, arrivals), TimeSpan.FromTicks(costs[goals[0]].Ticks));
     }
+
+    /// <summary>姿勢への着き方（どの姿勢から、どの動作で）。</summary>
+    private readonly record struct Arrival(Pose From, RouteStep Step);
 
     private static bool IsGoal(Pose pose, RouteRequest request) =>
         pose.NodeId == request.GoalNodeId
         && request.GoalHeading.Accepts(pose.Heading);
-
-    /// <summary>調べる順：行き先までの見込みのよい順。同じなら、ノードの ID、向きの順（いつも同じ順に調べ、同じ経路を選ぶため）。</summary>
-    private readonly record struct Estimate(PathCost Cost, Pose Pose) : IComparable<Estimate>
-    {
-        public int CompareTo(Estimate other)
-        {
-            var cost = Cost.CompareTo(other.Cost);
-            return cost != 0 ? cost : Compare(Pose, other.Pose);
-        }
-
-        public static int Compare(Pose a, Pose b)
-        {
-            var node = string.CompareOrdinal(a.NodeId, b.NodeId);
-            return node != 0 ? node : a.Heading.CompareTo(b.Heading);
-        }
-    }
 
     /// <summary>
     /// 経路のよさ。移動コスト（tick）、回転の回数、後退の回数の順に比べる（小さいほどよい）。
@@ -162,17 +161,36 @@ public sealed class RoutePlanner : IRoutePlanner
         }
     }
 
-    private static List<RouteStep> Reconstruct(Pose goal, Dictionary<Pose, (Pose From, RouteStep Step)> previous)
+    /// <summary>同じよさの経路のうち、動作のあとにいるノードの ID（同じなら向き）を出発から順に比べて、いちばん小さいもの。</summary>
+    private static List<RouteStep> FirstInOrder(Pose start, List<Pose> goals, Dictionary<Pose, List<Arrival>> arrivals)
     {
-        var steps = new List<RouteStep>();
-        var current = goal;
-        while (previous.TryGetValue(current, out var link))
+        // 着いた姿勢から戻り、行き先へ着ける動作だけを、姿勢ごとに集める
+        var onward = new Dictionary<Pose, List<RouteStep>>();
+        var seen = goals.ToHashSet();
+        var waiting = new Stack<Pose>(goals);
+        while (waiting.TryPop(out var pose))
         {
-            steps.Add(link.Step);
-            current = link.From;
+            foreach (var (from, step) in arrivals.GetValueOrDefault(pose, []))
+            {
+                if (!onward.TryGetValue(from, out var steps))
+                {
+                    onward[from] = steps = [];
+                }
+
+                steps.Add(step);
+                if (seen.Add(from))
+                {
+                    waiting.Push(from);
+                }
+            }
         }
 
-        steps.Reverse();
-        return steps;
+        var route = new List<RouteStep>();
+        for (var current = start; onward.TryGetValue(current, out var steps); current = route[^1].After)
+        {
+            route.Add(steps.OrderBy(step => step.After.NodeId, StringComparer.Ordinal).ThenBy(step => step.After.Heading).First());
+        }
+
+        return route;
     }
 }

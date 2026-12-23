@@ -502,6 +502,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
             DesignationSource = WorkSettings.DesignationSource(),
             ScreenDesignation = WorkHostLink.ScreenDesignation(WorkSettings.DesignationSource()),
+            PendingDesignations = WorkHostLink.PendingDesignations(),
             WorkContents = WorkHostLink.WorkContents,
         };
 

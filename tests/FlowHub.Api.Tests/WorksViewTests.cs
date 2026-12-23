@@ -1,6 +1,7 @@
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Tests;
@@ -57,6 +58,24 @@ public class WorksViewTests
 
         Assert.Equal(["LD0001"], snapshot.Loaders);
         Assert.Equal(["FR0001"], snapshot.Devices);
+    }
+
+    [Fact]
+    public void 上位が入庫の前に指定して覚えているものを受けた順に送る()
+    {
+        var state = WorksScreenState.Empty with
+        {
+            PendingDesignations =
+            [
+                new HostCellPendingDesignation(new HostCommandId("D-1"), new WorkId("W-9"), R1.Id, new WorkSizeId("12インチ"), WorkPriority.Rank(2), At0),
+                new HostCellPendingDesignation(new HostCommandId("D-2"), new WorkId("W-8"), R1.Id, new WorkSizeId("8インチ"), WorkPriority.None, At0.AddMinutes(1)),
+            ],
+        };
+
+        Assert.Equal(
+            [new PendingDesignationWire("W-9", "R1", "12インチ", 2, At0), new PendingDesignationWire("W-8", "R1", "8インチ", null, At0.AddMinutes(1))],
+            WorksSnapshot.From(1, state).PendingDesignations);
+        Assert.NotEqual(WorksScreenState.Empty, state); // 覚えた・当てたら、画面へ送り直す
     }
 
     // ---- 上位と連携しているとき：ワークの中身は上位が持つので、画面へ送らない（扱うのは ID と場所だけ） ----

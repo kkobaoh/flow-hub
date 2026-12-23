@@ -63,6 +63,30 @@ public class RoutePlannerTests
         Assert.Equal(["X", "G"], result.Steps.OfType<MoveStep>().Select(m => m.To));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 時間と回転と後退の回数がすべて同じなら出発から順に着くノードのIDの小さい経路を選ぶ(bool reverseEdgeOrder)
+    {
+        // S（北向き）から北の B へ行き、その北東の G へ。D（B の北）を通るか、C（B の東）を通る
+        RouteEdge[] edges =
+        [
+            Edge("S", "B", heading: 0), Edge("B", "D", heading: 0), Edge("D", "G", heading: 90),
+            Edge("B", "C", heading: 90), Edge("C", "G", heading: 0),
+        ];
+        RouteResult To(int? goalHeading) => Plan(
+            [Normal("S"), Normal("B"), Normal("C"), Normal("D"), Normal("G")],
+            reverseEdgeOrder ? edges.Reverse() : edges,
+            new Pose("S", 0),
+            "G",
+            goalHeading);
+
+        // 北を向いて着く：B で東、C で北へ回る（C 経由）か、D で東、G で北へ回る（D 経由）。どちらも 90度を2回で、同じよさ
+        // はじめに違うのは B のあと：B にとどまって回る（ID は B）か、D へ進むか。B のほうが小さい
+        Assert.Equal(["B", "C", "G"], To(0).Steps.OfType<MoveStep>().Select(m => m.To));
+        Assert.Equal(["B", "D", "G"], To(90).Steps.OfType<MoveStep>().Select(m => m.To)); // 東を向いて着くなら、D 経由は回転が1回だけなので、ID より先に決まる
+    }
+
     [Fact]
     public void 小数の誤差があっても同じ所要時間なら同じコストとして比べる()
     {
@@ -311,20 +335,5 @@ public class RoutePlannerTests
             "D");
 
         Assert.Equal(["B", "D"], result.Steps.OfType<MoveStep>().Select(s => s.To));
-    }
-
-    [Theory]
-    [InlineData("B", "C")]
-    [InlineData("C", "B")]
-    public void 時間も回転も後退も同じ経路がいくつかあればノードのIDの早いほうを通る(string first, string second)
-    {
-        // A から D へ、B を通っても C を通っても同じ（どちらも同じ向きに2回進む）
-        var graph = new RouteGraph(
-            new[] { "A", first, second, "D" }.Select(id => new RouteNode(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false)),
-            new[] { first, second }.SelectMany(via => new[] { new RouteEdge("A", via, 800, 0, OneWay: false), new RouteEdge(via, "D", 800, 0, OneWay: false) }));
-
-        var result = new RoutePlanner().Plan(new RouteRequest(graph, new Pose("A", 0), "D", GoalHeading.Any, new MotionProfile(500, 250, 90)));
-
-        Assert.Equal(["B", "D"], result.Steps.OfType<MoveStep>().Select(step => step.After.NodeId));
     }
 }

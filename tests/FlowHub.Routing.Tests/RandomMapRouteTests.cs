@@ -53,12 +53,10 @@ public class RandomMapRouteTests
             var reordered = Planner.Plan(Request(map, shuffled, motion, trip));
 
             Assert.True(
-                (original.Failure, ScoreOf(original)) == (reordered.Failure, ScoreOf(reordered)) && original.Steps.SequenceEqual(reordered.Steps),
-                $"{Describe(original)} が {Describe(reordered)} に変わりました。{Environment.NewLine}{trip}{Environment.NewLine}{map}");
+                original.Failure == reordered.Failure && original.Steps.SequenceEqual(reordered.Steps),
+                $"{string.Join(" / ", original.Steps)} が {string.Join(" / ", reordered.Steps)} に変わりました。{Environment.NewLine}{trip}{Environment.NewLine}{map}");
         }
     }
-
-    private static string Describe(RouteResult result) => $"{ScoreOf(result)}［{string.Join("、", result.Steps)}］";
 
     [Fact]
     public void ふだん試す頼みの中にたどり着けるものもたどり着けないものもいくつもある()
