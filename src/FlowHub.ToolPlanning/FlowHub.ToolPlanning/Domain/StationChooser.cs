@@ -83,10 +83,13 @@ internal static class StationChooser
     /// <summary>
     /// 回収したものを返すステーション。出したステーションがわかり、その種類を扱い、行けるならそこ。
     /// そうでなければ、その種類を扱うステーションのうち一番近いところ。どこへも行けなければ、返さない（null）。
+    /// 出したステーションが混んでいれば、混んでいないもののうち一番近いところ（どこも混んでいれば、出したステーションのまま）。
     /// </summary>
     /// <param name="handling">その消耗品の種類を扱うステーション。</param>
     /// <param name="distanceFromHere">今いるところ（装置や、積んだまま止まっている AGV）からステーションまでの経路の距離（行けなければ null）。</param>
-    public static StationChoice? ReturnTo(ConsumableOrigin origin, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromHere)
+    /// <param name="isCrowded">そのステーションが混んでいるか（<see cref="StationTraffic"/>）。省けば、混み具合を考えない（プレートの回収）。</param>
+    public static StationChoice? ReturnTo(
+        ConsumableOrigin origin, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromHere, Func<StationSerialNumber, bool>? isCrowded = null)
     {
         ArgumentNullException.ThrowIfNull(origin);
         ArgumentNullException.ThrowIfNull(handling);
@@ -94,14 +97,17 @@ internal static class StationChooser
 
         if (origin is KnownOrigin known && handling.Contains(known.Station) && distanceFromHere(known.Station) is { } toOrigin)
         {
-            return new StationChoice(known.Station, Text($"{known.Station} へ（出したステーション。{toOrigin}mm）"));
+            if (isCrowded is null || !isCrowded(known.Station))
+            {
+                return new StationChoice(known.Station, Text($"{known.Station} へ（出したステーション。{toOrigin}mm）"));
+            }
+
+            return Nearest(handling.Where(station => !isCrowded(station)), distanceFromHere) is { } free
+                ? new StationChoice(free, Text($"{free} へ（混んでいないステーションで一番近い。{distanceFromHere(free)}mm。出したステーション {known.Station} は混んでいる）"))
+                : new StationChoice(known.Station, Text($"{known.Station} へ（出したステーション。{toOrigin}mm。混んでいるが、ほかも混んでいるか行けない）"));
         }
 
-        var nearest = handling
-            .Where(station => distanceFromHere(station) is not null)
-            .OrderBy(station => distanceFromHere(station))
-            .ThenBy(station => station.Value, StringComparer.Ordinal)
-            .FirstOrDefault();
+        var nearest = Nearest(handling, distanceFromHere);
         if (nearest is null)
         {
             return null;
@@ -115,6 +121,14 @@ internal static class StationChooser
         };
         return new StationChoice(nearest, Text($"{nearest} へ（その種類を扱うステーションで一番近い。{distanceFromHere(nearest)}mm。{why}）"));
     }
+
+    /// <summary>行けるステーションのうち、一番近いところ（同じなら ID の順）。どこへも行けなければ null。</summary>
+    private static StationSerialNumber? Nearest(IEnumerable<StationSerialNumber> stations, Func<StationSerialNumber, int?> distanceFromHere) =>
+        stations
+            .Where(station => distanceFromHere(station) is not null)
+            .OrderBy(station => distanceFromHere(station))
+            .ThenBy(station => station.Value, StringComparer.Ordinal)
+            .FirstOrDefault();
 
     /// <summary>
     /// 積んだまま止まった AGV のものを返すステーション（docs/domain/dispatching.md「搬送の流れ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。

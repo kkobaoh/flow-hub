@@ -189,6 +189,38 @@ public class ToolPlanningStationChoiceTests
         Assert.Equal((DevicePanel, P1), (recovery.SourcePanel, recovery.DestinationPanel)); // S2 のほうが近いが、出した S1 へ返す
     }
 
+    [Theory]
+    [InlineData(false, "P2")]
+    [InlineData(true, "P1")]
+    public async Task 出したステーションでこれから積む搬送が2件あればほかへ返しもう積んで出ていれば出したステーションへ返す(bool loaded, string destination)
+    {
+        var f = Setup();
+        At(f, "A-1", S1);
+        await f.Consumables.EditManuallyAsync(new ConsumableId("A-1"), VarietyA, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), new OperatorName("tester"), None);
+
+        // ほかの2台の装置へ、S1 から1個ずつ届ける
+        foreach (var number in new[] { 2, 3 })
+        {
+            var other = new DeviceSerialNumber($"D{number}");
+            f.Consumables.RegisterDevice(new DeviceLayout(other, new PanelId($"D{number}"), SlotsPerStocker: [1]));
+            f.Dispatching.Distances[(P1, new PanelId($"D{number}"))] = 500;
+            At(f, $"A-{number}", S1);
+            await f.Consumables.SetStockerSettingAsync(other, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
+        }
+
+        await f.Planning.ReplanAsync(None);
+        if (loaded)
+        {
+            f.Intercept.Override(nameof(IConsumablesStock.LocationOf), _ => new OnAgv(new TransportId(1)));
+        }
+
+        await DropAAsync(f); // D1 の A-1 は、設定にないので回収する
+        await f.Planning.ReplanAsync(None);
+
+        var recovery = Assert.Single(f.Dispatching.ActiveOrders, o => o.SourcePanel == DevicePanel);
+        Assert.Equal(new PanelId(destination), recovery.DestinationPanel);
+    }
+
     [Fact]
     public async Task 出したステーションがわからなければその種類を扱うステーションのうち装置から近いところへ返す()
     {
