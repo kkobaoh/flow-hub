@@ -37,6 +37,23 @@ internal static class WorkMovements
     public static LedgerDecision<bool> Loaded(WorkLedgerSnapshot current, WorkId work, TransportId transport) =>
         Move(current, work, _ => new InAgv(transport), ReservationAfterMove.Keep);
 
+    /// <summary>
+    /// 上位の頼みの搬送で積んだ：<see cref="Loaded"/> に加えて、形を、積んだところの設定（装置の出す形、ローダーの入庫する形）に合わせる
+    /// （加工が終わった知らせを記録に使わないので、積んだときに追い付かせる。docs/domain/host-link.md「ワークの形」）。設定がなければ、推測せず今の形のままにする。
+    /// </summary>
+    /// <param name="from">積んだところ。</param>
+    public static LedgerDecision<bool> LoadedAsDirectedByHost(
+        WorkLedgerSnapshot current,
+        WorkId work,
+        TransportId transport,
+        WorkAcceptor from,
+        IReadOnlyDictionary<DeviceSerialNumber, DeviceWorkSetting> devices,
+        IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> loaders)
+    {
+        var leaving = AcceptorKind.Of(from).FormLeaving(devices, loaders);
+        return Change(current, work, record => record with { Location = new InAgv(transport), Form = leaving ?? record.Form }, ReservationAfterMove.Keep);
+    }
+
     /// <summary>降ろした：受け渡しの相手の種類の所在（装置なら加工中、ローダーなら出庫した）にし、予約した知らせを使い切る（消す）。</summary>
     public static LedgerDecision<bool> Unloaded(WorkLedgerSnapshot current, WorkId work, WorkAcceptor partner)
     {
@@ -108,7 +125,11 @@ internal static class WorkMovements
     }
 
     /// <summary>ワークの所在を変えて保存する。結果は、ワークがあって変えたか。</summary>
-    private static LedgerDecision<bool> Move(WorkLedgerSnapshot current, WorkId work, Func<WorkRecord, WorkLocation> to, ReservationAfterMove reservation)
+    private static LedgerDecision<bool> Move(WorkLedgerSnapshot current, WorkId work, Func<WorkRecord, WorkLocation> to, ReservationAfterMove reservation) =>
+        Change(current, work, record => record with { Location = to(record) }, reservation);
+
+    /// <summary>ワークの記録を変え、予約を決まりのとおりに扱う（ワークがなければ、何もしない）。</summary>
+    private static LedgerDecision<bool> Change(WorkLedgerSnapshot current, WorkId work, Func<WorkRecord, WorkRecord> change, ReservationAfterMove reservation)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(work);
@@ -117,7 +138,7 @@ internal static class WorkMovements
             return LedgerDecision.Unchanged(false, current);
         }
 
-        var moved = record with { Location = to(record) };
+        var moved = change(record);
         var next = current.Replace(moved);
         List<LedgerWrite> writes = [new LedgerWrite.SaveWork(moved)];
         switch (reservation)

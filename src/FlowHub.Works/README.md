@@ -329,8 +329,8 @@ classDiagram
   - `WorkDesignations`：指定（断るわけの順、どちらの側からの指定か、形が合うか）、指定の取り消し（まだ運び始めていないか）、優先度、仮の ID を直す、仮の ID の作り方
   - `WorkCorrections`：所在の手直し（直してよいか、直したあとの形、予約を解く）
   - `WorkSignals`：受け入れできる（持てる数との食い違い）、加工が終わった、予約してよいか、予約を解く
-  - `WorkMovements`：受け渡しの許可を出してよいか、積んだ・降ろした・要確認・加工中・所在不明、加工のリクエストに使うデバイスデータの名前
-- 受け入れる相手（装置、ローダー）の種類ごとの扱い（降ろしたあとの所在、積めるか、受け渡しの相手、知らせの流れの ID、相手の参照の読み方）は、`AcceptorKind` だけにあります。置き場（未決事項 #4）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します（DB に残す形は、`DbWorkLedgerRepository` にも足します）。
+  - `WorkMovements`：受け渡しの許可を出してよいか、積んだ（上位の頼みの搬送では、形も搬送元の設定に合わせる）・降ろした・要確認・加工中・所在不明、加工のリクエストに使うデバイスデータの名前
+- 受け入れる相手（装置、ローダー）の種類ごとの扱い（降ろしたあとの所在、積めるか、そこから出る形、受け渡しの相手、知らせの流れの ID、相手の参照の読み方）は、`AcceptorKind` だけにあります。置き場（未決事項 #4）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します（DB に残す形は、`DbWorkLedgerRepository` にも足します）。
 - 保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
 - 指定のときにレシピを写して持つので、あとでレシピを直したり消したりしても、指定済みのワークは変わりません。
 - 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）、キャリアの種類は `WorkCarrierSet` か `WorkCarrierNotSet` で表し、`null` を使いません。
@@ -469,7 +469,7 @@ classDiagram
 | `IWorkLedger` | 窓口（まとめ） | 上の5つをまとめたもの。作る側（`InMemoryWorks`、`WorksDatabase`）と組み立てだけが使う。中身：ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `FoundOnDeviceResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `FoundOnLoaderResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、まだ使っていない「受け入れできる」の知らせをすべて捨てる（`ForgetAcceptancesAsync`。ワークの搬送のモードを変えて再起動したときに、組み立てが上位との連携に渡して呼ばせる。2026-12-19）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
-| `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |
+| `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませ、積んだら形を搬送元の設定に合わせる |
 | `WorkTransportRequests.Requester` | 決まりごと | ワークの搬送の要求元（`works`）。ワークの搬送計画と、受け渡しの窓口が、自分の搬送のイベントだけを扱うのに使う |
 | `WorkTransferContents`、`WorkTransferred` | 受け渡しの中身 | Equipment の受け渡しの窓口に渡す許可の中身と、完了で届く中身（どちらもワークの ID） |
 
@@ -567,7 +567,7 @@ classDiagram
 | `WorkTransferTests.cs` | 受け渡しの許可と完了、加工のリクエスト（出し直しの重なりも）、所在の手直し、取り出された、取りやめ、再起動 |
 | `WorksInUseTests.cs` | ワークを使っているローダーと装置の設定（消す・形を変える・ワークの設定を外すを断る。確かめてから変え終えるまでの入庫と指定） |
 | `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |
-| `HostDirectedTransferTests.cs` | 上位の頼みの搬送の受け渡し（加工のリクエストを出さない、加工中の装置からも積む、取りやめ）と、所在が変わったことの知らせ |
+| `HostDirectedTransferTests.cs` | 上位の頼みの搬送の受け渡し（加工のリクエストを出さない、加工中の装置からも積む、積んだら形を合わせる、取りやめ）と、所在が変わったことの知らせ |
 
 - テストは、DB に残さない窓口（`InMemoryWorks`）と、DB に残さない Equipment（`InMemoryEquipment`）で組み立てます。保存先・配車・受け渡しの窓口・加工のリクエストの偽物は、テストのファイルの中にあります。
 - 時刻は `TimeProvider` を渡します（テストでは、公式の `FakeTimeProvider`）。

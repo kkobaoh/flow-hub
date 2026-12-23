@@ -44,6 +44,10 @@ internal abstract record AcceptorKind
     /// </summary>
     public abstract bool CanLoadWhenDirectedByHost(WorkLocation location);
 
+    /// <summary>この相手のところから出るワークの形（装置は出す形、ローダーは入庫する形）。ワークの設定がなければ null。</summary>
+    public abstract WorkForm? FormLeaving(
+        IReadOnlyDictionary<DeviceSerialNumber, DeviceWorkSetting> devices, IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> loaders);
+
     /// <summary>受け渡しの許可を出す相手（Equipment の受け渡しの窓口へ渡す形）。</summary>
     public abstract TransferPartner Partner();
 
@@ -94,6 +98,10 @@ internal abstract record AcceptorKind
         public override bool CanLoadWhenDirectedByHost(WorkLocation location) =>
             location is OnDevice { Device: var at, Phase: DeviceWorkPhase.Processing or DeviceWorkPhase.Finished } && at == Device;
 
+        public override WorkForm? FormLeaving(
+            IReadOnlyDictionary<DeviceSerialNumber, DeviceWorkSetting> devices, IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> loaders) =>
+            devices.TryGetValue(Device, out var setting) ? setting.Output : null;
+
         public override TransferPartner Partner() => TransferPartner.Device(Device);
     }
 
@@ -121,6 +129,10 @@ internal abstract record AcceptorKind
         public override bool CanLoad(WorkLocation location) => location is OnLoader { Loader: var at } && at == Loader;
 
         public override bool CanLoadWhenDirectedByHost(WorkLocation location) => CanLoad(location);
+
+        public override WorkForm? FormLeaving(
+            IReadOnlyDictionary<DeviceSerialNumber, DeviceWorkSetting> devices, IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> loaders) =>
+            loaders.TryGetValue(Loader, out var setting) ? setting.Input : null;
 
         public override TransferPartner Partner() => TransferPartner.Loader(Loader);
     }
