@@ -48,8 +48,8 @@ public class WorkDemandTests
         await devices.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
         var settings = InMemoryWorks.Create(devices);
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, capacity), panels, Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld2, new PanelId("L2")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, capacity), panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld2, new PanelId("L2"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), panels, Token);
         await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Fr1, new DeviceDataName("d"))])]), Token);
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
         return new Fixture(InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), new FakeTimeProvider(Start)), settings);

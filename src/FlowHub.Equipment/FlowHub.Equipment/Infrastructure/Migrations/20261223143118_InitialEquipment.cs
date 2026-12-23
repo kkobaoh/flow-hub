@@ -33,7 +33,8 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
                 columns: table => new
                 {
                     SerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    TransferPanel = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
+                    TransferPanel = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Kind = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
                 },
                 constraints: table =>
                 {

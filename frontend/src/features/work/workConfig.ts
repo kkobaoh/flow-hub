@@ -1,6 +1,6 @@
 import { oneOf } from '../../shared/api/wire';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
-import { nameProblem, type DeviceConfig } from '../tool/config';
+import { kindMissingProblem, nameProblem, type DeviceConfig } from '../tool/config';
 
 /** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
 export type WorkForm = 'framed' | 'bare';
@@ -38,6 +38,8 @@ export interface DeviceWorkDraft {
 export interface LoaderConfig {
   readonly id: string;
   readonly panel: string;
+  /** ローダーの種類（表示と記録のためのもの）。 */
+  readonly kind: string;
   readonly setting: { readonly input: WorkForm; readonly output: WorkForm; readonly capacity: number } | null;
 }
 
@@ -45,6 +47,8 @@ export interface LoaderConfig {
 export interface LoaderToSave {
   readonly id: string;
   readonly panel: string;
+  /** ローダーの種類（空なら、加えるときはシリアルナンバーの先頭の2文字、変えるときは今のまま）。 */
+  readonly kind: string;
   readonly input: WorkForm;
   readonly output: WorkForm;
   readonly capacity: number;
@@ -54,6 +58,7 @@ export interface LoaderToSave {
 export interface LoaderDraft {
   readonly id: string;
   readonly panel: string;
+  readonly kind: string;
   readonly input: WorkForm | '';
   readonly output: WorkForm | '';
   readonly capacity: string;
@@ -64,6 +69,7 @@ export function loaderProblem(draft: LoaderDraft, existing: readonly string[], a
   return (
     (adding ? nameProblem(draft.id, 'ローダーのシリアルナンバー', existing, null) : null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
+    (adding ? kindMissingProblem('ローダーの種類', draft.kind, draft.id) : null) ??
     (draft.input === '' ? '入庫する形を選んでください。' : null) ??
     (draft.output === '' ? '出庫する形を選んでください。' : null) ??
     (isPositiveWholeNumber(draft.capacity) ? null : '置ける数を、1 以上の整数で入れてください。')

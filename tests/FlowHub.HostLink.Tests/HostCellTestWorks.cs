@@ -20,7 +20,7 @@ internal static class HostCellTestWorks
         var panel = new PanelId("L1");
         Assert.Equal(
             WorkSettingChangeResult.Saved,
-            await settings.AddLoaderAsync(new LoaderRegistration(loader, panel), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), new HashSet<PanelId> { panel }, cancellationToken));
+            await settings.AddLoaderAsync(new LoaderRegistration(loader, panel, new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), new HashSet<PanelId> { panel }, cancellationToken));
         var ledger = InMemoryWorks.CreateLedger(settings, new RecordingPublisher(), new FakeTimeProvider(now));
         try
         {

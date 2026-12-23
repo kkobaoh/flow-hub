@@ -31,6 +31,11 @@ internal sealed partial class WorkSettingsService
             settings.TryGetValue(r.SerialNumber, out var setting) ? new LoaderConfigured(setting) : new LoaderNotConfigured()))];
     }
 
+    public Task<WorkSettingChangeResult> AddLoaderAsync(LoaderSerialNumber loader, PanelId transferPanel, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
+        LoaderKind.TryDefaultFor(loader, out var kind)
+            ? AddLoaderAsync(new LoaderRegistration(loader, transferPanel, kind), setting, availablePanels, cancellationToken)
+            : Task.FromResult(WorkSettingChangeResult.KindRequired);
+
     public Task<WorkSettingChangeResult> AddLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
@@ -69,16 +74,32 @@ internal sealed partial class WorkSettingsService
     public Task<WorkSettingChangeResult> UpdateLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
+        return UpdateLoaderAsync(loader.SerialNumber, _ => loader, setting, availablePanels, cancellationToken);
+    }
+
+    public Task<WorkSettingChangeResult> UpdateLoaderAsync(LoaderSerialNumber loader, PanelId transferPanel, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(transferPanel);
+        return UpdateLoaderAsync(loader, before => before with { TransferPanel = transferPanel }, setting, availablePanels, cancellationToken);
+    }
+
+    /// <param name="change">今の登録から、変えたあとの登録を決める（ロックの中で呼ぶ）。</param>
+    private Task<WorkSettingChangeResult> UpdateLoaderAsync(
+        LoaderSerialNumber serial, Func<LoaderRegistration, LoaderRegistration> change, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(setting);
         ArgumentNullException.ThrowIfNull(availablePanels);
         return ChangeLoaderCheckingWorksAsync(
-            loader.SerialNumber,
+            serial,
             async (current, works) =>
             {
-                if (devices.Find(loader.SerialNumber) is not RegisteredLoader { Registration: var before })
+                if (devices.Find(serial) is not RegisteredLoader { Registration: var before })
                 {
                     return new LoaderFinished(WorkSettingChangeResult.NotFound, current);
                 }
+
+                var loader = change(before);
 
                 // ワークが使っているローダーは、形を変えない（受け渡しパネルと置ける数は変えられる。ワークの記録のロックの中で確かめる）
                 if (current.Loaders.TryGetValue(loader.SerialNumber, out var beforeSetting)
@@ -88,8 +109,8 @@ internal sealed partial class WorkSettingsService
                     return new LoaderFinished(WorkSettingChangeResult.UsedByWorks, current);
                 }
 
-                var panelChanged = before.TransferPanel != loader.TransferPanel;
-                if (panelChanged && Refusal(await devices.UpdateAsync(loader, availablePanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
+                var registrationChanged = before != loader;
+                if (registrationChanged && Refusal(await devices.UpdateAsync(loader, availablePanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
                 {
                     return new LoaderFinished(refusal, current);
                 }
@@ -98,7 +119,7 @@ internal sealed partial class WorkSettingsService
                 {
                     await repository.SaveLoaderSettingAsync(loader.SerialNumber, setting, cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception saveFailure) when (panelChanged && saveFailure is not OutOfMemoryException)
+                catch (Exception saveFailure) when (registrationChanged && saveFailure is not OutOfMemoryException)
                 {
                     // 登録をもとに戻す。戻せなければ、登録だけが変わったまま残る（知らせて、人が設定し直す）
                     var undoFailure = await TryAsync(() => devices.UpdateAsync(before, new HashSet<PanelId> { before.TransferPanel }, CancellationToken.None)).ConfigureAwait(false);

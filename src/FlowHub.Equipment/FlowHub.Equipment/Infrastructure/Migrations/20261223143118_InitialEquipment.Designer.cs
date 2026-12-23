@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Equipment.Infrastructure.Migrations
 {
     [DbContext(typeof(EquipmentDbContext))]
-    [Migration("20261208122713_InitialEquipment")]
+    [Migration("20261223143118_InitialEquipment")]
     partial class InitialEquipment
     {
         /// <inheritdoc />
@@ -49,6 +49,11 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
             modelBuilder.Entity("FlowHub.Equipment.Infrastructure.LoaderRow", b =>
                 {
                     b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 

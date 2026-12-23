@@ -436,8 +436,12 @@ internal static partial class InitialDataSeeder
         var loaders = Each(file.Works?.Loaders ?? [], errors, "ローダー", l =>
         {
             var panel = new PanelId(l.TransferPanel);
+            var serial = new LoaderSerialNumber(l.SerialNumber);
+            var kind = !string.IsNullOrWhiteSpace(l.Kind) ? new LoaderKind(l.Kind)
+                : LoaderKind.TryDefaultFor(serial, out var prefix) ? prefix
+                : throw new ArgumentException($"ローダー {l.SerialNumber} のローダーの種類（kind）を書いてください（シリアルナンバーの形が違うので、先頭の2文字を既定の値にできません）。");
             return IsTransferPanel(panel)
-                ? (new LoaderRegistration(new LoaderSerialNumber(l.SerialNumber), panel), new LoaderWorkSetting(l.Input, l.Output, l.Capacity))
+                ? (new LoaderRegistration(serial, panel, kind), new LoaderWorkSetting(l.Input, l.Output, l.Capacity))
                 : throw new ArgumentException($"ローダー {l.SerialNumber} の受け渡しパネル {l.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(loaders.Select(l => l.Item1.SerialNumber.Value), errors, "ローダー");

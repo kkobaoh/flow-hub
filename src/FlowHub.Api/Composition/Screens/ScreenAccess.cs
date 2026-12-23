@@ -51,7 +51,7 @@ internal static class ScreenAccess
                 return config with { LocationsOnly = true, ProcessTypes = [], Varieties = [], Devices = config.Devices.Select(d => d with { Slots = [], Occupied = [], InUse = false }).ToArray(),
                     Stations = config.Stations.Select(s => s with { InUse = false }).ToArray(),
                     WorkSizes = [], FrameTypes = [], DeviceWorkSettings = [], Recipes = [],
-                    Loaders = config.Loaders.Select(l => new LoaderWire(l.SerialNumber, l.Panel, null, null, null)).ToArray() };
+                    Loaders = config.Loaders.Select(l => new LoaderWire(l.SerialNumber, l.Panel, l.Kind, null, null, null)).ToArray() };
             case MessagesSnapshot messages:
                 return messages with { Messages = messages.Messages.Where(m => Can(m.RequiredPermission ?? PermissionName.UserAdmin)).ToArray() };
             default: return null;

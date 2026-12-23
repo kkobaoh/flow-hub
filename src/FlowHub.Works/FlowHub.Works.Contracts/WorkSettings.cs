@@ -230,6 +230,9 @@ public enum WorkSettingChangeResult
 
     /// <summary>そのローダーとの搬送がまだ終わっていない（許可を待っている受け渡しがある）ので、受け渡しパネルを変えられない。</summary>
     TransferInProgress,
+
+    /// <summary>ローダーの種類を入れていないが、シリアルナンバーの形が違うので、先頭の2文字を既定の値にできない（種類を入れてもらう）。</summary>
+    KindRequired,
 }
 
 /// <summary>
@@ -270,8 +273,16 @@ public interface IWorkSettings
     /// <param name="availablePanels">使ってよい受け渡しパネル（公開中のマップの受け渡しパネル）。</param>
     Task<WorkSettingChangeResult> AddLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
-    /// <summary>ローダーの受け渡しパネルと設定を変える（設定のないローダーには、設定する）。受け渡しパネルは、変えるときだけ確かめる。</summary>
+    /// <summary>
+    /// ローダーを、ローダーの種類を入れずに加える（シリアルナンバーの先頭の2文字にする。形が違って読めなければ <see cref="WorkSettingChangeResult.KindRequired"/> で断る）。
+    /// </summary>
+    Task<WorkSettingChangeResult> AddLoaderAsync(LoaderSerialNumber loader, PanelId transferPanel, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+
+    /// <summary>ローダーの受け渡しパネルと種類と設定を変える（設定のないローダーには、設定する）。受け渡しパネルは、変えるときだけ確かめる。</summary>
     Task<WorkSettingChangeResult> UpdateLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+
+    /// <summary>ローダーの受け渡しパネルと設定を変える。ローダーの種類は、今のままにする。</summary>
+    Task<WorkSettingChangeResult> UpdateLoaderAsync(LoaderSerialNumber loader, PanelId transferPanel, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
     /// <summary>ローダーを消す。設定を先に消し、そのあと登録から消す。</summary>
     Task<WorkSettingChangeResult> RemoveLoaderAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);

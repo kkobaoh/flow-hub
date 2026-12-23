@@ -349,9 +349,10 @@ describe('ToolSettingsPage（レシピ）', () => {
 
 describe('ToolSettingsPage（ローダー）', () => {
   it('ローダーはシリアルナンバーとパネルと形と置ける数を入れて加え、使っているパネルは選べない', async () => {
-    const { container, onSaveLoader } = setup({ loaders: [{ id: 'LD0001', panel: 'D2', setting: { input: 'bare', output: 'framed', capacity: 3 } }] });
+    const { container, onSaveLoader } = setup({ loaders: [{ id: 'LD0001', panel: 'D2', kind: '搬入口', setting: { input: 'bare', output: 'framed', capacity: 3 } }] });
     click(tab(container, 'ローダー'));
     expect(row(container, 'LD0001').textContent).toContain('そのまま');
+    expect(row(container, 'LD0001').textContent).toContain('搬入口');
 
     click(byText(container, 'ローダーを加える'));
     const d = dialog(container);
@@ -366,20 +367,21 @@ describe('ToolSettingsPage（ローダー）', () => {
     expect(input(d, '置ける数').value).toBe('1');
     await clickAndWait(byText(d, 'ローダーを保存する'));
 
-    expect(onSaveLoader).toHaveBeenCalledWith(false, { id: 'LD0002', panel: 'SP', input: 'framed', output: 'framed', capacity: 1 });
+    expect(onSaveLoader).toHaveBeenCalledWith(false, { id: 'LD0002', panel: 'SP', kind: '', input: 'framed', output: 'framed', capacity: 1 });
   });
 
   it('設定がないローダーは「設定がない」と出し、変えるで設定し、消せる', async () => {
-    const { container, onSaveLoader, onDeleteLoader } = setup({ loaders: [{ id: 'LD0009', panel: 'SP', setting: null }] });
+    const { container, onSaveLoader, onDeleteLoader } = setup({ loaders: [{ id: 'LD0009', panel: 'SP', kind: 'LD', setting: null }] });
     click(tab(container, 'ローダー'));
     expect(row(container, 'LD0009').textContent).toContain('設定がない');
 
     click(byText(row(container, 'LD0009'), '変える'));
     const d = dialog(container);
+    change(input(d, 'ローダーの種類（空なら、今のまま）'), ' 搬入口 ');
     change(select(d, '入庫する形'), 'bare');
     change(select(d, '出庫する形'), 'bare');
     await clickAndWait(byText(d, 'ローダーを保存する'));
-    expect(onSaveLoader).toHaveBeenCalledWith(true, { id: 'LD0009', panel: 'SP', input: 'bare', output: 'bare', capacity: 1 });
+    expect(onSaveLoader).toHaveBeenCalledWith(true, { id: 'LD0009', panel: 'SP', kind: '搬入口', input: 'bare', output: 'bare', capacity: 1 });
 
     click(byText(row(container, 'LD0009'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'ローダーを消す'));

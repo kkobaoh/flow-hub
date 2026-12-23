@@ -121,7 +121,7 @@ export function createMockWorld(host: MockHost = 'integrated', clock: Clock = de
     ...world,
     hostLink: { workMode: 'standard', consumableMode: 'integrated', hostConnection: host === 'standardDisconnected' ? 'disconnected' : 'connected', workHost: 'none', stoppedBy: 'none' },
     devices: world.devices.filter((d) => d.id !== 'CC0001'),
-    loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
+    loaders: [{ id: 'LD0001', panel: 'SP', kind: 'LD', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
     recipes: [],
     works: [
       // 上位が、装置の上にあると知らせたワーク（加工中のまま持つ）と、受け渡しの途中で所在がわからなくなったワーク
@@ -224,7 +224,7 @@ function createConnectedWorld(world: MockWorld): MockWorld {
       { device: 'AA0001', input: 'bare', output: 'framed', capacity: 1 },
       { device: 'BB0001', input: 'framed', output: 'framed', capacity: 2 },
     ],
-    loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
+    loaders: [{ id: 'LD0001', panel: 'SP', kind: 'LD', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
     recipes: [],
     // 先回りの AG0002 は、オートで、AA0001 の受け渡しパネル D1 の手前の P6 に寄せてある
     agvs: world.agvs.map((a) => (a.id === 'AG0002' ? { ...a, panel: 'P6', heading: 180, control: 'auto', reservedPanels: ['P6'] } : a)),

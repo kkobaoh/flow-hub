@@ -31,7 +31,7 @@ public class WorksInUseTests
     }
 
     private static Task<WorkSettingChangeResult> UpdateLoaderAsync(WorkSite site, LoaderWorkSetting setting, PanelId? panel = null) =>
-        site.Settings.UpdateLoaderAsync(new LoaderRegistration(Ld1, panel ?? LoaderPanel), setting, site.Panels, Token);
+        site.Settings.UpdateLoaderAsync(new LoaderRegistration(Ld1, panel ?? LoaderPanel, new LoaderKind("LD")), setting, site.Panels, Token);
 
     [Fact]
     public async Task ワークがいるローダーは消せず形も変えられないが置ける数は変えられワークがいなくなれば消せる()
@@ -154,7 +154,7 @@ public class WorksInUseTests
         var settings = new WorkSettingsService(repository, registry, new IgnoringPublisher(), new FakeTimeProvider(Start));
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, LoaderPanel), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, LoaderPanel, new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
         await settings.AddRecipeAsync(WorkSite.R1, Token);
         var ledger = new WorkLedger(new RememberingRepository(new([], 0)), settings, new RecordingPublisher(), new FakeTimeProvider(Start));

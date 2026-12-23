@@ -354,17 +354,18 @@ internal sealed record StationConfigurationWire(string SerialNumber, string Pane
 internal sealed record DeviceWorkSettingWire(string SerialNumber, string Input, string Output, int Capacity);
 
 /// <summary>画面へ送る、ローダー。設定がない（登録だけが残った）ときは、形と置ける数が null。</summary>
-internal sealed record LoaderWire(string SerialNumber, string Panel, string? Input, string? Output, int? Capacity)
+internal sealed record LoaderWire(string SerialNumber, string Panel, string Kind, string? Input, string? Output, int? Capacity)
 {
     public static LoaderWire From(LoaderEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         var serial = entry.Registration.SerialNumber.Value;
         var panel = entry.Registration.TransferPanel.Value;
+        var kind = entry.Registration.Kind.Value;
         return entry.Setting switch
         {
-            LoaderConfigured { Setting: var s } => new LoaderWire(serial, panel, WorkSettingsEndpoints.FormText(s.Input), WorkSettingsEndpoints.FormText(s.Output), s.Capacity),
-            LoaderNotConfigured => new LoaderWire(serial, panel, null, null, null),
+            LoaderConfigured { Setting: var s } => new LoaderWire(serial, panel, kind, WorkSettingsEndpoints.FormText(s.Input), WorkSettingsEndpoints.FormText(s.Output), s.Capacity),
+            LoaderNotConfigured => new LoaderWire(serial, panel, kind, null, null, null),
             _ => throw new InvalidOperationException($"知らないローダーの設定の様子です（{entry.Setting}）。"),
         };
     }

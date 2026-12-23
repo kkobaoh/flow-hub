@@ -58,13 +58,13 @@ public sealed class EquipmentDatabaseTests : IDisposable
     public async Task 加えたローダーと変えた受け渡しパネルは開き直しても残り消したローダーは残らない()
     {
         var registry = await OpenAsync();
-        await registry.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D1")), Panels, Token);
-        await registry.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0002"), new PanelId("D2")), Panels, Token);
+        await registry.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D1"), new LoaderKind("LD")), Panels, Token);
+        await registry.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0002"), new PanelId("D2"), new LoaderKind("LD")), Panels, Token);
         await registry.RemoveAsync(new LoaderSerialNumber("LD0002"), Token);
-        await registry.UpdateAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D2")), Panels, Token);
+        await registry.UpdateAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D2"), new LoaderKind("搬入口")), Panels, Token);
 
         var reopened = await OpenAsync();
 
-        Assert.Equal([new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D2"))], reopened.ListLoaders());
+        Assert.Equal([new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("D2"), new LoaderKind("搬入口"))], reopened.ListLoaders());
     }
 }

@@ -279,9 +279,16 @@ export function deviceDraftOf(device: DeviceConfig): DeviceDraft {
   };
 }
 
-/** シリアルナンバーが決まった形（大文字のアルファベット2文字と数字4桁）で、先頭の2文字を装置の種類の既定の値にできるか。 */
-export function hasDefaultDeviceKind(serialNumber: string): boolean {
+/** シリアルナンバーが決まった形（大文字のアルファベット2文字と数字4桁）で、先頭の2文字を種類（装置、ローダー）の既定の値にできるか。 */
+function hasDefaultKind(serialNumber: string): boolean {
   return /^[A-Z]{2}[0-9]{4}$/.test(serialNumber.trim());
+}
+
+/** 種類（装置、ローダー）を入れないと保存できない理由（空でも、シリアルナンバーの先頭の2文字を使えるなら null）。 */
+export function kindMissingProblem(what: string, kind: string, serialNumber: string): string | null {
+  return kind.trim() === '' && !hasDefaultKind(serialNumber)
+    ? `${what}を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。`
+    : null;
 }
 
 /** 装置を保存できない理由。original は直す前の装置（加えるときは null）。減らすのは、減るぶんが空のときだけ。 */
@@ -290,9 +297,7 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
     nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (!isWholeNumber(draft.places) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
-    (draft.kind.trim() === '' && !hasDefaultDeviceKind(draft.id)
-      ? '装置の種類を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。'
-      : null);
+    kindMissingProblem('装置の種類', draft.kind, draft.id);
   if (basic !== null) {
     return basic;
   }

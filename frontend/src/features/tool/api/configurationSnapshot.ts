@@ -202,13 +202,15 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     loaders: records(value.loaders, 'ローダー').map((l) => {
       const id = text(l.serialNumber, 'ローダーのシリアルナンバー');
       const panel = text(l.panel, `ローダー ${id} の受け渡しパネル`);
+      const kind = text(l.kind, `ローダー ${id} の種類`);
       // 形と置ける数がすべて null なら、登録だけがあって設定がない
       if (l.input === null && l.output === null && l.capacity === null) {
-        return { id, panel, setting: null };
+        return { id, panel, kind, setting: null };
       }
       return {
         id,
         panel,
+        kind,
         setting: {
           input: readWorkForm(l.input, `ローダー ${id} の入庫する形`),
           output: readWorkForm(l.output, `ローダー ${id} の出庫する形`),
@@ -418,12 +420,12 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'addLoader':
       return {
         path: '/configuration/loaders',
-        body: { serialNumber: command.loader.id, panel: command.loader.panel, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
+        body: { serialNumber: command.loader.id, panel: command.loader.panel, kind: command.loader.kind, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
       };
     case 'editLoader':
       return {
         path: `/configuration/loaders/${segment(command.loader.id)}/edit`,
-        body: { panel: command.loader.panel, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
+        body: { panel: command.loader.panel, kind: command.loader.kind, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
       };
     case 'deleteLoader':
       return { path: `/configuration/loaders/${segment(command.id)}/delete`, body: {} };
@@ -489,8 +491,10 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return refusalNotice(usedByWorksReason(command, what));
     case 'recipeInvalid':
       return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした（何も変えていません）。表示を確かめてください。';
-    case 'kindRequired':
-      return 'シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を装置の種類に使えませんでした（何も変えていません）。装置の種類を入れてください。';
+    case 'kindRequired': {
+      const kindOf = command.kind === 'addLoader' ? 'ローダーの種類' : '装置の種類';
+      return `シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を${kindOf}に使えませんでした（何も変えていません）。${kindOf}を入れてください。`;
+    }
     case 'kindConflict':
       return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。';
     case 'transferInProgress':

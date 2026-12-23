@@ -12,7 +12,7 @@ public class LoaderRegistryTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static LoaderRegistration Loader(LoaderSerialNumber serial, string panel) => new(serial, new PanelId(panel));
+    private static LoaderRegistration Loader(LoaderSerialNumber serial, string panel) => new(serial, new PanelId(panel), new LoaderKind("LD"));
 
     [Fact]
     public async Task 加えたローダーをシリアルナンバーの順に並べ探せる()

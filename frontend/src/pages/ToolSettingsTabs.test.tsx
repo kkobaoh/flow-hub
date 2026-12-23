@@ -144,7 +144,7 @@ describe('消耗品の構成のタブの入力の画面は、開いたあとに�
   const full: ToolSettingsData = {
     ...data,
     stations: [{ id: 'ST0001', panel: 'D3', busy: false, kinds: ['grinderWheel'] }],
-    loaders: [{ id: 'LD0001', panel: 'D4', setting: null }],
+    loaders: [{ id: 'LD0001', panel: 'D4', kind: 'LD', setting: null }],
     recipes: [{ id: 'R1', steps: [[{ device: 'BB0001', data: 'd1' }]] }],
     transferPanels: ['D2', 'D3', 'D4'],
   };

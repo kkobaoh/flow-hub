@@ -1,11 +1,42 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Equipment.Contracts;
 
+/// <summary>
+/// ローダーの種類。自由に入れる文字で、前後の空白は落とす。大文字と小文字は区別する。表示と記録のためのもので、運び方には使わない
+/// （docs/domain/works.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
+/// </summary>
+public sealed record LoaderKind
+{
+    /// <exception cref="ArgumentException">空か、空白だけのとき。</exception>
+    public LoaderKind(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        Value = value.Trim();
+    }
+
+    public string Value { get; }
+
+    /// <summary>
+    /// ローダーを登録するときの、ローダーの種類の既定の値。決まった形のシリアルナンバーなら、先頭の2文字。
+    /// 形が違えば既定の値はなく（false）、ローダーの種類を必ず入れてもらう。
+    /// </summary>
+    public static bool TryDefaultFor(LoaderSerialNumber loader, [NotNullWhen(true)] out LoaderKind? kind)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        kind = StandardSerialNumber.TryReadPrefix(loader.Value, out var prefix) ? new LoaderKind(prefix) : null;
+        return kind is not null;
+    }
+
+    public override string ToString() => Value;
+}
+
 /// <summary>ローダーの登録。入庫する形・出庫する形・置ける数は、ワークの管理が持つ。</summary>
 /// <param name="SerialNumber">ローダーのシリアルナンバー（変えられない）。</param>
 /// <param name="TransferPanel">受け渡しパネル。</param>
-public sealed record LoaderRegistration(LoaderSerialNumber SerialNumber, PanelId TransferPanel);
+/// <param name="Kind">ローダーの種類。</param>
+public sealed record LoaderRegistration(LoaderSerialNumber SerialNumber, PanelId TransferPanel, LoaderKind Kind);
 
 /// <summary>ローダーを探した結果。</summary>
 public abstract record LoaderLookup
@@ -55,7 +86,7 @@ public interface ILoaderRegistry : ILoaderDirectory
     /// <param name="availablePanels">使ってよい受け渡しパネル（公開中のマップの受け渡しパネル）。ほかの装置とローダーが使っているかは、ここで確かめる。</param>
     Task<RegistrationResult> AddAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
-    /// <summary>受け渡しパネルを変える。変えるときだけ確かめる。</summary>
+    /// <summary>受け渡しパネルとローダーの種類を変える。受け渡しパネルは、変えるときだけ確かめる。</summary>
     Task<RegistrationResult> UpdateAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
     /// <summary>ローダーを消す。</summary>

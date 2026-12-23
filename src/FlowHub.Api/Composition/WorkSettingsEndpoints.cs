@@ -20,8 +20,9 @@ namespace FlowHub.Api.Composition;
 /// - 装置のワークの設定：<c>POST /configuration/device-work-settings</c>（<c>{ "serialNumber", "input", "output", "capacity" }</c>）、
 ///   <c>/configuration/device-work-settings/{serialNumber}/edit</c>（<c>{ "input", "output", "capacity" }</c>）、<c>/configuration/device-work-settings/{serialNumber}/delete</c>。
 ///   形は <c>framed</c>（フレームに載っている）か <c>bare</c>（そのまま）。装置が装置の登録にないときも <c>notFound</c>。
-/// - ローダー：<c>POST /configuration/loaders</c>（<c>{ "serialNumber", "panel", "input", "output", "capacity" }</c>）、
-///   <c>/configuration/loaders/{serialNumber}/edit</c>（<c>{ "panel", "input", "output", "capacity" }</c>）、<c>/configuration/loaders/{serialNumber}/delete</c>。
+/// - ローダー：<c>POST /configuration/loaders</c>（<c>{ "serialNumber", "panel", "kind", "input", "output", "capacity" }</c>）、
+///   <c>/configuration/loaders/{serialNumber}/edit</c>（<c>{ "panel", "kind", "input", "output", "capacity" }</c>）、<c>/configuration/loaders/{serialNumber}/delete</c>。
+///   kind（ローダーの種類）が空なら、加えるときはシリアルナンバーの先頭の2文字（形が違えば <c>kindRequired</c> で断る）、変えるときは今のまま。
 ///   受け渡しパネルが使えないときは <c>panelUnavailable</c>、そのローダーとの搬送がまだ終わっていないので変えられないときは <c>transferInProgress</c>。
 /// - レシピ：<c>POST /configuration/recipes</c>（<c>{ "id", "steps": [[{ "serialNumber", "deviceData" }]] }</c>）、
 ///   <c>/configuration/recipes/{id}/edit</c>（<c>{ "steps" }</c>）、<c>/configuration/recipes/{id}/delete</c>。
@@ -84,11 +85,15 @@ internal static class WorkSettingsEndpoints
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderAdd).MapPost("/loaders", (LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの追加", body.SerialNumber ?? "", () =>
-                works.AddLoaderAsync(ToLoader(body.SerialNumber, body), ToLoaderSetting(body), transferPanels(), cancellationToken)));
+                string.IsNullOrWhiteSpace(body.Kind)
+                    ? works.AddLoaderAsync(new LoaderSerialNumber(body.SerialNumber ?? ""), ToPanel(body), ToLoaderSetting(body), transferPanels(), cancellationToken) // 種類が空なら、シリアルナンバーの先頭の2文字
+                    : works.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber(body.SerialNumber ?? ""), ToPanel(body), new LoaderKind(body.Kind)), ToLoaderSetting(body), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderEdit).MapPost("/loaders/{id}/edit", (string id, LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの変更", id, () =>
-                works.UpdateLoaderAsync(ToLoader(id, body), ToLoaderSetting(body), transferPanels(), cancellationToken)));
+                string.IsNullOrWhiteSpace(body.Kind)
+                    ? works.UpdateLoaderAsync(new LoaderSerialNumber(id), ToPanel(body), ToLoaderSetting(body), transferPanels(), cancellationToken) // 種類が空なら、今のまま
+                    : works.UpdateLoaderAsync(new LoaderRegistration(new LoaderSerialNumber(id), ToPanel(body), new LoaderKind(body.Kind)), ToLoaderSetting(body), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderDelete).MapPost("/loaders/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの削除", id, () => works.RemoveLoaderAsync(new LoaderSerialNumber(id), cancellationToken)));
@@ -162,13 +167,12 @@ internal static class WorkSettingsEndpoints
         };
     }
 
-    private static LoaderRegistration ToLoader(string? id, LoaderBody body) =>
-        new(new LoaderSerialNumber(id ?? ""), new PanelId(ScreenOperation.Required(body.Panel, "受け渡しパネル")));
+    private static PanelId ToPanel(LoaderBody body) => new(ScreenOperation.Required(body.Panel, "受け渡しパネル"));
 
     private static LoaderWorkSetting ToLoaderSetting(LoaderBody body) =>
         new(ToForm(body.Input, "入庫する形"), ToForm(body.Output, "出庫する形"), body.Capacity ?? 0);
 
-    private sealed record LoaderBody(string? SerialNumber, string? Panel, string? Input, string? Output, int? Capacity);
+    private sealed record LoaderBody(string? SerialNumber, string? Panel, string? Kind, string? Input, string? Output, int? Capacity);
 
     /// <summary>画面から届いた装置のワークの設定にする。形が違う、持てる数が 1 未満なら頼みの誤り（400）。</summary>
     private static DeviceWorkSetting ToSetting(string? id, DeviceWorkBody body) =>
@@ -201,6 +205,7 @@ internal static class WorkSettingsEndpoints
             WorkSettingChangeResult.InUse => "inUse",
             WorkSettingChangeResult.UsedByWorks => "usedByWorks",
             WorkSettingChangeResult.TransferInProgress => "transferInProgress",
+            WorkSettingChangeResult.KindRequired => "kindRequired",
             var other => throw new InvalidOperationException($"知らない結果です：{other}"),
         });
 

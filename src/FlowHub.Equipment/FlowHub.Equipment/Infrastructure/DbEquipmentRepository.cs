@@ -78,7 +78,7 @@ internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createConte
             [.. devices.Select(row => new DeviceRegistration(new DeviceSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel), new DeviceKind(row.Kind)))],
             [.. stations.Select(row => new StationRegistration(new StationSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))])
         {
-            Loaders = [.. loaders.Select(row => new LoaderRegistration(new LoaderSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))],
+            Loaders = [.. loaders.Select(row => new LoaderRegistration(new LoaderSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel), new LoaderKind(row.Kind)))],
         };
     }
 
@@ -109,7 +109,7 @@ internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createConte
     public Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
-        return SaveRowAsync(context => context.Loaders, loader.SerialNumber.Value, loader.TransferPanel, _ => { }, cancellationToken);
+        return SaveRowAsync(context => context.Loaders, loader.SerialNumber.Value, loader.TransferPanel, row => row.Kind = loader.Kind.Value, cancellationToken);
     }
 
     public Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
