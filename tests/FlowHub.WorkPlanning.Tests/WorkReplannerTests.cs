@@ -56,7 +56,7 @@ public class WorkReplannerTests
         var equipment = InMemoryEquipment.Create();
         var panels = new HashSet<PanelId> { new("P1"), new("L1") };
         Assert.Equal(RegistrationResult.Saved, await equipment.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token));
-        Assert.Equal(RegistrationResult.Saved, await equipment.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1")), panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await equipment.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), panels, Token));
 
         Assert.Equal("FR0001", DestinationKind.Of(WorkAcceptor.Device(Fr1)).SerialNumber);
         Assert.Equal("LD0001", DestinationKind.Of(WorkAcceptor.Loader(Ld1)).SerialNumber);

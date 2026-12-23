@@ -29,7 +29,7 @@ public class ScreenAccessTests
             WorkSizes = ["12インチ"],
             FrameTypes = ["FR"],
             DeviceWorkSettings = [new DeviceWorkSettingWire("AA0001", "bare", "framed", 1)],
-            Loaders = [new LoaderWire("LD0001", "L1", "bare", "framed", 2)],
+            Loaders = [new LoaderWire("LD0001", "L1", "LD", "bare", "framed", 2)],
             Recipes = [new RecipeWire("R1", [[new RecipeDeviceWire("AA0001", "d")]])],
         };
         var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
@@ -42,7 +42,7 @@ public class ScreenAccessTests
         Assert.Empty(locations.FrameTypes);
         Assert.Empty(locations.DeviceWorkSettings);
         Assert.Empty(locations.Recipes);
-        Assert.Equal([new LoaderWire("LD0001", "L1", null, null, null)], locations.Loaders); // 場所（受け渡しパネル）だけ
+        Assert.Equal([new LoaderWire("LD0001", "L1", "LD", null, null, null)], locations.Loaders); // 場所（受け渡しパネル）と種類だけ
 
         var works = new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty));
         Assert.NotNull(ScreenAccess.Project(works, ["viewWorks"]));

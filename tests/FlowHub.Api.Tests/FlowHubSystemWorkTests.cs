@@ -153,13 +153,19 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         var badForm = await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "LD0003", "panel": "D", "input": "box", "output": "framed", "capacity": 2 }""");
         var edited = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "framed", "output": "framed", "capacity": 4 }""");
         var editedEntry = Assert.Single(system.WorkSettings.Loaders());
+        var renamed = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "kind": "搬入口", "input": "framed", "output": "framed", "capacity": 4 }""");
+        var renamedKind = Assert.Single(system.WorkSettings.Loaders()).Registration.Kind;
+        var kindRequired = await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "1号口", "panel": "S", "input": "bare", "output": "framed", "capacity": 2 }""");
         var deleted = await OperateAsync(client, "/configuration/loaders/LD0001/delete", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), added);
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), overlap);
         Assert.Equal(HttpStatusCode.BadRequest, badForm.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), edited);
-        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D), editedEntry.Registration);
+        Assert.Equal((HttpStatusCode.OK, "saved"), renamed);
+        Assert.Equal(new LoaderKind("搬入口"), renamedKind);
+        Assert.Equal((HttpStatusCode.OK, "kindRequired"), kindRequired); // 形が違うシリアルナンバーは、種類を必ず入れてもらう
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D, new LoaderKind("LD")), editedEntry.Registration);
         Assert.Equal(new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 4), Assert.IsType<LoaderConfigured>(editedEntry.Setting).Setting);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Empty(system.WorkSettings.Loaders());
@@ -184,7 +190,7 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "transferInProgress"), refused);
         Assert.Equal((HttpStatusCode.OK, "saved"), otherItems); // 受け渡しパネルを変えなければ、ほかの項目は変えられる
         Assert.Equal((HttpStatusCode.OK, "saved"), afterCanceled);
-        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D), Assert.Single(system.WorkSettings.Loaders()).Registration);
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D, new LoaderKind("LD")), Assert.Single(system.WorkSettings.Loaders()).Registration);
     }
 
     [Fact]
@@ -232,7 +238,7 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 1 }""");
         await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut" }]] }""");
         await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
-        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
+        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
         await system.WorkLedger.ReportEnteredAsync(new LoaderSerialNumber("LD0001"), ReadWorkId.Of(new WorkId("W-1")), Token);
         await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }""");
         var recipeDeleted = await OperateAsync(client, "/configuration/recipes/R1/delete", "{}"); // ワークは、写したレシピで AA0001 へ行く予定
@@ -263,7 +269,7 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
         await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 1 }""");
         await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut" }]] }""");
         await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
-        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
+        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
         await system.WorkLedger.ReportEnteredAsync(new LoaderSerialNumber("LD0001"), ReadWorkId.Unreadable, Token);
 
         var designated = await OperateAsync(client, "/works/TMP-000001/designate", """{ "recipe": "R1", "size": "12インチ", "priority": 2 }""");

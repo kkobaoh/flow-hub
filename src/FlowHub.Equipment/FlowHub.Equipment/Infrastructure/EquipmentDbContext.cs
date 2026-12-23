@@ -50,6 +50,10 @@ internal sealed class LoaderRow : IPartnerRow
 
     [MaxLength(100)]
     public string TransferPanel { get; set; } = string.Empty;
+
+    /// <summary>ローダーの種類。</summary>
+    [MaxLength(100)]
+    public string Kind { get; set; } = string.Empty;
 }
 
 /// <summary>

@@ -36,8 +36,8 @@ public class WorkEquipmentSimulatorTests
         var equipment = InMemoryEquipment.Create();
         var panels = new HashSet<PanelId> { new("L1"), new("L2") };
         var settings = InMemoryWorks.Create(equipment);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2")), panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2"), new LoaderKind("LD")), panels, Token);
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), time);
         var simulator = new WorkEquipmentSimulator(new SimulatorOptions(), time, NullLogger<WorkEquipmentSimulator>.Instance);
         simulator.Attach(new NoDesk(), ledger, ledger, settings, afterNotified ?? (_ => Task.CompletedTask));
@@ -101,7 +101,7 @@ public class WorkEquipmentSimulatorTests
         var clock = new FakeTimeProvider(Start);
         var equipment = InMemoryEquipment.Create();
         var settings = InMemoryWorks.Create(equipment);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), clock);
         var simulator = new WorkEquipmentSimulator(new SimulatorOptions { WorkEntryInterval = TimeSpan.FromSeconds(10) }, clock, NullLogger<WorkEquipmentSimulator>.Instance) { WorkMode = workMode };
         simulator.Attach(new NoDesk(), ledger, ledger, settings, _ => Task.CompletedTask);
@@ -181,8 +181,8 @@ public class WorkEquipmentSimulatorTests
         var equipment = InMemoryEquipment.Create();
         var panels = new HashSet<PanelId> { new("L1"), new("L2"), new("D1") };
         var settings = InMemoryWorks.Create(equipment);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2")), panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2"), new LoaderKind("LD")), panels, Token);
         await equipment.AddAsync(new DeviceRegistration(Fr1, new PanelId("D1"), new DeviceKind("FR")), panels, Token);
         Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token));
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), clock);

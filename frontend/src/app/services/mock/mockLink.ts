@@ -734,8 +734,8 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (!panelFree(command.loader.panel, command.loader.id)) {
         return 'panelUnavailable';
       }
-      const { id, panel, ...setting } = command.loader;
-      world.loaders = [...world.loaders, { id, panel, setting }];
+      const { id, panel, kind, ...setting } = command.loader;
+      world.loaders = [...world.loaders, { id, panel, kind: kind === '' ? id.slice(0, 2) : kind, setting }];
       return 'saved';
     }
     case 'editLoader': {
@@ -746,8 +746,8 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (before.panel !== command.loader.panel && !panelFree(command.loader.panel, command.loader.id)) {
         return 'panelUnavailable';
       }
-      const { id, panel, ...setting } = command.loader;
-      world.loaders = world.loaders.map((l) => (l.id === id ? { id, panel, setting } : l));
+      const { id, panel, kind, ...setting } = command.loader;
+      world.loaders = world.loaders.map((l) => (l.id === id ? { id, panel, kind: kind === '' ? before.kind : kind, setting } : l));
       return 'saved';
     }
     case 'deleteLoader':

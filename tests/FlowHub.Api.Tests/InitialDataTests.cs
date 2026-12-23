@@ -122,7 +122,7 @@ public sealed class InitialDataTests : IDisposable
 
         // ローダー LD0001 にそのままで入庫し、AA0001（そのまま → フレーム）、BB0001（フレーム → フレーム）と加工して、フレームで出庫する
         var loader = Assert.Single(works.Loaders());
-        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("LD")), loader.Registration);
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("LD"), new LoaderKind("LD")), loader.Registration);
         var loaderSetting = Assert.IsType<LoaderConfigured>(loader.Setting).Setting;
         Assert.Equal((WorkForm.Bare, WorkForm.Framed, 2), (loaderSetting.Input, loaderSetting.Output, loaderSetting.Capacity));
         Assert.Equal(
@@ -258,7 +258,7 @@ public sealed class InitialDataTests : IDisposable
     {
         var options = Database;
         var equipment = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await equipment.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("L1")), new HashSet<PanelId> { new("L1") }, Token);
+        await equipment.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("L1"), new LoaderKind("LD")), new HashSet<PanelId> { new("L1") }, Token);
 
         var system = await StartAsync(BundledFile);
 
@@ -300,6 +300,7 @@ public sealed class InitialDataTests : IDisposable
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
         { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=JJ0001" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },
+        { "形の違うシリアルナンバーのローダーに種類がない", "works.loaders.0.serialNumber=1号口" },
         { "AGV の ID が重なる", "agvs.1.id=AG0001" },
         { "JSON として読めない", "!" },
     };

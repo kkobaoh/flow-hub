@@ -76,7 +76,7 @@ internal sealed class WorkPlanningSite
 
         await site.AddDeviceAsync(Fr1, new PanelId("P1"), WorkForm.Bare, WorkForm.Framed, cancellationToken);
         await site.AddDeviceAsync(Dc1, new PanelId("P2"), WorkForm.Framed, WorkForm.Framed, cancellationToken);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken);
         await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]), cancellationToken);
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), cancellationToken);
         if (carriers)

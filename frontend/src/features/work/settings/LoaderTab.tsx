@@ -18,12 +18,13 @@ export function LoaderTab({ data, context }: TabProps) {
         addLabel="ローダーを加える"
         allowed={canAdd && context.serverEnabled}
         onAdd={() => setEditing({ target: null })}
-        columns={['ローダー', '受け渡しパネル', '入庫する形', '出庫する形', '置ける数']}
+        columns={['ローダー', 'ローダーの種類', '受け渡しパネル', '入庫する形', '出庫する形', '置ける数']}
         notice={context.notice}
       >
         {data.loaders.map((l) => (
           <tr key={l.id} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{l.id}</td>
+            <td className={td}>{l.kind}</td>
             <td className={td}>{l.panel}</td>
             <td className={td}>{l.setting === null ? '設定がない' : workFormName(l.setting.input)}</td>
             <td className={td}>{l.setting === null ? '－' : workFormName(l.setting.output)}</td>
@@ -73,10 +74,11 @@ function LoaderDialog({
 }) {
   const [draft, setDraft] = useState<LoaderDraft>(() =>
     target === null
-      ? { id: '', panel: '', input: '', output: '', capacity: '1' }
+      ? { id: '', panel: '', kind: '', input: '', output: '', capacity: '1' }
       : {
           id: target.id,
           panel: target.panel,
+          kind: target.kind,
           input: target.setting?.input ?? '',
           output: target.setting?.output ?? '',
           capacity: String(target.setting?.capacity ?? 1),
@@ -87,6 +89,11 @@ function LoaderDialog({
     <FormDialog title={target === null ? 'ローダーを加える' : `${target.id} を変える`} onCancel={onCancel}>
       {target === null && <TextField label="ローダーのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <TextField
+        label={target === null ? 'ローダーの種類（空なら、シリアルナンバーの先頭の2文字）' : 'ローダーの種類（空なら、今のまま）'}
+        value={draft.kind}
+        onChange={(kind) => setDraft((d) => ({ ...d, kind }))}
+      />
       <Choice label="入庫する形" value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
       <Choice label="出庫する形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
       <TextField label="置ける数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
@@ -96,7 +103,7 @@ function LoaderDialog({
         onCancel={onCancel}
         onSave={() => {
           if (draft.input !== '' && draft.output !== '') {
-            onSave({ id: draft.id.trim(), panel: draft.panel, input: draft.input, output: draft.output, capacity: Number(draft.capacity.trim()) });
+            onSave({ id: draft.id.trim(), panel: draft.panel, kind: draft.kind.trim(), input: draft.input, output: draft.output, capacity: Number(draft.capacity.trim()) });
           }
         }}
       />

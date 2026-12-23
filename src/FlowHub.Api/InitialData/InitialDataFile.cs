@@ -55,6 +55,9 @@ internal sealed class LoaderData
 
     public string TransferPanel { get; set; } = string.Empty;
 
+    /// <summary>ローダーの種類。書かなければ、シリアルナンバーの先頭の2文字（形が違えば、書いてもらう）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
     public WorkForm Input { get; set; }
 
     public WorkForm Output { get; set; }

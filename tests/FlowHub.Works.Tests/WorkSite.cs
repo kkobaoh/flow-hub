@@ -53,7 +53,7 @@ internal sealed record WorkSite(IEquipmentRegistry Devices, IWorkSettings Settin
             [Fr1, Dc1, .. devicesNotHandlingWorks],
             [new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1)],
             cancellationToken);
-        await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, LoaderPanel), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), site.Panels, cancellationToken);
+        await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, LoaderPanel, new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), site.Panels, cancellationToken);
         return site;
     }
 

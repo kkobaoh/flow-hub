@@ -19,8 +19,8 @@ const wire = {
   frameTypes: ['標準フレーム'],
   deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
   loaders: [
-    { serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
-    { serialNumber: 'LD0002', panel: 'L2', input: null, output: null, capacity: null },
+    { serialNumber: 'LD0001', panel: 'L1', kind: 'LD', input: 'bare', output: 'framed', capacity: 3 },
+    { serialNumber: 'LD0002', panel: 'L2', kind: '搬入口', input: null, output: null, capacity: null },
   ],
   recipes: [{ id: 'R1', steps: [[{ serialNumber: 'AA0001', deviceData: 'cut-12' }]] }],
   framedWorkCarrier: 'frame-carrier',
@@ -53,8 +53,8 @@ describe('parseConfiguration', () => {
       frameTypes: ['標準フレーム'],
       deviceWorkSettings: [{ device: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
       loaders: [
-        { id: 'LD0001', panel: 'L1', setting: { input: 'bare', output: 'framed', capacity: 3 } },
-        { id: 'LD0002', panel: 'L2', setting: null },
+        { id: 'LD0001', panel: 'L1', kind: 'LD', setting: { input: 'bare', output: 'framed', capacity: 3 } },
+        { id: 'LD0002', panel: 'L2', kind: '搬入口', setting: null },
       ],
       recipes: [{ id: 'R1', steps: [[{ device: 'AA0001', data: 'cut-12' }]] }],
       workCarriers: { framed: 'frame-carrier', bare: null },
@@ -129,8 +129,9 @@ describe('parseConfiguration', () => {
     ['装置のワークの形が違う', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'box', output: 'bare', capacity: 1 }] }],
     ['レシピの工程が空', { ...wire, recipes: [{ id: 'R1', steps: [[]] }] }],
     ['レシピのデバイスデータの名前がない', { ...wire, recipes: [{ id: 'R1', steps: [[{ serialNumber: 'AA0001' }]] }] }],
-    ['ローダーの形が違う', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', input: 'box', output: 'bare', capacity: 1 }] }],
-    ['ローダーの受け渡しパネルがない', { ...wire, loaders: [{ serialNumber: 'LD0001', input: 'bare', output: 'bare', capacity: 1 }] }],
+    ['ローダーの形が違う', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', kind: 'LD', input: 'box', output: 'bare', capacity: 1 }] }],
+    ['ローダーの種類がない', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'bare', capacity: 1 }] }],
+    ['ローダーの受け渡しパネルがない', { ...wire, loaders: [{ serialNumber: 'LD0001', kind: 'LD', input: 'bare', output: 'bare', capacity: 1 }] }],
     ['ワークを運ぶキャリアの種類がない', { ...wire, bareWorkCarrier: undefined }],
     ['知らない入庫の指定をするもと', { ...wire, workDesignationSource: 'robot' }],
     ['ワークを運ぶキャリアの種類が空', { ...wire, framedWorkCarrier: '' }],
@@ -207,19 +208,20 @@ describe('configurationRequest（ワークの設定）', () => {
   });
 
   it('ローダーを加える・変える・消す', () => {
-    const loader = { id: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 } as const;
+    const loader = { id: 'LD0001', panel: 'L1', kind: 'LD', input: 'bare', output: 'framed', capacity: 3 } as const;
     expect(configurationRequest({ kind: 'addLoader', loader })).toEqual({
       path: '/configuration/loaders',
-      body: { serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
+      body: { serialNumber: 'LD0001', panel: 'L1', kind: 'LD', input: 'bare', output: 'framed', capacity: 3 },
     });
     expect(configurationRequest({ kind: 'editLoader', loader })).toEqual({
       path: '/configuration/loaders/LD0001/edit',
-      body: { panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
+      body: { panel: 'L1', kind: 'LD', input: 'bare', output: 'framed', capacity: 3 },
     });
     expect(configurationRequest({ kind: 'deleteLoader', id: 'LD0001' })).toEqual({ path: '/configuration/loaders/LD0001/delete', body: {} });
     expect(configurationNotice({ kind: 'addLoader', loader }, 'panelUnavailable')).toBe(
       'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています（何も変えていません）。表示を確かめてください。',
     );
+    expect(configurationNotice({ kind: 'addLoader', loader }, 'kindRequired')).toContain('ローダーの種類を入れてください。');
     expect(configurationNotice({ kind: 'editLoader', loader }, 'transferInProgress')).toBe(
       'その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした（何も変えていません）。搬送が終わってから変えてください。',
     );
@@ -248,7 +250,7 @@ describe('configurationRequest（ワークの設定）', () => {
   });
 
   it('ワークが使っているローダーと装置の断りの知らせ', () => {
-    const loader = { id: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 } as const;
+    const loader = { id: 'LD0001', panel: 'L1', kind: 'LD', input: 'bare', output: 'framed', capacity: 3 } as const;
     const setting = { device: 'FR0001', input: 'bare', output: 'framed', capacity: 1 } as const;
     expect(configurationNotice({ kind: 'deleteLoader', id: 'LD0001' }, 'usedByWorks')).toBe(
       'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした（何も変えていません）。表示を確かめてください。',

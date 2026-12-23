@@ -99,7 +99,7 @@ internal sealed class HostCellSite : IDisposable
         await site.AddDeviceAsync(Dc1, "P2", WorkForm.Framed, WorkForm.Framed, cancellationToken);
         Assert.Equal(
             WorkSettingChangeResult.Saved,
-            await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken));
+            await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken));
         Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.AddSizeAsync(Size12, cancellationToken));
         Assert.Empty((await site.Settings.AddRecipeAsync(new Recipe(R1, [StepAt(Fr1), StepAt(Dc1)]), cancellationToken)).Problems);
         Assert.Empty((await site.Settings.AddRecipeAsync(new Recipe(R2, [StepAt(Dc1)]), cancellationToken)).Problems);

@@ -79,14 +79,14 @@ public class LoaderTests
         var devices = InMemoryEquipment.Create();
         var works = InMemoryWorks.Create(devices);
 
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
-        Assert.Equal(WorkSettingChangeResult.AlreadyRegistered, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2")), Setting(), Panels, Token));
-        Assert.Equal(new LoaderRegistration(Ld1, new PanelId("L1")), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration);
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.AlreadyRegistered, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2"), new LoaderKind("LD")), Setting(), Panels, Token));
+        Assert.Equal(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration);
         var entry = Assert.Single(works.Loaders());
         Assert.Equal(Setting(), Assert.IsType<LoaderConfigured>(entry.Setting).Setting);
 
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2")), Setting(WorkForm.Framed, WorkForm.Framed, 5), Panels, Token));
-        Assert.Equal(new LoaderRegistration(Ld1, new PanelId("L2")), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration);
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2"), new LoaderKind("LD")), Setting(WorkForm.Framed, WorkForm.Framed, 5), Panels, Token));
+        Assert.Equal(new LoaderRegistration(Ld1, new PanelId("L2"), new LoaderKind("LD")), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration);
         Assert.Equal(Setting(WorkForm.Framed, WorkForm.Framed, 5), Assert.IsType<LoaderConfigured>(works.Loaders()[0].Setting).Setting);
 
         Assert.Equal(WorkSettingChangeResult.Saved, await works.RemoveLoaderAsync(Ld1, Token));
@@ -96,14 +96,43 @@ public class LoaderTests
     }
 
     [Fact]
+    public async Task 種類を入れずに加えるとシリアルナンバーの先頭の2文字になり形が違えば断る()
+    {
+        var devices = InMemoryEquipment.Create();
+        var works = InMemoryWorks.Create(devices);
+        var odd = new LoaderSerialNumber("1号口");
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(Ld1, new PanelId("L1"), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.KindRequired, await works.AddLoaderAsync(odd, new PanelId("L2"), Setting(), Panels, Token));
+        Assert.Equal(new LoaderKind("LD"), Assert.Single(works.Loaders()).Registration.Kind);
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(odd, new PanelId("L2"), new LoaderKind("搬入口")), Setting(), Panels, Token));
+        Assert.Equal(2, works.Loaders().Count);
+    }
+
+    [Fact]
+    public async Task 種類だけを変えられ種類を入れずに変えると今のままにする()
+    {
+        var devices = InMemoryEquipment.Create();
+        var works = InMemoryWorks.Create(devices);
+        await works.AddLoaderAsync(Ld1, new PanelId("L1"), Setting(), Panels, Token);
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("搬入口")), Setting(), Panels, Token));
+        Assert.Equal(new LoaderKind("搬入口"), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration.Kind);
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(Ld1, new PanelId("L2"), Setting(), Panels, Token));
+        Assert.Equal(new LoaderRegistration(Ld1, new PanelId("L2"), new LoaderKind("搬入口")), Assert.IsType<RegisteredLoader>(devices.Find(Ld1)).Registration);
+    }
+
+    [Fact]
     public async Task 使えないパネルや装置と重なるパネルには加えられない()
     {
         var devices = InMemoryEquipment.Create();
         await devices.AddAsync(new DeviceRegistration(new DeviceSerialNumber("DR0001"), new PanelId("D1"), new DeviceKind("DR")), Panels, Token);
         var works = InMemoryWorks.Create(devices);
 
-        Assert.Equal(WorkSettingChangeResult.PanelUnavailable, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("D1")), Setting(), Panels, Token));
-        Assert.Equal(WorkSettingChangeResult.PanelUnavailable, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("X9")), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.PanelUnavailable, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("D1"), new LoaderKind("LD")), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.PanelUnavailable, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("X9"), new LoaderKind("LD")), Setting(), Panels, Token));
         Assert.Empty(works.Loaders());
     }
 
@@ -111,12 +140,12 @@ public class LoaderTests
     public async Task 登録にあって設定のないローダーは設定がないと出し変えると設定できる()
     {
         var devices = InMemoryEquipment.Create();
-        await devices.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Panels, Token);
+        await devices.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Panels, Token);
         var works = InMemoryWorks.Create(devices);
 
         Assert.IsType<LoaderNotConfigured>(Assert.Single(works.Loaders()).Setting);
 
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Setting(), Panels, Token));
         Assert.IsType<LoaderConfigured>(Assert.Single(works.Loaders()).Setting);
     }
 
@@ -128,7 +157,7 @@ public class LoaderTests
         using var works = new WorkSettingsService(new FailingSettingsRepository { FailLoaderSave = true }, devices, events, new FakeTimeProvider());
         devices.FailRemove = true;
 
-        await Assert.ThrowsAsync<AggregateException>(() => works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
+        await Assert.ThrowsAsync<AggregateException>(() => works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Setting(), Panels, Token));
 
         var diverged = Assert.IsType<LoaderRegistrationDiverged>(Assert.Single(events.Published));
         Assert.Equal((Ld1, LoaderDivergence.AddedWithoutSettings), (diverged.Loader, diverged.Divergence));
@@ -139,12 +168,12 @@ public class LoaderTests
     public async Task 変えるとき設定を保存できず登録ももとに戻せなかったらずれを知らせる()
     {
         var devices = new FailingLoaders(InMemoryEquipment.Create());
-        await devices.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Panels, Token);
+        await devices.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Panels, Token);
         var events = new RecordingPublisher();
         using var works = new WorkSettingsService(new FailingSettingsRepository { FailLoaderSave = true }, devices, events, new FakeTimeProvider());
         devices.FailUpdatesTo.Add(new PanelId("L1")); // もとのパネルへ戻せない
 
-        await Assert.ThrowsAsync<AggregateException>(() => works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2")), Setting(), Panels, Token));
+        await Assert.ThrowsAsync<AggregateException>(() => works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2"), new LoaderKind("LD")), Setting(), Panels, Token));
 
         var diverged = Assert.IsType<LoaderRegistrationDiverged>(Assert.Single(events.Published));
         Assert.Equal((Ld1, LoaderDivergence.ChangedWithoutSettings), (diverged.Loader, diverged.Divergence));
@@ -159,7 +188,7 @@ public class LoaderTests
         var devices = new FailingLoaders(InMemoryEquipment.Create());
         var events = new RecordingPublisher();
         using var works = new WorkSettingsService(new FailingSettingsRepository(), devices, events, new FakeTimeProvider());
-        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), Setting(), Panels, Token));
         devices.FailRemove = true;
 
         await Assert.ThrowsAsync<IOException>(() => works.RemoveLoaderAsync(Ld1, Token));

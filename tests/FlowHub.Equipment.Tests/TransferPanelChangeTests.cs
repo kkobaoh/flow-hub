@@ -49,14 +49,14 @@ public class TransferPanelChangeTests
         var transports = new FakeTransports();
         var registry = InMemoryEquipment.Create(transports);
         await registry.AddAsync(new StationRegistration(St1, new PanelId("P1")), Panels, Token);
-        await registry.AddAsync(new LoaderRegistration(Ld1, new PanelId("P2")), Panels, Token);
+        await registry.AddAsync(new LoaderRegistration(Ld1, new PanelId("P2"), new LoaderKind("LD")), Panels, Token);
         transports.Endpoints.Add("station:ST0001");
         transports.Endpoints.Add("loader:LD0001");
 
         Assert.Equal(RegistrationResult.TransferInProgress, await registry.UpdateAsync(new StationRegistration(St1, new PanelId("P3")), Panels, Token));
-        Assert.Equal(RegistrationResult.TransferInProgress, await registry.UpdateAsync(new LoaderRegistration(Ld1, new PanelId("P4")), Panels, Token));
+        Assert.Equal(RegistrationResult.TransferInProgress, await registry.UpdateAsync(new LoaderRegistration(Ld1, new PanelId("P4"), new LoaderKind("LD")), Panels, Token));
         Assert.Equal([new StationRegistration(St1, new PanelId("P1"))], registry.ListStations());
-        Assert.Equal([new LoaderRegistration(Ld1, new PanelId("P2"))], registry.ListLoaders());
+        Assert.Equal([new LoaderRegistration(Ld1, new PanelId("P2"), new LoaderKind("LD"))], registry.ListLoaders());
     }
 
     [Fact]

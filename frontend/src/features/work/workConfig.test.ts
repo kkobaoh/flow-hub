@@ -12,12 +12,18 @@ describe('装置のワークの設定', () => {
 });
 
 describe('ローダー', () => {
-  const draft = { id: 'LD0002', panel: 'SP', input: 'bare', output: 'framed', capacity: '1' } as const;
+  const draft = { id: 'LD0002', panel: 'SP', kind: '', input: 'bare', output: 'framed', capacity: '1' } as const;
 
   it('そろっていれば保存でき、加えるときだけ、シリアルナンバーの重なりを断る', () => {
     expect(loaderProblem(draft, ['LD0001'], true)).toBeNull();
     expect(loaderProblem(draft, ['LD0002'], true)).toBe('LD0002 は、もう登録してあります。');
     expect(loaderProblem(draft, ['LD0002'], false)).toBeNull();
+  });
+
+  it('ローダーの種類は、シリアルナンバーの形が違うときだけ、入れないと加えられない', () => {
+    expect(loaderProblem({ ...draft, id: '1号口' }, [], true)).toContain('ローダーの種類を入れてください');
+    expect(loaderProblem({ ...draft, id: '1号口', kind: '搬入口' }, [], true)).toBeNull();
+    expect(loaderProblem({ ...draft, id: '1号口' }, [], false)).toBeNull(); // 変えるときに空なら、今のまま
   });
 
   it('足りないものを、入力の順に知らせる', () => {

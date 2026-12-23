@@ -123,7 +123,7 @@ internal sealed class HostLinkSite : IDisposable
         await site.AddDeviceAsync(Dc1, "P2", WorkForm.Framed, WorkForm.Framed, cancellationToken);
         Assert.Equal(
             WorkSettingChangeResult.Saved,
-            await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken));
+            await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken));
         if (carriers)
         {
             await site.Settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), cancellationToken);

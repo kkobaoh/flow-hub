@@ -47,13 +47,13 @@ public class EquipmentAndWorksDatabaseTests
         var equipment = await OpenEquipmentAsync(options);
         await equipment.AddAsync(new DeviceRegistration(Device, new PanelId("D1"), new DeviceKind("DR")), Panels, Token);
         await equipment.AddAsync(new StationRegistration(new StationSerialNumber("ST0001"), new PanelId("S1")), Panels, Token);
-        await equipment.AddAsync(new LoaderRegistration(Loader, new PanelId("L1")), Panels, Token);
+        await equipment.AddAsync(new LoaderRegistration(Loader, new PanelId("L1"), new LoaderKind("LD")), Panels, Token);
 
         var reopened = await OpenEquipmentAsync(options);
 
         Assert.Equal([new DeviceRegistration(Device, new PanelId("D1"), new DeviceKind("DR"))], reopened.ListDevices());
         Assert.Equal([new StationRegistration(new StationSerialNumber("ST0001"), new PanelId("S1"))], reopened.ListStations());
-        Assert.Equal([new LoaderRegistration(Loader, new PanelId("L1"))], reopened.ListLoaders());
+        Assert.Equal([new LoaderRegistration(Loader, new PanelId("L1"), new LoaderKind("LD"))], reopened.ListLoaders());
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class EquipmentAndWorksDatabaseTests
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
         await settings.AddFrameTypeAsync(new FrameTypeId("標準フレーム"), Token);
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Device, WorkForm.Bare, WorkForm.Framed, 2), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), Panels, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), Panels, Token);
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Device, new DeviceDataName("cut-12"))])]);
         Assert.Equal(RecipeChange.Saved, (await settings.AddRecipeAsync(recipe, Token)).Change);
         var ledger = await OpenLedgerAsync(options, settings);

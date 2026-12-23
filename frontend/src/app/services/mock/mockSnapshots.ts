@@ -364,7 +364,7 @@ function configurationJson(world: MockWorld, version: number, contentsHeldByHost
     deviceWorkSettings: [...world.deviceWorkSettings].sort((a, b) => a.device.localeCompare(b.device)).map((w) => ({ serialNumber: w.device, input: w.input, output: w.output, capacity: w.capacity })),
     loaders: [...world.loaders]
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((l) => ({ serialNumber: l.id, panel: l.panel, input: l.setting?.input ?? null, output: l.setting?.output ?? null, capacity: l.setting?.capacity ?? null })),
+      .map((l) => ({ serialNumber: l.id, panel: l.panel, kind: l.kind, input: l.setting?.input ?? null, output: l.setting?.output ?? null, capacity: l.setting?.capacity ?? null })),
     // 上位に任せているときは、レシピと、入庫の指定をするもとを送らない（装置のワークの設定とローダーは送る）
     recipes: contentsHeldByHost
       ? []

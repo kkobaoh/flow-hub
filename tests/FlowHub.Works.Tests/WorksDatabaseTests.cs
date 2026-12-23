@@ -101,7 +101,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var devices = await DevicesAsync();
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
 
         var reopened = await OpenAsync(devices);
         Assert.Equal(new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), Assert.IsType<LoaderConfigured>(Assert.Single(reopened.Loaders()).Setting).Setting);
@@ -133,7 +133,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
         await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut"))])]), Token);
         await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
         var ledger = await OpenLedgerAsync(settings);
@@ -168,7 +168,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var devices = await DevicesAsync();
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = await OpenLedgerAsync(settings);
         await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-1")), Token);
         await ledger.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token);
@@ -190,7 +190,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var devices = await DevicesAsync();
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = await OpenLedgerAsync(settings);
         await ledger.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token);
         await ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
@@ -210,7 +210,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = await OpenLedgerAsync(settings);
         await ledger.ReportDeviceAcceptingAsync(Dr1, Token);
         await ledger.ReportLoaderAcceptingAsync(loader, Token);
@@ -242,7 +242,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var settings = await OpenAsync(devices);
         var loader = new LoaderSerialNumber("LD0001");
         await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1"), new LoaderKind("LD")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
         var ledger = await OpenLedgerAsync(settings);
         await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-1")), Token);
         await ledger.ReportDeviceAcceptingAsync(Dr1, Token);
