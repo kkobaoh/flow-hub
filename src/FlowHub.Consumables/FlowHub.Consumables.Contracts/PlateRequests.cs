@@ -206,7 +206,7 @@ public enum PlateRecoveryReason
 /// </summary>
 /// <param name="Priority">置き場所の装置ごとの優先度（設定がなくなっていれば、順位なし）。</param>
 /// <param name="DecidedAt">回収すると決めた時刻（搬送の必要時刻に使う）。</param>
-/// <param name="Origin">載っている消耗品を出したステーション（返す先）。</param>
+/// <param name="Origins">載っている消耗品1つずつの、出したステーション（<paramref name="Cargo"/> と同じ並び）。</param>
 /// <param name="Handling">そのプレートの消耗品の種類を扱うステーション（ID の順）。</param>
 /// <param name="Cargo">載っている消耗品（ID の順）。</param>
 /// <param name="PlateType">置いてあるプレートの種類。</param>
@@ -217,7 +217,7 @@ public sealed record PlateRecovery(
     DevicePriority Priority,
     DateTimeOffset DecidedAt,
     PlateRecoveryReason Reason,
-    ConsumableOrigin Origin,
+    IReadOnlyList<ConsumableOrigin> Origins,
     IReadOnlyList<StationSerialNumber> Handling,
     IReadOnlyList<ConsumableId> Cargo);
 

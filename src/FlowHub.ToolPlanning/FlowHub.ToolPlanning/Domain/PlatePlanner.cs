@@ -81,14 +81,14 @@ internal static class PlatePlanner
     }
 
     /// <summary>
-    /// 回収するプレートを返すステーション（<see cref="StationChooser.ReturnTo"/>）。返す先がなければ、待つわけ
+    /// 回収するプレートを返すステーション（<see cref="StationChooser.ReturnToMostIssued"/>）。返す先がなければ、待つわけ
     /// （そのプレートの種類を扱うステーションがない、行けない）。
     /// </summary>
     /// <param name="distanceFromDevice">装置からステーションまでの経路の距離（行けなければ null）。</param>
     public static PlateRecoveryDecision DecideRecovery(PlateRecovery recovery, Func<StationSerialNumber, int?> distanceFromDevice)
     {
         ArgumentNullException.ThrowIfNull(recovery);
-        if (StationChooser.ReturnTo(recovery.Origin, recovery.Handling, distanceFromDevice) is { } choice)
+        if (StationChooser.ReturnToMostIssued(ReturnedLoad.OnPlate, recovery.Origins, recovery.Handling, distanceFromDevice) is { } choice)
         {
             return new PlateRecoveryDecision.ReturnTo(choice);
         }

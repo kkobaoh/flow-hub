@@ -294,7 +294,7 @@ public class ConsumablesPlateTransferTests
         var recovery = Assert.Single(f.Service.PlatesToRecover());
         Assert.Equal((Device, 1, PlateRecoveryReason.AllDiscarded, T0), (recovery.Device, recovery.Place, recovery.Reason, recovery.DecidedAt));
         Assert.Equal([A1, A2], recovery.Cargo);
-        Assert.Equal(ConsumableOrigin.From(Station), recovery.Origin);
+        Assert.Equal([ConsumableOrigin.From(Station), ConsumableOrigin.From(Station)], recovery.Origins); // 載っているもの1つずつの
         Assert.Equal([Station], recovery.Handling);
         Assert.Equal(DevicePriority.Unranked, recovery.Priority);
     }

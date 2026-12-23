@@ -7,6 +7,18 @@ namespace FlowHub.ToolPlanning.Domain;
 /// <summary>選んだステーションと、選んだわけ（ログに出す文。docs/design-checklist.md「判断の理由と用語」）。</summary>
 internal sealed record StationChoice(StationSerialNumber Station, string Reason);
 
+/// <summary>まとめて返すもの（わけの文に出す言葉）。</summary>
+/// <param name="Held">AGV やプレートに、どうあるか。</param>
+/// <param name="From">距離を測るもと。</param>
+internal sealed record ReturnedLoad(string Held, string From)
+{
+    /// <summary>積んだまま止まった AGV のもの。</summary>
+    public static ReturnedLoad OnAgv { get; } = new("積んでいる", " AGV ");
+
+    /// <summary>装置から回収するプレートに載っているもの。</summary>
+    public static ReturnedLoad OnPlate { get; } = new("載っている", "装置");
+}
+
 /// <summary>
 /// 届ける元と返す先のステーションを選ぶ（docs/domain/consumables.md「ステーション」「返すステーションの選び方」）。行けないステーション（距離が null）は選ばない。
 /// 同じなら、ステーションの ID の順。選んだわけも返す。
@@ -81,23 +93,24 @@ internal static class StationChooser
     }
 
     /// <summary>
-    /// 回収したものを返すステーション。出したステーションがわかり、その種類を扱い、行けるならそこ。
+    /// 装置から1個ずつ回収したものを返すステーション。出したステーションがわかり、その種類を扱い、行けるならそこ。
     /// そうでなければ、その種類を扱うステーションのうち一番近いところ。どこへも行けなければ、返さない（null）。
     /// 出したステーションが混んでいれば、混んでいないもののうち一番近いところ（どこも混んでいれば、出したステーションのまま）。
     /// </summary>
     /// <param name="handling">その消耗品の種類を扱うステーション。</param>
-    /// <param name="distanceFromHere">今いるところ（装置や、積んだまま止まっている AGV）からステーションまでの経路の距離（行けなければ null）。</param>
-    /// <param name="isCrowded">そのステーションが混んでいるか（<see cref="StationTraffic"/>）。省けば、混み具合を考えない（プレートの回収）。</param>
+    /// <param name="distanceFromHere">今いるところ（装置）からステーションまでの経路の距離（行けなければ null）。</param>
+    /// <param name="isCrowded">そのステーションが混んでいるか（<see cref="StationTraffic"/>）。</param>
     public static StationChoice? ReturnTo(
-        ConsumableOrigin origin, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromHere, Func<StationSerialNumber, bool>? isCrowded = null)
+        ConsumableOrigin origin, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromHere, Func<StationSerialNumber, bool> isCrowded)
     {
         ArgumentNullException.ThrowIfNull(origin);
         ArgumentNullException.ThrowIfNull(handling);
         ArgumentNullException.ThrowIfNull(distanceFromHere);
+        ArgumentNullException.ThrowIfNull(isCrowded);
 
         if (origin is KnownOrigin known && handling.Contains(known.Station) && distanceFromHere(known.Station) is { } toOrigin)
         {
-            if (isCrowded is null || !isCrowded(known.Station))
+            if (!isCrowded(known.Station))
             {
                 return new StationChoice(known.Station, Invariant($"{known.Station} へ（出したステーション。{toOrigin}mm）"));
             }
@@ -131,23 +144,24 @@ internal static class StationChooser
             .FirstOrDefault();
 
     /// <summary>
-    /// 積んだまま止まった AGV のものを返すステーション（docs/domain/consumables.md「返すステーションの選び方」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
-    /// 候補のうち、積んでいるものをいちばん多く出したステーションを選ぶ。同じ数なら AGV から近いほう（同じなら ID の順）。
-    /// 出したステーションがどれも候補にないか、わからなければ、AGV から一番近い候補。どこへも行けなければ、返さない（null）。
+    /// まとめて返すもの（積んだまま止まった AGV のものと、装置から回収するプレート）を返すステーション（docs/domain/consumables.md「返すステーションの選び方」）。候補は、返すものの種類をすべて扱い、行けるステーション。
+    /// 候補のうち、返すものをいちばん多く出したステーションを選ぶ。同じ数なら近いほう（同じなら ID の順）。
+    /// 出したステーションがどれも候補にないか、わからなければ、一番近い候補。どこへも行けなければ、返さない（null）。
     /// </summary>
-    /// <param name="origins">積んでいるもの1つずつの、出したステーション。</param>
-    /// <param name="handling">積んでいるものの種類をすべて扱うステーション（<see cref="HandlingAll"/>）。</param>
-    /// <param name="distanceFromAgv">積んだまま止まっている AGV からステーションまでの経路の距離（行けなければ null）。</param>
-    public static StationChoice? ReturnCarriedTo(
-        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromAgv)
+    /// <param name="origins">返すもの1つずつの、出したステーション。</param>
+    /// <param name="handling">返すものの種類をすべて扱うステーション（<see cref="HandlingAll"/>）。</param>
+    /// <param name="distance">今いるところ（積んだまま止まっている AGV、プレートのある装置）からステーションまでの経路の距離（行けなければ null）。</param>
+    public static StationChoice? ReturnToMostIssued(
+        ReturnedLoad load, IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distance)
     {
+        ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(origins);
         ArgumentNullException.ThrowIfNull(handling);
-        ArgumentNullException.ThrowIfNull(distanceFromAgv);
+        ArgumentNullException.ThrowIfNull(distance);
 
         var candidates = handling
             .Distinct()
-            .Select(station => (Station: station, Distance: distanceFromAgv(station)))
+            .Select(station => (Station: station, Distance: distance(station)))
             .Where(c => c.Distance is not null)
             .Select(c => (c.Station, Distance: c.Distance!.Value))
             .ToArray();
@@ -169,16 +183,16 @@ internal static class StationChooser
         var chosen = ranked[0];
         if (chosen.Issued > 0)
         {
-            var tied = ranked.Count(c => c.Issued == chosen.Issued) > 1 ? "同じ数のステーションのうち AGV から一番近い。" : string.Empty;
+            var tied = ranked.Count(c => c.Issued == chosen.Issued) > 1 ? $"同じ数のステーションのうち{load.From}から一番近い。" : string.Empty;
             return new StationChoice(
                 chosen.Station,
-                Invariant($"{chosen.Station} へ（積んでいる {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
+                Invariant($"{chosen.Station} へ（{load.Held} {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
         }
 
         var why = issued.Count == 0
             ? "出したステーションはわからない"
-            : Invariant($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、積んでいる種類をすべて扱わないか、行けない");
-        return new StationChoice(chosen.Station, Invariant($"{chosen.Station} へ（積んでいる種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
+            : Invariant($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、{load.Held}種類をすべて扱わないか、行けない");
+        return new StationChoice(chosen.Station, Invariant($"{chosen.Station} へ（{load.Held}種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
     }
 
     /// <summary>

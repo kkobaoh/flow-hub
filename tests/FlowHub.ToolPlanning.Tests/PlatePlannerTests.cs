@@ -16,8 +16,8 @@ public class PlatePlannerTests
     private static PlateDestination Destination(DeviceSerialNumber device, int place, int minutes, DevicePriority? priority = null) =>
         new(device, place, priority ?? DevicePriority.Unranked, T0.AddMinutes(minutes));
 
-    private static PlateRecovery Recovery(ConsumableOrigin origin, params StationSerialNumber[] handling) =>
-        new(D1, 1, new PlateTypeId("P"), DevicePriority.Unranked, T0, PlateRecoveryReason.AllDiscarded, origin, handling, []);
+    private static PlateRecovery Recovery(IReadOnlyList<ConsumableOrigin> origins, params StationSerialNumber[] handling) =>
+        new(D1, 1, new PlateTypeId("P"), DevicePriority.Unranked, T0, PlateRecoveryReason.AllDiscarded, origins, handling, []);
 
     // ---- 届け先 ----
 
@@ -86,15 +86,30 @@ public class PlatePlannerTests
     [Fact]
     public void 回収するプレートは出したステーションへ返す()
     {
-        var decision = PlatePlanner.DecideRecovery(Recovery(ConsumableOrigin.From(S2), S1, S2), _ => 100);
+        var decision = PlatePlanner.DecideRecovery(Recovery([ConsumableOrigin.From(S2)], S1, S2), _ => 100);
 
         Assert.Equal(S2, Assert.IsType<PlateRecoveryDecision.ReturnTo>(decision).Choice.Station);
     }
 
     [Fact]
+    public void 出したステーションが混ざったプレートはいちばん多く出したところへ同じ数なら装置に近いほうへ返す()
+    {
+        var (from1, from2) = (ConsumableOrigin.From(S1), ConsumableOrigin.From(S2));
+        StationChoice Choose(params ConsumableOrigin[] origins) =>
+            Assert.IsType<PlateRecoveryDecision.ReturnTo>(PlatePlanner.DecideRecovery(Recovery(origins, S1, S2), station => station == S1 ? 100 : 800)).Choice;
+
+        Assert.Equal(
+            new StationChoice(S2, "S2 へ（載っている 3個のうち 2個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
+            Choose(from1, from2, from2));
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（載っている 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。同じ数のステーションのうち装置から一番近い。100mm）"),
+            Choose(from2, from1, ConsumableOrigin.Unknown));
+    }
+
+    [Fact]
     public void 回収するプレートの種類を扱うステーションがなければ返す先がわからないので待つ()
     {
-        var decision = PlatePlanner.DecideRecovery(Recovery(ConsumableOrigin.Unknown), _ => 100);
+        var decision = PlatePlanner.DecideRecovery(Recovery([ConsumableOrigin.Unknown]), _ => 100);
 
         Assert.Equal(new PlateRecoveryDecision.Wait(PlateWaitReason.NoStationForKind), decision);
     }
@@ -102,7 +117,7 @@ public class PlatePlannerTests
     [Fact]
     public void 回収するプレートを返すステーションへ行けなければ待つ()
     {
-        var decision = PlatePlanner.DecideRecovery(Recovery(ConsumableOrigin.From(S1), S1, S2), _ => null);
+        var decision = PlatePlanner.DecideRecovery(Recovery([ConsumableOrigin.From(S1)], S1, S2), _ => null);
 
         Assert.Equal(new PlateRecoveryDecision.Wait(PlateWaitReason.ReturnStationUnreachable), decision);
     }

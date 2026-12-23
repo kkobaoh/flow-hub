@@ -376,9 +376,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         {
             var items = state.Ledger.Items.Where(c => c.Location == new OnPlate(r.Device, r.Place)).OrderBy(c => c.Id.Value, StringComparer.Ordinal).ToArray();
             var priority = state.Catalog.PlacePriority(r.Device, r.Place);
-            var origin = items.Select(c => state.Ledger.OriginOf(c.Id)).OfType<StationSerialNumber>().FirstOrDefault() is { } station
-                ? ConsumableOrigin.From(station)
-                : ConsumableOrigin.Unknown;
+            ConsumableOrigin[] origins = [.. items.Select(c => state.Ledger.OriginOf(c.Id) is { } station ? ConsumableOrigin.From(station) : ConsumableOrigin.Unknown)];
 
             // プレートは消耗品の種類ごとに専用。載っているものの種類から、扱うステーションを決める。
             // 載っているものの種類がわからなければ、そのプレートの種類を使う消耗品の種類を、すべて扱うステーションだけを候補にする
@@ -394,7 +392,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
                 .Select(s => s.Id)
                 .OrderBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();
-            return new PlateRecovery(r.Device, r.Place, plateType, priority, r.DecidedAt, r.Reason, origin, handling, [.. items.Select(c => c.Id)]);
+            return new PlateRecovery(r.Device, r.Place, plateType, priority, r.DecidedAt, r.Reason, origins, handling, [.. items.Select(c => c.Id)]);
         }).ToArray());
 
     /// <summary>そのプレートを回収する搬送を頼んだ。</summary>
