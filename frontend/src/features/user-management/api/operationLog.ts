@@ -1,4 +1,4 @@
-import { screenFetch } from '../../shared/api/screenSession';
+import { screenFetch } from '../../../shared/api/screenSession';
 
 /** 画面の操作の1件（だれが、いつ、何をしたか。docs/screens.md の「9 ユーザーとロールの管理」の「操作の記録」）。 */
 export interface OperationEntry {

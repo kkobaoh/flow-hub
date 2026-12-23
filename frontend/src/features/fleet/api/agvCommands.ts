@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
 import type { ManualOutcome } from '../manual';
 import type { ControlStatus } from '../controlStatus';
@@ -117,7 +117,7 @@ export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']
     case 'invalid':
       return INVALID_AGV_COMMAND;
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
+      return noReplyText('AGV の様子を確かめてください。');
     case 'alreadyThere':
     case 'noRoute':
     case 'blocked':

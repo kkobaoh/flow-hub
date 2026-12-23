@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type OperationEntry, type OperationFilter, type OperationPage, noFilter, resultLabel } from '../features/user-management/operationLog';
+import { type OperationEntry, type OperationFilter, type OperationPage, noFilter, resultLabel } from '../features/user-management/api/operationLog';
 import { field, note, plainButton, section, td, th } from '../shared/components/forms';
 import { fullDateTimeOf } from '../shared/utils/dateTime';
 

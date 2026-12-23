@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
@@ -457,12 +457,6 @@ export async function sendConfigurationCommand(baseUrl: ServerTarget, command: C
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS, revisionHeader(revision));
 }
 
-/** 読んだあとに、ほかの人が同じタブを保存していたときの知らせ（docs/screens.md「設定の保存」）。 */
-const STALE_CONFIGURATION = refusalNotice(
-  '読んだあとに、ほかの人がこのタブの設定を変えたので、保存しませんでした',
-  '表示は新しくなっています。確かめてから、もう一度直してください。',
-);
-
 /** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
 export function configurationNotice(command: ConfigurationCommand, result: ConfigurationResult): string | null {
   const what = subjectOf(command);
@@ -508,7 +502,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
     case 'transferInProgress':
       return refusalNotice('その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', '搬送が終わってから変えてください。');
     case 'stale':
-      return STALE_CONFIGURATION;
+      return staleText('このタブの設定');
     case 'invalid':
       return invalidText();
     case 'failed':

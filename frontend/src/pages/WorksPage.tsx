@@ -7,6 +7,7 @@ import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/w
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 import { useCommand } from '../shared/utils/useCommand';
+import { isPositiveWholeNumber, isWholeNumber } from '../shared/utils/numberInput';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -77,7 +78,7 @@ function priorityOf(text: string): number | null | undefined {
   if (t === '') {
     return null;
   }
-  return /^\d+$/.test(t) && Number(t) >= 1 ? Number(t) : undefined;
+  return isPositiveWholeNumber(t) ? Number(t) : undefined;
 }
 
 const PRIORITY_PROBLEM = '優先度は、1 以上の整数で入れてください（空なら順位なし）。';
@@ -336,7 +337,7 @@ function LocationDialog({
   const [target, setTarget] = useState('');
   const [steps, setSteps] = useState(String(work.designation?.completedSteps ?? 0));
   const onLoader = kind === PLACE_KINDS[0];
-  const completed = /^\d+$/.test(steps.trim()) ? Number(steps.trim()) : undefined;
+  const completed = isWholeNumber(steps) ? Number(steps.trim()) : undefined;
   const place: CorrectedPlace | null =
     kind === '' || target === ''
       ? null

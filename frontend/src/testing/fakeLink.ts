@@ -11,7 +11,7 @@ import { demoMapDraft } from '../app/demo/demo';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../features/fleet/api/fleetSnapshot';
 import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
-import type { SystemStatusSnapshot } from '../features/system/systemStatus';
+import type { SystemStatusSnapshot } from '../features/system/api/systemStatusSnapshot';
 import type { WorkCommand, WorkResult } from '../features/work/api/worksSnapshot';
 import type { ContainerCommand, ContainerResult } from '../features/tool/api/containers';
 

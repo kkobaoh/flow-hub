@@ -1,7 +1,7 @@
-import { fetchOperations, type OperationFilter, type OperationPage } from '../user-management/operationLog';
+import { fetchOperations, type OperationFilter, type OperationPage } from '../user-management/api/operationLog';
 import { createContext, useContext } from 'react';
 import type { Permission } from './permissions';
-import { userLogin } from './userLogin';
+import { userLogin } from './api/userLogin';
 import type { Duration, PermissionChange } from '../user-management/users';
 import {
   addUser,
@@ -14,7 +14,7 @@ import {
   setDefaultRole,
   unlockUser,
   type UserDirectory,
-} from '../user-management/userDirectory';
+} from '../user-management/api/userDirectory';
 import { endScreenSession, screenFetch, watchDeniedOperation, watchScreenSession } from '../../shared/api/screenSession';
 
 /** ログインしている人の情報（サーバーの /identity/user/account の中身）。 */

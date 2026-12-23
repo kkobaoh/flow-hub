@@ -14,6 +14,7 @@ import {
 import { byIdNumber } from '../../shared/utils/listing';
 import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
+import { isWholeNumber } from '../../shared/utils/numberInput';
 
 /** 送る装置の構成。 */
 type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number; readonly kind: string };
@@ -144,7 +145,7 @@ function DeviceDialog({
 
 /** スロットごとの、入れる優先順位の入力欄（空なら設定しない）。スロットの数が決まったストッカーだけ出す。 */
 function SlotRankFields({ draft, onChange }: { readonly draft: DeviceDraft; readonly onChange: (key: string, rank: string) => void }) {
-  const stockers = draft.slots.map((s, i) => ({ stocker: i + 1, count: /^\d+$/.test(s.trim()) ? Number(s) : 0 })).filter((s) => s.count > 0);
+  const stockers = draft.slots.map((s, i) => ({ stocker: i + 1, count: isWholeNumber(s) ? Number(s) : 0 })).filter((s) => s.count > 0);
   if (stockers.length === 0) {
     return null;
   }

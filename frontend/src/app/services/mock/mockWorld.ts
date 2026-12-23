@@ -2,7 +2,7 @@ import { panelId, type MapLayout } from '../../../features/routing/model';
 import type { DeviceWorkSetting, KindSetup, LoaderConfig, RecipeConfig } from '../../../features/tool/config';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
-import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/hostLink';
+import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/api/hostLinkSnapshot';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
 import type { AgvEntry, AgvType } from '../../../features/fleet/agvRegistration';

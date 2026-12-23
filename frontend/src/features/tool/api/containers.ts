@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, noReplyText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { isRecord, text } from '../../../shared/api/wire';
 
@@ -142,7 +142,7 @@ export function containerNotice(result: ContainerResult): string | null {
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+      return noReplyText();
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

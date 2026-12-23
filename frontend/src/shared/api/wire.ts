@@ -80,3 +80,13 @@ export function date(value: unknown, what: string): Date {
   }
   return parsed;
 }
+
+/**
+ * 応答の中身（`{ "result": "…" }` と、添えた項目）を読む。result がないか、読めなければ、result は空の文字
+ * （どの結果とも合わないので、呼ぶ側が「確かめられなかった」にする）。
+ */
+export async function readResult(response: Response): Promise<{ readonly result: string; readonly [key: string]: unknown }> {
+  const body: unknown = await response.json().catch(() => null);
+  const fields = isRecord(body) ? body : {};
+  return { ...fields, result: typeof fields.result === 'string' ? fields.result : '' };
+}

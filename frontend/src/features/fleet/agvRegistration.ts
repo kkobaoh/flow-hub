@@ -1,6 +1,7 @@
 import type { AgvId } from './agv';
 import { controlStatusLabel, type ControlStatus } from './controlStatus';
 import { byIdNumber } from '../../shared/utils/listing';
+import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
 
 /** AGV の種類。速さと充電の値はいつも具体的な数（加えるときに省いた充電の値は、既定値で埋めてある）。 */
 export interface AgvType {
@@ -101,15 +102,10 @@ export function agvProblem(draft: AgvDraft, existingIds: readonly string[] | nul
   return null;
 }
 
-const INTEGER = /^\d+$/;
 const TYPE_ID = /^[A-Za-z0-9_-]+$/;
 
-function speedOk(text: string): boolean {
-  return INTEGER.test(text.trim()) && Number(text) >= 1;
-}
-
 function percentOk(text: string): boolean {
-  return INTEGER.test(text.trim()) && Number(text) <= 100;
+  return isWholeNumber(text) && Number(text) <= 100;
 }
 
 /** 種類を保存できない理由（保存できるなら null）。 */
@@ -138,7 +134,7 @@ export function typeProblem(draft: TypeDraft, mode: TypeMode): string | null {
     [draft.backward, '後退の速さ'],
     [draft.rotation, '回転の速さ'],
   ] as const) {
-    if (!speedOk(text)) {
+    if (!isPositiveWholeNumber(text)) {
       return `${label}を、1 以上の整数で入れてください。`;
     }
   }

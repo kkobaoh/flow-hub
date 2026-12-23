@@ -35,6 +35,16 @@ export function forbiddenText(action: string): string {
   return refusalNotice(`${action}権限がありません`);
 }
 
+/** 応答がなく、届いたかわからない（failed）ときの知らせ。何も変えていないとは言えないので、断りの文（refusalNotice）にはしない。 */
+export function noReplyText(check = CHECK_DISPLAY): string {
+  return `サーバーから応答がなく、届いたかわかりません。${check}`;
+}
+
+/** 読んだあとに、ほかの人が同じ設定を保存していた（stale）ときの知らせ（docs/screens.md「設定の保存」）。what は「ストッカーの設定」など。 */
+export function staleText(what: string): string {
+  return refusalNotice(`読んだあとに、ほかの人が${what}を変えたので、保存しませんでした`, '表示は新しくなっています。確かめてから、もう一度直してください。');
+}
+
 /** HTTP の状態から、サーバーが断ったわけを引く（断りでなければ null）。 */
 export function rejectionOf(status: number): Rejection | null {
   switch (status) {

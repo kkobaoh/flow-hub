@@ -1,6 +1,7 @@
-import { screenFetch } from '../../shared/api/screenSession';
-import type { Permission } from '../auth/permissions';
-import type { Duration, PermissionChange, Role, UserAccount } from './users';
+import { screenFetch } from '../../../shared/api/screenSession';
+import type { Permission } from '../../auth/permissions';
+import type { Duration, PermissionChange, Role, UserAccount } from '../users';
+import { readResult } from '../../../shared/api/wire';
 
 export interface UserDirectory {
   readonly currentUserId: string;
@@ -81,14 +82,9 @@ async function postDirectory(path: string, data: Record<string, string | readonl
 
 /**
  * 応答の中身（`{ "result": "…" }`）。サーバーは、成功も業務の断り（重なった名前、知らない相手など）も 200 と result で返す
- * （上位の窓口と同じ形。2026-12-21）。形の誤りは 400、権限は 403。読めなければ result は空。
+ * （上位の窓口と同じ形。2026-12-21）。形の誤りは 400、権限は 403 で、中身は読まない（result は空）。
  */
-async function directoryResult(response: Response): Promise<{ readonly result: string; readonly temporaryPassword?: unknown }> {
-  if (!response.ok) return { result: '' };
-  const body: unknown = await response.json().catch(() => null);
-  const result = (body as { result?: unknown } | null)?.result;
-  return { ...(body as object), result: typeof result === 'string' ? result : '' };
-}
+const directoryResult = async (response: Response): ReturnType<typeof readResult> => (response.ok ? readResult(response) : { result: '' });
 
 const USER_NOT_FOUND = '対象のユーザーが見つかりません。一覧を確認してください。';
 

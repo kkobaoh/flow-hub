@@ -27,6 +27,7 @@ import { dateTimeOf } from '../shared/utils/dateTime';
 
 import type { CarrierHeight } from '../features/routing/api/mapDraft';
 import { useCommand } from '../shared/utils/useCommand';
+import { isPositiveWholeNumber } from '../shared/utils/numberInput';
 
 export interface MapEditPageProps {
   /** 保存してある下書き（なければ、公開中の版の写し）。 */
@@ -407,7 +408,7 @@ export function MapEditPage(props: MapEditPageProps) {
 
 function MapSettings({ draft, allowed, onChange }: { readonly draft: MapDraft; readonly allowed: boolean; readonly onChange: (d: MapDraft) => void }) {
   const [size, setSize] = useState(String(draft.layout.panelSizeMm));
-  const ok = /^\d+$/.test(size.trim()) && Number(size) >= 1;
+  const ok = isPositiveWholeNumber(size);
   return (
     <>
       <h2 id="prop-title" className="m-0 text-lg font-bold">
@@ -505,7 +506,7 @@ function PanelEditor({
   const pinAllowed = panel.type === 'Transfer' || panel.type === 'Standby';
   const deadEnd = pinAllowed;
   const links = draft.layout.connections.filter((c) => c.from === id || c.to === id);
-  const heightOk = heightText.trim() === '' || (/^\d+$/.test(heightText.trim()) && Number(heightText) >= 1);
+  const heightOk = heightText.trim() === '' || isPositiveWholeNumber(heightText);
   // 高さは、送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
   const { sending: heightSending, notice: heightNotice, send: sendHeight } = useCommand();
   const saveHeight = (mm: number | null) => sendHeight(() => onSaveHeight(id, mm));
@@ -684,7 +685,7 @@ function OutlineEditor({
     width: current ? String(current.width) : '',
     height: current ? String(current.height) : '',
   }));
-  const ok = INTEGER.test(text.x.trim()) && INTEGER.test(text.y.trim()) && /^\d+$/.test(text.width.trim()) && Number(text.width) >= 1 && /^\d+$/.test(text.height.trim()) && Number(text.height) >= 1;
+  const ok = INTEGER.test(text.x.trim()) && INTEGER.test(text.y.trim()) && isPositiveWholeNumber(text.width) && isPositiveWholeNumber(text.height);
   const fields: readonly (readonly [keyof typeof text, string])[] = [
     ['x', '左（東へ）'],
     ['y', '上（南へ）'],

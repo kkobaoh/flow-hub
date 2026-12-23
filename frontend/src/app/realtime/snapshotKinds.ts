@@ -8,8 +8,8 @@ import { parseFleet, type FleetSnapshot } from '../../features/fleet/api/fleetSn
 import { parseWorks, type WorksSnapshot } from '../../features/work/api/worksSnapshot';
 import { parseWorkWatch, type WorkWatchSnapshot } from '../../features/work/api/workWatch';
 import { parseMessages, type MessagesSnapshot } from '../../features/alarm/api/messages';
-import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/system/systemStatus';
-import { parseHostLink, type HostLinkSnapshot } from '../../features/system/hostLink';
+import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/system/api/systemStatusSnapshot';
+import { parseHostLink, type HostLinkSnapshot } from '../../features/system/api/hostLinkSnapshot';
 import { parseContainers, type ContainersSnapshot } from '../../features/tool/api/containers';
 
 /**

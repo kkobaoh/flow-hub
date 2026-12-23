@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { userProblem } from '../features/user-management/users';
-import { createAdministrator } from '../features/auth/setupRequests';
+import { createAdministrator } from '../features/auth/api/setupRequests';
 
 export function FirstAdministratorPage({ create = createAdministrator }: { readonly create?: (id: string) => Promise<string> }) {
   const [id, setId] = useState('');

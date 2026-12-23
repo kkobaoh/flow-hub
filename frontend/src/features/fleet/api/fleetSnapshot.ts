@@ -1,5 +1,5 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
-import { forbiddenText, invalidText, postSessionOperation, refusalNotice, revisionHeader, type Rejection } from '../../../shared/api/postCommand';
+import { forbiddenText, invalidText, postSessionOperation, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
@@ -116,11 +116,6 @@ export async function sendAgvRegistrationCommand(baseUrl: ServerTarget, command:
   return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'deleted', 'idTaken', 'notFound', 'notDetached', 'loaded', 'stale', 'failed'], revisionHeader(revision));
 }
 
-/** 読んだあとに、ほかの人が保存していたときの知らせ。what は「AGV の登録」など。 */
-function staleText(what: string): string {
-  return refusalNotice(`読んだあとに、ほかの人が ${what}を変えたので、保存しませんでした`, '表示は新しくなっています。確かめてから、もう一度直してください。');
-}
-
 /** 画面に出す、AGV の登録の操作の結果の知らせ（受け付けたときは null）。 */
 export function agvRegistrationNotice(result: AgvRegistrationResult): string | null {
   switch (result) {
@@ -140,7 +135,7 @@ export function agvRegistrationNotice(result: AgvRegistrationResult): string | n
     case 'loaded':
       return 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。';
     case 'stale':
-      return staleText('AGV の登録');
+      return staleText(' AGV の登録');
     case 'failed':
       return '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。';
     default:
@@ -198,7 +193,7 @@ export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
     case 'inUse':
       return 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。';
     case 'stale':
-      return staleText('AGV の種類');
+      return staleText(' AGV の種類');
     case 'invalid':
       return invalidText();
     case 'failed':

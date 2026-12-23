@@ -1,3 +1,5 @@
+import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
+
 
 /** 加工の種類（名前だけ。消耗品の種類をどの加工の種類に入れるかは、消耗品の種類の設定で決める）。 */
 export interface ProcessKind {
@@ -111,7 +113,7 @@ export function kindProblem(draft: KindDraft, kind: ConsumableKindConfig): strin
         ? 'プレートの種類を選んでください。'
         : null
       : (draft.carrier.trim() === '' ? 'キャリアの種類を入れてください。' : null) ??
-        (positive(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
+        (isPositiveWholeNumber(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
   );
 }
 
@@ -124,7 +126,7 @@ export function kindSetupOf(draft: KindDraft, kind: ConsumableKindConfig): KindS
 
 /** プレートの種類を保存できない理由。original は直す前のプレートの種類（加えるときは null）。 */
 export function plateTypeProblem(draft: { readonly id: string; readonly capacity: string }, existing: readonly string[], original: PlateTypeConfig | null): string | null {
-  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (positive(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
+  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (isPositiveWholeNumber(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
 }
 
 /** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
@@ -174,7 +176,7 @@ export const slotRankKey = (stocker: number, slot: number) => `${stocker}-${slot
 /** 下書きのスロット（ストッカーの番号の順、スロットの番号の順）。スロットの数が整数でないストッカーは含めない。 */
 function draftSlots(draft: DeviceDraft): { stocker: number; slot: number; text: string }[] {
   return draft.slots.flatMap((count, i) =>
-    positive(count)
+    isPositiveWholeNumber(count)
       ? Array.from({ length: Number(count) }, (_, j) => ({ stocker: i + 1, slot: j + 1, text: (draft.ranks[slotRankKey(i + 1, j + 1)] ?? '').trim() }))
       : [],
   );
@@ -186,9 +188,6 @@ export function draftSlotRanks(draft: DeviceDraft): SlotRank[] {
     .filter((s) => s.text !== '')
     .map((s) => ({ stocker: s.stocker, slot: s.slot, rank: Number(s.text) }));
 }
-
-const POSITIVE = /^\d+$/;
-const positive = (text: string) => POSITIVE.test(text.trim()) && Number(text) >= 1;
 
 function nameProblem(name: string, label: string, existing: readonly string[], original: string | null): string | null {
   const n = name.trim();
@@ -289,18 +288,18 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   const basic =
     nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (!/^\d+$/.test(draft.places.trim()) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
+    (!isWholeNumber(draft.places) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
     (draft.kind.trim() === '' && !hasDefaultDeviceKind(draft.id)
       ? '装置の種類を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。'
       : null);
   if (basic !== null) {
     return basic;
   }
-  const bad = draft.slots.findIndex((s) => !positive(s));
+  const bad = draft.slots.findIndex((s) => !isPositiveWholeNumber(s));
   if (bad >= 0) {
     return `ストッカー${bad + 1} のスロットの数を、1 以上の整数で入れてください。`;
   }
-  const badRank = draftSlots(draft).find((s) => s.text !== '' && !positive(s.text));
+  const badRank = draftSlots(draft).find((s) => s.text !== '' && !isPositiveWholeNumber(s.text));
   if (badRank !== undefined) {
     return `ストッカー${badRank.stocker} のスロット${badRank.slot} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
   }
@@ -396,7 +395,7 @@ export function loaderProblem(draft: LoaderDraft, existing: readonly string[], a
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (draft.input === '' ? '入庫する形を選んでください。' : null) ??
     (draft.output === '' ? '出庫する形を選んでください。' : null) ??
-    (/^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '置ける数を、1 以上の整数で入れてください。')
+    (isPositiveWholeNumber(draft.capacity) ? null : '置ける数を、1 以上の整数で入れてください。')
   );
 }
 
@@ -478,7 +477,7 @@ export function deviceWorkProblem(draft: DeviceWorkDraft): string | null {
   if (draft.output === '') {
     return '出す形を選んでください。';
   }
-  return /^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '持てる数を、1 以上の整数で入れてください。';
+  return isPositiveWholeNumber(draft.capacity) ? null : '持てる数を、1 以上の整数で入れてください。';
 }
 
 export function stationDeleteBlockedReason(station: StationConfig): string | null {

@@ -1,4 +1,4 @@
-import { invalidText, notFoundText } from '../../shared/api/postCommand';
+import { invalidText, noReplyText, notFoundText } from '../../shared/api/postCommand';
 import type { Heading } from '../routing/model';
 import type { AgvOperation } from './controlStatus';
 
@@ -109,6 +109,6 @@ export function outcomeMessage(kind: 'move' | 'step' | 'carrier', outcome: Manua
     case 'invalid':
       return invalidText('AGV の様子を確かめてください。');
     case 'failed':
-      return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
+      return noReplyText('AGV の様子を確かめてください。');
   }
 }

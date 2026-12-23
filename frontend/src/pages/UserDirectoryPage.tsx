@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DirectoryAccessError, type UserDirectory } from '../features/user-management/userDirectory';
+import { DirectoryAccessError, type UserDirectory } from '../features/user-management/api/userDirectory';
 import { useIdentity, type UserDirectoryClient } from '../features/auth/identity';
 import { plainButton } from '../shared/components/forms';
 import { OperationLogPanel } from './OperationLogPanel';
