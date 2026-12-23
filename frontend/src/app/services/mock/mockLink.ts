@@ -86,7 +86,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     }, (r) => r !== 'stale' && accepted(r));
 
   const notice = (title: string, detail: string) => {
-    world.messages.push({ sequence: world.nextMessage++, at: new Date(), title, detail });
+    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail });
   };
 
   return {
@@ -221,7 +221,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
         if (revision !== world.draft.revision) {
           return jsonResponse({ result: 'stale', revision: world.draft.revision });
         }
-        world.draft = { revision: revision + 1, savedAt: new Date(), draft };
+        world.draft = { revision: revision + 1, savedAt: world.clock(), draft };
         return jsonResponse({ result: 'saved', revision: world.draft.revision });
       }, revision, draft, TIMEOUT_MS),
     validateMapDraft: (draft) => validateMapDraft(() => jsonResponse({ problems: validate(world, draft) }), draft, TIMEOUT_MS),
@@ -236,7 +236,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           delete world.heights[panel];
           return jsonResponse({ result: 'saved', height: null });
         }
-        const height = { heightMm, source: 'manual' as const, at: new Date() };
+        const height = { heightMm, source: 'manual' as const, at: world.clock() };
         world.heights[panel] = height;
         return jsonResponse({ result: 'saved', height: heightView(panel, height) });
       }, panel, heightMm, TIMEOUT_MS),
@@ -403,7 +403,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
         },
       ];
       if (command.record.location.kind === 'station') {
-        world.arrivedAt[command.record.id] = new Date();
+        world.arrivedAt[command.record.id] = world.clock();
       }
       return 'saved';
     }

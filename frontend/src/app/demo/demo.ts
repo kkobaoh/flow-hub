@@ -1,3 +1,4 @@
+import { deviceClock } from '../../shared/utils/clock';
 import { agvId } from '../../features/fleet/agv';
 import { heading, panelId } from '../../features/routing/model';
 import { sampleEquipment, sampleLayout } from './sampleLayout';
@@ -113,7 +114,7 @@ export const demoEquipment: readonly EquipmentDetail[] = sampleEquipment.map((e)
 
 const today = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date();
+  const d = deviceClock();
   d.setHours(h ?? 0, m ?? 0, 0, 0);
   return d;
 };

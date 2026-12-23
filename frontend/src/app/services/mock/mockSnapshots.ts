@@ -207,7 +207,7 @@ function equipmentJson(world: MockWorld, version: number) {
   });
   const stations = world.stations.map((s) => {
     const here = world.consumables.filter((c) => c.location.kind === 'station' && c.location.station === s.id);
-    const items = here.map((c) => ({ id: c.id, variety: c.variety, condition: c.condition, arrivedAt: iso(world.arrivedAt[c.id] ?? new Date()), state: stationStateJson(c) }));
+    const items = here.map((c) => ({ id: c.id, variety: c.variety, condition: c.condition, arrivedAt: iso(world.arrivedAt[c.id] ?? world.clock()), state: stationStateJson(c) }));
     const varieties = [...new Set(here.flatMap((c) => (c.variety === null ? [] : [c.variety])))].sort();
     return {
       serialNumber: s.id,
