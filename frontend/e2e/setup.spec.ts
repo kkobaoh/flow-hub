@@ -92,7 +92,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     });
     expect(await removed.json()).toEqual({ result: 'deleted' });
     await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
-    await expect(page.getByRole('alert')).toContainText('対象のロールが削除された');
+    await expect(page.getByRole('alert')).toContainText('そのロールが、もうありません（何も変えていません）。変更をすべて取り消しました。');
     await expect(manual).toHaveCount(0);
     await expect(viewerManual).not.toBeChecked();
     await page.getByRole('tab', { name: 'ユーザー', exact: true }).click();
