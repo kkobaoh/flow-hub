@@ -10,7 +10,7 @@ import {
   type StationDraft,
   type StationSelection,
 } from '../config';
-import { byIdNumber } from '../../../shared/utils/listing';
+import { sortById } from '../../../shared/utils/listing';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, saveBlocked, type TabProps } from './parts';
 
@@ -45,9 +45,7 @@ export function StationTab({ data, context }: TabProps) {
         columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
         notice={context.notice}
       >
-        {[...data.stations]
-          .sort((a, b) => byIdNumber(a.id, b.id))
-          .map((s) => (
+        {sortById(data.stations).map((s) => (
             <tr key={s.id} className="border-b border-disabled-border">
               <td className={`${td} font-number text-[17px] font-bold`}>{s.id}</td>
               <td className={td}>{s.panel}</td>

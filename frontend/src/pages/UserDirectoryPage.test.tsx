@@ -2,6 +2,7 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { IdentityContext, realIdentity, realSession, type UserDirectoryClient } from '../features/auth/identity';
+import { PermissionChangesCanceledError } from '../features/user-management/api/userDirectory';
 import { UserDirectoryPage } from './UserDirectoryPage';
 
 it('保存済みのユーザーとロールを表示し、未接続の変更操作は実行させない', async () => {
@@ -103,14 +104,15 @@ describe('パーミッションの保存', () => {
     expect(save().disabled).toBe(false);
   });
 
-  it('断られたあと、ほかの画面で消されたロールへの変更は、残りの変更と一緒に送らない', async () => {
+  it('変えようとしたロールが消されていて断られたら、入れた変更をすべて取り消す', async () => {
     const load = vi.fn().mockResolvedValueOnce(directoryOf([role('night', '夜勤'), role('day', '日勤')])).mockResolvedValue(directoryOf([role('day', '日勤')]));
-    const savePermissions = vi.fn().mockRejectedValueOnce(new Error('ロールがありません。')).mockResolvedValue(undefined);
-    const { box, save } = await show({ load, savePermissions });
+    const savePermissions = vi.fn().mockRejectedValue(new PermissionChangesCanceledError('そのロールが、もうありません。'));
+    const { container, box, save } = await show({ load, savePermissions });
     click(box('夜勤：運転状態のスタート'));
     click(box('日勤：運転状態のスタート'));
     await act(async () => click(save()));
-    await act(async () => click(save()));
-    expect(savePermissions).toHaveBeenLastCalledWith([{ roleId: 'day', permission: 'systemStart', enabled: true }]);
+    expect(container.querySelector('[role=alert]')?.textContent).toBe('そのロールが、もうありません。');
+    expect(box('日勤：運転状態のスタート').checked).toBe(false);
+    expect(save().disabled).toBe(true);
   });
 });

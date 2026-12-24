@@ -1,10 +1,11 @@
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
+import { MissingPermissions } from '../features/auth/MissingPermissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
 import { PLACE_KINDS, PLACE_ONLY_KINDS, placeTargetName, readDesignation, readLocation, readPlaceOnly, readPriority, readWorkId, type CorrectedLocation, type Designation, type WorkInput } from '../features/work/work';
 import { workFormName } from '../features/work/workConfig';
@@ -12,6 +13,7 @@ import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type PendingDesignation, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -54,10 +56,10 @@ export interface WorksPageProps {
 /** 開いている画面。ワークは ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）。 */
 type Dialog = { readonly kind: 'designate' | 'priority' | 'rename' | 'remove' | 'location'; readonly work: string };
 
-/** ワークがなくなって送らなかったときに、知らせの最後に添える文。 */
 /** この画面の操作のパーミッション。 */
 type WorkPermission = 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry';
 
+/** ワークがなくなって送らなかったときに、知らせの最後に添える文。 */
 const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
   designate: '指定しませんでした。',
   priority: '優先度を変えませんでした。',
@@ -65,6 +67,10 @@ const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
   remove: '取り除いたにしませんでした。',
   location: '所在を直しませんでした。',
 };
+
+/** この画面の操作（パーミッションと名前）。上位に任せている操作は、この画面に出さないので、手直しだけになる。 */
+const FLOOR_OPERATIONS = [['workCorrect', '手直し']] as const;
+const WORK_OPERATIONS = [['workDesignate', '指定'], ['workPriority', '優先度の変更'], ...FLOOR_OPERATIONS, ['workProcessingRetry', '加工のリクエストの出し直し']] as const;
 
 /** 入庫の指定で決まる項目の列（上位に任せていれば、出さない）。 */
 const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先度'] as const;
@@ -86,39 +92,22 @@ function problemOf(input: WorkInput<unknown>): string | null {
 
 /** ワーク（docs/screens.md の「10 ワーク」）。入庫したワークに指定し、所在と進み具合を見て、手直しする。 */
 export function WorksPage(props: WorksPageProps) {
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { sending, notice, setNotice, send: sendCommand } = useCommand();
+  const [opened, setDialog] = useOpenTarget(
+    (d: Dialog) => props.works.find((w) => w.id === d.work),
+    (d) => setNotice(`${d.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[d.kind]}`),
+  );
   const close = () => setDialog(null);
   // 入庫の指定を、この画面でするか（画面で指定する現場か、上位の代わり）。上位の役割を上位に任せていれば（スタンダード・コネクテッド）、しない
   const designatesOnScreen = !props.hostRole && props.screenDesignation !== 'byHost';
   const standingIn = !props.hostRole && props.screenDesignation === 'standingIn';
-  const { sending, notice, setNotice, send: sendCommand } = useCommand();
   const enabled = !props.offline && !sending;
   const can = (permission: WorkPermission) => enabled && props.permissions.has(permission);
   const send = (command: WorkCommand) => sendCommand(() => props.onOperate(command));
-  // パーミッションがなくて押せない操作（押せない理由として、まとめて出す）
-  // 上位に任せている操作は、この画面に出さないので、理由にも並べない
-  const missing = (
-    [
-      ['workDesignate', '指定', 'host'],
-      ['workPriority', '優先度の変更', 'host'],
-      ['workCorrect', '手直し', 'floor'],
-      ['workProcessingRetry', '加工のリクエストの出し直し', 'host'],
-    ] as const
-  )
-    .filter(([, , role]) => !props.hostRole || role === 'floor')
-    .filter(([permission]) => !props.permissions.has(permission))
-    .map(([, label]) => label);
   const run = (command: WorkCommand) => {
     close();
     void send(command);
   };
-  // 確かめる画面と入力の画面を開いているあいだも、ワークは今の様子から引き直す。なくなっていたら、送らずに閉じて知らせる
-  const target = dialog === null ? null : (props.works.find((w) => w.id === dialog.work) ?? null);
-  if (dialog !== null && target === null) {
-    setDialog(null);
-    setNotice(`${dialog.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[dialog.kind]}`);
-  }
-  const removing = dialog?.kind === 'remove' ? target : null;
   const offlineNote = props.offline ? offlineText('ワークを操作できません') : null;
   // 確かめる画面と入力の画面を開いたあとに送れなくなったら、実行を押せなくして、わけを出す（入れた値は残す）
   const blockedOf = (permission: WorkPermission, what: string) => sendBlockedReason(props.permissions.has(permission) ? null : needsPermission(what), offlineNote, sending);
@@ -126,8 +115,8 @@ export function WorksPage(props: WorksPageProps) {
 
   return (
     <>
-      {offlineNote !== null && <p className="m-0 text-sm font-bold">{offlineNote}</p>}
-      {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
+      <BlockedNote text={offlineNote} />
+      <MissingPermissions what="ワークの操作" operations={props.hostRole ? FLOOR_OPERATIONS : WORK_OPERATIONS} permissions={props.permissions} />
       <DeviceWatchSection devices={props.watch?.devices ?? []} loaders={props.watch?.loaders ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
         {props.hostRole ? (
@@ -209,49 +198,49 @@ export function WorksPage(props: WorksPageProps) {
 
       <PendingDesignations items={props.pendingDesignations ?? []} />
 
-      {dialog?.kind === 'designate' && target !== null && designatesOnScreen && (
+      {opened?.key.kind === 'designate' && designatesOnScreen && (
         <DesignateDialog
-          work={target}
+          work={opened.target}
           recipes={props.recipes}
           sizes={props.sizes}
-          onSave={(designation) => run({ kind: 'designate', work: target.id, ...designation })}
+          onSave={(designation) => run({ kind: 'designate', work: opened.target.id, ...designation })}
           onCancel={close}
           blocked={blockedOf('workDesignate', 'ワークの指定')}
         />
       )}
-      {dialog?.kind === 'priority' && target !== null && !props.hostRole && (
-        <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} blocked={blockedOf('workPriority', '優先度の変更')} />
+      {opened?.key.kind === 'priority' && !props.hostRole && (
+        <PriorityDialog work={opened.target} onSave={(priority) => run({ kind: 'priority', work: opened.target.id, priority })} onCancel={close} blocked={blockedOf('workPriority', '優先度の変更')} />
       )}
-      {dialog?.kind === 'rename' && target !== null && (
+      {opened?.key.kind === 'rename' && (
         <RenameDialog
-          work={target}
+          work={opened.target}
           existing={props.works.map((w) => w.id)}
-          onSave={(id) => run({ kind: 'rename', work: target.id, id })}
+          onSave={(id) => run({ kind: 'rename', work: opened.target.id, id })}
           onCancel={close}
           blocked={correctBlocked}
         />
       )}
-      {dialog?.kind === 'location' && target !== null && props.hostRole && (
-        <PlaceDialog work={target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: target.id, place })} onCancel={close} blocked={correctBlocked} />
+      {opened?.key.kind === 'location' && props.hostRole && (
+        <PlaceDialog work={opened.target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: opened.target.id, place })} onCancel={close} blocked={correctBlocked} />
       )}
-      {dialog?.kind === 'location' && target !== null && !props.hostRole && (
+      {opened?.key.kind === 'location' && !props.hostRole && (
         <LocationDialog
-          work={target}
+          work={opened.target}
           loaders={props.loaders}
           devices={props.devices}
-          onSave={(location) => run({ kind: 'location', work: target.id, ...location })}
+          onSave={(location) => run({ kind: 'location', work: opened.target.id, ...location })}
           onCancel={close}
           blocked={correctBlocked}
         />
       )}
-      {removing !== null && (
+      {opened?.key.kind === 'remove' && (
         <ConfirmDialog
-          title={`${removing.id} を取り除いたにしますか？`}
+          title={`${opened.target.id} を取り除いたにしますか？`}
           body="人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。"
           confirmLabel="取り除いたにする"
           tone="danger"
           blocked={correctBlocked}
-          onConfirm={() => correctBlocked === null && run({ kind: 'remove', work: removing.id })}
+          onConfirm={() => run({ kind: 'remove', work: opened.target.id })}
           onCancel={close}
         />
       )}

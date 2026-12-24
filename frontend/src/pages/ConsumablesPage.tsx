@@ -17,7 +17,7 @@ import {
   type RecordMode,
 } from '../features/tool/consumables';
 import type { DeviceInside } from '../features/tool/devices';
-import { byIdNumber } from '../shared/utils/listing';
+import { sortById } from '../shared/utils/listing';
 import type { Permissions } from '../features/auth/permissions';
 import type { Condition } from '../features/tool/station';
 import {
@@ -31,8 +31,9 @@ import {
 } from '../features/tool/api/consumableHistory';
 import type { DiscardedConsumable } from '../features/tool/api/discardedConsumable';
 import { ConditionChoice } from '../features/tool/ConditionChoice';
-import { needsPermission, offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
+import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 import {
   Choice,
   emptyBox,
@@ -85,28 +86,26 @@ export interface ConsumablesPageProps {
 
 const MANUAL_OFFLINE = offlineText('在庫の手入力はできません');
 
-/** 直す・消すときは ID だけ持ち、描くたびと送るときに今の記録から引き直す（開いた時点の写しで送らない）。 */
-type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit' | 'delete'; readonly id: string };
-
 /** 消耗品の検索と手入力（docs/screens.md の「5 消耗品の検索と手入力」）。1個の消耗品の所在と動きを見て、指名し、記録を直す。 */
 export function ConsumablesPage(props: ConsumablesPageProps) {
   const { records, selected, permissions } = props;
   const [query, setQuery] = useState(selected ?? '');
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [registering, setRegistering] = useState(false);
   const opened = records.find((r) => r.id === selected) ?? null;
   const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission('在庫の登録');
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
-  const target = dialog === null || dialog.kind === 'register' ? null : (records.find((r) => r.id === dialog.id) ?? null);
-  if (dialog !== null && dialog.kind !== 'register' && target === null) {
-    // 確かめている・入れているあいだに記録から消えた（ほかの人が消した、出庫した）。送らずに閉じて知らせる
-    setDialog(null);
-    setNotice(`${dialog.id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${dialog.kind === 'delete' ? '消しませんでした。' : '直しませんでした。'}`);
-  }
-  const deleting = dialog?.kind === 'delete' ? target : null;
-  const editing = dialog?.kind === 'edit' ? target : null;
-  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
+  // 直す・消す画面を開いているあいだに記録から消えたら（ほかの人が消した、出庫した）、送らずに閉じて知らせる
+  const gone = (id: string, notDone: string) => setNotice(`${id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${notDone}`);
+  const recordOf = (id: string) => records.find((r) => r.id === id);
+  const [editing, setEditing] = useOpenTarget(recordOf, (id) => gone(id, '直しませんでした。'));
+  const [deleting, setDeleting] = useOpenTarget(recordOf, (id) => gone(id, '消しませんでした。'));
+  const closeRecord = () => {
+    setRegistering(false);
+    setEditing(null);
+  };
+  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting.target, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
 
   const submit = () => {
     const q = query.trim();
@@ -140,7 +139,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           </button>
         </form>
         <div className="flex flex-col items-end gap-1">
-          <button type="button" disabled={registerBlocked !== null || sending} onClick={() => setDialog({ kind: 'register' })} className={plainButton}>
+          <button type="button" disabled={registerBlocked !== null || sending} onClick={() => setRegistering(true)} className={plainButton}>
             手入力で登録する
           </button>
           {registerBlocked !== null && <p className={note}>{registerBlocked}</p>}
@@ -210,8 +209,8 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             record={opened}
             {...props}
             manualSending={sending}
-            onEditRecord={() => setDialog({ kind: 'edit', id: opened.id })}
-            onDeleteRecord={() => setDialog({ kind: 'delete', id: opened.id })}
+            onEditRecord={() => setEditing(opened.id)}
+            onDeleteRecord={() => setDeleting(opened.id)}
           />
           <History id={opened.id} revision={JSON.stringify(opened)} onLoad={props.onLoadHistory} storage={props.historyStorage} />
         </>
@@ -219,33 +218,31 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
 
       {deleting !== null && (
         <ConfirmDialog
-          title={`${deleting.id} の記録を消しますか？`}
+          title={`${deleting.key} の記録を消しますか？`}
           body="記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。"
           confirmLabel="記録を消す"
           tone="danger"
-          blocked={deleteBlocked ?? (sending ? WAITING_TEXT : null)}
+          blocked={sendBlockedReason(deleteBlocked, null, sending)}
           onConfirm={() => {
-            if (deleteBlocked !== null || sending) return;
-            const id = deleting.id;
-            setDialog(null);
-            void send(() => props.onDelete(id));
+            setDeleting(null);
+            void send(() => props.onDelete(deleting.key));
           }}
-          onCancel={() => setDialog(null)}
+          onCancel={() => setDeleting(null)}
         />
       )}
-      {(dialog?.kind === 'register' || editing !== null) && (
+      {(registering || editing !== null) && (
         <RecordDialog
-          record={editing}
+          record={editing?.target ?? null}
           existingIds={records.map((r) => r.id)}
-          locations={locationOptions(props.stations, props.devices, editing === null ? null : editing.location)}
+          locations={locationOptions(props.stations, props.devices, editing?.target.location ?? null)}
           varieties={props.varieties}
           onSave={(input) => {
             const save = editing !== null ? props.onEdit : props.onRegister;
-            setDialog(null);
+            closeRecord();
             void send(() => save(input));
           }}
-          onCancel={() => setDialog(null)}
-          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing, permissions, 'stockUpdate') ?? (props.offline ? MANUAL_OFFLINE : null)), null, sending)}
+          onCancel={closeRecord}
+          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing.target, permissions, 'stockUpdate') ?? (props.offline ? MANUAL_OFFLINE : null)), null, sending)}
         />
       )}
     </>
@@ -315,9 +312,7 @@ function Detail({
               <div className="flex flex-wrap items-center gap-2">
                 <select aria-label="届ける装置" value={device} disabled={nominateBlocked !== null} onChange={(e) => setDevice(e.target.value)} className={`${field} disabled:bg-ground`}>
                   <option value="">装置を選ぶ</option>
-                  {[...devices]
-                    .sort((a, b) => byIdNumber(a.id, b.id))
-                    .map((d) => (
+                  {sortById(devices).map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.id}
                       </option>
@@ -362,10 +357,6 @@ type HistoryState =
   | { readonly status: 'failed' }
   | { readonly status: 'ready'; readonly entries: readonly HistoryEntry[]; readonly hasMore: boolean; readonly loadingMore: boolean; readonly moreFailed: boolean };
 
-/**
- * これまでの動き（新しい順）。新しいほうから決まった件数ずつ読み、「もっと見る」で古いほうを足す。
- * 種類ごとに出す・出さないを選べ、選んだ種類はこのブラウザーで覚える。記録が変わったら、読み直す。
- */
 /**
  * 今の記録にない ID の、「廃棄した」記録（ID が全部合ったときだけ）と、これまでの動き。
  * 廃棄した記録がなければ（読んでいるあいだも）、otherwise を出す。
@@ -430,6 +421,10 @@ function Discarded({
   );
 }
 
+/**
+ * これまでの動き（新しい順）。新しいほうから決まった件数ずつ読み、「もっと見る」で古いほうを足す。
+ * 種類ごとに出す・出さないを選べ、選んだ種類はこのブラウザーで覚える。記録が変わったら、読み直す。
+ */
 function History({
   id,
   revision,

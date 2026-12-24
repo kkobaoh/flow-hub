@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { equipmentId } from './equipment';
 import { panelId } from '../routing/model';
-import { chooseDevice, draftOf, placeDraftOf, placeProblem, settingProblem, slotCapacity, toSaved, toSavedPlaces, type DeviceInside, type PlaceSettingRow, type Stocker } from './devices';
+import { draftOf, placeDraftOf, placeProblem, settingProblem, slotCapacity, toSaved, toSavedPlaces, type DeviceInside, type PlaceSettingRow, type Stocker } from './devices';
 
 const slots = (name: string, count: number): Stocker => ({
   name,
@@ -13,22 +13,6 @@ function device(id: string, stockers: readonly Stocker[] = [slots('ストッカ�
   return { id: equipmentId(id), panel: panelId('D1'), processing: [], stockers, handover: [], setting: [], places: [] };
 }
 
-describe('chooseDevice（出す装置）', () => {
-  const devices = [device('AB0001'), device('BB0001'), device('AA0001')];
-
-  it('指定した装置があれば、それを出す', () => {
-    expect(chooseDevice(devices, 'BB0001')?.id).toBe('BB0001');
-  });
-
-  it('指定がないときや、ない装置のときは、番号がいちばん小さい装置', () => {
-    expect(chooseDevice(devices, null)?.id).toBe('AA0001');
-    expect(chooseDevice(devices, 'ZZ0001')?.id).toBe('AA0001');
-  });
-
-  it('装置がなければ null', () => {
-    expect(chooseDevice([], null)).toBeNull();
-  });
-});
 
 describe('slotCapacity（スロットの数）', () => {
   it('すべてのストッカーのスロットを足す', () => {

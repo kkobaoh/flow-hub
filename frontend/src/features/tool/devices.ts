@@ -1,7 +1,6 @@
 import { offlineText } from '../../shared/utils/sendBlocked';
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
-import { byIdNumber } from '../../shared/utils/listing';
 import type { SavedPlace } from './api/consumableCommands';
 import type { Permissions } from '../auth/permissions';
 import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
@@ -108,15 +107,6 @@ export function placeCheckBlockedReason(permissions: Permissions, offline: boole
     return '確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。';
   }
   return offline ? offlineText('確かめたことにできません') : null;
-}
-
-/** 出す装置：指定した装置があればそれ、なければ番号がいちばん小さい装置（docs/screens.md）。 */
-export function chooseDevice(devices: readonly DeviceInside[], wanted: string | null): DeviceInside | null {
-  const found = devices.find((d) => d.id === wanted);
-  if (found) {
-    return found;
-  }
-  return [...devices].sort((a, b) => byIdNumber(a.id, b.id))[0] ?? null;
 }
 
 /** 品種ごとの設定で置ける個数の上限（すべてのスロットの数）。プレートの置き場所は、置き場所ごとの設定で決めるので数えない。 */

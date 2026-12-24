@@ -187,7 +187,7 @@ flowchart LR
 
 1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
 2. `App.tsx` が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
-3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。確かめる画面・入力の画面の相手は、`shared/utils/useOpenTarget.ts` で ID だけを覚え、描くたびに今の様子から引き直します（なくなったら、送らずに閉じて知らせます）。送れないときに実行を止めるのは `ConfirmDialog` の `blocked` が受け持つので、画面で二重に確かめません。
    - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
    - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
 4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。

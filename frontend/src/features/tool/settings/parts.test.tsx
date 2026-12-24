@@ -11,6 +11,7 @@ function context(overrides: Partial<TabContext> = {}): TabContext {
     notice: null,
     revision: 'r-1',
     operate: vi.fn(),
+    inform: vi.fn(),
     ...overrides,
   };
 }

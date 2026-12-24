@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../workConfig';
 import { needsPermission } from '../../../shared/utils/sendBlocked';
+import { useOpenTarget } from '../../../shared/utils/useOpenTarget';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../../shared/components/forms';
 import { CarrierField, num, RowButtons, Table, saveBlocked, type TabProps } from '../../tool/settings/parts';
@@ -13,30 +14,24 @@ type Dialog = { readonly kind: 'edit' | 'remove'; readonly device: string; reado
 
 /** 装置のワークのタブ（ワークの形ごとの運ぶキャリアの種類と、装置ごとのワークの設定）。 */
 export function DeviceWorkTab({ data, context }: TabProps) {
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const settingOf = (device: string) => data.deviceWorkSettings.find((w) => w.device === device) ?? null;
+  // 外すのを確かめているあいだに設定がなくなったとき、決める・変える画面を開いているあいだに装置がなくなったときは、送らずに閉じて知らせる
+  const [opened, setOpened] = useOpenTarget(
+    (d: Dialog) => {
+      const setting = settingOf(d.device);
+      return (d.kind === 'remove' ? setting !== null : data.devices.some((x) => x.id === d.device)) ? { setting } : undefined;
+    },
+    (d) =>
+      context.inform(
+        d.kind === 'remove'
+          ? `${d.device} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`
+          : `${d.device} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`,
+      ),
+  );
   const { canAdd, canEdit, canDelete } = context.actions;
   const serverEnabled = context.sendBlocked === null;
-  const close = () => setDialog(null);
-  // 外すのを確かめているあいだも、ワークの設定は今の様子から引き直す。なくなっていたら閉じて知らせる
-  const removing = dialog?.kind === 'remove' && data.deviceWorkSettings.some((w) => w.device === dialog.device);
-  const goneDevice = dialog?.kind === 'remove' && !removing ? dialog.device : null;
-  // 決める・変える画面を開いているあいだに、装置がなくなったら、送らずに閉じて知らせる
-  const editingDevice = dialog?.kind === 'edit' && data.devices.some((d) => d.id === dialog.device) ? dialog.device : null;
-  const goneEdit = dialog?.kind === 'edit' && editingDevice === null ? dialog.device : null;
-  const editingSetting = editingDevice === null ? null : (data.deviceWorkSettings.find((w) => w.device === editingDevice) ?? null);
-  const { inform } = context;
-  useEffect(() => {
-    if (goneDevice !== null) {
-      setDialog(null);
-      inform?.(`${goneDevice} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`);
-    }
-  }, [goneDevice, inform]);
-  useEffect(() => {
-    if (goneEdit !== null) {
-      setDialog(null);
-      inform?.(`${goneEdit} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`);
-    }
-  }, [goneEdit, inform]);
+  const open = (kind: Dialog['kind'], device: string) => setOpened({ kind, device, revision: context.revision });
+  const close = () => setOpened(null);
   const removeBlocked = canDelete ? context.sendBlocked : needsPermission('ワークの設定を外す');
   return (
     <>
@@ -65,7 +60,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
         notice={context.notice}
       >
         {data.devices.map((d) => {
-          const setting = data.deviceWorkSettings.find((w) => w.device === d.id) ?? null;
+          const setting = settingOf(d.id);
           return (
             <tr key={d.id} className="border-b border-disabled-border">
               <td className={`${td} font-bold`}>{d.id}</td>
@@ -75,7 +70,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
               <td className="px-3 py-1.5">
                 {setting === null ? (
                   <RowActions reason={null}>
-                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => setDialog({ kind: 'edit', device: d.id, revision: context.revision })} className={plainButton}>
+                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => open('edit', d.id)} className={plainButton}>
                       決める
                     </button>
                   </RowActions>
@@ -83,10 +78,10 @@ export function DeviceWorkTab({ data, context }: TabProps) {
                   <RowButtons
                     context={context}
                     reason={null}
-                    onChange={() => setDialog({ kind: 'edit', device: d.id, revision: context.revision })}
+                    onChange={() => open('edit', d.id)}
                     onDelete={null}
                     extra={
-                      <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => setDialog({ kind: 'remove', device: d.id, revision: context.revision })} className={plainButton}>
+                      <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => open('remove', d.id)} className={plainButton}>
                         外す
                       </button>
                     }
@@ -97,33 +92,28 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           );
         })}
       </Table>
-      {editingDevice !== null && (
+      {opened?.key.kind === 'edit' && (
         <DeviceWorkDialog
-          device={editingDevice}
-          target={editingSetting}
+          device={opened.key.device}
+          target={opened.target.setting}
           onSave={(setting) => {
-            const adding = editingSetting === null;
-            const revision = dialog?.revision;
-            if (revision === undefined) return;
             close();
-            context.operate({ kind: adding ? 'addDeviceWork' : 'editDeviceWork', setting }, revision);
+            context.operate({ kind: opened.target.setting === null ? 'addDeviceWork' : 'editDeviceWork', setting }, opened.key.revision);
           }}
           onCancel={close}
-          blocked={saveBlocked(context, editingSetting === null ? canAdd : canEdit)}
+          blocked={saveBlocked(context, opened.target.setting === null ? canAdd : canEdit)}
         />
       )}
-      {dialog?.kind === 'remove' && removing && (
+      {opened?.key.kind === 'remove' && (
         <ConfirmDialog
-          title={`${dialog.device} のワークの設定を外しますか？`}
+          title={`${opened.key.device} のワークの設定を外しますか？`}
           body="外すと、この装置はワークを扱わなくなります（レシピに使えなくなります）。"
           confirmLabel="ワークの設定を外す"
           tone="danger"
           blocked={removeBlocked}
           onConfirm={() => {
-            if (removeBlocked !== null) return;
-            const { device, revision } = dialog;
             close();
-            context.operate({ kind: 'deleteDeviceWork', device }, revision);
+            context.operate({ kind: 'deleteDeviceWork', device: opened.key.device }, opened.key.revision);
           }}
           onCancel={close}
         />

@@ -1,6 +1,6 @@
 import { Notice } from '../shared/components/Notice';
 import { useEffect, useState } from 'react';
-import { DirectoryAccessError, type UserDirectory } from '../features/user-management/api/userDirectory';
+import { DirectoryAccessError, PermissionChangesCanceledError, type UserDirectory } from '../features/user-management/api/userDirectory';
 import { useIdentity, type UserDirectoryClient } from '../features/auth/identity';
 import { noReplyText } from '../shared/api/postCommand';
 import { errorText } from '../shared/utils/errorText';
@@ -68,7 +68,14 @@ export function UserDirectoryPage({
         await saveRole(id, role);
         setAttempt(n => n + 1);
       } : undefined}
-      onSavePermissionChanges={editable ? changes => update(() => savePermissions(changes)) : undefined}
+      onSavePermissionChanges={editable ? async changes => {
+        let canceled = false;
+        const saved = await update(() => savePermissions(changes).catch((error: unknown) => {
+          canceled = error instanceof PermissionChangesCanceledError;
+          throw error;
+        }));
+        return saved || canceled;
+      } : undefined}
       onResetPassword={editable ? resetUserPassword : undefined}
       onMakeDefault={editable ? role => void update(() => setDefaultRole(role)) : undefined}
       onDeleteRole={editable ? role => void update(() => deleteRole(role)) : undefined}

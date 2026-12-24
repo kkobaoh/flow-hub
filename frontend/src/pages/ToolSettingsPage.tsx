@@ -1,5 +1,5 @@
 import { Tabs } from '../shared/components/Tabs';
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { useState } from 'react';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { Permissions } from '../features/auth/permissions';
@@ -106,7 +106,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
 
   return (
     <>
-      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+      <BlockedNote text={blocked} />
       {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
       {workHostRole && <p className="m-0 text-sm text-ink-muted">{WORK_HOST_ROLE}</p>}
       {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_HOST_ROLE}</p>}

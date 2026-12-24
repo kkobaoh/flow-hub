@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byIdNumber, matchesQuery, sortForList } from './listing';
+import { byIdNumber, chooseById, matchesQuery, sortForList } from './listing';
 
 describe('byIdNumber（番号の順）', () => {
   it('番号は数として比べる（A-2 は A-10 より前）', () => {
@@ -31,5 +31,22 @@ describe('matchesQuery（探す）', () => {
   it('何も入れていなければ、すべてに合う', () => {
     expect(matchesQuery('AG0002', '')).toBe(true);
     expect(matchesQuery('AG0002', '  ')).toBe(true);
+  });
+});
+
+describe('chooseById（出す1つを選ぶ）', () => {
+  const items = [{ id: 'AB0001' }, { id: 'BB0001' }, { id: 'AA0001' }];
+
+  it('指定したものがあれば、それを出す', () => {
+    expect(chooseById(items, 'BB0001')?.id).toBe('BB0001');
+  });
+
+  it('指定がないときや、ないものを指定したときは、番号がいちばん小さいもの', () => {
+    expect(chooseById(items, null)?.id).toBe('AA0001');
+    expect(chooseById(items, 'ZZ0001')?.id).toBe('AA0001');
+  });
+
+  it('1つもなければ null', () => {
+    expect(chooseById([], null)).toBeNull();
   });
 });

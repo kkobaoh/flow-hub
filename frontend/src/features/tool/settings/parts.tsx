@@ -1,10 +1,11 @@
 import { DataTable } from '../../../shared/components/DataTable';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Permissions } from '../../auth/permissions';
 import type { ConfigurationCommand, ConfigurationSnapshot } from '../api/configurationSnapshot';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { plainButton, RowActions, section, TextField } from '../../../shared/components/forms';
 import { needsPermission } from '../../../shared/utils/sendBlocked';
+import { useOpenTarget } from '../../../shared/utils/useOpenTarget';
 import type { TabActions } from './tabs';
 
 /** サーバーから届いた、消耗品の構成とワークの設定（画面に出すもの）。 */
@@ -41,7 +42,7 @@ export interface TabContext {
   /** 操作を、読んだときの版（revision）を添えてサーバーへ送る（送っているあいだは押せなくし、断られたら理由を知らせに出す）。 */
   readonly operate: (command: ConfigurationCommand, revision: string) => void;
   /** 送らずにやめたわけなど、表の上に出す知らせを出す。 */
-  readonly inform?: (text: string) => void;
+  readonly inform: (text: string) => void;
 }
 
 /** 数を出す欄の字。 */
@@ -139,31 +140,23 @@ export function useDeleteConfirm(
   context: TabContext,
   check: (name: string) => DeleteCheck = () => null,
 ): { readonly ask: (what: string, name: string, command: ConfigurationCommand) => void; readonly dialog: ReactNode } {
-  const [pending, setPending] = useState<{ readonly what: string; readonly name: string; readonly command: ConfigurationCommand; readonly revision: string } | null>(null);
-  const close = () => setPending(null);
-  const now = pending === null ? null : check(pending.name);
-  const gone = pending !== null && now === 'gone' ? pending.name : null;
-  const { inform } = context;
-  // 知らせは画面（ToolSettingsPage）が持つので、描いたあとに出す（ほかの部品を描いている途中で変えない）
-  useEffect(() => {
-    if (gone !== null) {
-      setPending(null);
-      inform?.(`${gone} は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。`);
-    }
-  }, [gone, inform]);
-  const blocked = !context.actions.canDelete
-    ? needsPermission(`${pending?.what ?? ''}を消す`)
-    : (context.sendBlocked ?? (now === 'gone' ? null : now));
-  const dialog = pending !== null && now !== 'gone' && (
+  const [opened, setOpened] = useOpenTarget(
+    (d: { readonly what: string; readonly name: string; readonly command: ConfigurationCommand; readonly revision: string }) => {
+      const now = check(d.name);
+      return now === 'gone' ? undefined : { blocked: now };
+    },
+    (d) => context.inform(`${d.name} は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。`),
+  );
+  const close = () => setOpened(null);
+  const dialog = opened !== null && (
     <ConfirmDialog
-      title={`${pending.name} を消しますか？`}
-      body={`この${pending.what}の登録を消します。消した登録は、元に戻せません。`}
-      confirmLabel={`${pending.what}を消す`}
+      title={`${opened.key.name} を消しますか？`}
+      body={`この${opened.key.what}の登録を消します。消した登録は、元に戻せません。`}
+      confirmLabel={`${opened.key.what}を消す`}
       tone="danger"
-      blocked={blocked}
+      blocked={context.actions.canDelete ? (context.sendBlocked ?? opened.target.blocked) : needsPermission(`${opened.key.what}を消す`)}
       onConfirm={() => {
-        if (blocked !== null) return;
-        context.operate(pending.command, pending.revision);
+        context.operate(opened.key.command, opened.key.revision);
         close();
       }}
       onCancel={close}
@@ -171,7 +164,7 @@ export function useDeleteConfirm(
   );
   return {
     ask: (what, name, command) => {
-      if (context.actions.canDelete && context.sendBlocked === null) setPending({ what, name, command, revision: context.revision });
+      if (context.actions.canDelete && context.sendBlocked === null) setOpened({ what, name, command, revision: context.revision });
     },
     dialog,
   };
@@ -197,24 +190,22 @@ export function useEditDialog<T>(
   keyOf: (target: T) => string,
   labelOf: (target: T) => string = keyOf,
 ): readonly [Editing<T>, (next: Editing<T>) => void, (command: ConfigurationCommand) => void] {
-  const [open, setOpen] = useState<{ readonly target: { readonly key: string; readonly label: string } | null; readonly revision: string } | null>(null);
-  const current = open?.target == null ? undefined : find(open.target.key);
-  const gone = open?.target != null && current === undefined ? open.target.label : null;
-  const { inform } = context;
-  // 知らせは画面（ToolSettingsPage）が持つので、描いたあとに出す（ほかの部品を描いている途中で変えない）
-  useEffect(() => {
-    if (gone !== null) {
-      setOpen(null);
-      inform?.(`${gone} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`);
-    }
-  }, [gone, inform]);
-  const editing: Editing<T> = open === null ? null : open.target === null ? { target: null } : current === undefined ? null : { target: current };
-  const set = (next: Editing<T>) =>
-    setOpen(next === null ? null : { target: next.target === null ? null : { key: keyOf(next.target), label: labelOf(next.target) }, revision: context.revision });
-  // 開いていないときに送ることはない（呼ぶ側の誤り）
+  // 加える画面（開いたときの版）と、変える画面の相手
+  const [adding, setAdding] = useState<string | null>(null);
+  const [opened, setOpened] = useOpenTarget(
+    (d: { readonly key: string; readonly label: string; readonly revision: string }) => find(d.key),
+    (d) => context.inform(`${d.label} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`),
+  );
+  const editing: Editing<T> = opened !== null ? { target: opened.target } : adding !== null ? { target: null } : null;
+  const set = (next: Editing<T>) => {
+    setAdding(next !== null && next.target === null ? context.revision : null);
+    setOpened(next === null || next.target === null ? null : { key: keyOf(next.target), label: labelOf(next.target), revision: context.revision });
+  };
   const operate = (command: ConfigurationCommand) => {
-    if (open === null) throw new Error('入力の画面を開いていないのに、送ろうとしました。');
-    context.operate(command, open.revision);
+    const revision = opened?.key.revision ?? adding;
+    // 開いていないときに送ることはない（呼ぶ側の誤り）
+    if (revision === null) throw new Error('入力の画面を開いていないのに、送ろうとしました。');
+    context.operate(command, revision);
   };
   return [editing, set, operate];
 }

@@ -17,6 +17,7 @@ import {
 } from '../features/dispatch/transports';
 import { placeText, waitingReasonText, type WaitingRequest } from '../features/work/api/workWatch';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 
 export interface DispatchPageProps {
   readonly transports: readonly Transport[];
@@ -76,7 +77,7 @@ const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬
 const HOST_REQUESTED_NOTE =
   'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
 
-type PendingAction ='cancel' | 'retry' | 'retryPermission';
+type PendingAction = 'cancel' | 'retry' | 'retryPermission';
 
 /** 確かめる画面で、今の様子では実行を押せない理由（押せるなら null）。一覧のボタンと同じ決まりで、今の搬送から引き直す。 */
 function pendingBlockedReason(transport: Transport, action: PendingAction, permissions: Permissions, offline: boolean): string | null {
@@ -189,49 +190,28 @@ function HostWaitingList({
 export function DispatchPage({ transports, waiting = [], permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission, onCancelHeld }: DispatchPageProps) {
   const [stage, setStage] = useState<TransportStage>(() => initialTransportTab(transports));
   // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）。搬送は番号だけ持ち、描くたびと送るときに今の様子から引き直す
-  const [pending, setPending] = useState<{ readonly number: number; readonly action: PendingAction } | null>(null);
+  const [pending, setPending] = useOpenTarget(
+    (p: { readonly number: number; readonly action: PendingAction }) => transports.find((t) => t.number === p.number),
+    (p) => setNotice(`搬送 #${p.number} は、もう一覧にありません（終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`),
+  );
   // 確かめる画面を出している、待たせている上位の頼みの取りやめ（コマンド ID）
-  const [pendingHeld, setPendingHeld] = useState<string | null>(null);
+  const [pendingHeld, setPendingHeld] = useOpenTarget(
+    (commandId: string) => waiting.find((w) => w.commandId === commandId),
+    (commandId) => setNotice(`上位の頼み ${commandId} は、もう待っていません（運び始めたか、終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`),
+  );
   // 送って結果を待っているあいだは、取りやめを押せなくする。結果の知らせは、一覧の上に出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
   const current = TABS.find((t) => t.stage === stage) ?? TABS[1]!;
   const rows = transportsOf(transports, stage);
   const noPermission = permissionNote(permissions);
-  const target = pending === null ? null : (transports.find((t) => t.number === pending.number) ?? null);
-  if (pending !== null && target === null) {
-    // 確かめているあいだに一覧から消えた（終わった、ほかの画面で取りやめた）。送らずに閉じて知らせる
-    setPending(null);
-    setNotice(`搬送 #${pending.number} は、もう一覧にありません（終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`);
-  }
-  const blocked = pending === null || target === null ? null : pendingBlockedReason(target, pending.action, permissions, offline);
-
-  // 待たせている上位の頼みの取りやめ。頼みはコマンド ID だけ持ち、描くたびと送るときに今の様子から引き直す
+  const blocked = pending === null ? null : pendingBlockedReason(pending.target, pending.key.action, permissions, offline);
   const heldBlocked = heldCancelBlockedReason(permissions, offline);
-  const heldTarget = pendingHeld === null ? null : (waiting.find((w) => w.commandId === pendingHeld) ?? null);
-  if (pendingHeld !== null && heldTarget === null) {
-    // 確かめているあいだに、待っている一覧から消えた。送らずに閉じて知らせる
-    setPendingHeld(null);
-    setNotice(`上位の頼み ${pendingHeld} は、もう待っていません（運び始めたか、終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`);
-  }
-  const confirmHeld = async () => {
-    if (heldTarget === null || heldBlocked !== null) {
-      return;
-    }
-    const { commandId } = heldTarget;
-    setPendingHeld(null);
-    await send(() => onCancelHeld(commandId));
-  };
 
-  const confirm = async () => {
-    if (pending === null || target === null || blocked !== null) {
-      return;
-    }
-    const { action } = pending;
-    const transport = target;
+  const confirm = (action: PendingAction, transport: Transport) => {
     setPending(null);
     const suspended = transport.status.stage === 'suspended';
     const operate = action === 'retry' ? onRetry : action === 'retryPermission' ? onRetryPermission : suspended ? onCancelInterrupted : onCancel;
-    await send(() => operate(transport.number));
+    void send(() => operate(transport.number));
   };
 
   return (
@@ -382,48 +362,50 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
         </div>
       )}
 
-      {heldTarget !== null && (
+      {pendingHeld !== null && (
         <ConfirmDialog
           title="上位の頼みを取りやめますか"
-          body={`上位システムの頼み ${heldTarget.commandId}（ワーク ${heldTarget.workId}）は、まだ運び始めていません。取りやめると、ワークは搬送元に置いたままになり、上位システムへ「取りやめた」と報告します。`}
+          body={`上位システムの頼み ${pendingHeld.target.commandId}（ワーク ${pendingHeld.target.workId}）は、まだ運び始めていません。取りやめると、ワークは搬送元に置いたままになり、上位システムへ「取りやめた」と報告します。`}
           confirmLabel="取りやめる"
           tone="danger"
           blocked={heldBlocked}
-          onConfirm={() => void confirmHeld()}
+          onConfirm={() => {
+            setPendingHeld(null);
+            void send(() => onCancelHeld(pendingHeld.key));
+          }}
           onCancel={() => setPendingHeld(null)}
         />
       )}
 
       {pending !== null &&
-        target !== null &&
-        (pending.action === 'retryPermission' ? (
+        (pending.key.action === 'retryPermission' ? (
           <ConfirmDialog
-            title={`搬送 #${target.number} の受け渡しの許可を頼み直しますか？`}
+            title={`搬送 #${pending.target.number} の受け渡しの許可を頼み直しますか？`}
             body={RETRY_PERMISSION_BODY}
             confirmLabel="許可を頼み直す"
             tone="primary"
             blocked={blocked}
-            onConfirm={() => void confirm()}
+            onConfirm={() => confirm(pending.key.action, pending.target)}
             onCancel={() => setPending(null)}
           />
-        ) : pending.action === 'retry' ? (
+        ) : pending.key.action === 'retry' ? (
           <ConfirmDialog
-            title={`搬送 #${target.number} をやり直しますか？`}
+            title={`搬送 #${pending.target.number} をやり直しますか？`}
             body={RETRY_BODY}
             confirmLabel="やり直す"
             tone="primary"
             blocked={blocked}
-            onConfirm={() => void confirm()}
+            onConfirm={() => confirm(pending.key.action, pending.target)}
             onCancel={() => setPending(null)}
           />
         ) : (
           <ConfirmDialog
-            title={`搬送 #${target.number} を取りやめますか？`}
-            body={CANCEL_BODY[target.status.stage]}
+            title={`搬送 #${pending.target.number} を取りやめますか？`}
+            body={CANCEL_BODY[pending.target.status.stage]}
             confirmLabel="取りやめる"
             tone="danger"
             blocked={blocked}
-            onConfirm={() => void confirm()}
+            onConfirm={() => confirm(pending.key.action, pending.target)}
             onCancel={() => setPending(null)}
           />
         ))}

@@ -1,5 +1,5 @@
 import { Notice } from '../shared/components/Notice';
-import { offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
+import { offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useEffect, useState } from 'react';
 import { crossPoint, type Rect } from '../features/routing/drawing';
 import { equipmentId } from '../features/tool/equipment';
@@ -371,9 +371,8 @@ export function MapEditPage(props: MapEditPageProps) {
           confirmLabel={`版${props.draftVersion}を公開する`}
           tone="primary"
           // 開いたあとに、つながりが切れた・運転を始めた・AGV が走り出したなどで公開できなくなったら、押せなくして理由を出す
-          blocked={publishReason ?? (sending ? WAITING_TEXT : null)}
+          blocked={sendBlockedReason(publishReason, null, sending)}
           onConfirm={() => {
-            if (publishReason !== null || sending) return;
             const sent = draft;
             setConfirming(false);
             void send(sent, () => props.onPublish(allowed ? sent : null));

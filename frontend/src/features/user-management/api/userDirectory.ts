@@ -113,8 +113,15 @@ export async function saveRole(id: string | null, role: { name: string; timeout:
   await accepted(response, 'ロールを保存する', 'saved', { duplicate: DIRECTORY_REFUSALS.duplicateRole, notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 
+/** 変えようとしたロールが消されていて、パーミッションの変更をすべて取り消した（画面に入れた変更も片付ける）。 */
+export class PermissionChangesCanceledError extends Error {}
+
 export async function savePermissions(changes: readonly PermissionChange[]): Promise<void> {
-  await accepted(await postDirectory('roles/permissions', changes), 'パーミッションを保存する', 'saved', { notFound: DIRECTORY_REFUSALS.rolesDeleted });
+  try {
+    await accepted(await postDirectory('roles/permissions', changes), 'パーミッションを保存する', 'saved', { notFound: DIRECTORY_REFUSALS.rolesDeleted });
+  } catch (error) {
+    throw error instanceof Error && error.message === DIRECTORY_REFUSALS.rolesDeleted ? new PermissionChangesCanceledError(error.message) : error;
+  }
 }
 
 export async function deleteRole(roleId: string): Promise<void> {
