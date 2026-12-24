@@ -7,8 +7,8 @@ import { useState } from 'react';
 export function useCommand<N = string>() {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<N | null>(null);
-  /** operation は、受け付けられたら null、断られたら理由を返す。onAccepted は、受け付けられたときだけ呼ぶ。 */
-  const send = async (operation: () => Promise<N | null>, onAccepted?: () => void): Promise<void> => {
+  /** operation は、受け付けられたら null、断られたら理由を返す。onAccepted は、受け付けられたときだけ呼ぶ。返すのは、受け付けられたか。 */
+  const send = async (operation: () => Promise<N | null>, onAccepted?: () => void): Promise<boolean> => {
     setSending(true);
     setNotice(null);
     try {
@@ -17,6 +17,7 @@ export function useCommand<N = string>() {
       if (refused === null) {
         onAccepted?.();
       }
+      return refused === null;
     } finally {
       setSending(false);
     }

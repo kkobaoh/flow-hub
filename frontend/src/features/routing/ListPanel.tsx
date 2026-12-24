@@ -7,7 +7,7 @@ import type { AgvDetail } from '../fleet/AgvCard';
 import { CardHeader } from '../../shared/components/CardHeader';
 import { controlStatusLabel, needsAttention } from '../fleet/controlStatus';
 import type { EquipmentDetail } from '../tool/EquipmentCard';
-import { byIdNumber, matchesQuery, sortForList } from '../../shared/utils/listing';
+import { matchesQuery, sortById, sortForList } from '../../shared/utils/listing';
 
 /** 一覧で選ぶもの。 */
 export type ListItemRef =
@@ -101,9 +101,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
       case 'consumable':
         return query.trim() === ''
           ? []
-          : [...searchConsumables(query.trim())]
-              .sort((a, b) => byIdNumber(a.id, b.id))
-              .map((c) => ({
+          : sortById(searchConsumables(query.trim())).map((c) => ({
                 key: c.id,
                 ref: { kind: 'consumable', id: c.id },
                 title: c.id,

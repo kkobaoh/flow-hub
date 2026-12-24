@@ -1,13 +1,13 @@
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
-import { needsPermission, offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
+import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import type { EquipmentId } from '../features/tool/equipment';
-import { byIdNumber } from '../shared/utils/listing';
+import { chooseById } from '../shared/utils/listing';
+import { EquipmentSelect } from '../features/tool/EquipmentSelect';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import type { SavedPlace } from '../features/tool/api/consumableCommands';
 import {
-  chooseDevice,
   draftOf,
   placeCheckBlockedReason,
   placeDraftOf,
@@ -27,6 +27,7 @@ import {
 } from '../features/tool/devices';
 import type { Permissions } from '../features/auth/permissions';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 import { emptyBox, field, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
 import { useEditing } from '../shared/utils/editing';
 
@@ -53,29 +54,14 @@ export interface DevicesPageProps {
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
 export function DevicesPage({ devices, selected, varieties, permissions, offline, stockerRevision, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
-  const device = chooseDevice(devices, selected);
+  const device = chooseById(devices, selected);
   if (device === null) {
     return <p className={emptyBox}>登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
   }
-  const ordered = [...devices].sort((a, b) => byIdNumber(a.id, b.id));
 
   return (
     <>
-      <label className="flex items-center gap-2 self-start text-sm font-bold">
-        装置
-        <select
-          aria-label="装置"
-          value={device.id}
-          onChange={(e) => onSelect(e.target.value as EquipmentId)}
-          className="min-h-11 min-w-[220px] rounded-lg border border-control-border bg-white px-2.5 text-[15px] font-normal text-graphite focus-visible:outline-3 focus-visible:outline-focus"
-        >
-          {ordered.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.id}（受け渡しパネル {d.panel}）
-            </option>
-          ))}
-        </select>
-      </label>
+      <EquipmentSelect label="装置" value={device.id} items={devices} onSelect={onSelect} />
       <Inside key={`${device.id}-inside`} device={device} permissions={permissions} offline={offline} onResolveCheck={(place) => onResolvePlaceCheck(device.id, place)} />
       {(slotCapacity(device) > 0 || device.setting.length > 0) && (
         <SettingSection
@@ -115,15 +101,14 @@ function Inside({
   readonly onResolveCheck: (place: number) => Promise<string | null>;
 }) {
   // 確かめる画面を出している置き場所。送って結果を待つあいだは、ほかも押せない。断られたら、理由を装置の中の上に出す（次に送ったら消す）
-  const [confirming, setConfirming] = useState<number | null>(null);
+  // もう確かめてくださいでなければ、閉じるだけにする（確かめたことが済んだだけなので、知らせない）
+  const [confirming, setConfirming] = useOpenTarget(
+    (place: number) => device.places.find((p) => p.number === place && p.needsCheck),
+    () => {},
+  );
   const { sending, notice, send } = useCommand();
   const blocked = placeCheckBlockedReason(permissions, offline);
   const anyCheck = device.stockers.some((s) => s.layout === 'plate' && s.places.some((p) => p.needsCheck));
-  // 確かめる画面を出しているあいだも、置き場所は今の様子から引き直す。もう確かめてくださいでなければ閉じる
-  if (confirming !== null && !device.places.some((p) => p.number === confirming && p.needsCheck)) {
-    setConfirming(null);
-  }
-  const resolve = (place: number) => send(() => onResolveCheck(place));
   const check = {
     disabled: blocked !== null || sending,
     onCheck: (place: number) => setConfirming(place),
@@ -163,16 +148,14 @@ function Inside({
       </div>
       {confirming !== null && (
         <ConfirmDialog
-          title={`置き場所${confirming} を確かめましたか？`}
-          body={`置き場所${confirming} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`}
+          title={`置き場所${confirming.key} を確かめましたか？`}
+          body={`置き場所${confirming.key} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`}
           confirmLabel="確かめたことにする"
           tone="neutral"
-          blocked={blocked ?? (sending ? WAITING_TEXT : null)}
+          blocked={sendBlockedReason(null, blocked, sending)}
           onConfirm={() => {
-            if (blocked !== null || sending) return;
-            const place = confirming;
             setConfirming(null);
-            void resolve(place);
+            void send(() => onResolveCheck(confirming.key));
           }}
           onCancel={() => setConfirming(null)}
         />
@@ -341,7 +324,7 @@ function SettingSection({
         {capacity === null ? '' : `スロットは ${capacity} 個あります。`}
         優先度は、生産を止めないための順位です（1 が一番先。空なら設定しない）。搬送は、優先度の順、同じなら必要になった順に動きます。
       </p>
-      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+      <BlockedNote text={blocked} />
 
       <DataTable columns={['品種', '設定の個数', 'ある新品（届ける途中を含む）', '状態', '優先度']} buttons={draft === null ? null : '外す'} minWidth="min-w-[600px]">
         {draft === null
@@ -358,31 +341,12 @@ function SettingSection({
               <tr key={r.variety} className="border-b border-disabled-border">
                 <td className="px-3 py-2 font-bold">{r.variety}</td>
                 <td className="px-3 py-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    inputMode="numeric"
-                    value={r.target}
-                    aria-label={`${r.variety} の設定の個数`}
-                    onChange={(e) => edit(r.variety, { target: e.target.value })}
-                    className={numberInput}
-                  />
+                  <NumberInput label={`${r.variety} の設定の個数`} min={0} value={r.target} onChange={(v) => edit(r.variety, { target: v })} />
                 </td>
                 <td className="px-3 py-2 font-number text-[17px] font-semibold">{current(r.variety)?.have ?? 0}</td>
                 <td className="px-3 py-2 text-ink-muted">{current(r.variety) ? statusLabel[current(r.variety)!.status] : '加える品種'}</td>
                 <td className="px-3 py-2">
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    value={r.priority}
-                    placeholder="なし"
-                    aria-label={`${r.variety} の優先度`}
-                    onChange={(e) => edit(r.variety, { priority: e.target.value })}
-                    className={numberInput}
-                  />
+                  <NumberInput label={`${r.variety} の優先度`} min={1} value={r.priority} placeholder="なし" onChange={(v) => edit(r.variety, { priority: v })} />
                 </td>
                 <td className="px-3 py-2 text-right">
                   <button
@@ -443,8 +407,22 @@ function SettingSection({
   );
 }
 
-const numberInput =
-  'min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus';
+/** 表の中で、数（個数、優先度）を入れる欄。 */
+function NumberInput({ label, min, value, placeholder, onChange }: { readonly label: string; readonly min: number; readonly value: string; readonly placeholder?: string; readonly onChange: (value: string) => void }) {
+  return (
+    <input
+      type="number"
+      min={min}
+      step={1}
+      inputMode="numeric"
+      value={value}
+      placeholder={placeholder}
+      aria-label={label}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus"
+    />
+  );
+}
 
 /** 置き場所ごとの設定（docs/screens.md の「3 装置とストッカー」）。置き場所ごとに、プレートに載せる品種と個数と、装置ごとの優先度を決める。 */
 function PlaceSettingSection({
@@ -498,7 +476,7 @@ function PlaceSettingSection({
       <p className="m-0 text-sm text-ink-muted">
         置き場所ごとに、そのプレートに載せる品種と個数を決めます。置き場所が空いたら、設定どおりのプレートをステーションに頼んで届けます。プレートは、載っているものがすべて廃棄になったときか、装置から回収の指示があったときに回収します。設定を変えても、置いてあるプレートは回収するまでそのままです。優先度は、生産を止めないための順位です（1 が一番先。空なら設定しない）。
       </p>
-      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+      <BlockedNote text={blocked} />
 
       <DataTable columns={['置き場所', '載せる品種と個数', '優先度', 'いまの様子']} minWidth="min-w-[640px]">
         {device.places.map((place) => {
@@ -527,17 +505,7 @@ function PlaceSettingSection({
                 {editing === null ? (
                   <span className="font-number text-[17px] font-semibold">{place.priority ?? '－'}</span>
                 ) : (
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    value={editing.priority}
-                    placeholder="なし"
-                    aria-label={`置き場所${place.number} の優先度`}
-                    onChange={(e) => editPlace(place.number, (p) => ({ ...p, priority: e.target.value }))}
-                    className={numberInput}
-                  />
+                  <NumberInput label={`置き場所${place.number} の優先度`} min={1} value={editing.priority} placeholder="なし" onChange={(v) => editPlace(place.number, (p) => ({ ...p, priority: v }))} />
                 )}
               </td>
               <td className={`px-3 py-2.5 font-bold ${placeTone[place.tone]}`}>{place.state}</td>
@@ -624,16 +592,7 @@ function PlaceLinesEditor({
       {draft.lines.map((line) => (
         <div key={line.variety} className="flex items-center gap-2">
           <span className="min-w-[110px] font-bold">{line.variety}</span>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            inputMode="numeric"
-            value={line.count}
-            aria-label={`${where} の ${line.variety} の個数`}
-            onChange={(e) => onChange((p) => ({ ...p, lines: p.lines.map((l) => (l.variety === line.variety ? { ...l, count: e.target.value } : l)) }))}
-            className={numberInput}
-          />
+          <NumberInput label={`${where} の ${line.variety} の個数`} min={1} value={line.count} onChange={(v) => onChange((p) => ({ ...p, lines: p.lines.map((l) => (l.variety === line.variety ? { ...l, count: v } : l)) }))} />
           <button
             type="button"
             aria-label={`${where} から ${line.variety} を外す`}

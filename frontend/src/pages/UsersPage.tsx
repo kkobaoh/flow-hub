@@ -1,5 +1,5 @@
 import { Tabs } from '../shared/components/Tabs';
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { noReplyText } from '../shared/api/postCommand';
 import { errorText } from '../shared/utils/errorText';
@@ -7,7 +7,7 @@ import { needsPermission, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { type ReactNode, useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
-import { byIdNumber } from '../shared/utils/listing';
+import { sortById } from '../shared/utils/listing';
 import { permissionLabels, type Permission } from '../features/auth/permissions';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import {
@@ -26,6 +26,7 @@ import {
   type UserAccount,
 } from '../features/user-management/users';
 import { useEditing } from '../shared/utils/editing';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 
 /** 渡されていない操作は、押せなくする（管理者のロールだけに渡す）。 */
 export interface UsersPageProps {
@@ -47,8 +48,8 @@ export interface UsersPageProps {
     | undefined;
   readonly onDeleteRole?: ((id: string) => void) | undefined;
   readonly onMakeDefault?: ((id: string) => void) | undefined;
-  /** 変えたパーミッションだけを保存する。 */
-  readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<void> | void) | undefined;
+  /** 変えたパーミッションだけを保存する。返すのは、入れた変更を片付けてよいか（受け付けられたか、すべて取り消した。断られたわけは、渡す側が画面の上に出す）。 */
+  readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<boolean>) | undefined;
   /** 今はサーバーへ送れないわけ（つながっていない、送っている途中）。送れるなら null。 */
   readonly blocked: string | null;
   /** 操作の記録（管理者だけ）。渡さなければ、タブを出さない。 */
@@ -57,12 +58,12 @@ export interface UsersPageProps {
 
 type Dialog =
   | { readonly kind: 'addUser' }
-  | { readonly kind: 'reset'; readonly user: string }
   | { readonly kind: 'password'; readonly user: string; readonly password: string }
   | { readonly kind: 'failed'; readonly message: string }
-  // 変えるロールは ID（となくなったときの知らせに使う、開いたときの名前）だけ持ち、描くたびと送るときに今の一覧から引き直す
-  | { readonly kind: 'role'; readonly target: { readonly id: string; readonly name: string } | null }
-  | { readonly kind: 'deleteRole'; readonly target: Role };
+  | { readonly kind: 'addRole' };
+
+/** 変える・消すロール。名前は、なくなったときの知らせに使う（開いたときの名前）。 */
+type RoleRef = { readonly id: string; readonly name: string };
 
 
 /** ユーザーとロールの管理（docs/screens.md の「9 ユーザーとロールの管理」）。 */
@@ -71,33 +72,25 @@ export function UsersPage(props: UsersPageProps) {
   const [tab, setTab] = useState<'users' | 'roles' | 'operations'>('users');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [issuing, setIssuing] = useState(false);
-  const close = () => {
-    if (dialog?.kind === 'password' || dialog?.kind === 'failed') props.onIssuedClosed?.();
-    setDialog(null);
+  const close = () => setDialog(null);
+  const closeIssued = () => {
+    props.onIssuedClosed?.();
+    close();
   };
-  // 確かめているあいだも、ユーザーとロールは今の一覧から引き直す（開いた時点の写しで送らない）。なくなっていたら閉じて知らせる
   const [notice, setNotice] = useState<string | null>(null);
-  const resetting = dialog?.kind === 'reset' ? (users.find((u) => u.id === dialog.user) ?? null) : null;
-  const deletingRole = dialog?.kind === 'deleteRole' ? (roles.find((r) => r.id === dialog.target.id) ?? null) : null;
-  if (dialog?.kind === 'reset' && resetting === null) {
-    setDialog(null);
-    setNotice(`${dialog.user} は、もう一覧にありません。仮のパスワードにしませんでした。`);
-  }
-  if (dialog?.kind === 'deleteRole' && deletingRole === null) {
-    setDialog(null);
-    setNotice(`${dialog.target.name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`);
-  }
-  const editingRole = dialog?.kind === 'role' && dialog.target !== null ? (roles.find((r) => r.id === dialog.target?.id) ?? null) : null;
-  if (dialog?.kind === 'role' && dialog.target !== null && editingRole === null) {
-    setDialog(null);
-    setNotice(`${dialog.target.name} は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。`);
-  }
+  const [resetting, setResetting] = useOpenTarget(
+    (id: string) => users.find((u) => u.id === id),
+    (id) => setNotice(`${id} は、もう一覧にありません。仮のパスワードにしませんでした。`),
+  );
+  const roleOf = (role: RoleRef) => roles.find((r) => r.id === role.id);
+  const [editingRole, setEditingRole] = useOpenTarget(roleOf, ({ name }) => setNotice(`${name} は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。`));
+  const [deletingRole, setDeletingRole] = useOpenTarget(roleOf, ({ name }) => setNotice(`${name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`));
   const noAdmin = needsPermission('ユーザーとロールの変更');
   // つながっていない・送っている途中・仮のパスワードを作っている途中は、どの操作も押せない
   const sendBlocked = props.blocked ?? (issuing ? '仮のパスワードを作っています。' : null);
   const locked = sendBlocked !== null;
   const resetBlocked = onResetPassword ? sendBlocked : noAdmin;
-  const deleteRoleBlocked = deletingRole === null ? null : !onDeleteRole ? noAdmin : (roleDeleteBlockedReason(deletingRole, users) ?? sendBlocked);
+  const deleteRoleBlocked = deletingRole === null ? null : !onDeleteRole ? noAdmin : (roleDeleteBlockedReason(deletingRole.target, users) ?? sendBlocked);
   const defaultRole = roles.find((r) => r.isDefault);
   const showPassword = async (user: string, made: Promise<string>) => {
     setIssuing(true);
@@ -113,7 +106,7 @@ export function UsersPage(props: UsersPageProps) {
   return (
     <>
       <p className="m-0 text-sm font-bold">{onAddUser ? 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。' : noAdmin}</p>
-      {props.blocked !== null && <p className="m-0 text-sm font-bold">{props.blocked}</p>}
+      <BlockedNote text={props.blocked} />
       <Notice text={notice} role="status" />
       <Tabs
         label="管理するもの"
@@ -135,9 +128,7 @@ export function UsersPage(props: UsersPageProps) {
             </button>
           </div>
           <DataTable columns={['ユーザー ID', 'ロール', '最後のログイン', '状態']} buttons="操作" minWidth="min-w-[860px]">
-            {[...users]
-              .sort((a, b) => byIdNumber(a.id, b.id))
-              .map((u) => {
+            {sortById(users).map((u) => {
                 const reason = props.onChangeRole ? roleChangeBlockedReason(u, users, roles) : noAdmin;
                 return (
                   <tr key={u.id} className="border-b border-disabled-border">
@@ -167,7 +158,7 @@ export function UsersPage(props: UsersPageProps) {
                             ロックを外す
                           </button>
                         )}
-                        <button type="button" disabled={!onResetPassword || locked || props.currentUserId === u.id} onClick={() => setDialog({ kind: 'reset', user: u.id })} className={plainButton}>
+                        <button type="button" disabled={!onResetPassword || locked || props.currentUserId === u.id} onClick={() => setResetting(u.id)} className={plainButton}>
                           仮のパスワードにする
                         </button>
                       </RowActions>
@@ -184,7 +175,7 @@ export function UsersPage(props: UsersPageProps) {
               <p className="m-0 max-w-[70ch] text-sm text-ink-muted">
                 管理者のロールは、名前とパーミッションが固定で、消せません。デフォルトのロールは消せません（中身は変えられます）。
               </p>
-              <button type="button" disabled={!onSaveRole || locked} onClick={() => setDialog({ kind: 'role', target: null })} className={plainButton}>
+              <button type="button" disabled={!onSaveRole || locked} onClick={() => setDialog({ kind: 'addRole' })} className={plainButton}>
                 ロールを加える
               </button>
             </div>
@@ -204,10 +195,10 @@ export function UsersPage(props: UsersPageProps) {
                             デフォルトにする
                           </button>
                         )}
-                        <button type="button" disabled={!onSaveRole || locked} onClick={() => setDialog({ kind: 'role', target: r })} className={plainButton}>
+                        <button type="button" disabled={!onSaveRole || locked} onClick={() => setEditingRole(r)} className={plainButton}>
                           変える
                         </button>
-                        <button type="button" disabled={!onDeleteRole || reason !== null || locked} onClick={() => setDialog({ kind: 'deleteRole', target: r })} className={plainButton}>
+                        <button type="button" disabled={!onDeleteRole || reason !== null || locked} onClick={() => setDeletingRole(r)} className={plainButton}>
                           消す
                         </button>
                       </RowActions>
@@ -235,63 +226,63 @@ export function UsersPage(props: UsersPageProps) {
       )}
       {resetting !== null && (
         <ConfirmDialog
-          title={`${resetting.id} を仮のパスワードにしますか？`}
+          title={`${resetting.key} を仮のパスワードにしますか？`}
           body="現在のパスワードは使えなくなり、すべての端末で再ログインが必要になります。新しい仮パスワードは一度だけ表示します。ログインの失敗回数とロックは引き継ぎます。"
           confirmLabel="仮のパスワードにする"
           tone="danger"
           blocked={resetBlocked}
           onConfirm={() => {
-            if (resetBlocked !== null || !onResetPassword) return;
-            const user = resetting.id;
-            close();
-            void showPassword(user, onResetPassword(user));
+            setResetting(null);
+            if (onResetPassword) void showPassword(resetting.key, onResetPassword(resetting.key));
           }}
-          onCancel={close}
+          onCancel={() => setResetting(null)}
         />
       )}
       {dialog?.kind === 'password' && (
-        <FormDialog title={`${dialog.user} の仮のパスワード`} onCancel={close}>
+        <FormDialog title={`${dialog.user} の仮のパスワード`} onCancel={closeIssued}>
           <p className={note}>この画面を閉じると、もう見られません。本人に伝えてください。次のログインで、パスワードの変更を求めます。</p>
           <p className="m-0 rounded-lg border border-control-border bg-white px-4 py-3 text-center font-number text-[24px] font-bold tracking-wider select-all">{dialog.password}</p>
           <div className="flex justify-end">
-            <button type="button" onClick={close} className={darkButton}>
+            <button type="button" onClick={closeIssued} className={darkButton}>
               閉じる
             </button>
           </div>
         </FormDialog>
       )}
       {dialog?.kind === 'failed' && (
-        <FormDialog title="仮のパスワードを作れませんでした" onCancel={close}>
+        <FormDialog title="仮のパスワードを作れませんでした" onCancel={closeIssued}>
           <p className="m-0 text-[15px]">{dialog.message}</p>
           <div className="flex justify-end">
-            <button type="button" onClick={close} className={plainButton}>
+            <button type="button" onClick={closeIssued} className={plainButton}>
               閉じる
             </button>
           </div>
         </FormDialog>
       )}
-      {dialog?.kind === 'role' && (dialog.target === null || editingRole !== null) && (
+      {(dialog?.kind === 'addRole' || editingRole !== null) && (
         <RoleDialog
-          target={editingRole}
+          target={editingRole?.target ?? null}
           roles={roles}
-          onSave={(role) => onSaveRole?.(editingRole?.id ?? null, role)}
-          onCancel={close}
+          onSave={(role) => onSaveRole?.(editingRole?.key.id ?? null, role)}
+          onCancel={() => {
+            close();
+            setEditingRole(null);
+          }}
           blocked={onSaveRole ? sendBlocked : noAdmin}
         />
       )}
       {deletingRole !== null && (
         <ConfirmDialog
-          title={`${deletingRole.name} を消しますか？`}
+          title={`${deletingRole.target.name} を消しますか？`}
           body="このロールを消します。消したロールは、元に戻せません。"
           confirmLabel="ロールを消す"
           tone="danger"
           blocked={deleteRoleBlocked}
           onConfirm={() => {
-            if (deleteRoleBlocked !== null) return;
-            onDeleteRole?.(deletingRole.id);
-            close();
+            onDeleteRole?.(deletingRole.key.id);
+            setDeletingRole(null);
           }}
-          onCancel={close}
+          onCancel={() => setDeletingRole(null)}
         />
       )}
     </>
@@ -309,7 +300,9 @@ function PermissionMatrix({
   readonly onSave: UsersPageProps['onSavePermissionChanges'];
 }) {
   const allowed = onSave !== undefined;
-  const [changes, setChanges] = useState<readonly PermissionChange[]>([]);
+  const [entered, setChanges] = useState<readonly PermissionChange[]>([]);
+  // 入れた変更のうち、今の一覧と違うものだけ（読み直した一覧で、もう同じになったもの、ロールごとなくなったものは送らない）
+  const changes = entered.filter((c) => roles.some((r) => r.id === c.roleId && r.permissions.has(c.permission) !== c.enabled));
   useEditing(changes.length > 0);
   const [saving, setSaving] = useState(false);
   const has = (role: Role, permission: Permission) =>
@@ -323,8 +316,10 @@ function PermissionMatrix({
   async function save() {
     setSaving(true);
     try {
-      await onSave?.(changes);
-      setChanges([]);
+      // 応答がない・権限がないなどで断られたら、入れた変更は残す（直すか、もう一度送れるように）
+      if (await onSave?.(changes)) {
+        setChanges([]);
+      }
     } finally {
       setSaving(false);
     }

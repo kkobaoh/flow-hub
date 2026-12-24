@@ -1,10 +1,11 @@
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { EquipmentId } from '../features/tool/equipment';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { byIdNumber } from '../shared/utils/listing';
+import { chooseById } from '../shared/utils/listing';
+import { EquipmentSelect } from '../features/tool/EquipmentSelect';
 import type { Permissions } from '../features/auth/permissions';
 import {
   cancelShipmentBlockedReason,
@@ -20,12 +21,12 @@ import {
   type StationInventory,
   type StationPlateRow,
   type StationItem,
-  type StockSummary,
 } from '../features/tool/station';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 import { Choice, darkButton, emptyBox, FormDialog, FormFooter, note, plainButton, section } from '../shared/components/forms';
 import { ConditionChoice } from '../features/tool/ConditionChoice';
-import { offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
+import { offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 
 export interface StationPageProps {
   readonly stations: readonly StationInventory[];
@@ -51,21 +52,9 @@ type NoticeArea = 'summary' | 'items';
 
 const OFFLINE = offlineText('出庫も、要確認を直すこともできません');
 
-
-/** 出す ステーション：指定したものがあればそれ、なければ番号がいちばん小さいもの。 */
-function chooseStation(stations: readonly StationInventory[], wanted: string | null): StationInventory | null {
-  return stations.find((s) => s.id === wanted) ?? [...stations].sort((a, b) => byIdNumber(a.id, b.id))[0] ?? null;
-}
-
 /** ステーションの在庫（docs/screens.md の「4 ステーションの在庫」）。品種ごとの数、補充の待ちを 0 に戻す、出庫とその取り消し、要確認の消耗品を直す。 */
 export function StationPage({ stations, selected, varieties, permissions, offline, onSelect, onShip, onCancelShipment, onFix, onResetReplenishment }: StationPageProps) {
   const [checkOnly, setCheckOnly] = useState(false);
-  const [shipping, setShipping] = useState<StationItem | null>(null);
-  // 出庫の頼みを取り消す消耗品も、直す消耗品も、ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）
-  const [canceling, setCanceling] = useState<string | null>(null);
-  const [fixing, setFixing] = useState<string | null>(null);
-  // 待ちを 0 に戻す品種も名前だけ持ち、描くたびと送るときに今の待ちの数を引き直す
-  const [resetting, setResetting] = useState<string | null>(null);
   // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を操作した一覧の上に出す（次に送ったら消す）
   const { sending, notice, setNotice, send: run } = useCommand<{ readonly area: NoticeArea; readonly text: string }>();
   const send = (area: NoticeArea, operation: () => Promise<string | null>) =>
@@ -77,7 +66,27 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
     notice !== null && notice.area === area ? (
       <Notice text={notice.text} />
     ) : null;
-  const station = chooseStation(stations, selected);
+  const station = chooseById(stations, selected);
+  const itemOf = (id: string) => station?.items.find((i) => i.id === id);
+  // 確かめる画面・直す画面の相手（出庫する、出庫の頼みを取り消す、直す消耗品と、待ちを 0 に戻す品種）
+  const [shipping, setShipping] = useOpenTarget(itemOf, (id) =>
+    setNotice({ area: 'items', text: `${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。` }),
+  );
+  const [canceling, setCanceling] = useOpenTarget(
+    (id: string) => {
+      const item = itemOf(id);
+      return item !== undefined && isShipmentRequested(item) ? item : undefined;
+    },
+    (id) => setNotice({ area: 'items', text: `${id} は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。` }),
+  );
+  const [fixing, setFixing] = useOpenTarget(itemOf, (id) =>
+    setNotice({ area: 'items', text: `${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。` }),
+  );
+  const waiting = station?.summary.filter((s) => s.replenishWaiting > 0) ?? [];
+  const [resetting, setResetting] = useOpenTarget(
+    (variety: string) => waiting.find((s) => s.variety === variety),
+    (variety) => setNotice({ area: 'summary', text: `${variety} の補充の待ちは、もうありません（補充が入ったか、ほかの画面で 0 に戻したかもしれません）。0 に戻しませんでした。` }),
+  );
   if (station === null) {
     return <p className={emptyBox}>登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。</p>;
   }
@@ -85,53 +94,13 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   const checkCount = items.filter((i) => i.state.kind === 'needsCheck').length;
   const shown = checkOnly ? items.filter((i) => i.state.kind === 'needsCheck') : items;
   const fixBlocked = fixBlockedReason(permissions) ?? (offline ? OFFLINE : null);
-  const waiting = station.summary.filter((s) => s.replenishWaiting > 0);
   const resetBlocked = replenishmentResetBlockedReason(permissions, offline);
-  // 出庫を確かめているあいだも、消耗品は今の様子から引き直す（開いた時点の写しで送らない）。なくなったら閉じて知らせる
-  const shippingNow = shipping === null ? null : (station.items.find((i) => i.id === shipping.id) ?? null);
-  if (shipping !== null && shippingNow === null) {
-    setShipping(null);
-    setNotice({ area: 'items', text: `${shipping.id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。` });
-  }
-  const cancelingNow = canceling === null ? null : (station.items.find((i) => i.id === canceling && isShipmentRequested(i)) ?? null);
-  if (canceling !== null && cancelingNow === null) {
-    setCanceling(null);
-    setNotice({ area: 'items', text: `${canceling} は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。` });
-  }
   const cancelBlocked = cancelShipmentBlockedReason(permissions, offline);
-  const cancelDialogBlocked = cancelBlocked ?? (sending ? WAITING_TEXT : null);
-  const fixingNow = fixing === null ? null : (station.items.find((i) => i.id === fixing) ?? null);
-  if (fixing !== null && fixingNow === null) {
-    setFixing(null);
-    setNotice({ area: 'items', text: `${fixing} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。` });
-  }
-  const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? WAITING_TEXT : null));
-  const resettingNow: StockSummary | null = resetting === null ? null : (waiting.find((s) => s.variety === resetting) ?? null);
-  if (resetting !== null && resettingNow === null) {
-    setResetting(null);
-    setNotice({ area: 'summary', text: `${resetting} の補充の待ちは、もうありません（補充が入ったか、ほかの画面で 0 に戻したかもしれません）。0 に戻しませんでした。` });
-  }
-  const resetDialogBlocked = resettingNow === null ? null : (resetBlocked ?? (sending ? WAITING_TEXT : null));
 
   return (
     <>
       {stations.length > 1 ? (
-        <label className="flex items-center gap-2 self-start text-sm font-bold">
-          ステーション
-          <select
-            value={station.id}
-            onChange={(e) => onSelect(e.target.value as EquipmentId)}
-            className="min-h-11 min-w-[220px] rounded-lg border border-control-border bg-white px-2.5 text-[15px] font-normal focus-visible:outline-3 focus-visible:outline-focus"
-          >
-            {[...stations]
-              .sort((a, b) => byIdNumber(a.id, b.id))
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.id}（受け渡しパネル {s.panel}）
-                </option>
-              ))}
-          </select>
-        </label>
+        <EquipmentSelect label="ステーション" value={station.id} items={stations} onSelect={onSelect} />
       ) : (
         <p className="m-0 text-[15px] text-ink-muted">
           {station.id}（受け渡しパネル {station.panel}）
@@ -194,7 +163,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
             ))}
           </div>
         </div>
-        {fixBlocked !== null && <p className="m-0 text-sm font-bold">{fixBlocked}</p>}
+        <BlockedNote text={fixBlocked} />
         {noticeOf('items')}
         {shown.length === 0 ? (
           <p className="m-0 py-2 text-[15px] text-ink-muted">{checkOnly ? '要確認の消耗品はありません。' : 'ステーションに消耗品はありません。'}</p>
@@ -222,7 +191,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
                           出庫の頼みを取り消す
                         </button>
                       ) : (
-                        <button type="button" disabled={blocked !== null || sending} onClick={() => setShipping(i)} className={plainButton}>
+                        <button type="button" disabled={blocked !== null || sending} onClick={() => setShipping(i.id)} className={plainButton}>
                           出庫する
                         </button>
                       )}
@@ -236,63 +205,56 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
         )}
       </section>
 
-      {shippingNow !== null && (
+      {shipping !== null && (
         <ConfirmDialog
-          title={`${shippingNow.id} を出庫しますか？`}
-          body={shipNote(shippingNow)}
+          title={`${shipping.target.id} を出庫しますか？`}
+          body={shipNote(shipping.target)}
           confirmLabel="出庫する"
           tone="neutral"
-          blocked={shipBlocked}
+          blocked={sendBlockedReason(fixBlocked ?? shipBlockedReason(shipping.target, permissions), null, sending)}
           onConfirm={() => {
-            if (shipBlocked !== null) return;
-            const item = shippingNow.id;
             setShipping(null);
-            void send('items', () => onShip(station.id, item));
+            void send('items', () => onShip(station.id, shipping.key));
           }}
           onCancel={() => setShipping(null)}
         />
       )}
-      {cancelingNow !== null && (
+      {canceling !== null && (
         <ConfirmDialog
-          title={`${cancelingNow.id} の出庫の頼みを取り消しますか？`}
+          title={`${canceling.target.id} の出庫の頼みを取り消しますか？`}
           body="頼んだ出庫が行われないとわかったときに使います。ステーションへは取り消しを知らせないので、先に、ステーションが出さないことを確かめてください。取り消すと、また届けたり、もう一度出庫を頼んだりできます。"
           confirmLabel="頼みを取り消す"
           tone="neutral"
-          blocked={cancelDialogBlocked}
+          blocked={sendBlockedReason(cancelBlocked, null, sending)}
           onConfirm={() => {
-            if (cancelDialogBlocked !== null) return;
-            const item = cancelingNow.id;
             setCanceling(null);
-            void send('items', () => onCancelShipment(station.id, item));
+            void send('items', () => onCancelShipment(station.id, canceling.key));
           }}
           onCancel={() => setCanceling(null)}
         />
       )}
-      {fixingNow !== null && (
+      {fixing !== null && (
         <FixDialog
-          item={fixingNow}
+          item={fixing.target}
           varieties={varieties}
           blocked={sendBlockedReason(fixBlocked, null, sending)}
           onSave={(fix) => {
-            const item = fixingNow.id;
             setFixing(null);
-            void send('items', () => onFix(station.id, item, fix));
+            void send('items', () => onFix(station.id, fixing.key, fix));
           }}
           onCancel={() => setFixing(null)}
         />
       )}
-      {resettingNow !== null && (
+      {resetting !== null && (
         <ConfirmDialog
-          title={`${resettingNow.variety} の補充の待ちを 0 に戻しますか？`}
-          body={`補充を頼んで、まだ入っていない数（${resettingNow.replenishWaiting}個）を 0 に戻します。頼んだ補充が届かないとわかったときに使います。戻すと、次の判断で、足りない数をまた頼みます。`}
+          title={`${resetting.target.variety} の補充の待ちを 0 に戻しますか？`}
+          body={`補充を頼んで、まだ入っていない数（${resetting.target.replenishWaiting}個）を 0 に戻します。頼んだ補充が届かないとわかったときに使います。戻すと、次の判断で、足りない数をまた頼みます。`}
           confirmLabel="0 に戻す"
           tone="neutral"
-          blocked={resetDialogBlocked}
+          blocked={sendBlockedReason(resetBlocked, null, sending)}
           onConfirm={() => {
-            if (resetDialogBlocked !== null) return;
-            const variety = resettingNow.variety;
             setResetting(null);
-            void send('summary', () => onResetReplenishment(variety));
+            void send('summary', () => onResetReplenishment(resetting.key));
           }}
           onCancel={() => setResetting(null)}
         />

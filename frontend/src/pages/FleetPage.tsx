@@ -1,4 +1,4 @@
-import { Notice } from '../shared/components/Notice';
+import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import {
@@ -21,10 +21,12 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { controlStatusLabel } from '../features/fleet/controlStatus';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField } from '../shared/components/forms';
 import type { Permission, Permissions } from '../features/auth/permissions';
+import { MissingPermissions } from '../features/auth/MissingPermissions';
 import type { FleetTab } from '../features/fleet/api/fleetSnapshot';
 import type { Revisions } from '../shared/realtime/revisions';
-import { needsPermission, offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
+import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
+import { useOpenTarget } from '../shared/utils/useOpenTarget';
 
 export interface FleetPageProps {
   readonly entries: readonly AgvEntry[];
@@ -54,80 +56,72 @@ export interface FleetPageProps {
   readonly onDeleteType: (id: string, revision: string) => Promise<string | null>;
 }
 
-/**
- * 開く画面。AGV と種類は ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）。
- * 種類の名前は、なくなったときの知らせに使う（開いたときの名前）。
- */
-type DialogTarget =
-  | { readonly kind: 'addAgv' }
-  | { readonly kind: 'changeAgv' | 'alignAgv' | 'deleteAgv'; readonly id: string }
-  | { readonly kind: 'addType' }
-  | { readonly kind: 'changeType' | 'deleteType'; readonly id: string; readonly name: string };
-
-/** 開いている画面。revision は、開いたときの版（AGV の画面は AGV の登録の、種類の画面は AGV の種類の版。送るときに添える）。 */
-type Dialog = DialogTarget & { readonly revision: string };
-
+/** 加える画面。revision は、開いたときの版（変える・そろえる・消す画面も同じ。送るときに添える）。 */
+type Adding = { readonly kind: 'addAgv' | 'addType'; readonly revision: string };
 /** AGV か種類がなくなって送らなかったときに、知らせの最後に添える文。 */
 const NOT_SENT = { changeAgv: '変えませんでした。', alignAgv: '登録をそろえませんでした。', deleteAgv: '消しませんでした。', changeType: '変えませんでした。', deleteType: '消しませんでした。' } as const;
+
+/** それぞれの一覧の操作（パーミッションと名前）。 */
+const AGV_OPERATIONS = [['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる']] as const;
+const TYPE_OPERATIONS = [['agvTypeAdd', '追加'], ['agvTypeEdit', '変更'], ['agvTypeDelete', '削除']] as const;
 
 /** AGV と AGV の種類の登録（docs/screens.md の「7 AGV と AGV の種類の登録」）。 */
 export function FleetPage(props: FleetPageProps) {
   const { entries, types, permissions } = props;
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  /** 画面を開き、開いたときの版を覚える。 */
-  const open = (target: DialogTarget) =>
-    setDialog({ ...target, revision: target.kind === 'addType' || target.kind === 'changeType' || target.kind === 'deleteType' ? props.revisions.agvType : props.revisions.agv });
-  const missingTypeActions = ([
-    ['agvTypeAdd', '追加'], ['agvTypeEdit', '変更'], ['agvTypeDelete', '削除'],
-  ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
-  const missingVehicleActions = ([
-    ['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる'],
-  ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
   const agvBlocked = props.offline ? offlineText('AGV を加えたり変えたりできません') : null;
   const typeBlocked = props.offline ? offlineText('種類を加えたり変えたりできません') : null;
   // 種類の操作は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send: run } = useCommand<{ readonly about: 'agv' | 'type'; readonly text: string }>();
-  const close = () => setDialog(null);
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const [onAgv, setOnAgv] = useOpenTarget(
+    (d: { readonly kind: 'changeAgv' | 'alignAgv' | 'deleteAgv'; readonly id: string; readonly revision: string }) => entries.find((e) => e.id === d.id),
+    (d) => setNotice({ about: 'agv', text: `${d.id} は、もう登録にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[d.kind]}` }),
+  );
+  const [onType, setOnType] = useOpenTarget(
+    (d: { readonly kind: 'changeType' | 'deleteType'; readonly id: string; readonly name: string; readonly revision: string }) => types.find((t) => t.id === d.id),
+    (d) => setNotice({ about: 'type', text: `${d.name} は、もう種類にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[d.kind]}` }),
+  );
+  const openAgv = (kind: 'changeAgv' | 'alignAgv' | 'deleteAgv', id: string) => setOnAgv({ kind, id, revision: props.revisions.agv });
+  const openType = (kind: 'changeType' | 'deleteType', type: AgvType) => setOnType({ kind, id: type.id, name: type.name, revision: props.revisions.agvType });
+  const close = () => {
+    setAdding(null);
+    setOnAgv(null);
+    setOnType(null);
+  };
   /** 送って、断られたら、その欄（AGV か種類）に理由を出す。 */
   const send = (about: 'agv' | 'type', operation: () => Promise<string | null>) =>
     run(async () => {
       const text = await operation();
       return text === null ? null : { about, text };
     });
-  // 確かめている・入れているあいだも、AGV と種類は今の様子から引き直す（開いた時点の写しで送らない）。消えていたら、送らずに閉じて知らせる
-  const onAgv = dialog?.kind === 'changeAgv' || dialog?.kind === 'alignAgv' || dialog?.kind === 'deleteAgv' ? dialog : null;
-  const onType = dialog?.kind === 'changeType' || dialog?.kind === 'deleteType' ? dialog : null;
-  const agv = onAgv === null ? null : (entries.find((e) => e.id === onAgv.id) ?? null);
-  const type = onType === null ? null : (types.find((t) => t.id === onType.id) ?? null);
-  if (onAgv !== null && agv === null) {
-    setDialog(null);
-    setNotice({ about: 'agv', text: `${onAgv.id} は、もう登録にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[onAgv.kind]}` });
-  }
-  if (onType !== null && type === null) {
-    setDialog(null);
-    setNotice({ about: 'type', text: `${onType.name} は、もう種類にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[onType.kind]}` });
-  }
-  const deletingAgv = dialog?.kind === 'deleteAgv' ? agv : null;
-  // 加える・変える・そろえる画面に渡す AGV は、今の様子
-  const agvForm =
-    dialog?.kind === 'addAgv' ? dialog : (dialog?.kind === 'changeAgv' || dialog?.kind === 'alignAgv') && agv !== null ? { kind: dialog.kind, entry: agv } : null;
-  const deletingType = dialog?.kind === 'deleteType' ? type : null;
-  const waiting = sending ? WAITING_TEXT : null;
+  const deletingAgv = onAgv?.key.kind === 'deleteAgv' ? onAgv : null;
+  const deletingType = onType?.key.kind === 'deleteType' ? onType : null;
+  // 加える・変える・そろえる画面
+  const agvForm: (AgvForm & { readonly revision: string }) | null =
+    adding?.kind === 'addAgv'
+      ? { kind: 'addAgv', revision: adding.revision }
+      : onAgv !== null && onAgv.key.kind !== 'deleteAgv'
+        ? { kind: onAgv.key.kind, entry: onAgv.target, revision: onAgv.key.revision }
+        : null;
+  const typeForm: { readonly type: AgvType | null; readonly revision: string } | null =
+    adding?.kind === 'addType' ? { type: null, revision: adding.revision } : onType?.key.kind === 'changeType' ? { type: onType.target, revision: onType.key.revision } : null;
+  const registeredBoth = (e: AgvEntry) => e.registration !== 'trafficOnly' && e.registration !== 'dispatchOnly';
   const agvDeleteBlocked =
     deletingAgv === null
       ? null
-      : (permissions.has('agvDelete') ? null : needsPermission('AGV を消す')) ??
-        agvBlocked ??
-        (deletingAgv.registration === 'trafficOnly' || deletingAgv.registration === 'dispatchOnly' ? null : agvChangeBlockedReason(deletingAgv)) ??
-        waiting;
+      : sendBlockedReason(
+          (permissions.has('agvDelete') ? null : needsPermission('AGV を消す')) ?? agvBlocked ?? (registeredBoth(deletingAgv.target) ? agvChangeBlockedReason(deletingAgv.target) : null),
+          null,
+          sending,
+        );
   const typeDeleteBlocked =
     deletingType === null
       ? null
-      : (permissions.has('agvTypeDelete') ? null : needsPermission('種類を消す')) ?? typeDeleteBlockedReason(deletingType, entries) ?? typeBlocked ?? waiting;
+      : sendBlockedReason((permissions.has('agvTypeDelete') ? null : needsPermission('種類を消す')) ?? typeDeleteBlockedReason(deletingType.target, entries), typeBlocked, sending);
   // 入力の画面を開いたあとに送れなくなったら、保存を押せなくして、わけを出す（入れた値は残す）
   const saveDenied = (permission: Permission) => (permissions.has(permission) ? null : needsPermission('保存'));
-  const agvSaveBlocked = sendBlockedReason(saveDenied(dialog?.kind === 'addAgv' ? 'agvAdd' : dialog?.kind === 'alignAgv' ? 'agvAlign' : 'agvEdit'), agvBlocked, sending);
-  const typeSaveBlocked = sendBlockedReason(saveDenied(dialog?.kind === 'addType' ? 'agvTypeAdd' : 'agvTypeEdit'), typeBlocked, sending);
+  const agvSaveBlocked = sendBlockedReason(saveDenied(agvForm?.kind === 'addAgv' ? 'agvAdd' : agvForm?.kind === 'alignAgv' ? 'agvAlign' : 'agvEdit'), agvBlocked, sending);
+  const typeSaveBlocked = sendBlockedReason(saveDenied(typeForm?.type === null ? 'agvTypeAdd' : 'agvTypeEdit'), typeBlocked, sending);
   const noticeOf = (about: 'agv' | 'type') =>
     notice?.about === about && (
       <Notice text={notice.text} />
@@ -140,17 +134,17 @@ export function FleetPage(props: FleetPageProps) {
           <h2 id="agv-title" className="m-0 text-lg font-bold">
             AGV
           </h2>
-          <button type="button" disabled={!permissions.has('agvAdd') || agvBlocked !== null || sending} onClick={() => open({ kind: 'addAgv' })} className={plainButton}>
+          <button type="button" disabled={!permissions.has('agvAdd') || agvBlocked !== null || sending} onClick={() => setAdding({ kind: 'addAgv', revision: props.revisions.agv })} className={plainButton}>
             AGV を加える
           </button>
         </div>
-        {agvBlocked !== null && <p className="m-0 text-sm font-bold">{agvBlocked}</p>}
-        {missingVehicleActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingVehicleActions.join('、')}）。</p>}
+        <BlockedNote text={agvBlocked} />
+        <MissingPermissions what="この一覧の操作" operations={AGV_OPERATIONS} permissions={permissions} />
         {noticeOf('agv')}
         <p className="m-0 text-sm text-ink-muted">新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。</p>
         <DataTable columns={['AGV', 'AGV の種類', 'キャリアの種類', 'コントロールステータス', '登録']} buttons="操作" minWidth="min-w-[820px]">
           {sortAgvEntries(entries).map((e) => {
-            const odd = e.registration === 'trafficOnly' || e.registration === 'dispatchOnly';
+            const odd = !registeredBoth(e);
             const unconfigured = e.registration === 'unconfigured';
             const reason = agvBlocked ?? (odd ? null : agvChangeBlockedReason(e));
             return (
@@ -163,19 +157,19 @@ export function FleetPage(props: FleetPageProps) {
                 <td className="px-3 py-1.5">
                   <RowActions reason={agvBlocked === null ? reason : null}>
                     {odd ? (
-                      <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || sending} onClick={() => open({ kind: 'alignAgv', id: e.id })} className={darkButton}>
+                      <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || sending} onClick={() => openAgv('alignAgv', e.id)} className={darkButton}>
                         登録をそろえる
                       </button>
                     ) : unconfigured ? (
-                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={darkButton}>
+                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => openAgv('changeAgv', e.id)} className={darkButton}>
                         種類を入れる
                       </button>
                     ) : (
-                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={plainButton}>
+                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => openAgv('changeAgv', e.id)} className={plainButton}>
                         変える
                       </button>
                     )}
-                    <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteAgv', id: e.id })} className={plainButton}>
+                    <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || sending} onClick={() => openAgv('deleteAgv', e.id)} className={plainButton}>
                       消す
                     </button>
                   </RowActions>
@@ -191,13 +185,13 @@ export function FleetPage(props: FleetPageProps) {
           <h2 id="type-title" className="m-0 text-lg font-bold">
             AGV の種類
           </h2>
-          <button type="button" disabled={!permissions.has('agvTypeAdd') || typeBlocked !== null || sending} onClick={() => open({ kind: 'addType' })} className={plainButton}>
+          <button type="button" disabled={!permissions.has('agvTypeAdd') || typeBlocked !== null || sending} onClick={() => setAdding({ kind: 'addType', revision: props.revisions.agvType })} className={plainButton}>
             種類を加える
           </button>
         </div>
         <p className="m-0 text-sm text-ink-muted">変えた値は、次の割り当てと充電の判断から効きます。</p>
-        {typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
-        {missingTypeActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingTypeActions.join('、')}）。</p>}
+        <BlockedNote text={typeBlocked} />
+        <MissingPermissions what="この一覧の操作" operations={TYPE_OPERATIONS} permissions={permissions} />
         {noticeOf('type')}
         <DataTable columns={['種類', 'ID', '前進の速さ', '後退の速さ', '回転の速さ', '充電に向かう残量', '割り当てに戻す残量', '特殊消耗品受け渡しパネル']} buttons="操作" minWidth="min-w-[960px]">
           {types.map((t) => {
@@ -214,10 +208,10 @@ export function FleetPage(props: FleetPageProps) {
                 <td className={td}>{t.special ? '走れる' : '走れない'}</td>
                 <td className="px-3 py-1.5">
                   <RowActions reason={typeBlocked === null ? reason : null}>
-                    <button type="button" disabled={!permissions.has('agvTypeEdit') || typeBlocked !== null || sending} onClick={() => open({ kind: 'changeType', id: t.id, name: t.name })} className={plainButton}>
+                    <button type="button" disabled={!permissions.has('agvTypeEdit') || typeBlocked !== null || sending} onClick={() => openType('changeType', t)} className={plainButton}>
                       変える
                     </button>
-                    <button type="button" disabled={!permissions.has('agvTypeDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteType', id: t.id, name: t.name })} className={plainButton}>
+                    <button type="button" disabled={!permissions.has('agvTypeDelete') || reason !== null || sending} onClick={() => openType('deleteType', t)} className={plainButton}>
                       消す
                     </button>
                   </RowActions>
@@ -230,19 +224,16 @@ export function FleetPage(props: FleetPageProps) {
 
       {agvForm !== null && (
         <AgvDialog
-          dialog={agvForm}
+          form={agvForm}
           existingIds={entries.map((e) => e.id)}
           types={types.map((t) => [t.id, t.name] as const)}
           carriers={props.carriers}
           onSave={(draft) => {
-            const current = agvForm;
-            if (dialog === null) return;
-            const { revision } = dialog;
             close();
             void send('agv', () =>
-              current.kind === 'addAgv'
-                ? props.onAddAgv(draft, revision)
-                : (current.kind === 'alignAgv' ? props.onAlignAgv : props.onChangeAgv)(current.entry.id, { type: draft.type, carrier: draft.carrier }, revision),
+              agvForm.kind === 'addAgv'
+                ? props.onAddAgv(draft, agvForm.revision)
+                : (agvForm.kind === 'alignAgv' ? props.onAlignAgv : props.onChangeAgv)(agvForm.entry.id, { type: draft.type, carrier: draft.carrier }, agvForm.revision),
             );
           }}
           onCancel={close}
@@ -251,33 +242,28 @@ export function FleetPage(props: FleetPageProps) {
       )}
       {deletingAgv !== null && (
         <ConfirmDialog
-          title={`${deletingAgv.id} を消しますか？`}
+          title={`${deletingAgv.key.id} を消しますか？`}
           body="交通整理と配車の両方から、この AGV の登録を消します。消した登録は、元に戻せません。"
           confirmLabel="AGV を消す"
           tone="danger"
           blocked={agvDeleteBlocked}
           onConfirm={() => {
-            if (agvDeleteBlocked !== null || dialog === null) return;
-            const id = deletingAgv.id;
-            const { revision } = dialog;
             close();
-            void send('agv', () => props.onDeleteAgv(id, revision));
+            void send('agv', () => props.onDeleteAgv(deletingAgv.key.id, deletingAgv.key.revision));
           }}
           onCancel={close}
         />
       )}
-      {(dialog?.kind === 'addType' || (dialog?.kind === 'changeType' && type !== null)) && (
+      {typeForm !== null && (
         <TypeDialog
-          type={dialog.kind === 'changeType' ? type : null}
+          type={typeForm.type}
           existingIds={types.map((t) => t.id)}
           // 変えるときは、自分の名前は数えない
-          existingNames={types.filter((t) => dialog.kind !== 'changeType' || t.id !== dialog.id).map((t) => t.name)}
+          existingNames={types.filter((t) => t.id !== typeForm.type?.id).map((t) => t.name)}
           defaults={props.defaults}
           onSave={(type) => {
-            const original = dialog.kind === 'changeType' ? dialog.id : null;
-            const { revision } = dialog;
             close();
-            void send('type', () => props.onSaveType(original, type, revision));
+            void send('type', () => props.onSaveType(typeForm.type?.id ?? null, type, typeForm.revision));
           }}
           onCancel={close}
           blocked={typeSaveBlocked}
@@ -285,17 +271,14 @@ export function FleetPage(props: FleetPageProps) {
       )}
       {deletingType !== null && (
         <ConfirmDialog
-          title={`${deletingType.name} を消しますか？`}
+          title={`${deletingType.target.name} を消しますか？`}
           body="この AGV の種類を消します。消した種類は、元に戻せません。"
           confirmLabel="種類を消す"
           tone="danger"
           blocked={typeDeleteBlocked}
           onConfirm={() => {
-            if (typeDeleteBlocked !== null || dialog === null) return;
-            const id = deletingType.id;
-            const { revision } = dialog;
             close();
-            void send('type', () => props.onDeleteType(id, revision));
+            void send('type', () => props.onDeleteType(deletingType.key.id, deletingType.key.revision));
           }}
           onCancel={close}
         />
@@ -304,8 +287,11 @@ export function FleetPage(props: FleetPageProps) {
   );
 }
 
+/** 加える・変える・そろえる画面と、その相手。 */
+type AgvForm = { readonly kind: 'addAgv' } | { readonly kind: 'changeAgv' | 'alignAgv'; readonly entry: AgvEntry };
+
 function AgvDialog({
-  dialog,
+  form,
   existingIds,
   types,
   carriers,
@@ -313,7 +299,7 @@ function AgvDialog({
   onCancel,
   blocked,
 }: {
-  readonly dialog: { readonly kind: 'addAgv' } | { readonly kind: 'changeAgv' | 'alignAgv'; readonly entry: AgvEntry };
+  readonly form: AgvForm;
   readonly existingIds: readonly string[];
   /** 種類（ID と名前）。 */
   readonly types: readonly (readonly [string, string])[];
@@ -323,15 +309,15 @@ function AgvDialog({
   /** 今は送れないわけ（送れるなら null）。 */
   readonly blocked: string | null;
 }) {
-  const entry = dialog.kind === 'addAgv' ? null : dialog.entry;
+  const entry = form.kind === 'addAgv' ? null : form.entry;
   const [draft, setDraft] = useState<AgvDraft>({ id: entry?.id ?? '', type: entry?.type ?? '', carrier: entry?.carrier ?? '' });
   const problem = agvProblem(draft, entry === null ? existingIds : null);
-  const showType = dialog.kind !== 'alignAgv' || entry?.type === null;
-  const showCarrier = dialog.kind !== 'alignAgv' || entry?.carrier === null;
+  const showType = form.kind !== 'alignAgv' || entry?.type === null;
+  const showCarrier = form.kind !== 'alignAgv' || entry?.carrier === null;
   const title =
     entry === null
       ? 'AGV を加える'
-      : dialog.kind === 'alignAgv'
+      : form.kind === 'alignAgv'
         ? `${entry.id} の登録をそろえる`
         : entry.registration === 'unconfigured'
           ? `${entry.id} の種類とキャリアの種類を入れる`
@@ -340,7 +326,7 @@ function AgvDialog({
   return (
     <FormDialog title={title} onCancel={onCancel}>
       <p className={note}>
-        {dialog.kind === 'alignAgv'
+        {form.kind === 'alignAgv'
           ? `${entry?.registration === 'trafficOnly' ? '配車' : '走行'}の側に足りない項目を入れて、両方に登録します。そろえた AGV は、切り離しから始めます。`
           : '保存した AGV は、切り離しのまま、両方（走行と配車）に登録します。'}
       </p>

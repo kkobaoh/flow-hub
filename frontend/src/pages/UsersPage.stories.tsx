@@ -16,7 +16,7 @@ const meta = {
     onSaveRole: () => {},
     onDeleteRole: () => {},
     onMakeDefault: () => {},
-    onSavePermissionChanges: () => {},
+    onSavePermissionChanges: async () => true,
   },
   decorators: [
     (Story) => (

@@ -99,6 +99,15 @@ export function panelOf(layout: MapLayout, id: PanelId): Panel {
   return found;
 }
 
+/** 描く形から、パネルの四角を引く。マップにないパネルは、呼び出す側の誤りとして例外にする。 */
+export function tileOf(drawing: MapDrawing, id: PanelId): Tile {
+  const found = drawing.tiles.find((t) => t.id === id);
+  if (!found) {
+    throw new Error(`マップにないパネル（${id}）を指しています。`);
+  }
+  return found;
+}
+
 /** 経路（通るパネルの順）を、十字と十字を結ぶ線にする。 */
 export function routeSegments(layout: MapLayout, route: readonly PanelId[]): Segment[] {
   const size = layout.panelSizeMm;

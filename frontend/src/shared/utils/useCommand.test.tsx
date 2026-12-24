@@ -19,7 +19,7 @@ describe('useCommand（送って、断られたら理由を出す）', () => {
     const current = use();
     const onAccepted = vi.fn();
     let answer: (refused: string | null) => void = () => undefined;
-    let sent: Promise<void> = Promise.resolve();
+    let sent: Promise<unknown> = Promise.resolve();
 
     act(() => {
       sent = current().send(() => new Promise((resolve) => (answer = resolve)), onAccepted);

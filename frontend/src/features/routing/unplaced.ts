@@ -1,4 +1,5 @@
 import type { Point, Rect } from './drawing';
+import { AGV } from './mapScale';
 
 /** 位置がわからない AGV の列（マップの下の外に、横一列に並べる）。 */
 export interface UnplacedRow {
@@ -17,7 +18,6 @@ const TITLE_GAP = 0.45;
 const TITLE_FONT = 0.2;
 const SLOT_GAP = 0.6;
 const SLOT_PITCH = 0.9;
-const SLOT_RADIUS = 0.28; // MapCanvas の印の大きさと同じ
 const BOTTOM_MARGIN = 0.2;
 
 /**
@@ -33,7 +33,7 @@ export function unplacedRow(content: Rect, panelSizeMm: number, count: number): 
   if (count === 0) {
     return { title, titleFontMm, slots: [], bounds: content };
   }
-  const radius = panelSizeMm * SLOT_RADIUS;
+  const radius = panelSizeMm * AGV.radius;
   const y = title.y + titleFontMm + panelSizeMm * SLOT_GAP;
   const slots = Array.from({ length: count }, (_, i) => ({ x: content.x + radius + i * panelSizeMm * SLOT_PITCH, y }));
   const right = Math.max(content.x + content.width, slots[slots.length - 1]!.x + radius * 1.4);

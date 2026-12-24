@@ -12,7 +12,7 @@ import {
   type DeviceDraft,
   type SlotRank,
 } from '../config';
-import { byIdNumber } from '../../../shared/utils/listing';
+import { sortById } from '../../../shared/utils/listing';
 import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../../shared/components/forms';
 import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, saveBlocked, type TabProps } from './parts';
 import { isWholeNumber } from '../../../shared/utils/numberInput';
@@ -40,9 +40,7 @@ export function DeviceTab({ data, context }: TabProps) {
         columns={['装置', '装置の種類', '受け渡しパネル', 'スロットのストッカー', 'プレートの置き場所', '入れるスロットの優先順位']}
         notice={context.notice}
       >
-        {[...data.devices]
-          .sort((a, b) => byIdNumber(a.id, b.id))
-          .map((d) => (
+        {sortById(data.devices).map((d) => (
             <tr key={d.id} className="border-b border-disabled-border">
               <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
               <td className={td}>{d.kind === '' ? '－' : d.kind}</td>

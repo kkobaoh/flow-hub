@@ -61,6 +61,13 @@ const side = (c: HTMLElement) => c.querySelector('[aria-labelledby="prop-title"]
 const flush = () => act(() => Promise.resolve());
 
 describe('MapEditPage（マップの編集）', () => {
+  it('パネルの名前は、1つずつ描く（重ねて描くと、ずれて読みにくい）', () => {
+    const { container } = setup();
+    const names = [...container.querySelectorAll('section[aria-label="マップ"] text')].map((t) => t.textContent);
+    expect(names.filter((n) => n === 'P1')).toHaveLength(1);
+    expect(names.filter((n) => n === 'D1')).toHaveLength(1);
+  });
+
   it.each(['mapValidate', 'carrierHeight'] as const)('%s だけを許可した場合は対応する作業だけを実行できる', (permission) => {
     const { container } = setup({ permissions: new Set([permission]) });
     expect(tool(container, 'Standby').disabled).toBe(true);

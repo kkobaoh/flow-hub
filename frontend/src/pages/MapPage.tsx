@@ -91,15 +91,15 @@ function cardCovers(): Obstruction {
   return isNarrow() ? { left: 0, bottom: window.innerHeight * 0.55 } : { left: Math.min(380, window.innerWidth - 32), bottom: 0 };
 }
 
-/**
- * 1 全体の様子（マップ）。床のいまの様子を見て、その場で対処する画面。
- * サーバーとのやり取りはしない（受け取ったものを描き、操作を知らせる）。
- */
 /** AGV がいる、描いているマップの上のパネル（マップの上にいなければ null）。 */
 function panelOnMap(agv: AgvDetail): PanelId | null {
   return agv.position.kind === 'onMap' ? agv.position.panel : null;
 }
 
+/**
+ * 1 全体の様子（マップ）。床のいまの様子を見て、その場で対処する画面。
+ * サーバーとのやり取りはしない（受け取ったものを描き、操作を知らせる）。
+ */
 export function MapPage(props: MapPageProps) {
   const { layout, agvs, equipment, messages, permissions } = props;
   const [drawer, setDrawer] = useState<Drawer>(null);
