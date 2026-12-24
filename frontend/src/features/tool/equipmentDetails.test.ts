@@ -48,7 +48,7 @@ describe('equipmentDetails（マップに描き、カードに出す装置とス
       stocker: [{ variety: 'DR-5', target: 2, have: 1, priority: null }],
       slots: { total: 10, free: 7, delivering: 1 },
     });
-    expect(dev?.details.idMismatch).toContain('ストッカー1・スロット3');
+    expect(dev?.details.idMismatch).toContain('ストッカー1 のスロット3');
     expect(dev?.details.setupError).toContain('DR-8、DR-9');
   });
 

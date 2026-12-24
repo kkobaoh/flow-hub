@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { kindDraftOf, kindProblem, kindSetupOf, type ConsumableKindConfig, type KindDraft, type KindSetup } from '../config';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
-import { num, RowButtons, Table, useEditDialog, type TabProps } from './parts';
+import { num, RowButtons, Table, useEditDialog, saveBlocked, type TabProps } from './parts';
 
 /** 消耗品の種類のタブ（種類はサーバーのコードで決まる。加工の種類と運び方の設定を決める・変える）。 */
 export function KindTab({ data, context }: TabProps) {
@@ -32,7 +32,7 @@ export function KindTab({ data, context }: TabProps) {
           </tr>
         ))}
       </Table>
-      {editing !== null && context.serverEnabled && context.actions.canEdit && (
+      {editing !== null && (
         <KindDialog
           kind={editing}
           processKinds={data.processKinds.map((p) => p.name)}
@@ -43,6 +43,7 @@ export function KindTab({ data, context }: TabProps) {
             save({ kind: 'editKind', consumableKind, setup });
           }}
           onCancel={() => setOpen(null)}
+          blocked={saveBlocked(context, context.actions.canEdit)}
         />
       )}
     </>
@@ -55,12 +56,15 @@ function KindDialog({
   plateTypes,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly kind: ConsumableKindConfig;
   readonly processKinds: readonly string[];
   readonly plateTypes: readonly string[];
   readonly onSave: (setup: KindSetup) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<KindDraft>(() => kindDraftOf(kind));
   const problem = kindProblem(draft, kind);
@@ -76,7 +80,7 @@ function KindDialog({
           <TextField label="キャリアに入る個数" numeric value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
         </>
       )}
-      <FormFooter problem={problem} saveLabel="消耗品の種類の設定を保存する" onCancel={onCancel} onSave={() => onSave(kindSetupOf(draft, kind))} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="消耗品の種類の設定を保存する" onCancel={onCancel} onSave={() => onSave(kindSetupOf(draft, kind))} />
     </FormDialog>
   );
 }

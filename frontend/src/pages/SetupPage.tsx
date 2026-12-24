@@ -1,3 +1,4 @@
+import { errorText } from '../shared/utils/errorText';
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { FirstAdministratorPage } from './FirstAdministratorPage';
@@ -17,7 +18,7 @@ export function SetupPage({ login = loginSetup }: { readonly login?: (password: 
       setPassword('');
       setAuthenticated(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '通信に失敗しました。');
+      setError(errorText(e, 'サーバーに接続できませんでした。'));
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 import { equipmentId, type EquipmentOnMap } from '../../tool/equipment';
-import { heading, panelId, type Connection, type MapLayout, type Panel, type PanelType } from '../model';
+import { heading, panelId, type Connection, type MapLayout, type Panel, PANEL_TYPES } from '../model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import { int, isRecord, text } from '../../../shared/api/wire';
+import { assertRecord, flag, int, list, oneOf, text } from '../../../shared/api/wire';
 
 /** サーバーから届くマップの様子（公開中の版と、その上に描く装置とステーション）。版が変わるか、装置とステーションが変わるたびに番号が進む。 */
 export interface MapSnapshot extends Versioned {
@@ -12,31 +12,13 @@ export interface MapSnapshot extends Versioned {
   readonly equipment: readonly EquipmentOnMap[];
 }
 
-const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
-
-function list(value: unknown, what: string): readonly unknown[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}の並びがありません。`);
-  }
-  return value;
-}
-
 function parsePanel(value: unknown): Panel {
-  if (!isRecord(value)) {
-    throw new TypeError('パネルの形が正しくありません。');
-  }
+  assertRecord(value, 'パネル');
   const id = text(value.id, 'パネルの ID');
-  const type = value.type;
-  if (typeof type !== 'string' || !PANEL_TYPES.has(type)) {
-    throw new TypeError(`知らない種類のパネルです（${String(type)}）。`);
-  }
-  if (typeof value.hasChargingPin !== 'boolean') {
-    throw new TypeError(`パネル ${id} の充電ピンの有無がありません。`);
-  }
   const panel: Panel = {
     id: panelId(id),
-    type: type as PanelType,
-    hasChargingPin: value.hasChargingPin,
+    type: oneOf(value.type, PANEL_TYPES, `パネル ${id} の種類`),
+    hasChargingPin: flag(value.hasChargingPin, `パネル ${id} の充電ピンの有無`),
     column: int(value.column, `パネル ${id} の列`),
     row: int(value.row, `パネル ${id} の行`),
     crossOffsetMm: { x: int(value.crossOffsetEastMm, `パネル ${id} の十字のずれ`), y: int(value.crossOffsetSouthMm, `パネル ${id} の十字のずれ`) },
@@ -47,26 +29,20 @@ function parsePanel(value: unknown): Panel {
 }
 
 function parseConnection(value: unknown): Connection {
-  if (!isRecord(value) || typeof value.oneWay !== 'boolean') {
-    throw new TypeError('つながりの形が正しくありません。');
-  }
+  assertRecord(value, 'つながり');
   return {
     from: panelId(text(value.from, 'つながりの端')),
     to: panelId(text(value.to, 'つながりの端')),
     distanceMm: int(value.distanceMm, 'つながりの距離'),
     heading: heading(int(value.heading, 'つながりの向き')),
-    oneWay: value.oneWay,
+    oneWay: flag(value.oneWay, 'つながりが一方通行か'),
   };
 }
 
 function parseEquipment(value: unknown): EquipmentOnMap {
-  if (!isRecord(value) || !isRecord(value.outline)) {
-    throw new TypeError('装置かステーションの形が正しくありません。');
-  }
-  const kind = value.kind;
-  if (kind !== 'device' && kind !== 'station') {
-    throw new TypeError(`知らない装置の種類です（${String(kind)}）。`);
-  }
+  assertRecord(value, '装置かステーション');
+  assertRecord(value.outline, '装置かステーションの外形');
+  const kind = oneOf(value.kind, ['device', 'station'] as const, '装置かステーションか');
   const id = text(value.serialNumber, '装置かステーションのシリアルナンバー');
   const width = int(value.outline.widthMm, `${id} の外形の幅`);
   const height = int(value.outline.heightMm, `${id} の外形の奥行き`);
@@ -84,9 +60,7 @@ function parseEquipment(value: unknown): EquipmentOnMap {
 
 /** サーバーから届いた値を検証して、マップの様子にする。形が正しくなければ例外にする。 */
 export function parseMap(value: unknown): MapSnapshot {
-  if (!isRecord(value)) {
-    throw new TypeError('マップの様子の形が正しくありません。');
-  }
+  assertRecord(value, 'マップの様子');
   const mapVersion = int(value.mapVersion, 'マップの版の番号');
   const panelSizeMm = int(value.panelSizeMm, 'パネルの一辺の長さ');
   const panels = list(value.panels, 'パネル').map(parsePanel);

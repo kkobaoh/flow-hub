@@ -1,3 +1,4 @@
+import { slotName } from './placeNames';
 import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
 
 
@@ -307,7 +308,7 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   }
   const badRank = draftSlots(draft).find((s) => s.text !== '' && !isPositiveWholeNumber(s.text));
   if (badRank !== undefined) {
-    return `ストッカー${badRank.stocker} のスロット${badRank.slot} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
+    return `${slotName(badRank.stocker, badRank.slot)} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
   }
   if (original === null) {
     return null;

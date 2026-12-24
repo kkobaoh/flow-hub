@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { panelChoices } from '../../tool/config';
 import { loaderProblem, WORK_FORMS, workFormName, type LoaderConfig, type LoaderDraft, type LoaderToSave, type WorkForm } from '../workConfig';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
-import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from '../../tool/settings/parts';
+import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, saveBlocked, type TabProps } from '../../tool/settings/parts';
 
 /** ローダーのタブ（ワークを入出庫する口）。 */
 export function LoaderTab({ data, context }: TabProps) {
@@ -16,7 +16,7 @@ export function LoaderTab({ data, context }: TabProps) {
       <Table
         note="ローダーは、ワークを入出庫する口です。入庫する形・出庫する形は、フレームに載っているか、そのままかです。出庫は、入庫したローダーへ戻します。"
         addLabel="ローダーを加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['ローダー', 'ローダーの種類', '受け渡しパネル', '入庫する形', '出庫する形', '置ける数']}
         notice={context.notice}
@@ -41,7 +41,7 @@ export function LoaderTab({ data, context }: TabProps) {
         ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <LoaderDialog
           target={editing.target}
           existing={data.loaders.map((l) => l.id)}
@@ -52,6 +52,7 @@ export function LoaderTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addLoader' : 'editLoader', loader });
           }}
           onCancel={() => setEditing(null)}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
     </>
@@ -65,12 +66,15 @@ function LoaderDialog({
   panels,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: LoaderConfig | null;
   readonly existing: readonly string[];
   readonly panels: readonly string[];
   readonly onSave: (loader: LoaderToSave) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<LoaderDraft>(() =>
     target === null
@@ -98,6 +102,7 @@ function LoaderDialog({
       <Choice label="出庫する形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
       <TextField label="置ける数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
       <FormFooter
+        blocked={blocked}
         problem={problem}
         saveLabel="ローダーを保存する"
         onCancel={onCancel}

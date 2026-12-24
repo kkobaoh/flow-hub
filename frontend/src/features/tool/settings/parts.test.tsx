@@ -7,7 +7,7 @@ function context(overrides: Partial<TabContext> = {}): TabContext {
   return {
     actions: { canAdd: true, canEdit: true, canDelete: true, allowed: true },
     permissions: new Set(),
-    serverEnabled: true,
+    sendBlocked: null,
     notice: null,
     revision: 'r-1',
     operate: vi.fn(),
@@ -37,7 +37,7 @@ describe('RowButtons（表の行の「変える」「消す」）', () => {
 
   it('サーバーへ送れないあいだは、どれも押せない。ボタンの名前を変えられる', () => {
     const onChange = vi.fn();
-    const { container } = render(<RowButtons context={context({ serverEnabled: false })} reason={null} onChange={onChange} onDelete={() => undefined} changeLabel="決める" />);
+    const { container } = render(<RowButtons context={context({ sendBlocked: 'サーバーとつながっていないので、送れません。' })} reason={null} onChange={onChange} onDelete={() => undefined} changeLabel="決める" />);
 
     expect(byText(container, '決める').disabled).toBe(true);
     expect(byText(container, '消す').disabled).toBe(true);
@@ -82,7 +82,7 @@ describe('useDeleteConfirm（消す前に確かめる）', () => {
   });
 
   it('消すパーミッションがないか、サーバーへ送れなければ、確かめる画面を出さない', () => {
-    const { container } = render(<DeleteProbe context={context({ serverEnabled: false })} />);
+    const { container } = render(<DeleteProbe context={context({ sendBlocked: 'サーバーとつながっていないので、送れません。' })} />);
 
     click(byText(container, '頼む'));
 
@@ -95,7 +95,7 @@ describe('useDeleteConfirm（消す前に確かめる）', () => {
     click(byText(container, '頼む'));
     const dialog = () => container.querySelector('[role="alertdialog"]')!;
 
-    rerender(<DeleteProbe context={{ ...c, serverEnabled: false }} />);
+    rerender(<DeleteProbe context={{ ...c, sendBlocked: 'サーバーとつながっていないので、送れません。' }} />);
     expect(byText(dialog(), '品種を消す').disabled).toBe(true);
     expect(dialog().textContent).toContain('サーバーとつながっていない');
 

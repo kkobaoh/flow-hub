@@ -43,7 +43,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 画面は、サーバー（`src/FlowHub.Api`）と SignalR と HTTP でつながります（決まりは [docs/screens.md](../docs/screens.md) の「画面とサーバーの通信」）。
 
-- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/identity/`、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables`、`/works` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
+- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/identity/`、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables`、`/works`、`/messages` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
 - Api を起こしていないときは、画面の下に「サーバーとつないでいます」の帯が出て、運転の切り替えは押せません。
 - すべての画面が、サーバーとつないだデータで動きます。見本のデータ（`src/app/demo/`）は、Storybook とテストで使います。
 - アプリの接続は `src/app/realtime/` で組み立てます。業務データの変換や操作の送信は各機能に置きます。テストや Storybook では `src/testing/` の `createFakeLink` を渡して動かします。
@@ -134,7 +134,7 @@ flowchart LR
 | `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
 | `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成のタブごとの部品は、`features/tool/settings/` と `features/work/settings/`）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
 | `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts`・`workConfig.ts` の「保存できない理由」、`work.ts` のワークの入力の読み方、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
-| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、GET で読む `serverTarget.ts`、届いた JSON の値を確かめる `wire.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`（送って断られたら理由を出す `useCommand.ts`、整数の入力の確かめ `numberInput.ts`、日時の形 `dateTime.ts` など）。 | `features/`（参照しません） |
+| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、GET で読む `serverTarget.ts`、届いた JSON の値を確かめる `wire.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（ダイアログの枠 `DialogFrame`、`FormDialog` と `FormFooter`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`、一覧の表の枠 `DataTable`、断られたわけなどの知らせ `Notice`、タブ `Tabs`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`（送って断られたら理由を出す `useCommand.ts`、整数の入力の確かめ `numberInput.ts`、日時の形 `dateTime.ts` など）。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
 
 - `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
@@ -188,7 +188,9 @@ flowchart LR
 
 - **表示は、操作の答えでは変えません。** 受け付けたあとにサーバーが送り直す様子で変わります（画面は、サーバーの様子の写しに徹する）。
 - 送っているあいだは、同じ画面の操作を押せなくします（AGV の操作は AGV ごと。緊急停止のほかは）。
-- つながっていない（`offline`）あいだは、操作を押せなくして、理由を出します。
+- つながっていない（`offline`）あいだは、操作を押せなくして、理由を出します。 理由の文は、`shared/utils/sendBlocked.ts`（権限 `needsPermission`、つながり `offlineText`、送っている途中 `WAITING_TEXT`、この順に1つ選ぶ `sendBlockedReason`）で作り、画面ごとに書きません。
+- 入力の画面（`FormFooter`）と確かめる画面（`ConfirmDialog`）には、今は送れないわけを `blocked` で必ず渡します。開いたあとに送れなくなっても画面は閉じず、保存を押せなくして、入れた値を残します（全部の画面を `app/inputDialogs.test.tsx` で確かめる）。
+- 例外の文を画面に出すときは、`shared/utils/errorText.ts` を通します（通信が届かないときの英語の文を出さない）。
 - 確かめる画面と入力の画面は、相手（搬送、消耗品、AGV、ワーク、ロール、構成の項目など）を ID だけで持ち、描くたびと送るときに今の様子から引き直します。相手がなくなっていたら、送らずに閉じて知らせます（docs/screens.md「どの画面にも共通の決まり」）。ステーションの在庫で補充の待ちを 0 に戻す確かめる画面は、品種の名前だけを持ち、待ちの数を引き直して出し、待ちがなくなっていたら閉じて知らせます。消耗品の構成のタブでは、`features/tool/settings/parts.tsx` の `useEditDialog`（入力の画面）と `useDeleteConfirm`（消す確かめる画面）を使います。
 - マップの下書きの POST（キャリアの高さ、保存、検証、公開）も、ほかの操作と同じ送り口（`sendPost`）を通り、400・403・404 はそれぞれの文にします。
 - 送り口（`shared/api/postCommand.ts`）は、200 の `{ "result": "notFound" }` も 404 と同じ「知らない相手」として読みます。AGV の操作（`features/fleet/api/agvCommands.ts`）は、200 の `notAllowed` を「今の状態では受け付けられない（refused）」として読みます。運転のスタートは、200 の `started` で受け付け、断りのわけ（`mapPublishing` など）も 200 で届きます（サーバーの断りの形を上位の窓口にそろえた。2026-12-21）。

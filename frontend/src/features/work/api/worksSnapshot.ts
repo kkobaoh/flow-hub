@@ -2,7 +2,7 @@ import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { readWorkForm, type WorkForm } from '../workConfig';
-import { count, date, isRecord, text, texts } from '../../../shared/api/wire';
+import { assertRecord, count, date, flag, isRecord, oneOf, positive, text, texts } from '../../../shared/api/wire';
 
 /** 指定が済んだワークの、レシピ・サイズ・優先度と進み具合。 */
 export interface WorkDesignation {
@@ -198,25 +198,17 @@ function entrySourceOf(value: unknown, id: string): WorkEntrySource {
  * false なら awaiting か designated でなければならない（食い違っていれば、読めない様子として例外にする）。
  */
 function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
-  if (!isRecord(value)) {
-    throw new TypeError('ワークの形が正しくありません。');
-  }
+  assertRecord(value, 'ワーク');
   const id = text(value.id, 'ワークの ID');
   const location = locationOf(value.location, id);
-  if (typeof value.temporary !== 'boolean') {
-    throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
-  }
-  const stage = value.stage;
-  if (stage !== 'awaiting' && stage !== 'designated' && stage !== 'heldByHost') {
-    throw new TypeError(`ワーク ${id} の進み具合が正しくありません（${String(stage)}）。`);
-  }
+  const stage = oneOf(value.stage, ['awaiting', 'designated', 'heldByHost'] as const, `ワーク ${id} の進み具合`);
   if ((stage === 'heldByHost') !== contentsHeldByHost) {
     throw new TypeError(`ワーク ${id} の進み具合（${stage}）が、ワークの中身を上位が持つかの印と合いません。`);
   }
   const priority = priorityOf(value.priority, id);
   return {
     id,
-    temporary: value.temporary,
+    temporary: flag(value.temporary, `ワーク ${id} の、仮の ID かどうか`),
     location,
     form: readWorkForm(value.form, `ワーク ${id} の形`),
     entrySource: entrySourceOf(value.entrySource, id),
@@ -237,13 +229,7 @@ function workOf(value: unknown, contentsHeldByHost: boolean): WorkView {
 
 /** 優先度の順位（1 以上の整数）を読む。順位なし（null か、項目がない）は null。 */
 function priorityOf(value: unknown, work: string): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`ワーク ${work} の優先度が正しくありません。`);
-  }
-  return value;
+  return value === null || value === undefined ? null : positive(value, `ワーク ${work} の優先度`);
 }
 
 /** 覚えている入庫の前の指定を読む。項目がなければ（項目を足す前のサーバー）、ないものとする。 */
@@ -255,9 +241,7 @@ function pendingOf(value: unknown): readonly PendingDesignation[] {
     throw new TypeError('覚えている入庫の前の指定の形が正しくありません。');
   }
   return value.map((item: unknown) => {
-    if (!isRecord(item)) {
-      throw new TypeError('覚えている入庫の前の指定の形が正しくありません。');
-    }
+    assertRecord(item, '覚えている入庫の前の指定');
     const work = text(item.work, '入庫の前の指定のワークの ID');
     return {
       work,
@@ -314,20 +298,11 @@ function screenDesignationOf(value: unknown, source: WorkDesignationSource): Scr
 
 /** ワークの中身を上位が持つかの印。項目がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす。 */
 function contentsFlag(value: unknown): boolean {
-  if (value === undefined) {
-    return false;
-  }
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`ワークの中身を上位が持つかの印が正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return value === undefined ? false : flag(value, 'ワークの中身を上位が持つかの印');
 }
 
 function designationSourceOf(value: unknown): WorkDesignationSource {
-  if (value !== 'screen' && value !== 'upstream' && value !== 'heldByHost') {
-    throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return oneOf(value, ['screen', 'upstream', 'heldByHost'] as const, '入庫の指定をするもと');
 }
 
 /** 画面から送る、ワークの操作。優先度は順位（1 以上）か、順位なしの null。 */

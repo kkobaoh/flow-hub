@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { idProblem, kindName, removeIdBlockedReason, varietyDeleteBlockedReason, varietyKindChoices, varietyProblem, type Variety } from '../config';
 import { byIdNumber } from '../../../shared/utils/listing';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../../shared/components/forms';
-import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
+import { DialogBlocked } from '../../../shared/components/DialogFrame';
+import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, saveBlocked, type TabProps } from './parts';
 
 /** 消耗品の閲覧の権限がなくて、在庫にある ID をサーバーが隠したときに出す文（ないとはしない）。 */
 const HIDDEN_STOCK = '在庫にある ID（閲覧の権限がありません）';
@@ -29,7 +30,7 @@ export function VarietyTab({ data, context }: TabProps) {
       <Table
         note="品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。"
         addLabel="品種を加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['品種', '消耗品の種類', '対応させた ID']}
         notice={context.notice}
@@ -50,7 +51,7 @@ export function VarietyTab({ data, context }: TabProps) {
                   extra={
                     <button
                       type="button"
-                      disabled={!context.serverEnabled || !(canAddId || canRemoveId)}
+                      disabled={context.sendBlocked !== null || !(canAddId || canRemoveId)}
                       onClick={() => setIds({ target: v })}
                       className={plainButton}
                     >
@@ -63,7 +64,7 @@ export function VarietyTab({ data, context }: TabProps) {
           ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <VarietyDialog
           target={editing.target}
           existing={data.varieties.map((v) => v.name)}
@@ -74,14 +75,16 @@ export function VarietyTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind });
           }}
           onCancel={close}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
       {ids?.target != null && (
         <IdsDialog
           variety={ids.target.name}
           varieties={data.varieties}
-          canAdd={context.serverEnabled && canAddId}
-          canRemove={context.serverEnabled && canRemoveId}
+          canAdd={context.sendBlocked === null && canAddId}
+          canRemove={context.sendBlocked === null && canRemoveId}
+          blocked={context.sendBlocked}
           notice={context.notice}
           // ID の対応は、画面を開いたまま1つずつ保存するので、その場で決める操作と同じく、押したときに出ている版を添える
           onAdd={(variety, id) => context.operate({ kind: 'addId', variety, id }, context.revision)}
@@ -99,6 +102,7 @@ function VarietyDialog({
   kinds,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: Variety | null;
   readonly existing: readonly string[];
@@ -106,6 +110,8 @@ function VarietyDialog({
   readonly kinds: readonly (readonly [string, string])[];
   readonly onSave: (variety: { readonly name: string; readonly kind: string }) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState({ name: target?.name ?? '', kind: target?.kind ?? '' });
   const problem = varietyProblem(draft, existing, target);
@@ -114,6 +120,7 @@ function VarietyDialog({
       {target === null && <TextField label="品種の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
       <Choice label="消耗品の種類" value={draft.kind} options={kinds} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
       <FormFooter
+        blocked={blocked}
         problem={problem}
         saveLabel="品種を保存する"
         onCancel={onCancel}
@@ -128,6 +135,7 @@ function IdsDialog({
   varieties,
   canAdd,
   canRemove,
+  blocked,
   notice,
   onAdd,
   onRemove,
@@ -137,6 +145,8 @@ function IdsDialog({
   readonly varieties: readonly Variety[];
   readonly canAdd: boolean;
   readonly canRemove: boolean;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
   /** 断られた理由。 */
   readonly notice: ReactNode;
   readonly onAdd: (variety: string, id: string) => void;
@@ -170,6 +180,7 @@ function IdsDialog({
         </button>
       </div>
       {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
+      <DialogBlocked reason={blocked} />
       {notice}
       {variety.stockedHidden && <p className="m-0 text-[15px] text-ink-muted">{HIDDEN_STOCK}</p>}
       {variety.ids.length === 0 ? (

@@ -1,3 +1,5 @@
+import { slotName } from './placeNames';
+import { needsPermission } from '../../shared/utils/sendBlocked';
 import type { DeviceInside } from './devices';
 import { byIdNumber, matchesQuery } from '../../shared/utils/listing';
 import type { Permissions } from '../auth/permissions';
@@ -42,7 +44,7 @@ export function locationLabel(location: ConsumableLocation): string {
     case 'station':
       return location.station;
     case 'slot':
-      return `${location.device} のストッカー${location.stocker}・スロット${location.slot}`;
+      return `${location.device} の${slotName(location.stocker, location.slot)}`;
     case 'plate':
       return `${location.device} の置き場所${location.place}`;
     case 'processing':
@@ -72,7 +74,7 @@ export function findConsumables(records: readonly ConsumableRecord[], query: str
 /** 記録を直す・消すのを押せない理由（押せるなら null）。 */
 export function editBlockedReason(record: ConsumableRecord, permissions: Permissions, action: 'stockUpdate' | 'stockDelete' = 'stockUpdate'): string | null {
   if (!permissions.has(action)) {
-    return action === 'stockUpdate' ? '記録を直すには操作権限が必要です。' : '記録を消すには操作権限が必要です。';
+    return action === 'stockUpdate' ? needsPermission('記録を直す') : needsPermission('記録を消す');
   }
   switch (record.location.kind) {
     case 'agv':
@@ -96,7 +98,7 @@ export function editBlockedReason(record: ConsumableRecord, permissions: Permiss
 /** 指名を押せない理由（押せるなら null）。ステーションにある、要確認でない新品で、予約も出庫の頼みもないものだけ。 */
 export function nominateBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
   if (!permissions.has('designate')) {
-    return '指名と AGV での交換は、操作権限が必要です。';
+    return needsPermission('指名と AGV での交換');
   }
   const can = record.location.kind === 'station' && !record.needsCheck && record.condition === '新品' && record.reservation === null && !record.shipping;
   return can ? null : '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みもないものです。';
@@ -105,7 +107,7 @@ export function nominateBlockedReason(record: ConsumableRecord, permissions: Per
 /** 指名の取り消しを押せない理由（押せるなら null）。割り当て前なら取り消せる。 */
 export function cancelNominationBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
   if (!permissions.has('cancelDesignation')) {
-    return '指名の取り消しには操作権限が必要です。';
+    return needsPermission('指名の取り消し');
   }
   return record.nomination?.assigned ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。' : null;
 }

@@ -1,3 +1,5 @@
+import { Notice } from '../shared/components/Notice';
+import { offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useEffect, useState } from 'react';
 import { crossPoint, type Rect } from '../features/routing/drawing';
 import { equipmentId } from '../features/tool/equipment';
@@ -84,7 +86,7 @@ const TOOL_HINT: Record<Tool, string> = {
 };
 
 const CELL_PX = 72;
-const OFFLINE = 'サーバーとつながっていないので、下書きを保存したり公開したりできません。';
+const OFFLINE = offlineText('下書きを保存したり公開したりできません');
 const INTEGER = /^-?\d+$/;
 
 /** マップの編集（docs/screens.md の「6 マップの編集」）。パネルとつながりを置いて直し、下書きを保存し、検証してから公開する。 */
@@ -228,11 +230,7 @@ export function MapEditPage(props: MapEditPageProps) {
           </button>
         </div>
       </div>
-      {notice !== null && (
-        <p role="alert" className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
-      )}
+      <Notice text={notice} />
       {allowed && props.offline && publishReason !== OFFLINE && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
       {publishReason !== null && <p className={note}>{publishReason}</p>}
 
@@ -258,11 +256,7 @@ export function MapEditPage(props: MapEditPageProps) {
           <p className={note}>
             {pending !== null ? `${pending} とつなぐパネルを押してください。` : TOOL_HINT[tool]}
           </p>
-          {message !== null && (
-            <p role="status" className="m-0 text-sm font-bold text-attention">
-              {message}
-            </p>
-          )}
+          <Notice text={message} role="status" />
           <div className="overflow-auto rounded-lg bg-floor">
             <div className="relative" style={{ width: cols * CELL_PX, height: rows * CELL_PX }}>
               <MapCanvas layout={layout} viewBox={viewBox} equipment={equipmentOnMap} />
@@ -381,7 +375,7 @@ export function MapEditPage(props: MapEditPageProps) {
           confirmLabel={`版${props.draftVersion}を公開する`}
           tone="primary"
           // 開いたあとに、つながりが切れた・運転を始めた・AGV が走り出したなどで公開できなくなったら、押せなくして理由を出す
-          blocked={publishReason ?? (sending ? '送って、結果を待っています。' : null)}
+          blocked={publishReason ?? (sending ? WAITING_TEXT : null)}
           onConfirm={() => {
             if (publishReason !== null || sending) return;
             const sent = draft;
@@ -655,11 +649,7 @@ function PanelEditor({
             </button>
           </div>
           {!heightOk && <p className={note}>キャリアの高さは、1 以上の整数（mm）で入れてください。</p>}
-          {heightNotice !== null && (
-            <p role="alert" className="m-0 text-sm font-bold text-attention">
-              {heightNotice}
-            </p>
-          )}
+          <Notice text={heightNotice} />
         </div>
       )}
     </>

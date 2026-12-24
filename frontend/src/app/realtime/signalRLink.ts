@@ -1,7 +1,8 @@
 import { DefaultHttpClient, HttpError, type HttpRequest, HttpTransportType, HubConnectionBuilder, LogLevel, NullLogger } from '@microsoft/signalr';
 import { observeScreenStatus } from '../../shared/api/screenSession';
 import { sendRunCommand } from '../../features/system/api/runCommands';
-import { COMMAND_TIMEOUT_MS, retryDelayMs, type ServerHandlers, type ServerLink } from './link';
+import { retryDelayMs, type ServerHandlers, type ServerLink } from './link';
+import { COMMAND_TIMEOUT_MS } from '../../shared/api/postCommand';
 import { deliverSnapshot, snapshotKinds } from './snapshotKinds';
 import { sendAgvCommand } from '../../features/fleet/api/agvCommands';
 import { sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';

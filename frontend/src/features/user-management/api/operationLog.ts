@@ -1,3 +1,4 @@
+import { needsPermission } from '../../../shared/utils/sendBlocked';
 import { screenFetch } from '../../../shared/api/screenSession';
 import { startOfDay } from '../../../shared/utils/dateTime';
 
@@ -42,7 +43,7 @@ export function queryOf(filter: OperationFilter, before?: number): string {
 export async function fetchOperations(filter: OperationFilter, signal: AbortSignal, before?: number): Promise<OperationPage> {
   const query = queryOf(filter, before);
   const response = await screenFetch('/identity/user/operations' + (query === '' ? '' : '?' + query), { signal, cache: 'no-store' });
-  if (response.status === 403) throw new Error('操作の記録を見るには管理者ロールが必要です。');
+  if (response.status === 403) throw new Error(needsPermission('操作の記録の閲覧'));
   if (!response.ok) throw new Error('操作の記録を読み込めませんでした。');
   const body = (await response.json()) as { operations: (Omit<OperationEntry, 'at'> & { at: string })[]; hasMore: boolean };
   return { entries: body.operations.map((entry) => ({ ...entry, at: new Date(entry.at) })), hasMore: body.hasMore };

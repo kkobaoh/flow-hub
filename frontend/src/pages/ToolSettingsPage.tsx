@@ -1,3 +1,5 @@
+import { Tabs } from '../shared/components/Tabs';
+import { Notice } from '../shared/components/Notice';
 import { useState } from 'react';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { Permissions } from '../features/auth/permissions';
@@ -14,6 +16,7 @@ import { DeviceWorkTab } from '../features/work/settings/DeviceWorkTab';
 import { LoaderTab } from '../features/work/settings/LoaderTab';
 import { RecipeTab } from '../features/work/settings/RecipeTab';
 import { NamesTab } from '../features/work/settings/NamesTab';
+import { offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface ToolSettingsPageProps extends ToolSettingsData {
@@ -42,7 +45,7 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
 }
 
 const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
-const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
+const OFFLINE = offlineText('消耗品の構成を加えたり変えたりできません');
 const WORK_HOST_ROLE = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
 /** スタンダードでは使わない設定（タブごと。設定は残るので、出し続ける）。docs/domain/host-link.md「未決事項から推奨で決定したもの」。 */
 const STANDARD_UNUSED: Partial<Record<Tab, string>> = { deviceWork: '持てる数', loader: '置ける数', workSize: 'ワークのサイズ' };
@@ -94,12 +97,8 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   const context: TabContext = {
     actions,
     permissions,
-    serverEnabled: !offline && !sending,
-    notice: notice !== null && (
-      <p role="alert" className="m-0 text-sm font-bold text-attention">
-        {notice}
-      </p>
-    ),
+    sendBlocked: sendBlockedReason(null, offline ? OFFLINE : null, sending),
+    notice: <Notice text={notice} />,
     revision: revisions[tab],
     operate: (command, revision) => void send(command, revision),
     inform: setNotice,
@@ -111,20 +110,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
       {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
       {workHostRole && <p className="m-0 text-sm text-ink-muted">{WORK_HOST_ROLE}</p>}
       {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_HOST_ROLE}</p>}
-      <div role="tablist" aria-label="登録するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`-mb-0.5 min-h-12 border-b-3 px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-focus ${tab === key ? 'border-graphite text-graphite' : 'border-transparent text-ink-muted'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="登録するもの" tabs={tabs} current={tab} onSelect={setTab} />
       {workStandard && STANDARD_UNUSED[tab] !== undefined && (
         <p data-standard-unused="" className="m-0 text-sm font-bold">
           {STANDARD_UNUSED[tab]}は、スタンダードでは使いません。

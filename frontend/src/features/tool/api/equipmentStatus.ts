@@ -1,6 +1,7 @@
+import { CHECK_REASONS, type CheckReason } from '../checkReasons';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import { count, flag, isRecord, oneOf, optionalText, records, text, texts } from '../../../shared/api/wire';
+import { assertRecord, count, date, flag, oneOf, optionalText, records, text, texts } from '../../../shared/api/wire';
 
 /** ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。 */
 export interface SlotPosition {
@@ -108,7 +109,6 @@ export interface DeviceStatus {
 }
 
 /** 要確認になったわけ。 */
-export type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind' | 'returnedAfterDiscard';
 
 /** ステーションにある消耗品の状態。 */
 export type StationItemStatus =
@@ -164,9 +164,7 @@ function condition(value: unknown, what: string): ServerCondition {
 }
 
 function recovery(value: unknown, what: string): Recovery {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
+  assertRecord(value, what);
   const state = oneOf(value.state, ['none', 'needed', 'requested'] as const, what);
   switch (state) {
     case 'none':
@@ -197,9 +195,7 @@ function slotConsumable(value: unknown, owner: string): HeldStatus | null {
   if (value === null) {
     return null;
   }
-  if (!isRecord(value)) {
-    throw new TypeError(`${owner} のスロットの中身の形が正しくありません。`);
-  }
+  assertRecord(value, `${owner} のスロットの中身`);
   return parseHeld(value, owner);
 }
 
@@ -216,9 +212,7 @@ const plateStages = ['requested', 'accepted', 'made'] as const;
 const plateRecoveryReasons = ['allDiscarded', 'deviceInstruction'] as const;
 
 function plateRecovery(value: unknown, what: string): PlateRecovery {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
+  assertRecord(value, what);
   const state = oneOf(value.state, ['none', 'decided', 'requested'] as const, what);
   switch (state) {
     case 'none':
@@ -233,9 +227,7 @@ function plateRecovery(value: unknown, what: string): PlateRecovery {
 }
 
 function placePlate(value: unknown, what: string): PlacePlate {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
+  assertRecord(value, what);
   const kind = oneOf(value.kind, ['none', 'requested', 'placed'] as const, what);
   switch (kind) {
     case 'none':
@@ -270,9 +262,7 @@ function parsePlatePlace(value: Record<string, unknown>, device: string): PlateP
 
 function parseDevice(value: Record<string, unknown>): DeviceStatus {
   const id = text(value.serialNumber, '装置のシリアルナンバー');
-  if (!isRecord(value.slots)) {
-    throw new TypeError(`装置 ${id} の様子の形が正しくありません。`);
-  }
+  assertRecord(value.slots, `装置 ${id} の様子`);
   return {
     id,
     panel: text(value.panel, `${id} の受け渡しパネル`),
@@ -306,16 +296,14 @@ function parseDevice(value: Record<string, unknown>): DeviceStatus {
 }
 
 function itemState(value: unknown, what: string): StationItemStatus {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
+  assertRecord(value, what);
   const kind = oneOf(value.kind, ['deliverable', 'reserved', 'designated', 'needsCheck', 'shipping', 'notDeliverable'] as const, what);
   switch (kind) {
     case 'reserved':
     case 'designated':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
-      return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${what}のわけ`), shipmentRequested: flag(value.shipmentRequested, `${what}の出庫の頼み`) };
+      return { kind, reason: oneOf(value.reason, CHECK_REASONS, `${what}のわけ`), shipmentRequested: flag(value.shipmentRequested, `${what}の出庫の頼み`) };
     case 'deliverable':
     case 'shipping':
     case 'notDeliverable':
@@ -323,14 +311,6 @@ function itemState(value: unknown, what: string): StationItemStatus {
     default:
       throw new Error(`知らない状態です: ${JSON.stringify(kind satisfies never)}`);
   }
-}
-
-function dateOf(value: unknown, what: string): Date {
-  const date = typeof value === 'string' ? new Date(value) : null;
-  if (date === null || Number.isNaN(date.getTime())) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return date;
 }
 
 function parseStation(value: Record<string, unknown>): StationStatus {
@@ -352,7 +332,7 @@ function parseStation(value: Record<string, unknown>): StationStatus {
         id: item,
         variety: optionalText(i.variety, `${item} の品種`),
         condition: condition(i.condition, `${item} の新品・中古品`),
-        arrivedAt: dateOf(i.arrivedAt, `${item} の入庫した日時`),
+        arrivedAt: date(i.arrivedAt, `${item} の入庫した日時`),
         state: itemState(i.state, `${item} の状態`),
       };
     }),
@@ -369,7 +349,7 @@ function parseStation(value: Record<string, unknown>): StationStatus {
         place: count(r.place, `${what}の置き場所`, 1),
         contents: placeCounts(r.contents, `${what}の中身`),
         stage: oneOf(r.stage, plateStages, `${what}の段階`),
-        requestedAt: dateOf(r.requestedAt, `${what}の頼んだ日時`),
+        requestedAt: date(r.requestedAt, `${what}の頼んだ日時`),
         unanswered: flag(r.unanswered, `${what}の応答がないか`),
       };
     }),
@@ -378,9 +358,7 @@ function parseStation(value: Record<string, unknown>): StationStatus {
 
 /** サーバーから届いた値を検証して、装置とステーションの様子にする。形が正しくなければ例外にする。 */
 export function parseEquipmentStatus(value: unknown): EquipmentStatusSnapshot {
-  if (!isRecord(value)) {
-    throw new TypeError('装置とステーションの様子の形が正しくありません。');
-  }
+  assertRecord(value, '装置とステーションの様子');
   return {
     version: parseVersion(value.version, '装置とステーションの様子'),
     devices: records(value.devices, '装置').map(parseDevice),

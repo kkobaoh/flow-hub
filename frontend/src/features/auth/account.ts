@@ -1,4 +1,4 @@
-import { isRecord, text, texts } from '../../shared/api/wire';
+import { assertRecord, text, texts } from '../../shared/api/wire';
 import { isPermission, type Permission } from './permissions';
 
 /** ログインしている人の情報（サーバーの /identity/user/account の中身）。 */
@@ -15,9 +15,7 @@ export interface AccountData {
  * この画面が知らないパーミッションは、使う所がないので外す（サーバーのほうが新しくても、画面は開ける）。
  */
 export function parseAccount(value: unknown): AccountData {
-  if (!isRecord(value)) {
-    throw new TypeError('本人情報の形が正しくありません。');
-  }
+  assertRecord(value, '本人情報');
   return {
     userId: text(value.userId, 'ユーザー ID'),
     roleName: text(value.roleName, 'ロールの名前'),

@@ -1,6 +1,7 @@
 import { parseAccount } from '../../auth/account';
 import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { screenFetch } from '../../../shared/api/screenSession';
+import { COMMAND_TIMEOUT_MS, forbiddenText, invalidText, noReplyText, notFoundText, postWithSession, refusalNotice } from '../../../shared/api/postCommand';
 import type { Permission } from '../../auth/permissions';
 import type { Duration, PermissionChange, Role, UserAccount } from '../users';
 import { readResult } from '../../../shared/api/wire';
@@ -72,16 +73,9 @@ export async function fetchUserDirectory(signal: AbortSignal, clock: Clock = dev
   };
 }
 
-async function postDirectory(path: string, data: Record<string, string | readonly Permission[]> | readonly PermissionChange[]): Promise<Response> {
-  const form = await screenFetch('/identity/user/session', { cache: 'no-store' });
-  if (!form.ok) throw new Error('ログイン状態を確認してください。');
-  const { requestToken } = await form.json();
-  return screenFetch('/identity/user/' + path, {
-    method: 'POST', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', 'X-FlowHub-CSRF': requestToken },
-    body: JSON.stringify(data),
-  });
-}
+/** ほかの操作と同じ送り口で送る（CSRF のトークンを付け、10秒まで待つ。やり直さない）。 */
+const postDirectory = (path: string, data: Record<string, string | readonly Permission[]> | readonly PermissionChange[]): Promise<Response> =>
+  postWithSession('', `/identity/user/${path}`, COMMAND_TIMEOUT_MS, data);
 
 /**
  * 応答の中身（`{ "result": "…" }`）。サーバーは、成功も業務の断り（重なった名前、知らない相手など）も 200 と result で返す
@@ -89,70 +83,68 @@ async function postDirectory(path: string, data: Record<string, string | readonl
  */
 const directoryResult = async (response: Response): ReturnType<typeof readResult> => (response.ok ? readResult(response) : { result: '' });
 
-const USER_NOT_FOUND = '対象のユーザーが見つかりません。一覧を確認してください。';
+/** 断りの文（docs/screens.md「断りの文の形」）。モックも同じ文で断る。 */
+export const DIRECTORY_REFUSALS = {
+  duplicateRole: refusalNotice('このロール名は、もう使われています', 'ほかの名前を入れてください。'),
+  roleNotFound: notFoundText('そのロール', 'ほかの画面で消されたかもしれません。'),
+  rolesDeleted: refusalNotice('そのロールが、もうありません', '変更をすべて取り消しました。一覧を確かめてください。'),
+  protectedRole: refusalNotice('固定・デフォルト・ユーザーに付けてあるロールは、消せません'),
+  lastAdministrator: refusalNotice('最後の管理者のロールは、変えられません'),
+  userNotFound: notFoundText('そのユーザー', 'ほかの画面で変えられたかもしれません。'),
+  lockChanged: refusalNotice('表示したあとに、新しいロックがかかりました'),
+  duplicateUser: refusalNotice('このユーザー ID は、もう使われています', 'ほかの ID を入れてください。'),
+} as const;
 
-/** 断りの result を文にする（知らない result と、読めない応答は unknown の文）。成功の result なら何もしない。 */
-function throwUnless(result: string, success: string, refusals: Readonly<Record<string, string>>, unknown: string): void {
-  if (result === success) return;
-  throw new Error(refusals[result] ?? unknown);
+/**
+ * 応答を読む。権限がない（403）・業務の断り（result）は、断りの文の例外にする。知らない result と読めない応答は、届いたかわからないとする。
+ * action は「ロールを保存する」などの操作、success は成功の result、refusals は断りの result ごとの文。
+ */
+async function accepted(response: Response, action: string, success: string, refusals: Readonly<Record<string, string>>): ReturnType<typeof readResult> {
+  if (response.status === 403) throw new Error(forbiddenText(action));
+  const body = await directoryResult(response);
+  if (body.result !== success) throw new Error(refusals[body.result] ?? noReplyText());
+  return body;
 }
 
 export async function saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void> {
   const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
   const response = await postDirectory('roles/save', { ...(id === null ? { permissions: role.permissions ?? [] } : { roleId: id }), name: role.name, minutes: String(minutes) });
-  if (response.status === 400) throw new Error(await response.json().catch(() => '入力内容とログイン状態を確認してください。'));
-  if (response.status === 403) throw new Error('ロールの保存には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'saved',
-    { duplicate: 'このロール名はすでに使われています。', notFound: '対象のロールが見つかりません。' }, 'ロールの保存結果を確認できませんでした。');
+  if (response.status === 400) throw new Error(await response.json().catch(() => invalidText()));
+  await accepted(response, 'ロールを保存する', 'saved', { duplicate: DIRECTORY_REFUSALS.duplicateRole, notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 
 export async function savePermissions(changes: readonly PermissionChange[]): Promise<void> {
-  const response = await postDirectory('roles/permissions', changes);
-  if (response.status === 403) throw new Error('パーミッションの保存には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'saved',
-    { notFound: '対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。' }, 'パーミッションの保存結果を確認できませんでした。一覧を読み直します。');
+  await accepted(await postDirectory('roles/permissions', changes), 'パーミッションを保存する', 'saved', { notFound: DIRECTORY_REFUSALS.rolesDeleted });
 }
 
 export async function deleteRole(roleId: string): Promise<void> {
-  const response = await postDirectory('roles/delete', { roleId });
-  if (response.status === 403) throw new Error('ロールの削除には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'deleted',
-    { protected: '固定・デフォルト・ユーザーに割り当て済みのロールは削除できません。一覧を確認してください。' }, 'ロールの削除結果を確認できませんでした。');
+  await accepted(await postDirectory('roles/delete', { roleId }), 'ロールを消す', 'deleted', { protected: DIRECTORY_REFUSALS.protectedRole });
 }
 
 export async function setDefaultRole(roleId: string): Promise<void> {
-  const response = await postDirectory('roles/default', { roleId });
-  if (response.status === 403) throw new Error('デフォルトロールの変更には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'changed',
-    { notFound: '指定したロールが見つかりません。一覧を確認してください。' }, 'デフォルトロールの変更結果を確認できませんでした。');
+  await accepted(await postDirectory('roles/default', { roleId }), 'デフォルトのロールを変える', 'changed', { notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 
 export async function changeUserRole(userId: string, roleId: string): Promise<void> {
-  const response = await postDirectory('users/role', { userId, roleId });
-  if (response.status === 403) throw new Error('ロールの変更には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'changed',
-    { lastAdministrator: '最後の管理者のロールは変更できません。', notFound: USER_NOT_FOUND }, 'ロールの変更結果を確認できませんでした。一覧を確認してください。');
+  await accepted(await postDirectory('users/role', { userId, roleId }), 'ユーザーのロールを変える', 'changed', {
+    lastAdministrator: DIRECTORY_REFUSALS.lastAdministrator,
+    notFound: DIRECTORY_REFUSALS.userNotFound,
+  });
 }
 
 export async function unlockUser(userId: string, lockToken: string): Promise<void> {
-  const response = await postDirectory('users/unlock', { userId, lockToken });
-  if (response.status === 403) throw new Error('ロックの解除には管理者権限が必要です。');
-  throwUnless((await directoryResult(response)).result, 'unlocked',
-    { lockChanged: '表示後に新しいロックがかかりました。一覧を確認してください。', notFound: USER_NOT_FOUND }, 'ロックの解除結果を確認できませんでした。');
+  await accepted(await postDirectory('users/unlock', { userId, lockToken }), 'ロックを外す', 'unlocked', {
+    lockChanged: DIRECTORY_REFUSALS.lockChanged,
+    notFound: DIRECTORY_REFUSALS.userNotFound,
+  });
 }
 
 export async function addUser(userId: string): Promise<string> {
-  const response = await postDirectory('users', { userId });
-  if (response.status === 403) throw new Error('ユーザーを加えるには管理者ロールが必要です。');
-  const body = await directoryResult(response);
-  throwUnless(body.result, 'created', { duplicate: 'このユーザー ID はすでに登録されています。' }, 'ユーザーの追加結果を確認できませんでした。一覧を確認してください。');
+  const body = await accepted(await postDirectory('users', { userId }), 'ユーザーを加える', 'created', { duplicate: DIRECTORY_REFUSALS.duplicateUser });
   return String(body.temporaryPassword);
 }
 
 export async function resetUserPassword(userId: string): Promise<string> {
-  const response = await postDirectory('users/temporary-password', { userId });
-  if (response.status === 403) throw new Error('このユーザーの仮パスワードを再発行する権限がありません。');
-  const body = await directoryResult(response);
-  throwUnless(body.result, 'issued', { notFound: USER_NOT_FOUND }, '仮パスワードの再発行結果を確認できませんでした。');
+  const body = await accepted(await postDirectory('users/temporary-password', { userId }), '仮のパスワードにする', 'issued', { notFound: DIRECTORY_REFUSALS.userNotFound });
   return String(body.temporaryPassword);
 }

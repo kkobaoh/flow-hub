@@ -1,10 +1,11 @@
+import { slotName } from '../placeNames';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 import { readWorkForm, type DeviceWorkSetting, type LoaderConfig, type LoaderToSave, type RecipeConfig, type WorkForm } from '../../work/workConfig';
-import { count, flag, isRecord, positive, records, text, texts } from '../../../shared/api/wire';
+import { assertRecord, count, flag, oneOf, positive, records, text, texts } from '../../../shared/api/wire';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -82,17 +83,12 @@ function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | '
 }
 
 function selectionOf(value: unknown): StationSelection {
-  if (value !== 'nearest' && value !== 'oldest') {
-    throw new TypeError(`ステーションの選び方が正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return oneOf(value, ['nearest', 'oldest'] as const, 'ステーションの選び方');
 }
 
 /** サーバーから届いた値を検証して、消耗品の構成にする。形が正しくなければ例外にする。 */
 export function parseConfiguration(value: unknown): ConfigurationSnapshot {
-  if (!isRecord(value)) {
-    throw new TypeError('消耗品の構成の形が正しくありません。');
-  }
+  assertRecord(value, '消耗品の構成');
   return {
     version: parseVersion(value.version, '消耗品の構成'),
     processKinds: texts(value.processTypes, '加工の種類').map((name) => ({ name })),
@@ -165,7 +161,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         const stocker = positive(r.stocker, `装置 ${id} のストッカーの番号`);
         const slot = positive(r.slot, `装置 ${id} のスロットの番号`);
         if (slot > (slots[stocker - 1] ?? 0)) {
-          throw new TypeError(`装置 ${id} に、ストッカー${stocker} のスロット${slot} はありません。`);
+          throw new TypeError(`装置 ${id} に、${slotName(stocker, slot)} はありません。`);
         }
         return { stocker, slot, rank: positive(r.rank, `装置 ${id} のスロットの順位`) };
       });
@@ -248,21 +244,12 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
 }
 
 function designationSource(value: unknown): DesignationSource | 'heldByHost' {
-  if (value !== 'screen' && value !== 'upstream' && value !== 'heldByHost') {
-    throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return oneOf(value, ['screen', 'upstream', 'heldByHost'] as const, '入庫の指定をするもと');
 }
 
 /** 古い形（項目がない）は、選べるとして読む（サーバーが、選べない場合を送る前の形）。 */
 function upstreamDesignation(value: unknown): UpstreamDesignation {
-  if (value === undefined) {
-    return 'selectable';
-  }
-  if (value !== 'selectable' && value !== 'noHostLink') {
-    throw new TypeError(`入庫の指定をするもとに「上位」を選べるかが正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return value === undefined ? 'selectable' : oneOf(value, ['selectable', 'noHostLink'] as const, '入庫の指定をするもとに「上位」を選べるか');
 }
 
 /** 画面から送る、消耗品の構成の操作。 */

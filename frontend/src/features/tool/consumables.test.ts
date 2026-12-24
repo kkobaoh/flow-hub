@@ -37,7 +37,7 @@ const 運用 = initialRoles.運用;
 describe('locationLabel', () => {
   it('所在を文にする', () => {
     expect(locationLabel({ kind: 'station', station: 'ST0001' })).toBe('ST0001');
-    expect(locationLabel({ kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 })).toBe('AA0001 のストッカー1・スロット2');
+    expect(locationLabel({ kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 })).toBe('AA0001 のストッカー1 のスロット2');
     expect(locationLabel({ kind: 'plate', device: 'CC0001', place: 1 })).toBe('CC0001 の置き場所1');
     expect(locationLabel({ kind: 'processing', device: 'AA0001' })).toBe('AA0001 の加工部');
     expect(locationLabel({ kind: 'handover', device: 'AA0001' })).toBe('AA0001 の受け渡し部');
@@ -61,7 +61,7 @@ describe('findConsumables（ID で探す）', () => {
 
 describe('editBlockedReason（記録を直す・消すのを押せない理由）', () => {
   it('保守以上のロールでなければ、使えない', () => {
-    expect(editBlockedReason(record(), 運用)).toBe('記録を直すには操作権限が必要です。');
+    expect(editBlockedReason(record(), 運用)).toBe('記録を直すには、操作権限が必要です。');
   });
 
   it('AGV の中、加工部・受け渡し部、AGV を割り当て済みの搬送の予約付き、出庫を頼んだものは、直せない', () => {
@@ -101,7 +101,7 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
   });
 
   it('パーミッションがなければ、指名できない', () => {
-    expect(nominateBlockedReason(record(), initialRoles.閲覧のみ)).toBe('指名と AGV での交換は、操作権限が必要です。');
+    expect(nominateBlockedReason(record(), initialRoles.閲覧のみ)).toBe('指名と AGV での交換には、操作権限が必要です。');
   });
 });
 
@@ -136,12 +136,12 @@ const dev3: DeviceInside = { ...dev1, id: equipmentId('CC0001'), stockers: [{ na
 
 describe('locationOptions（選べる所在）', () => {
   it('ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない）', () => {
-    expect(locationOptions(['ST0001'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST0001', 'AA0001 のストッカー1・スロット2']);
+    expect(locationOptions(['ST0001'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST0001', 'AA0001 のストッカー1 のスロット2']);
   });
 
   it('直すときは、いまの所在も選べる', () => {
     const current = { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } as const;
-    expect(locationOptions(['ST0001'], [dev1], current).map(locationLabel)).toContain('AA0001 のストッカー1・スロット1');
+    expect(locationOptions(['ST0001'], [dev1], current).map(locationLabel)).toContain('AA0001 のストッカー1 のスロット1');
   });
 });
 

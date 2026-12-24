@@ -1,3 +1,4 @@
+import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { AgvId } from '../fleet/agv';
 import type { Permissions } from '../auth/permissions';
 
@@ -59,8 +60,8 @@ export function initialTransportTab(transports: readonly Transport[]): Transport
   return transports.some((t) => t.status.stage === 'suspended') ? 'suspended' : 'running';
 }
 
-const NO_PERMISSION = '搬送の取りやめとやり直しは、操作権限が必要です。';
-const OFFLINE = 'サーバーとつながっていないので、送れません。';
+const NO_PERMISSION = needsPermission('搬送の取りやめとやり直し');
+const OFFLINE = offlineText('送れません');
 const NOT_READY: Record<'positionReset' | 'notAuto', string> = {
   positionReset: '位置リセットのあとに選べます。',
   notAuto: 'コントロールステータスをオートにすると選べます。',

@@ -2,7 +2,7 @@ import { agvId } from '../../fleet/agv';
 import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapshots';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
-import { isRecord, positive, text } from '../../../shared/api/wire';
+import { assertRecord, date, flag, isRecord, oneOf, positive, records, text } from '../../../shared/api/wire';
 
 /** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work、消耗品の入れ物の搬送（消耗品のスタンダード）は container。 */
 export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work' | 'container';
@@ -120,51 +120,30 @@ export interface TransportsSnapshot extends Versioned {
 
 const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work', 'container'];
 const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
-const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
+const STAGES = ['waiting', ...Object.keys(STAGE_LABELS)] as TransportListStage[];
 
 function parseTransport(value: unknown): TransportData {
-  if (!isRecord(value)) {
-    throw new TypeError('搬送の形が正しくありません。');
-  }
+  assertRecord(value, '搬送');
   const id = positive(value.id, '搬送の番号');
   const what = `搬送 #${id} の`;
-  const neededBy = typeof value.neededBy === 'string' ? new Date(value.neededBy) : new Date(Number.NaN);
-  if (Number.isNaN(neededBy.getTime())) {
-    throw new TypeError(`${what}必要時刻が正しくありません（${String(value.neededBy)}）。`);
-  }
-  if (value.purpose !== null && !(PURPOSES as readonly unknown[]).includes(value.purpose)) {
-    throw new TypeError(`${what}目的がわかりません（${String(value.purpose)}）。`);
-  }
-  if (value.method !== null && !(METHODS as readonly unknown[]).includes(value.method)) {
-    throw new TypeError(`${what}方式がわかりません（${String(value.method)}）。`);
-  }
-  if (typeof value.stage !== 'string' || !STAGES.has(value.stage)) {
-    throw new TypeError(`${what}段階がわかりません（${String(value.stage)}）。`);
-  }
-  const stage = value.stage as TransportListStage;
+  const stage = oneOf(value.stage, STAGES, `${what}段階`);
   const agv = value.agvSerialNumber === null ? null : text(value.agvSerialNumber, `${what}AGV`);
   if ((stage === 'waiting') !== (agv === null)) {
     throw new TypeError(`${what}AGV と段階が合いません。`);
-  }
-  if (!Array.isArray(value.cargo) || typeof value.paused !== 'boolean') {
-    throw new TypeError(`${what}形が正しくありません。`);
   }
   return {
     id,
     source: text(value.source, `${what}搬送元`),
     destination: text(value.destination, `${what}搬送先`),
-    neededBy,
-    purpose: value.purpose as TransportPurpose | null,
-    method: value.method as TransportMethodWire | null,
-    cargo: value.cargo.map((c: unknown) => {
-      if (!isRecord(c)) {
-        throw new TypeError(`${what}運ぶものの形が正しくありません。`);
-      }
+    neededBy: date(value.neededBy, `${what}必要時刻`),
+    purpose: value.purpose === null ? null : oneOf(value.purpose, PURPOSES, `${what}目的`),
+    method: value.method === null ? null : oneOf(value.method, METHODS, `${what}方式`),
+    cargo: records(value.cargo, `${what}運ぶもの`).map((c) => {
       return { variety: c.variety === null ? null : text(c.variety, `${what}品種`), count: positive(c.count, `${what}運ぶものの数`) };
     }),
     stage,
     agv,
-    paused: value.paused,
+    paused: flag(value.paused, `${what}一時停止しているか`),
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
     hostRequested: parseHostRequested(value.hostRequested, what),
@@ -187,9 +166,7 @@ function parseContainer(value: unknown, what: string): TransportContainer | null
   if (value === undefined || value === null) {
     return null;
   }
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}入れ物の形が正しくありません。`);
-  }
+  assertRecord(value, `${what}入れ物`);
   return { id: text(value.id, `${what}入れ物`), kind: value.kind === null || value.kind === undefined ? null : text(value.kind, `${what}入れ物の種類`) };
 }
 
@@ -211,13 +188,7 @@ function parseRefusal(value: unknown, what: string): TransferRefusal | null {
 
 /** 上位の頼みの搬送かの項目がなければ（項目を足す前のサーバー）、上位の頼みでないものとみなす（やり直しは、押せばサーバーが判断する）。 */
 function parseHostRequested(value: unknown, what: string): boolean {
-  if (value === undefined) {
-    return false;
-  }
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${what}上位の頼みの搬送かが正しくありません（${String(value)}）。`);
-  }
-  return value;
+  return value === undefined ? false : flag(value, `${what}上位の頼みの搬送か`);
 }
 
 /** ワークの項目がなければ（ワークを扱う前のサーバー）、ワークの搬送でないものとみなす。 */
@@ -247,9 +218,7 @@ function parsePlate(value: unknown, what: string): TransportPlate | null {
   if (value === undefined || value === null) {
     return null;
   }
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}プレートの形が正しくありません。`);
-  }
+  assertRecord(value, `${what}プレート`);
   return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.deviceSerialNumber, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
 }
 

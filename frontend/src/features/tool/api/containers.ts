@@ -1,7 +1,7 @@
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import { isRecord, text } from '../../../shared/api/wire';
+import { assertRecord, isRecord, oneOf, positive, text } from '../../../shared/api/wire';
 
 /**
  * 消耗品の入れ物（プレート）の一覧（消耗品のスタンダード。docs/domain/host-link.md「消耗品のスタンダード」）。
@@ -38,23 +38,15 @@ const LOST_REASONS: Readonly<Record<ContainerLostReason, string>> = {
 };
 
 function place(value: unknown): ContainerPlace {
-  if (!isRecord(value)) {
-    throw new TypeError('入れ物の所在の形が正しくありません。');
-  }
+  assertRecord(value, '入れ物の所在');
   switch (value.kind) {
     case 'station':
     case 'device':
       return { kind: value.kind, serialNumber: text(value.serialNumber, 'シリアルナンバー') };
     case 'agv':
-      if (typeof value.transportId !== 'number' || !Number.isInteger(value.transportId) || value.transportId < 1) {
-        throw new TypeError(`積んだ搬送の番号が正しくありません（${String(value.transportId)}）。`);
-      }
-      return { kind: 'agv', transportId: value.transportId };
+      return { kind: 'agv', transportId: positive(value.transportId, '積んだ搬送の番号') };
     case 'lost':
-      if (typeof value.lostReason !== 'string' || !Object.hasOwn(LOST_REASONS, value.lostReason)) {
-        throw new TypeError(`知らない、所在不明のわけです（${String(value.lostReason)}）。`);
-      }
-      return { kind: 'lost', lostReason: value.lostReason as ContainerLostReason };
+      return { kind: 'lost', lostReason: oneOf(value.lostReason, Object.keys(LOST_REASONS) as ContainerLostReason[], '所在不明のわけ') };
     default:
       throw new TypeError(`知らない、入れ物の所在です（${String(value.kind)}）。`);
   }
@@ -68,9 +60,7 @@ export function parseContainers(value: unknown): ContainersSnapshot {
   return {
     version: parseVersion(value.version, '入れ物の一覧'),
     containers: value.containers.map((item: unknown) => {
-      if (!isRecord(item)) {
-        throw new TypeError('入れ物の形が正しくありません。');
-      }
+      assertRecord(item, '入れ物');
       return { id: text(item.id, '入れ物の ID'), kind: text(item.kind, '入れ物の種類'), place: place(item.place) };
     }),
   };

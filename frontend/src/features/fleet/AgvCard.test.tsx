@@ -268,7 +268,7 @@ describe('AgvCard', () => {
     const { container } = render(<AgvCard {...props({ permissions: initialRoles.運用 })} />);
 
     expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'アラームクリア')).toBe(false);
-    expect(container.textContent).toContain('アラームクリアと位置リセットには復旧の権限が必要です。');
+    expect(container.textContent).toContain('アラームクリアと位置リセットには、操作権限が必要です。');
   });
 
   it('保守のロールで、AGV がマニュアルのときだけ、マニュアル操作の欄を出す', () => {

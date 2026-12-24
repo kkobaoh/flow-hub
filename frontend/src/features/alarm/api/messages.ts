@@ -1,3 +1,4 @@
+import { assertRecord, date, list, positive, text } from '../../../shared/api/wire';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** サーバーに残しているメッセージ。番号は、知らせた順に 1 から付く。 */
@@ -14,34 +15,17 @@ export interface MessagesSnapshot extends Versioned {
 }
 
 function parseMessage(value: unknown): ServerMessage {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('メッセージの形が正しくありません。');
-  }
-  const { sequence, at, title, detail } = value as Record<string, unknown>;
-  if (typeof sequence !== 'number' || !Number.isInteger(sequence) || sequence < 1) {
-    throw new TypeError(`メッセージの番号が正しくありません（${String(sequence)}）。`);
-  }
-  const time = typeof at === 'string' ? new Date(at) : null;
-  if (time === null || Number.isNaN(time.getTime())) {
-    throw new TypeError(`メッセージの時刻が読めません（${String(at)}）。`);
-  }
-  if (typeof title !== 'string' || title.trim() === '') {
-    throw new TypeError('メッセージの見出しがありません。');
-  }
+  assertRecord(value, 'メッセージ');
+  const { detail } = value;
+  // 中身は、空の文字でもよい
   if (typeof detail !== 'string') {
     throw new TypeError('メッセージの中身が正しくありません。');
   }
-  return { sequence, at: time, title, detail };
+  return { sequence: positive(value.sequence, 'メッセージの番号'), at: date(value.at, 'メッセージの時刻'), title: text(value.title, 'メッセージの見出し'), detail };
 }
 
 /** サーバーから届いた値を検証して、メッセージの様子にする。形が正しくなければ例外にする。 */
 export function parseMessages(value: unknown): MessagesSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('メッセージの様子の形が正しくありません。');
-  }
-  const { version, messages } = value as Record<string, unknown>;
-  if (!Array.isArray(messages)) {
-    throw new TypeError('メッセージの並びがありません。');
-  }
-  return { version: parseVersion(version, 'メッセージの様子'), messages: messages.map(parseMessage) };
+  assertRecord(value, 'メッセージの様子');
+  return { version: parseVersion(value.version, 'メッセージの様子'), messages: list(value.messages, 'メッセージ').map(parseMessage) };
 }

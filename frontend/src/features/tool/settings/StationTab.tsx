@@ -12,7 +12,7 @@ import {
 } from '../config';
 import { byIdNumber } from '../../../shared/utils/listing';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, saveBlocked, type TabProps } from './parts';
 
 /** ステーションのタブ（届ける元のステーションの選び方と、ステーション）。 */
 export function StationTab({ data, context }: TabProps) {
@@ -32,7 +32,7 @@ export function StationTab({ data, context }: TabProps) {
           value={data.stationSelection}
           options={STATION_SELECTIONS}
           unselected={false}
-          disabled={!context.serverEnabled || !context.permissions.has('stationSelection')}
+          disabled={context.sendBlocked !== null || !context.permissions.has('stationSelection')}
           onChange={(rule) => context.operate({ kind: 'setStationSelection', rule: rule as StationSelection }, context.revision)}
         />
         <p className="m-0 text-[13px] text-ink-muted">同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。</p>
@@ -40,7 +40,7 @@ export function StationTab({ data, context }: TabProps) {
       <Table
         note="ステーションの仕様が決まるまでは、スペースの数は扱いません。"
         addLabel="ステーションを加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
         notice={context.notice}
@@ -64,7 +64,7 @@ export function StationTab({ data, context }: TabProps) {
           ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <StationDialog
           target={editing.target}
           existing={data.stations.map((s) => s.id)}
@@ -76,6 +76,7 @@ export function StationTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addStation' : 'editStation', station });
           }}
           onCancel={() => setEditing(null)}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
     </>
@@ -89,6 +90,7 @@ function StationDialog({
   kinds,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: StationConfig | null;
   readonly existing: readonly string[];
@@ -97,6 +99,8 @@ function StationDialog({
   readonly kinds: readonly ConsumableKindConfig[];
   readonly onSave: (station: StationDraft) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<StationDraft>({ id: target?.id ?? '', panel: target?.panel ?? '', kinds: target?.kinds ?? [] });
   const problem = stationProblem(draft, existing, target, kinds);
@@ -115,7 +119,7 @@ function StationDialog({
           </label>
         ))}
       </fieldset>
-      <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
     </FormDialog>
   );
 }

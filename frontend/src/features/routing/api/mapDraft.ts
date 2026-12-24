@@ -2,8 +2,8 @@ import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
-import { heading, panelId, type Connection, type Panel, type PanelType } from '../model';
-import { int, isRecord, records, text } from '../../../shared/api/wire';
+import { heading, panelId, type Connection, type Panel, PANEL_TYPES } from '../model';
+import { assertRecord, date, flag, int, isRecord, oneOf, records, text } from '../../../shared/api/wire';
 
 /** サーバーから読んだ下書き。 */
 export interface MapDraftLoad {
@@ -37,22 +37,14 @@ export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly
 /** 下書きの窓口（保存、検証、公開）が知らない相手（404）で断ったときの文。 */
 const UNKNOWN_DRAFT = notFoundText('マップの下書き');
 
-const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
-
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
 
 /** サーバーから届いた下書きを検証して、画面の下書きにする（下書きは検証しないので、形だけを確かめる）。外形は、受け渡しパネルの ID をキーにする。 */
 export function parseMapDraft(value: unknown): MapDraftLoad {
-  if (!isRecord(value)) {
-    throw new TypeError('マップの下書きの形が正しくありません。');
-  }
-  const savedAt = value.savedAt === null ? null : new Date(text(value.savedAt, '下書きを保存した日時'));
-  if (savedAt !== null && Number.isNaN(savedAt.getTime())) {
-    throw new TypeError('下書きを保存した日時が正しくありません。');
-  }
+  assertRecord(value, 'マップの下書き');
   return {
     revision: int(value.revision, '下書きの番号'),
-    savedAt,
+    savedAt: value.savedAt === null ? null : date(value.savedAt, '下書きを保存した日時'),
     publishedVersion: int(value.publishedVersion, '公開中の版の番号'),
     draft: value.draft === null ? null : parseDraft(value.draft),
     heights: Object.fromEntries(records(value.heights, 'キャリアの高さ').map((h) => [text(h.panel, 'キャリアの高さのパネル'), parseHeight(h)])),
@@ -60,11 +52,11 @@ export function parseMapDraft(value: unknown): MapDraftLoad {
 }
 
 function parseHeight(value: Record<string, unknown>): CarrierHeight {
-  const at = new Date(text(value.setAt, 'キャリアの高さを設定した日時'));
-  if (Number.isNaN(at.getTime()) || (value.source !== 'manual' && value.source !== 'measured')) {
-    throw new TypeError('キャリアの高さの形が正しくありません。');
-  }
-  return { heightMm: int(value.heightMm, 'キャリアの高さ'), source: value.source, at };
+  return {
+    heightMm: int(value.heightMm, 'キャリアの高さ'),
+    source: oneOf(value.source, ['manual', 'measured'] as const, 'キャリアの高さのもと'),
+    at: date(value.setAt, 'キャリアの高さを設定した日時'),
+  };
 }
 
 /** キャリアの高さを入れる（null で設定なしにする。すぐ使う）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
@@ -108,19 +100,10 @@ export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome
 }
 
 function parseDraft(value: unknown): MapDraft {
-  if (!isRecord(value)) {
-    throw new TypeError('下書きの形が正しくありません。');
-  }
+  assertRecord(value, '下書き');
   const outlines: Record<string, Rect> = {};
   const panels = records(value.panels, 'パネル').map((p): Panel => {
     const id = text(p.id, 'パネルの ID');
-    const type = text(p.type, `${id} の種類`);
-    if (!PANEL_TYPES.has(type)) {
-      throw new TypeError(`${id} の種類がわかりません（${type}）。`);
-    }
-    if (typeof p.hasChargingPin !== 'boolean') {
-      throw new TypeError(`${id} の充電ピンが正しくありません。`);
-    }
     if (isRecord(p.outline)) {
       outlines[id] = {
         x: int(p.outline.xMm, `${id} の外形の左`),
@@ -131,8 +114,8 @@ function parseDraft(value: unknown): MapDraft {
     }
     return {
       id: panelId(id),
-      type: type as PanelType,
-      hasChargingPin: p.hasChargingPin,
+      type: oneOf(p.type, PANEL_TYPES, `${id} の種類`),
+      hasChargingPin: flag(p.hasChargingPin, `${id} の充電ピンの有無`),
       ...(p.carrierLoweringHeading === null ? {} : { carrierLoweringHeading: heading(int(p.carrierLoweringHeading, `${id} のキャリアを下ろす角度`)) }),
       column: int(p.column, `${id} の列`),
       row: int(p.row, `${id} の行`),

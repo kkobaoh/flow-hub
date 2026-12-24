@@ -15,7 +15,7 @@ const device: EquipmentDetail = {
   attentions: [{ kind: 'collectWaiting', count: 2 }, { kind: 'idMismatch', count: 1 }],
   details: {
     collectWaiting: 'T-0203（中古品・廃棄）と T-0410（設定にない品種）の回収を頼んでいます。',
-    idMismatch: 'ストッカー2・スロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
+    idMismatch: 'ストッカー2 のスロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
   },
   stocker: [
     { variety: '[品種A]', target: 2, have: 2 },
@@ -55,7 +55,7 @@ describe('EquipmentCard', () => {
 
     expect(notes).toEqual([
       '回収待ちが 2個T-0203（中古品・廃棄）と T-0410（設定にない品種）の回収を頼んでいます。',
-      'ID が食い違ったストッカー2・スロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
+      'ID が食い違ったストッカー2 のスロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
     ]);
   });
 

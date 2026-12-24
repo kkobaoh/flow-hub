@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { kindName, plateTypeDeleteBlockedReason, plateTypeProblem, type PlateTypeConfig } from '../config';
 import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
-import { CarrierField, num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
+import { CarrierField, num, RowButtons, Table, useDeleteConfirm, useEditDialog, saveBlocked, type TabProps } from './parts';
 
 /** プレートの種類のタブ（プレートを運ぶキャリアの種類と、プレートの種類）。 */
 export function PlateTab({ data, context }: TabProps) {
@@ -19,13 +19,13 @@ export function PlateTab({ data, context }: TabProps) {
         label="プレートを運ぶキャリアの種類"
         missing="まだ決めていないので、プレートの搬送を頼めません。"
         current={data.plateCarrier}
-        disabled={!context.serverEnabled || !canEdit}
+        disabled={context.sendBlocked !== null || !canEdit}
         onSave={(carrier) => context.operate({ kind: 'setPlateCarrier', carrier }, context.revision)}
       />
       <Table
         note="1枚のプレートに載る個数は、プレートの種類で決まります（どの品種でも同じ）。兼用 AGV のキャリアには、プレートが1枚入ります。"
         addLabel="プレートの種類を加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['プレートの種類', '使う消耗品の種類', '1枚に載る個数', 'ステーションの空のプレート']}
         notice={context.notice}
@@ -48,7 +48,7 @@ export function PlateTab({ data, context }: TabProps) {
         ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <PlateTypeDialog
           target={editing.target}
           existing={data.plateTypes.map((p) => p.id)}
@@ -58,6 +58,7 @@ export function PlateTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addPlateType' : 'editPlateType', ...plate });
           }}
           onCancel={() => setEditing(null)}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
     </>
@@ -69,11 +70,14 @@ function PlateTypeDialog({
   existing,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: PlateTypeConfig | null;
   readonly existing: readonly string[];
   readonly onSave: (plate: { readonly id: string; readonly capacity: number }) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState({ id: target?.id ?? '', capacity: target === null ? '' : String(target.capacity) });
   const problem = plateTypeProblem(draft, existing, target);
@@ -81,7 +85,7 @@ function PlateTypeDialog({
     <FormDialog title={target === null ? 'プレートの種類を加える' : `${target.id} を変える`} onCancel={onCancel}>
       {target === null && <TextField label="プレートの種類の名前" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <TextField label="1枚に載る個数" numeric value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
-      <FormFooter problem={problem} saveLabel="プレートの種類を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), capacity: Number(draft.capacity) })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="プレートの種類を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), capacity: Number(draft.capacity) })} />
     </FormDialog>
   );
 }

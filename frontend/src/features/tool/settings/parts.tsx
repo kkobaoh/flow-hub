@@ -1,8 +1,10 @@
+import { DataTable } from '../../../shared/components/DataTable';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Permissions } from '../../auth/permissions';
 import type { ConfigurationCommand, ConfigurationSnapshot } from '../api/configurationSnapshot';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
-import { plainButton, RowActions, section, TextField, th } from '../../../shared/components/forms';
+import { plainButton, RowActions, section, TextField } from '../../../shared/components/forms';
+import { needsPermission } from '../../../shared/utils/sendBlocked';
 import type { TabActions } from './tabs';
 
 /** サーバーから届いた、消耗品の構成とワークの設定（画面に出すもの）。 */
@@ -27,8 +29,8 @@ export interface TabContext {
   /** 今のタブで、加える・変える・消すができるか。 */
   readonly actions: TabActions;
   readonly permissions: Permissions;
-  /** サーバーへ送れる（つながっていて、送っている途中でない）。 */
-  readonly serverEnabled: boolean;
+  /** 今はサーバーへ送れないわけ（つながっていない、送っている途中）。送れるなら null。 */
+  readonly sendBlocked: string | null;
   /** 断られた理由など、表の上に出す知らせ。 */
   readonly notice: ReactNode;
   /**
@@ -76,23 +78,9 @@ export function Table({
         )}
       </div>
       {notice}
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th key={c} scope="col" className={th}>
-                  {c}
-                </th>
-              ))}
-              <th scope="col" className={th}>
-                <span className="sr-only">操作</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>{children}</tbody>
-        </table>
-      </div>
+      <DataTable columns={columns} buttons="操作" minWidth="min-w-[720px]">
+        {children}
+      </DataTable>
     </section>
   );
 }
@@ -116,7 +104,7 @@ export function RowButtons({
   readonly extra?: ReactNode;
   readonly changeLabel?: string;
 }) {
-  const { serverEnabled } = context;
+  const serverEnabled = context.sendBlocked === null;
   const { canEdit, canDelete } = context.actions;
   return (
     <RowActions reason={serverEnabled && canDelete ? reason : null}>
@@ -164,10 +152,8 @@ export function useDeleteConfirm(
     }
   }, [gone, inform]);
   const blocked = !context.actions.canDelete
-    ? `${pending?.what ?? ''}を消すには操作権限が必要です。`
-    : !context.serverEnabled
-      ? 'サーバーとつながっていないか、送って結果を待っているので、今は消せません。'
-      : now === 'gone' ? null : now;
+    ? needsPermission(`${pending?.what ?? ''}を消す`)
+    : (context.sendBlocked ?? (now === 'gone' ? null : now));
   const dialog = pending !== null && now !== 'gone' && (
     <ConfirmDialog
       title={`${pending.name} を消しますか？`}
@@ -185,10 +171,15 @@ export function useDeleteConfirm(
   );
   return {
     ask: (what, name, command) => {
-      if (context.actions.canDelete && context.serverEnabled) setPending({ what, name, command, revision: context.revision });
+      if (context.actions.canDelete && context.sendBlocked === null) setPending({ what, name, command, revision: context.revision });
     },
     dialog,
   };
+}
+
+/** 加える・変える入力の画面で、今は保存できないわけ（保存できるなら null）。allowed は、その操作のパーミッションがあるか。 */
+export function saveBlocked(context: TabContext, allowed: boolean): string | null {
+  return allowed ? context.sendBlocked : needsPermission('保存');
 }
 
 /** 加える・変える入力の画面の、開いている様子（null なら閉じている。target が null なら加える）。 */

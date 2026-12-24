@@ -8,6 +8,9 @@ import type { ServerTarget } from './serverTarget';
  */
 export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 
+/** 操作を送って、応答を待つ長さ（過ぎたら、やり直さない）。 */
+export const COMMAND_TIMEOUT_MS = 10_000;
+
 /** 断りの文の、ふつうの次にすること。 */
 const CHECK_DISPLAY = '表示を確かめてください。';
 

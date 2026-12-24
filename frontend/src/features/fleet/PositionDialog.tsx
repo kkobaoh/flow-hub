@@ -1,9 +1,11 @@
+import { field } from '../../shared/components/forms';
 import { useEffect, useId, useRef, useState } from 'react';
 import { heading as toHeading, type PanelId } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import type { DestinationOption } from './ManualPanel';
 import { CARDINALS } from './agv';
 import { useEditing } from '../../shared/utils/editing';
+import { dialogCancelButton, dialogConfirmButton, DialogFrame } from '../../shared/components/DialogFrame';
 
 export interface PositionDialogProps {
   readonly title: string;
@@ -17,9 +19,6 @@ export interface PositionDialogProps {
   readonly onCancel: () => void;
 }
 
-const buttonBase =
-  'min-h-11 rounded-lg px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50';
-const selectClass = 'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
 
 /**
  * AGV の位置（パネルと向き）を選んで決める、確かめる画面。位置リセットと、切り離しから戻すときに出す。
@@ -45,70 +44,54 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
   const effective = fixed === undefined ? direction : String(fixed);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/55 p-4">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={bodyId}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onCancel();
-          }
-        }}
-        className="flex w-full max-w-[440px] flex-col gap-3 rounded-xl bg-paper p-6 text-graphite"
-      >
-        <h2 id={titleId} className="m-0 text-xl font-bold">
-          {title}
-        </h2>
-        <p id={bodyId} className="m-0 text-[15px] leading-relaxed">
-          AGV を手で十字の上まで動かしてから、いるパネルと向きを選んでください。ほかの AGV が予約しているパネルは選べません。
-        </p>
-        <div className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-2">
-          <label className="text-[13px] font-bold" htmlFor={`${titleId}-panel`}>
-            パネル
-          </label>
-          <select id={`${titleId}-panel`} aria-label="パネル" value={panel} onChange={(e) => setPanel(e.target.value)} className={selectClass}>
-            <option value="">選んでください</option>
-            {panels.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <label className="text-[13px] font-bold" htmlFor={`${titleId}-heading`}>
-            向き
-          </label>
-          <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={selectClass}>
-            {fixed === undefined && <option value="">選んでください</option>}
-            {choices.map(([deg, dir]) => (
-              <option key={deg} value={deg}>
-                {deg}°（{dir}）
-              </option>
-            ))}
-          </select>
-        </div>
-        {fixed !== undefined && (
-          <p className="m-0 text-xs text-ink-muted">行き止まりのパネルなので、向きは入ってくる向き（{fixed}°）です。後退でだけ出て、回転できません。</p>
-        )}
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <button ref={cancelRef} type="button" onClick={onCancel} className={`${buttonBase} border border-control-border bg-white text-graphite`}>
-            やめる
-          </button>
-          <button
-            type="button"
-            disabled={chosen === undefined || effective === ''}
-            onClick={() => {
-              if (chosen !== undefined && effective !== '') {
-                onConfirm({ panel: chosen.id as PanelId, heading: toHeading(Number(effective)) });
-              }
-            }}
-            className={`${buttonBase} bg-graphite text-white`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
+    <DialogFrame role="alertdialog" titleId={titleId} title={title} describedBy={bodyId} width="narrow" onCancel={onCancel}>
+      <p id={bodyId} className="m-0 text-[15px] leading-relaxed">
+        AGV を手で十字の上まで動かしてから、いるパネルと向きを選んでください。ほかの AGV が予約しているパネルは選べません。
+      </p>
+      <div className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-2">
+        <label className="text-[13px] font-bold" htmlFor={`${titleId}-panel`}>
+          パネル
+        </label>
+        <select id={`${titleId}-panel`} aria-label="パネル" value={panel} onChange={(e) => setPanel(e.target.value)} className={field}>
+          <option value="">選んでください</option>
+          {panels.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <label className="text-[13px] font-bold" htmlFor={`${titleId}-heading`}>
+          向き
+        </label>
+        <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={field}>
+          {fixed === undefined && <option value="">選んでください</option>}
+          {choices.map(([deg, dir]) => (
+            <option key={deg} value={deg}>
+              {deg}°（{dir}）
+            </option>
+          ))}
+        </select>
       </div>
-    </div>
+      {fixed !== undefined && (
+        <p className="m-0 text-xs text-ink-muted">行き止まりのパネルなので、向きは入ってくる向き（{fixed}°）です。後退でだけ出て、回転できません。</p>
+      )}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <button ref={cancelRef} type="button" onClick={onCancel} className={dialogCancelButton}>
+          やめる
+        </button>
+        <button
+          type="button"
+          disabled={chosen === undefined || effective === ''}
+          onClick={() => {
+            if (chosen !== undefined && effective !== '') {
+              onConfirm({ panel: chosen.id as PanelId, heading: toHeading(Number(effective)) });
+            }
+          }}
+          className={`${dialogConfirmButton} bg-graphite`}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </DialogFrame>
   );
 }

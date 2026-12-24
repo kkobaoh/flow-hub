@@ -1,8 +1,11 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, th } from '../shared/components/forms';
+import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td } from '../shared/components/forms';
 import type { Permissions } from '../features/auth/permissions';
 import { containerPlaceText, correctable, type ContainerCommand, type ContainerData } from '../features/tool/api/containers';
+import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface ContainersPageProps {
@@ -43,72 +46,53 @@ export function ContainersPage(props: ContainersPageProps) {
     setDialog(null);
     setNotice(`${dialog.container} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。送っていません。`);
   }
-  const removeBlocked = !allowed
-    ? '入れ物の手直しには、操作権限が必要です。'
-    : props.offline
-      ? 'サーバーとつながっていないので、入れ物を操作できません。'
-      : sending
-        ? '送って、結果を待っています。'
-        : null;
+  const deniedNote = allowed ? null : needsPermission('入れ物の手直し');
+  const offlineNote = props.offline ? offlineText('入れ物を操作できません') : null;
+  // 確かめる画面と入力の画面を開いたあとに送れなくなったら、実行を押せなくして、わけを出す（入れた値は残す）
+  const blocked = sendBlockedReason(deniedNote, offlineNote, sending);
 
   return (
     <>
-      {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、入れ物を操作できません。</p>}
-      {!allowed && <p className="m-0 text-sm text-ink-muted">入れ物の手直しには、操作権限が必要です。</p>}
+      {offlineNote !== null && <p className="m-0 text-sm font-bold">{offlineNote}</p>}
+      {deniedNote !== null && <p className="m-0 text-sm text-ink-muted">{deniedNote}</p>}
       <section className={section}>
         <p className={note}>{NOTE}</p>
-        {notice !== null && (
-          <p role="alert" className="m-0 text-sm font-bold text-attention">
-            {notice}
-          </p>
-        )}
+        <Notice text={notice} />
         {props.containers.length === 0 ? (
           <p className={note}>入れ物はありません。上位システムから搬送の頼みが届くと、ここに出ます。</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] border-collapse text-[15px]">
-              <thead>
-                <tr>
-                  {['ID', '種類', '所在', ''].map((c) => (
-                    <th key={c} className={th}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {props.containers.map((c) => (
-                  <tr key={c.id} className="border-b border-disabled-border">
-                    <td className={`${td} font-bold`}>{c.id}</td>
-                    <td className={td}>{c.kind}</td>
-                    <td className={td}>{containerPlaceText(c.place)}</td>
-                    <td className="px-3 py-1.5">
-                      <RowActions reason={null}>
-                        {correctable(c.place) && (
-                          <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'place', container: c.id })} className={plainButton}>
-                            所在を直す
-                          </button>
-                        )}
-                        <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'remove', container: c.id })} className={plainButton}>
-                          取り除いた
-                        </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable columns={['ID', '種類', '所在']} buttons="操作" minWidth="min-w-[600px]" large>
+            {props.containers.map((c) => (
+              <tr key={c.id} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{c.id}</td>
+                <td className={td}>{c.kind}</td>
+                <td className={td}>{containerPlaceText(c.place)}</td>
+                <td className="px-3 py-1.5">
+                  <RowActions reason={null}>
+                    {correctable(c.place) && (
+                      <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'place', container: c.id })} className={plainButton}>
+                        所在を直す
+                      </button>
+                    )}
+                    <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'remove', container: c.id })} className={plainButton}>
+                      取り除いた
+                    </button>
+                  </RowActions>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </section>
 
-      {dialog?.kind === 'place' && target !== null && enabled && (
+      {dialog?.kind === 'place' && target !== null && (
         <PlaceDialog
           container={target}
           stations={props.stations}
           devices={props.devices}
           onSave={(place) => run({ kind: 'place', container: target.id, place })}
           onCancel={close}
+          blocked={blocked}
         />
       )}
       {dialog?.kind === 'remove' && target !== null && (
@@ -117,8 +101,8 @@ export function ContainersPage(props: ContainersPageProps) {
           body="人が取り除いた入れ物を、このシステムの記録から外します。外した記録は、元に戻せません。"
           confirmLabel="取り除いたにする"
           tone="danger"
-          blocked={removeBlocked}
-          onConfirm={() => removeBlocked === null && run({ kind: 'remove', container: target.id })}
+          blocked={blocked}
+          onConfirm={() => blocked === null && run({ kind: 'remove', container: target.id })}
           onCancel={close}
         />
       )}
@@ -133,12 +117,15 @@ function PlaceDialog({
   devices,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly container: ContainerData;
   readonly stations: readonly string[];
   readonly devices: readonly string[];
   readonly onSave: (place: { readonly kind: 'station' | 'device'; readonly serialNumber: string }) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [kind, setKind] = useState('');
   const [target, setTarget] = useState('');
@@ -159,6 +146,7 @@ function PlaceDialog({
       />
       {kind !== '' && <Choice label={label} value={target} options={atStation ? stations : devices} onChange={setTarget} />}
       <FormFooter
+        blocked={blocked}
         problem={problem}
         saveLabel="所在を保存する"
         onCancel={onCancel}

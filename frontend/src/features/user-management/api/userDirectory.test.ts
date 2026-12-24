@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addUser, changeUserRole, deleteRole, DirectoryAccessError, fetchUserDirectory, resetUserPassword, savePermissions, saveRole, setDefaultRole, unlockUser } from './userDirectory';
+import { addUser, changeUserRole, deleteRole, DIRECTORY_REFUSALS, DirectoryAccessError, fetchUserDirectory, resetUserPassword, savePermissions, saveRole, setDefaultRole, unlockUser } from './userDirectory';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -69,17 +69,17 @@ describe('サーバーは、成功も業務の断りも 200 と result で返す
   });
 
   it.each([
-    ['ロールの保存（名前の重なり）', () => saveRole(null, { name: 'Ops', timeout }), 'duplicate', 'このロール名はすでに使われています。'],
-    ['ロールの保存（知らないロール）', () => saveRole('gone', { name: 'Ops', timeout }), 'notFound', '対象のロールが見つかりません。'],
-    ['パーミッションの保存（知らないロール）', () => savePermissions([]), 'notFound', '対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。'],
-    ['ロールの削除（消せないロール）', () => deleteRole('admin'), 'protected', '固定・デフォルト・ユーザーに割り当て済みのロールは削除できません。一覧を確認してください。'],
-    ['デフォルトロールの変更（知らないロール）', () => setDefaultRole('gone'), 'notFound', '指定したロールが見つかりません。一覧を確認してください。'],
-    ['利用者のロールの変更（最後の管理者）', () => changeUserRole('first', 'viewer'), 'lastAdministrator', '最後の管理者のロールは変更できません。'],
-    ['利用者のロールの変更（知らない利用者）', () => changeUserRole('nobody', 'viewer'), 'notFound', '対象のユーザーが見つかりません。一覧を確認してください。'],
-    ['ロックの解除（ロックが変わった）', () => unlockUser('u', '1'), 'lockChanged', '表示後に新しいロックがかかりました。一覧を確認してください。'],
-    ['ロックの解除（知らない利用者）', () => unlockUser('nobody', '1'), 'notFound', '対象のユーザーが見つかりません。一覧を確認してください。'],
-    ['利用者の追加（ID の重なり）', () => addUser('ops'), 'duplicate', 'このユーザー ID はすでに登録されています。'],
-    ['仮パスワードの再発行（知らない利用者）', () => resetUserPassword('nobody'), 'notFound', '対象のユーザーが見つかりません。一覧を確認してください。'],
+    ['ロールの保存（名前の重なり）', () => saveRole(null, { name: 'Ops', timeout }), 'duplicate', 'このロール名は、もう使われています（何も変えていません）。ほかの名前を入れてください。'],
+    ['ロールの保存（知らないロール）', () => saveRole('gone', { name: 'Ops', timeout }), 'notFound', DIRECTORY_REFUSALS.roleNotFound],
+    ['パーミッションの保存（知らないロール）', () => savePermissions([]), 'notFound', DIRECTORY_REFUSALS.rolesDeleted],
+    ['ロールの削除（消せないロール）', () => deleteRole('admin'), 'protected', DIRECTORY_REFUSALS.protectedRole],
+    ['デフォルトロールの変更（知らないロール）', () => setDefaultRole('gone'), 'notFound', DIRECTORY_REFUSALS.roleNotFound],
+    ['利用者のロールの変更（最後の管理者）', () => changeUserRole('first', 'viewer'), 'lastAdministrator', DIRECTORY_REFUSALS.lastAdministrator],
+    ['利用者のロールの変更（知らない利用者）', () => changeUserRole('nobody', 'viewer'), 'notFound', DIRECTORY_REFUSALS.userNotFound],
+    ['ロックの解除（ロックが変わった）', () => unlockUser('u', '1'), 'lockChanged', DIRECTORY_REFUSALS.lockChanged],
+    ['ロックの解除（知らない利用者）', () => unlockUser('nobody', '1'), 'notFound', DIRECTORY_REFUSALS.userNotFound],
+    ['利用者の追加（ID の重なり）', () => addUser('ops'), 'duplicate', DIRECTORY_REFUSALS.duplicateUser],
+    ['仮パスワードの再発行（知らない利用者）', () => resetUserPassword('nobody'), 'notFound', DIRECTORY_REFUSALS.userNotFound],
   ] as const)('%s：断りの result を文にする', async (_, run, result, message) => {
     reply({ result });
     await expect(run()).rejects.toThrow(message);
@@ -87,6 +87,19 @@ describe('サーバーは、成功も業務の断りも 200 と result で返す
 
   it('知らない result は、結果を確かめられなかったとする', async () => {
     reply({ result: 'somethingElse' });
-    await expect(deleteRole('ops')).rejects.toThrow('ロールの削除結果を確認できませんでした。');
+    await expect(deleteRole('ops')).rejects.toThrow('サーバーから応答がなく、届いたかわかりません。表示を確かめてください。');
+  });
+
+  it('権限がない（403）ときは、ほかの操作と同じ断りの文にする', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 })));
+    await expect(deleteRole('ops')).rejects.toThrow('ロールを消す権限がありません（何も変えていません）。表示を確かめてください。');
+  });
+
+  it('応答を待つのは 10秒まで（ほかの操作と同じ）', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    reply({ result: 'deleted' });
+    await deleteRole('ops');
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    timeout.mockRestore();
   });
 });

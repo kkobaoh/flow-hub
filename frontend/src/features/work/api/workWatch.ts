@@ -1,7 +1,7 @@
 import { parseVersion, type SnapshotView, type Versioned } from '../../../shared/realtime/versioned';
 import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
 import type { WorkLocation } from './worksSnapshot';
-import { date, flag, isRecord, text } from '../../../shared/api/wire';
+import { count, date, flag, list, oneOf, record, text } from '../../../shared/api/wire';
 
 /**
  * ワークのコネクテッドの見える化（docs/domain/host-link.md「コネクテッドの中身」の「見える化」）。
@@ -95,20 +95,6 @@ export interface WorkWatchSnapshot extends Versioned, WorkWatch {}
 /** 何も見ていない（コネクテッドでない。まだ届いていない）。 */
 export const EMPTY_WORK_WATCH: WorkWatch = { devices: [], loaders: [], waiting: [], prepositions: [] };
 
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
-  return value;
-}
-
-function list(value: unknown, what: string): readonly unknown[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${what}がありません。`);
-  }
-  return value;
-}
-
 function seconds(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
@@ -117,23 +103,17 @@ function seconds(value: unknown, what: string): number {
 }
 
 function signals(value: unknown, what: string): WatchSignals {
-  if (value !== 'neverHeard' && value !== 'heard') {
-    throw new TypeError(`知らない、${what}の知らせの様子です（${String(value)}）。`);
-  }
-  return value;
+  return oneOf(value, ['neverHeard', 'heard'] as const, `${what}の知らせの様子`);
 }
 
 function pickupWaits(value: unknown): PickupWaits {
   const { todayCount, todayAverageSeconds, latestSeconds, latestAt } = record(value, '装置の待ち時間の実績');
-  if (typeof todayCount !== 'number' || !Number.isInteger(todayCount) || todayCount < 0) {
-    throw new TypeError(`今日の回数が正しくありません（${String(todayCount)}）。`);
-  }
   // 直近の値と、その時刻は、そろって届く（片方だけなら、形が正しくない）
   if ((latestSeconds === null) !== (latestAt === null)) {
     throw new TypeError('直近の待ち時間と、その時刻が、そろっていません。');
   }
   return {
-    todayCount,
+    todayCount: count(todayCount, '今日の回数'),
     todayAverageSeconds: todayAverageSeconds === null ? null : seconds(todayAverageSeconds, '今日の平均'),
     latest: latestSeconds === null ? null : { seconds: seconds(latestSeconds, '直近の待ち時間'), at: date(latestAt, '直近の時刻') },
   };
@@ -176,23 +156,17 @@ function loader(value: unknown): WatchedLoader {
 
 function place(value: unknown, what: string): WatchedPlace {
   const p = record(value, what);
-  if (p.kind !== 'loader' && p.kind !== 'device') {
-    throw new TypeError(`${what}は、ローダーか装置です（${String(p.kind)}）。`);
-  }
-  return { kind: p.kind, serialNumber: text(p.serialNumber, `${what}のシリアルナンバー`) };
+  return { kind: oneOf(p.kind, ['loader', 'device'] as const, `${what}の種類`), serialNumber: text(p.serialNumber, `${what}のシリアルナンバー`) };
 }
 
 function waitingRequest(value: unknown): WaitingRequest {
   const w = record(value, '待たせている頼み');
-  if (w.reason !== 'destinationNotAccepting' && w.reason !== 'sourceNotFinished') {
-    throw new TypeError(`知らない、待っているわけです（${String(w.reason)}）。`);
-  }
   return {
     commandId: text(w.commandId, 'コマンド ID'),
     workId: text(w.workId, 'ワークの ID'),
     source: place(w.source, '搬送元'),
     destination: place(w.destination, '搬送先'),
-    reason: w.reason,
+    reason: oneOf(w.reason, ['destinationNotAccepting', 'sourceNotFinished'] as const, '待っているわけ'),
   };
 }
 

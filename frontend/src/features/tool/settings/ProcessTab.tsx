@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { processKindDeleteBlockedReason, processKindProblem } from '../config';
 import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, saveBlocked, type TabProps } from './parts';
 
 /** 加工の種類のタブ（名前だけを登録する。変えられない）。 */
 export function ProcessTab({ data, context }: TabProps) {
@@ -16,7 +16,7 @@ export function ProcessTab({ data, context }: TabProps) {
       <Table
         note="加工の種類は、名前だけを登録します。どの消耗品の種類（ダイシングブレード、プリカットボード、グラインダーホイール）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
         addLabel="加工の種類を加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setAdding({ revision: context.revision })}
         columns={['加工の種類', '入れている消耗品の種類']}
         notice={context.notice}
@@ -37,7 +37,7 @@ export function ProcessTab({ data, context }: TabProps) {
         ))}
       </Table>
       {remove.dialog}
-      {adding !== null && context.serverEnabled && canAdd && (
+      {adding !== null && (
         <ProcessKindDialog
           existing={data.processKinds.map((k) => k.name)}
           onSave={(name) => {
@@ -45,6 +45,7 @@ export function ProcessTab({ data, context }: TabProps) {
             context.operate({ kind: 'addProcessKind', name }, adding.revision);
           }}
           onCancel={() => setAdding(null)}
+          blocked={saveBlocked(context, canAdd)}
         />
       )}
     </>
@@ -55,17 +56,20 @@ function ProcessKindDialog({
   existing,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly existing: readonly string[];
   readonly onSave: (name: string) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [name, setName] = useState('');
   const problem = processKindProblem(name, existing);
   return (
     <FormDialog title="加工の種類を加える" onCancel={onCancel}>
       <TextField label="加工の種類の名前" value={name} onChange={setName} />
-      <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
     </FormDialog>
   );
 }

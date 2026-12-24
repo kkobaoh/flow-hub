@@ -250,7 +250,7 @@ describe('MapPage', () => {
     click(container.querySelector('[data-row="T-0101"]')!);
 
     expect(card(container)?.querySelector('h2')?.textContent).toBe('T-0101');
-    expect(card(container)?.textContent).toContain('AA0001 のストッカー1・スロット1');
+    expect(card(container)?.textContent).toContain('AA0001 のストッカー1 のスロット1');
     expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('data-emphasis')).toBe('highlighted');
 
     click([...card(container)!.querySelectorAll('button')].find((b) => b.textContent === 'これまでの動きと手入力を開く')!);

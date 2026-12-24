@@ -84,7 +84,7 @@ describe('toRecord（消耗品の検索の画面に出す形にする）', () =>
 describe('toHit（マップの「消耗品を探す」に出す形にする）', () => {
   it.each([
     [data({}), { kind: 'equipment', id: 'ST0001' }, 'ST0001', '予約なし'],
-    [data({ location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } }), { kind: 'equipment', id: 'AA0001' }, 'AA0001 のストッカー1・スロット2', '予約なし'],
+    [data({ location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } }), { kind: 'equipment', id: 'AA0001' }, 'AA0001 のストッカー1 のスロット2', '予約なし'],
     [data({ location: { kind: 'agv', agv: 'AG0001' }, reservation: { kind: 'delivery', device: 'AA0001', transport: 3, assigned: true } }), { kind: 'agv', id: 'AG0001' }, 'AG0001 の中', '届ける予約あり（搬送 #3、AA0001 へ届ける）'],
     [data({ location: { kind: 'unknown' }, checkReason: 'foundAfterLost' }), null, '所在不明', '要確認'],
     [data({ shipping: true }), { kind: 'equipment', id: 'ST0001' }, 'ST0001', '出庫を頼んだ'],

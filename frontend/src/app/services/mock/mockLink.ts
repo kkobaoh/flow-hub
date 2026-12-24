@@ -1,7 +1,8 @@
 import { isAbnormal, sendWorkCommand, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
-import { COMMAND_TIMEOUT_MS, type ServerHandlers, type ServerLink } from '../../realtime/link';
+import { type ServerHandlers, type ServerLink } from '../../realtime/link';
+import { COMMAND_TIMEOUT_MS } from '../../../shared/api/postCommand';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
 import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
@@ -13,7 +14,6 @@ import {
 import {
   sendAgvRegistrationCommand, sendAgvTypeCommand, type AgvRegistrationCommand, type AgvRegistrationResult, type AgvTypeCommand, type AgvTypeCommandResult,
 } from '../../../features/fleet/api/fleetSnapshot';
-import { sendConfigurationCommand, type ConfigurationCommand, type ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import {
   loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, toWireDraft, validateMapDraft, type CarrierHeight, type MapPublishOutcome,
 } from '../../../features/routing/api/mapDraft';
@@ -27,7 +27,12 @@ import { demoValidate } from '../../demo/demo';
 import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
 import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf } from './mockSnapshots';
 import { createMockWorld, hasPanel, revisionOf, type MockWorld, type SettingsTab } from './mockWorld';
-import type { ConfigurationTab } from '../../../features/tool/api/configurationSnapshot';
+import {
+  type ConfigurationCommand,
+  type ConfigurationResult,
+  type ConfigurationTab,
+  sendConfigurationCommand,
+} from '../../../features/tool/api/configurationSnapshot';
 
 /**
  * サーバーなしで画面を動かすつながり（standalone）。操作は、画面の中だけの世界（{@link MockWorld}）を変え、

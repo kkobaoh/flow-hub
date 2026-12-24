@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../workConfig';
+import { needsPermission } from '../../../shared/utils/sendBlocked';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../../shared/components/forms';
-import { CarrierField, num, RowButtons, Table, type TabProps } from '../../tool/settings/parts';
+import { CarrierField, num, RowButtons, Table, saveBlocked, type TabProps } from '../../tool/settings/parts';
 
 /**
  * 開いているダイアログ（ワークの設定を決める・変える、外す）。装置は ID だけ持ち、描くたびと送るときに今の様子から引き直す
@@ -14,7 +15,7 @@ type Dialog = { readonly kind: 'edit' | 'remove'; readonly device: string; reado
 export function DeviceWorkTab({ data, context }: TabProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { canAdd, canEdit, canDelete } = context.actions;
-  const { serverEnabled } = context;
+  const serverEnabled = context.sendBlocked === null;
   const close = () => setDialog(null);
   // 外すのを確かめているあいだも、ワークの設定は今の様子から引き直す。なくなっていたら閉じて知らせる
   const removing = dialog?.kind === 'remove' && data.deviceWorkSettings.some((w) => w.device === dialog.device);
@@ -36,11 +37,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
       inform?.(`${goneEdit} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`);
     }
   }, [goneEdit, inform]);
-  const removeBlocked = !canDelete
-    ? 'ワークの設定を外すには操作権限が必要です。'
-    : !serverEnabled
-      ? 'サーバーとつながっていないか、送って結果を待っているので、今は外せません。'
-      : null;
+  const removeBlocked = canDelete ? context.sendBlocked : needsPermission('ワークの設定を外す');
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -100,7 +97,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           );
         })}
       </Table>
-      {editingDevice !== null && serverEnabled && (editingSetting === null ? canAdd : canEdit) && (
+      {editingDevice !== null && (
         <DeviceWorkDialog
           device={editingDevice}
           target={editingSetting}
@@ -112,6 +109,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
             context.operate({ kind: adding ? 'addDeviceWork' : 'editDeviceWork', setting }, revision);
           }}
           onCancel={close}
+          blocked={saveBlocked(context, editingSetting === null ? canAdd : canEdit)}
         />
       )}
       {dialog?.kind === 'remove' && removing && (
@@ -140,11 +138,14 @@ function DeviceWorkDialog({
   target,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly device: string;
   readonly target: DeviceWorkSetting | null;
   readonly onSave: (setting: DeviceWorkSetting) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<DeviceWorkDraft>(
     target === null ? { input: '', output: '', capacity: '1' } : { input: target.input, output: target.output, capacity: String(target.capacity) },
@@ -156,6 +157,7 @@ function DeviceWorkDialog({
       <Choice label="出す形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
       <TextField label="持てる数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
       <FormFooter
+        blocked={blocked}
         problem={problem}
         saveLabel="ワークの設定を保存する"
         onCancel={onCancel}

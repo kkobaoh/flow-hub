@@ -1,3 +1,4 @@
+import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import { useState } from 'react';
 import type { RunIndicator } from './systemStatus';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -47,14 +48,14 @@ export function RunSwitch({ run, blocked, canStart = true, canStop = true, onSta
   // 押せないときは、そのわけを切り替えのそばに出す。どちらの操作権限もなければ、待っても押せるようにならないので、それを先に出す
   const lockedNote =
     blocked === 'offline'
-      ? 'サーバーとつながっていないので、切り替えられません。'
+      ? offlineText('切り替えられません')
       : blocked === 'sending'
         ? '切り替えを送って、結果を待っています。'
         : run === 'unknown'
           ? '運転状態を確かめているので、まだ切り替えられません。'
           : null;
-  const permissionNote = !canStart ? 'スタートには、操作権限が必要です。' : !canStop ? '停止には、操作権限が必要です。' : null;
-  const note = !canStart && !canStop ? '運転の切り替えには、操作権限が必要です。' : (lockedNote ?? permissionNote);
+  const permissionNote = !canStart ? needsPermission('スタート') : !canStop ? needsPermission('停止') : null;
+  const note = !canStart && !canStop ? needsPermission('運転の切り替え') : (lockedNote ?? permissionNote);
 
   return (
     <>

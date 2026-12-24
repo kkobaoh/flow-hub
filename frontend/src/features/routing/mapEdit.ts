@@ -1,3 +1,4 @@
+import { needsPermission } from '../../shared/utils/sendBlocked';
 import { crossPoint, type Rect } from './drawing';
 import { heading, panelId, type Connection, type Heading, type MapLayout, type Panel, type PanelId, type PanelType } from './model';
 
@@ -188,7 +189,7 @@ export interface PublishInput {
 /** 公開を押せない理由。検証が通った下書きで、運転状態が停止、走っている AGV がないときだけ公開できる。 */
 export function publishBlockedReason(input: PublishInput): string | null {
   if (!input.allowed) {
-    return 'マップを公開する権限がありません。';
+    return needsPermission('マップの公開');
   }
   if (!input.validateAtPublish && input.validated === null) {
     return '先に「確かめる（検証）」を押してください。';

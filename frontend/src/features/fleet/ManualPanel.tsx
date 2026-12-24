@@ -1,3 +1,6 @@
+import { field, segment } from '../../shared/components/forms';
+import { isWholeNumber } from '../../shared/utils/numberInput';
+import { needsPermission } from '../../shared/utils/sendBlocked';
 import { useId, useRef, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
 import { heading as toHeading, type Heading, type PanelId } from '../routing/model';
@@ -38,13 +41,9 @@ export interface ManualPanelProps {
 
 const button =
   'min-h-11 rounded-lg border border-control-border bg-white px-3 text-sm font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text';
-const select =
-  'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
-const tab = 'min-h-11 px-3 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-focus';
 
 function parseFreeHeading(text: string): Heading | null {
-  const n = Number(text);
-  return text.trim() !== '' && Number.isInteger(n) && n >= 0 && n < 360 ? toHeading(n) : null;
+  return isWholeNumber(text) && Number(text) < 360 ? toHeading(Number(text)) : null;
 }
 
 /** マニュアル操作の欄（AGV のカードの中に出す）。送れないものは押せなくし、理由を出す。 */
@@ -59,12 +58,12 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
   const [message, setMessage] = useState<string | null>(null);
 
   const available = manualAvailability(input);
-  const stepDenied = { allowed: false, reason: '単発動作には操作権限が必要です。' };
+  const stepDenied = { allowed: false, reason: needsPermission('単発動作') };
   const a = {
-    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: '移動には操作権限が必要です。' },
+    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: needsPermission('移動') },
     step: permissions.has('manualStep') ? available.step : stepDenied,
     forwardBackward: permissions.has('manualStep') ? available.forwardBackward : stepDenied,
-    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: 'キャリア昇降には操作権限が必要です。' },
+    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: needsPermission('キャリア昇降') },
   };
   // 送ってから結果が返るまでと、つながっていないあいだは、どれも送れない
   const blocked = pending || offline;
@@ -110,7 +109,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             type="button"
             aria-pressed={mode === key}
             onClick={() => setMode(key)}
-            className={`${tab} ${mode === key ? 'bg-graphite text-white' : 'bg-white text-graphite'}`}
+            className={`${segment} ${mode === key ? 'bg-graphite text-white' : 'bg-white text-graphite'}`}
           >
             {label}
           </button>
@@ -122,7 +121,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
           <label htmlFor={ids.destination} className="text-[13px] font-bold">
             行き先のパネル
           </label>
-          <select id={ids.destination} value={destination} onChange={(e) => setDestination(e.target.value)} className={select}>
+          <select id={ids.destination} value={destination} onChange={(e) => setDestination(e.target.value)} className={field}>
             {destinations.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.label}
@@ -137,7 +136,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             value={fixedArrival === undefined ? arrival : ''}
             disabled={fixedArrival !== undefined}
             onChange={(e) => setArrival(e.target.value)}
-            className={`${select} disabled:bg-ground disabled:text-disabled-text`}
+            className={`${field} disabled:bg-ground disabled:text-disabled-text`}
           >
             <option value="">指定しない</option>
             {CARDINALS.map(([deg, dir]) => (
@@ -199,7 +198,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
               max={359}
               value={freeText}
               onChange={(e) => setFreeText(e.target.value)}
-              className={`${select} w-28 font-number text-[17px] font-semibold`}
+              className={`${field} w-28 font-number text-[17px] font-semibold`}
             />
             <button
               type="button"

@@ -6,6 +6,7 @@ const meta = {
   title: 'ユーザーとロールの管理/UsersScreen',
   component: (props: UsersPageProps) => <UsersPage {...props} />,
   args: {
+    blocked: null,
     users: demoUsers,
     roles: demoRoles,
     onChangeRole: () => {},
@@ -35,5 +36,5 @@ export const Default: Story = {};
 
 /** 管理者でないロール。見るだけ。 */
 export const Maintainer: Story = {
-  render: () => <UsersPage users={demoUsers} roles={demoRoles} />,
+  render: () => <UsersPage blocked={null} users={demoUsers} roles={demoRoles} />,
 };

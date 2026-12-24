@@ -23,7 +23,7 @@ describe('ContainersPage（入れ物の一覧。消耗品のスタンダード�
   it('入れ物の ID、種類、所在を並べ、上位システムが受け持つことを出す', () => {
     const { container } = setup();
 
-    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['ID', '種類', '所在', '']);
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['ID', '種類', '所在', '操作']);
     expect(row(container, 'P-1').textContent).toContain('ステーション ST0001');
     expect(row(container, 'P-2').textContent).toContain('AGV の中（搬送 #7）');
     expect(row(container, 'P-3').textContent).toContain('所在不明（受け渡しで、約束と違う入れ物の ID が届きました）');

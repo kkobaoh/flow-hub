@@ -1,3 +1,4 @@
+import { slotName } from '../placeNames';
 import { useState } from 'react';
 import {
   deviceDeleteBlockedReason,
@@ -13,7 +14,7 @@ import {
 } from '../config';
 import { byIdNumber } from '../../../shared/utils/listing';
 import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, saveBlocked, type TabProps } from './parts';
 import { isWholeNumber } from '../../../shared/utils/numberInput';
 
 /** 送る装置の構成。 */
@@ -34,7 +35,7 @@ export function DeviceTab({ data, context }: TabProps) {
       <Table
         note="装置ごとに、受け渡しパネルと、スロットのストッカー（グラインダーホイール）か、プレートの置き場所の枚数（ダイシングブレード・プリカットボード）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。"
         addLabel="装置を加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['装置', '装置の種類', '受け渡しパネル', 'スロットのストッカー', 'プレートの置き場所', '入れるスロットの優先順位']}
         notice={context.notice}
@@ -61,7 +62,7 @@ export function DeviceTab({ data, context }: TabProps) {
           ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <DeviceDialog
           target={editing.target}
           existing={data.devices.map((d) => d.id)}
@@ -72,6 +73,7 @@ export function DeviceTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addDevice' : 'editDevice', device });
           }}
           onCancel={() => setEditing(null)}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
     </>
@@ -85,7 +87,7 @@ function ranksText(device: DeviceConfig): string {
   }
   return [...device.ranks]
     .sort((a, b) => a.rank - b.rank || a.stocker - b.stocker || a.slot - b.slot)
-    .map((r) => `${r.rank}：ストッカー${r.stocker} のスロット${r.slot}`)
+    .map((r) => `${r.rank}：${slotName(r.stocker, r.slot)}`)
     .join('、');
 }
 
@@ -95,12 +97,15 @@ function DeviceDialog({
   panels,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: DeviceConfig | null;
   readonly existing: readonly string[];
   readonly panels: readonly string[];
   readonly onSave: (device: DeviceToSave) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', kind: '', slots: [''], places: '0', ranks: {} } : deviceDraftOf(target)));
   const problem = deviceProblem(draft, existing, target);
@@ -138,7 +143,7 @@ function DeviceDialog({
           </button>
         </div>
       </div>
-      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places), kind: draft.kind.trim() })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places), kind: draft.kind.trim() })} />
     </FormDialog>
   );
 }
@@ -162,7 +167,7 @@ function SlotRankFields({ draft, onChange }: { readonly draft: DeviceDraft; read
               <label key={key} className="flex items-center gap-1 text-sm">
                 {j + 1}
                 <input
-                  aria-label={`ストッカー${stocker} のスロット${j + 1} の順位`}
+                  aria-label={`${slotName(stocker, j + 1)} の順位`}
                   type="number"
                   inputMode="numeric"
                   step={1}

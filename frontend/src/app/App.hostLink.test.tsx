@@ -327,7 +327,7 @@ describe('App（消耗品のスタンダード。入れ物の一覧と、上位�
     const link = createFakeLink({ connection: 'connected', hostLink: consumableStandard, containers, configuration });
     const { container } = render(<App link={link} />);
 
-    expect([...container.querySelectorAll('main th')].map((h) => h.textContent)).toEqual(['ID', '種類', '所在', '']);
+    expect([...container.querySelectorAll('main th')].map((h) => h.textContent)).toEqual(['ID', '種類', '所在', '操作']);
     expect(container.querySelector('main tbody')?.textContent).toContain('所在不明（受け渡しで、約束と違う入れ物の ID が届きました）');
     expect(buttons(container)).toEqual(['取り除いた', '所在を直す', '取り除いた']);
 
