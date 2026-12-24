@@ -79,6 +79,31 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task マップが1つもない現場でも空の下書きを保存しパネルを置いて最初の版を公開できる()
+    {
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        const string Empty = """{ "panelSizeMm": 900, "panels": [], "connections": [] }""";
+        const string One = """{ "panelSizeMm": 900, "panels": [{ "id": "P1", "type": "Normal", "hasChargingPin": false, "carrierLoweringHeading": null, "column": 0, "row": 0, "crossOffsetEastMm": 0, "crossOffsetSouthMm": 0, "outline": null }], "connections": [] }""";
+        var first = await GetJsonAsync(client, "/map/draft");
+        Assert.Null(first["draft"]);
+        Assert.Equal(0, (int)first["publishedVersion"]!);
+
+        var saved = await PostJsonAsync(client, "/map/draft", $$"""{ "revision": 0, "draft": {{Empty}} }""");
+        Assert.Equal("saved", (string?)saved["result"]);
+        Assert.Equal(900, (int)(await GetJsonAsync(client, "/map/draft"))["draft"]!["panelSizeMm"]!);
+        var empty = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 1, "draft": {{Empty}} }""");
+        Assert.Equal("problems", (string?)empty["result"]); // 空のマップは公開しない
+
+        var published = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 1, "draft": {{One}} }""");
+
+        Assert.Equal("published", (string?)published["result"]);
+        Assert.Equal(1, (int)published["version"]!);
+        Assert.Equal(["P1"], (await GetJsonAsync(client, "/map/draft"))["draft"]!["panels"]!.AsArray().Select(p => (string)p!["id"]!));
+    }
+
+    [Fact]
     public async Task 下書きを公開するときと同じに検証して見つかった問題を文で返す()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

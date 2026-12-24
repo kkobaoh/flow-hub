@@ -206,6 +206,47 @@ public class AgvChargingTests
     }
 
     [Fact]
+    public void 充電しているまま充電ピンを離れたら充電ポートを探すに戻る()
+    {
+        var charging = NewCharging();
+        charging.OnBatteryChanged(10, OnPin);
+
+        charging.OnRelocated(OnPin); // 充電ピンのあるパネルなら、充電を続ける
+        Assert.Equal(ChargingState.Charging, charging.State);
+
+        charging.OnRelocated(IdleElsewhere);
+        Assert.Equal(ChargingState.SeekingPort, charging.State);
+        Assert.Null(charging.Port);
+    }
+
+    [Fact]
+    public void 割り当てに戻す値まで回復していれば充電ピンを離れても探さない()
+    {
+        var charging = NewCharging();
+        charging.OnBatteryChanged(10, OnPin);
+        charging.OnBatteryChanged(50, OnPin);
+        charging.ChangePolicy(new ChargingPolicy(GoChargeBelowPercent: 20, ResumeAtPercent: 50)); // ちょうどの値も回復
+
+        charging.OnRelocated(IdleElsewhere);
+
+        Assert.Equal(ChargingState.Normal, charging.State);
+    }
+
+    [Fact]
+    public void 充電していなければ移っても充電の状態は変えない()
+    {
+        var normal = NewCharging();
+        normal.OnRelocated(IdleElsewhere);
+        Assert.Equal(ChargingState.Normal, normal.State);
+
+        var going = NewCharging();
+        going.OnBatteryChanged(10, IdleElsewhere);
+        going.GoTo(Port);
+        going.OnRelocated(IdleElsewhere);
+        Assert.Equal(ChargingState.GoingToPort, going.State);
+    }
+
+    [Fact]
     public void 行ける充電ポートがなければ待つ()
     {
         var charging = NewCharging();

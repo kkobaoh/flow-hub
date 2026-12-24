@@ -443,6 +443,7 @@ public sealed class DispatchingService : IDispatchingService, IInterruptedTransp
     /// <summary>コントロールステータスが変わった。システムで動かせるようになったなら、待っていた充電に向かわせ、割り当てをやり直す。</summary>
     private async Task AfterControlChangedAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
+        RecheckCharging(id);
         if (!IsSystemControlled(id))
         {
             return;
@@ -450,6 +451,18 @@ public sealed class DispatchingService : IDispatchingService, IInterruptedTransp
 
         await _charging.SeekPortIfLookingAsync(id, cancellationToken).ConfigureAwait(false);
         await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 充電しているあいだに充電ピンを離れていないかを確かめる（離れていたら「充電ポートを探す」に戻す。向かわせるのは、呼び出す側）。
+    /// マニュアル、ロック、切り離しのあいだは確かめず、オートか割り当て停止に戻したときに確かめる（人が動かしている途中のため）。
+    /// </summary>
+    private void RecheckCharging(AgvSerialNumber id)
+    {
+        if (_traffic.GetAgv(id).Control.IsSystemControlled())
+        {
+            Agv(id).Charging.OnRelocated(SituationOf(id));
+        }
     }
 
     /// <summary>システムの判断で動かせる（運転状態がスタートで、AGV がオートか割り当て停止）か。</summary>
@@ -500,6 +513,11 @@ public sealed class DispatchingService : IDispatchingService, IInterruptedTransp
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>().ToArray())
             {
                 await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var agv in _agvs.All.ToArray())
+            {
+                RecheckCharging(agv.Id); // 停止のあいだに公開したマップで、充電ピンがなくなったかもしれない
             }
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
@@ -721,6 +739,7 @@ public sealed class DispatchingService : IDispatchingService, IInterruptedTransp
                 }
             }
 
+            RecheckCharging(reset.Agv);
             if (Agv(reset.Agv).Charging.State == ChargingState.SeekingPort)
             {
                 await _charging.SeekPortAsync(reset.Agv, cancellationToken).ConfigureAwait(false);

@@ -36,6 +36,7 @@ import { configurationNotice, type ConfigurationCommand } from '../features/tool
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
 import { cancelNotice, heldCancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
+import { FirstMapPage } from '../pages/FirstMapPage';
 import { ConsumablesPage, ContainersPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
 import { containerNotice } from '../features/tool/api/containers';
 
@@ -543,7 +544,12 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           return <Loading what="マップの下書き" />;
         }
         if (draftView.load.draft === null) {
-          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">公開中のマップも下書きもありません。</p>;
+          return (
+            <FirstMapPage
+              permissions={permissions}
+              onStart={(draft) => setDraftView((view) => (view.kind === 'loaded' ? { ...view, load: { ...view.load, draft } } : view))}
+            />
+          );
         }
         return (
           <MapEditPage

@@ -206,6 +206,22 @@ internal sealed class AgvCharging(AgvSerialNumber agv, ChargingPolicy policy)
         return BatteryPercent >= _policy.ResumeAtPercent ? Recover() : ChargingDecision.None;
     }
 
+    /// <summary>
+    /// AGV が、充電ポートへ向かう走行によらずに移ったかもしれない（位置リセット、マニュアル操作、マップの公開）。充電しているはずなのに
+    /// 充電ピンのあるパネルにいなければ、「充電ポートを探す」に戻す（割り当てに戻す値まで回復していれば、割り当てに戻す）。
+    /// </summary>
+    public void OnRelocated(AgvSituation situation)
+    {
+        ArgumentNullException.ThrowIfNull(situation);
+        if (State != ChargingState.Charging || situation.OnChargingPinPanel)
+        {
+            return;
+        }
+
+        State = BatteryPercent >= _policy.ResumeAtPercent ? ChargingState.Normal : ChargingState.SeekingPort;
+        Port = null;
+    }
+
     private ChargingDecision Recover()
     {
         State = ChargingState.Normal;

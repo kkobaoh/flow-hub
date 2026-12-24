@@ -48,6 +48,14 @@ public class MapDraftValidationTests
     }
 
     [Fact]
+    public void パネルが1枚もない下書きは公開できない()
+    {
+        var result = new MapDraft(1000, [], []).ToSnapshot(MapValidationOptions.Default);
+
+        Assert.Equal(["パネルが1枚もありません。1枚以上置いてください。"], result.Errors.Select(e => e.Message));
+    }
+
+    [Fact]
     public void 値の型にできない値は正しくない値として返し理由がわかる()
     {
         var draft = new MapDraft(

@@ -9,7 +9,7 @@ import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
 import { configurationRevisions, equipmentRevisions, fleetRevisions } from '../testing/revisions';
-import { byText } from '../testing/queries';
+import { byText, input } from '../testing/queries';
 
 // 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
 vi.mock('./lazyPages', async () => ({
@@ -381,6 +381,31 @@ describe('App', () => {
     expect(dialog.textContent).toContain('保存していない変更を捨てて移りますか？');
     click([...dialog.querySelectorAll('button')].find((b) => b.textContent === '変更を捨てて移る')!);
     expect(container.querySelector('h1')?.textContent).toBe('搬送の一覧');
+    window.location.hash = '';
+  });
+
+  it('公開中のマップも下書きもなければ、パネルの一辺を入れて空のマップから編集を始め、置いたパネルを保存できる', async () => {
+    window.location.hash = '#/mapEdit';
+    const link = connected();
+    link.respondToMapDraftLoad({ revision: 0, savedAt: null, publishedVersion: 0, draft: null, heights: {} });
+    const { container } = render(<App link={link} />);
+    await act(() => Promise.resolve());
+
+    change(input(container, 'パネルの一辺'), '900');
+    click(byText(container, '空のマップから始める'));
+    expect(container.textContent).toContain('下書き：版1（まだ保存していません）');
+
+    click(container.querySelector('[aria-label="置くもの"] button[data-tool="Normal"]')!);
+    click(container.querySelector('[data-cell]')!);
+    await act(async () => {
+      click(byText(container, '下書きを保存する'));
+      await Promise.resolve();
+    });
+
+    const sent = link.savedMapDrafts;
+    expect(sent.map((d) => d.revision)).toEqual([0]);
+    expect(sent[0]!.draft.layout.panelSizeMm).toBe(900);
+    expect(sent[0]!.draft.layout.panels.map((p) => p.id)).toEqual(['P1']);
     window.location.hash = '';
   });
 
