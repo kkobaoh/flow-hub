@@ -1,3 +1,4 @@
+import { emptyBox } from '../shared/components/forms';
 import { errorText } from '../shared/utils/errorText';
 import { workNotice } from '../features/work/api/worksSnapshot';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -92,7 +93,7 @@ const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; rea
 
 /** サーバーから様子が届くまで出す。 */
 function Loading({ what }: { readonly what: string }) {
-  return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{what}を読み込んでいます。</p>;
+  return <p className={emptyBox}>{what}を読み込んでいます。</p>;
 }
 
 export interface AppProps {
@@ -372,7 +373,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         );
       case 'devices':
         if (consumableStandard === true) {
-          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+          return <p className={emptyBox}>{CONSUMABLE_STANDARD_NOTE}</p>;
         }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
@@ -396,7 +397,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         );
       case 'station':
         if (consumableStandard === true) {
-          return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{CONSUMABLE_STANDARD_NOTE}</p>;
+          return <p className={emptyBox}>{CONSUMABLE_STANDARD_NOTE}</p>;
         }
         return equipmentStatus === null ? (
           <Loading what="装置とステーションの様子" />
@@ -618,7 +619,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         </MainLayout>
       ) : route.screen === 'map' && layout.panels.length === 0 ? (
         <MainLayout {...frame} current="map" title="全体の様子（マップ）">
-          <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">
+          <p className={emptyBox}>
             {serverMap === null ? 'マップを読み込んでいます。' : 'マップがまだ公開されていません。マップの編集の画面で公開してください。'}
           </p>
         </MainLayout>

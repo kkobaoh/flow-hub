@@ -1,3 +1,5 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { EquipmentId } from '../features/tool/equipment';
@@ -21,7 +23,7 @@ import {
   type StockSummary,
 } from '../features/tool/station';
 import { useCommand } from '../shared/utils/useCommand';
-import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, section } from '../shared/components/forms';
+import { Choice, darkButton, emptyBox, FormDialog, FormFooter, note, plainButton, section } from '../shared/components/forms';
 import { ConditionChoice } from '../features/tool/ConditionChoice';
 import { offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
 
@@ -49,7 +51,6 @@ type NoticeArea = 'summary' | 'items';
 
 const OFFLINE = offlineText('出庫も、要確認を直すこともできません');
 
-const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 出す ステーション：指定したものがあればそれ、なければ番号がいちばん小さいもの。 */
 function chooseStation(stations: readonly StationInventory[], wanted: string | null): StationInventory | null {
@@ -74,13 +75,11 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
     });
   const noticeOf = (area: NoticeArea) =>
     notice !== null && notice.area === area ? (
-      <p role="alert" className="m-0 text-sm font-bold text-attention">
-        {notice.text}
-      </p>
+      <Notice text={notice.text} />
     ) : null;
   const station = chooseStation(stations, selected);
   if (station === null) {
-    return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。</p>;
+    return <p className={emptyBox}>登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。</p>;
   }
   const items = sortStationItems(station.items);
   const checkCount = items.filter((i) => i.state.kind === 'needsCheck').length;
@@ -144,36 +143,16 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           品種ごとの数
         </h2>
         {noticeOf('summary')}
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={th}>
-                  品種
-                </th>
-                <th scope="col" className={th}>
-                  届けられる新品
-                </th>
-                <th scope="col" className={th}>
-                  届ける予約あり
-                </th>
-                <th scope="col" className={th}>
-                  補充を頼んで、まだ入っていない
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {station.summary.map((s) => (
-                <tr key={s.variety} className="border-b border-disabled-border font-number text-[17px] font-semibold">
-                  <td className="px-3 py-2.5 font-sans text-sm font-bold">{s.variety}</td>
-                  <td className="px-3 py-2.5">{s.available}</td>
-                  <td className="px-3 py-2.5">{s.reserved}</td>
-                  <td className="px-3 py-2.5">{s.replenishWaiting}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable columns={['品種', '届けられる新品', '届ける予約あり', '補充を頼んで、まだ入っていない']} minWidth="min-w-[560px]">
+          {station.summary.map((s) => (
+            <tr key={s.variety} className="border-b border-disabled-border font-number text-[17px] font-semibold">
+              <td className="px-3 py-2.5 font-sans text-sm font-bold">{s.variety}</td>
+              <td className="px-3 py-2.5">{s.available}</td>
+              <td className="px-3 py-2.5">{s.reserved}</td>
+              <td className="px-3 py-2.5">{s.replenishWaiting}</td>
+            </tr>
+          ))}
+        </DataTable>
         {waiting.length > 0 && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-sm text-ink-muted">頼んだ補充が届かないとわかったら、その品種の待ちを 0 に戻せます。戻すと、次の判断で、足りない数をまた頼みます。</p>
@@ -220,66 +199,40 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
         {shown.length === 0 ? (
           <p className="m-0 py-2 text-[15px] text-ink-muted">{checkOnly ? '要確認の消耗品はありません。' : 'ステーションに消耗品はありません。'}</p>
         ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-sm">
-              <thead>
-                <tr>
-                  <th scope="col" className={th}>
-                    ID
-                  </th>
-                  <th scope="col" className={th}>
-                    品種
-                  </th>
-                  <th scope="col" className={th}>
-                    新品・中古品
-                  </th>
-                  <th scope="col" className={th}>
-                    入庫した日時
-                  </th>
-                  <th scope="col" className={th}>
-                    状態
-                  </th>
-                  <th scope="col" className={th}>
-                    <span className="sr-only">操作</span>
-                  </th>
+          <DataTable columns={['ID', '品種', '新品・中古品', '入庫した日時', '状態']} buttons="操作" minWidth="min-w-[820px]">
+            {shown.map((i) => {
+              const check = i.state.kind === 'needsCheck';
+              const blocked = isShipmentRequested(i) ? cancelBlocked : (fixBlocked ?? shipBlockedReason(i, permissions));
+              return (
+                <tr key={i.id} className={`border-b border-disabled-border align-top ${check ? 'bg-white' : ''}`}>
+                  <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{i.id}</td>
+                  <td className="px-3 py-2.5 font-bold">{i.variety ?? '不明'}</td>
+                  <td className="px-3 py-2.5">{i.condition ?? '不明'}</td>
+                  <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(i.receivedAt)}</td>
+                  <td className={`px-3 py-2.5 font-bold ${check ? 'text-attention' : i.state.kind === 'available' ? 'text-running' : 'text-graphite'}`}>{stateLabel(i.state)}</td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex justify-end gap-2">
+                      {check && (
+                        <button type="button" disabled={fixBlocked !== null || sending} onClick={() => setFixing(i.id)} className={darkButton}>
+                          確かめて直す
+                        </button>
+                      )}
+                      {isShipmentRequested(i) ? (
+                        <button type="button" disabled={cancelBlocked !== null || sending} onClick={() => setCanceling(i.id)} className={plainButton}>
+                          出庫の頼みを取り消す
+                        </button>
+                      ) : (
+                        <button type="button" disabled={blocked !== null || sending} onClick={() => setShipping(i)} className={plainButton}>
+                          出庫する
+                        </button>
+                      )}
+                    </div>
+                    {blocked !== null && fixBlocked === null && <p className="m-0 mt-1 ml-auto max-w-60 text-right text-[13px] text-ink-muted">{blocked}</p>}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {shown.map((i) => {
-                  const check = i.state.kind === 'needsCheck';
-                  const blocked = isShipmentRequested(i) ? cancelBlocked : (fixBlocked ?? shipBlockedReason(i, permissions));
-                  return (
-                    <tr key={i.id} className={`border-b border-disabled-border align-top ${check ? 'bg-white' : ''}`}>
-                      <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{i.id}</td>
-                      <td className="px-3 py-2.5 font-bold">{i.variety ?? '不明'}</td>
-                      <td className="px-3 py-2.5">{i.condition ?? '不明'}</td>
-                      <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(i.receivedAt)}</td>
-                      <td className={`px-3 py-2.5 font-bold ${check ? 'text-attention' : i.state.kind === 'available' ? 'text-running' : 'text-graphite'}`}>{stateLabel(i.state)}</td>
-                      <td className="px-3 py-1.5">
-                        <div className="flex justify-end gap-2">
-                          {check && (
-                            <button type="button" disabled={fixBlocked !== null || sending} onClick={() => setFixing(i.id)} className={darkButton}>
-                              確かめて直す
-                            </button>
-                          )}
-                          {isShipmentRequested(i) ? (
-                            <button type="button" disabled={cancelBlocked !== null || sending} onClick={() => setCanceling(i.id)} className={plainButton}>
-                              出庫の頼みを取り消す
-                            </button>
-                          ) : (
-                            <button type="button" disabled={blocked !== null || sending} onClick={() => setShipping(i)} className={plainButton}>
-                              出庫する
-                            </button>
-                          )}
-                        </div>
-                        {blocked !== null && fixBlocked === null && <p className="m-0 mt-1 ml-auto max-w-60 text-right text-[13px] text-ink-muted">{blocked}</p>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+              );
+            })}
+          </DataTable>
         )}
       </section>
 
@@ -388,26 +341,14 @@ function PlateSections({ station }: { readonly station: StationInventory }) {
           空のプレート
         </h2>
         <p className="m-0 text-sm text-ink-muted">ステーションが知らせてきた枚数です（人が足したり抜いたりしたときも）。</p>
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr>
-              <th scope="col" className={th}>
-                プレートの種類
-              </th>
-              <th scope="col" className={th}>
-                枚数
-              </th>
+        <DataTable columns={['プレートの種類', '枚数']} minWidth="min-w-0">
+          {station.emptyPlates.map((e) => (
+            <tr key={e.plateType} className="border-b border-disabled-border">
+              <td className="px-3 py-2.5 font-bold">{e.plateType}</td>
+              <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{e.count}</td>
             </tr>
-          </thead>
-          <tbody>
-            {station.emptyPlates.map((e) => (
-              <tr key={e.plateType} className="border-b border-disabled-border">
-                <td className="px-3 py-2.5 font-bold">{e.plateType}</td>
-                <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{e.count}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </DataTable>
         {station.emptyPlates.length === 0 && <p className="m-0 text-sm text-ink-muted">まだ枚数の知らせが届いていません。</p>}
       </section>
 
@@ -418,40 +359,20 @@ function PlateSections({ station }: { readonly station: StationInventory }) {
         <p className="m-0 text-sm text-ink-muted">
           装置の置き場所が空くと、システムがステーションにプレートを頼みます。作れると応答するか、できた知らせが来たら、AGV を向かわせます。
         </p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={th}>
-                  頼んだ日時
-                </th>
-                <th scope="col" className={th}>
-                  届け先
-                </th>
-                <th scope="col" className={th}>
-                  載せる品種と個数
-                </th>
-                <th scope="col" className={th}>
-                  様子
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {station.plateRequests.map((r) => (
-                <tr key={r.request} className="border-b border-disabled-border align-top">
-                  <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(r.requestedAt)}</td>
-                  <td className="px-3 py-2.5">{r.to}</td>
-                  <td className="px-3 py-2.5">{r.contents}</td>
-                  <td className="px-3 py-2.5">
-                    <div className={`font-bold ${plateTone[r.tone]}`}>{r.state}</div>
-                    {r.note !== null && <div className="text-xs text-ink-muted">{r.note}</div>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {station.plateRequests.length === 0 && <p className="m-0 py-3 text-sm text-ink-muted">頼んでいるプレートはありません。</p>}
-        </div>
+        <DataTable columns={['頼んだ日時', '届け先', '載せる品種と個数', '様子']} minWidth="min-w-[560px]">
+          {station.plateRequests.map((r) => (
+            <tr key={r.request} className="border-b border-disabled-border align-top">
+              <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(r.requestedAt)}</td>
+              <td className="px-3 py-2.5">{r.to}</td>
+              <td className="px-3 py-2.5">{r.contents}</td>
+              <td className="px-3 py-2.5">
+                <div className={`font-bold ${plateTone[r.tone]}`}>{r.state}</div>
+                {r.note !== null && <div className="text-xs text-ink-muted">{r.note}</div>}
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+        {station.plateRequests.length === 0 && <p className="m-0 py-3 text-sm text-ink-muted">頼んでいるプレートはありません。</p>}
       </section>
     </div>
   );

@@ -1,3 +1,5 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { needsPermission, offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import type { EquipmentId } from '../features/tool/equipment';
@@ -25,7 +27,7 @@ import {
 } from '../features/tool/devices';
 import type { Permissions } from '../features/auth/permissions';
 import { useCommand } from '../shared/utils/useCommand';
-import { wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
+import { emptyBox, field, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
 import { useEditing } from '../shared/utils/editing';
 
 export interface DevicesPageProps {
@@ -48,13 +50,12 @@ export interface DevicesPageProps {
   readonly onResolvePlaceCheck: (id: EquipmentId, place: number) => Promise<string | null>;
 }
 
-const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
 export function DevicesPage({ devices, selected, varieties, permissions, offline, stockerRevision, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
   const device = chooseDevice(devices, selected);
   if (device === null) {
-    return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
+    return <p className={emptyBox}>登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
   }
   const ordered = [...devices].sort((a, b) => byIdNumber(a.id, b.id));
 
@@ -133,11 +134,7 @@ function Inside({
       <h2 id="inside-title" className="m-0 text-lg font-bold">
         装置の中
       </h2>
-      {notice !== null && (
-        <p role="alert" className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
-      )}
+      <Notice text={notice} />
       {anyCheck && blocked !== null && <p className="m-0 text-[13px] text-ink-muted">{blocked}</p>}
       <div className="flex flex-wrap items-stretch gap-4">
         <Part title="加工部" grow="flex-[1_1_180px]">
@@ -346,142 +343,101 @@ function SettingSection({
       </p>
       {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
 
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[600px] border-collapse text-sm">
-          <thead>
-            <tr>
-              <th scope="col" className={th}>
-                品種
-              </th>
-              <th scope="col" className={th}>
-                設定の個数
-              </th>
-              <th scope="col" className={th}>
-                ある新品（届ける途中を含む）
-              </th>
-              <th scope="col" className={th}>
-                状態
-              </th>
-              <th scope="col" className={th}>
-                優先度
-              </th>
-              {draft !== null && (
-                <th scope="col" className={th}>
-                  <span className="sr-only">外す</span>
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {draft === null
-              ? device.setting.map((r) => (
-                  <tr key={r.variety} className="border-b border-disabled-border">
-                    <td className="px-3 py-2.5 font-bold">{r.variety}</td>
-                    <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.status === 'notInSetting' ? '－' : r.target}</td>
-                    <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.have}</td>
-                    <td className={`px-3 py-2.5 font-bold ${statusTone[r.status]}`}>{statusLabel[r.status]}</td>
-                    <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.priority ?? '－'}</td>
-                  </tr>
-                ))
-              : draft.map((r) => (
-                  <tr key={r.variety} className="border-b border-disabled-border">
-                    <td className="px-3 py-2 font-bold">{r.variety}</td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        inputMode="numeric"
-                        value={r.target}
-                        aria-label={`${r.variety} の設定の個数`}
-                        onChange={(e) => edit(r.variety, { target: e.target.value })}
-                        className="min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus"
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-number text-[17px] font-semibold">{current(r.variety)?.have ?? 0}</td>
-                    <td className="px-3 py-2 text-ink-muted">{current(r.variety) ? statusLabel[current(r.variety)!.status] : '加える品種'}</td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={r.priority}
-                        placeholder="なし"
-                        aria-label={`${r.variety} の優先度`}
-                        onChange={(e) => edit(r.variety, { priority: e.target.value })}
-                        className="min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus"
-                      />
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        aria-label={`${r.variety} を設定から外す`}
-                        onClick={() => setDraft((d) => d?.filter((x) => x.variety !== r.variety) ?? null)}
-                        className={plainButton}
-                      >
-                        外す
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-          </tbody>
-        </table>
-        {draft === null && device.setting.length === 0 && <p className="m-0 py-3 text-sm text-ink-muted">まだ設定していません。設定するまでは、届けることも回収することもしません。</p>}
-      </div>
+      <DataTable columns={['品種', '設定の個数', 'ある新品（届ける途中を含む）', '状態', '優先度']} buttons={draft === null ? null : '外す'} minWidth="min-w-[600px]">
+        {draft === null
+          ? device.setting.map((r) => (
+              <tr key={r.variety} className="border-b border-disabled-border">
+                <td className="px-3 py-2.5 font-bold">{r.variety}</td>
+                <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.status === 'notInSetting' ? '－' : r.target}</td>
+                <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.have}</td>
+                <td className={`px-3 py-2.5 font-bold ${statusTone[r.status]}`}>{statusLabel[r.status]}</td>
+                <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.priority ?? '－'}</td>
+              </tr>
+            ))
+          : draft.map((r) => (
+              <tr key={r.variety} className="border-b border-disabled-border">
+                <td className="px-3 py-2 font-bold">{r.variety}</td>
+                <td className="px-3 py-2">
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    inputMode="numeric"
+                    value={r.target}
+                    aria-label={`${r.variety} の設定の個数`}
+                    onChange={(e) => edit(r.variety, { target: e.target.value })}
+                    className={numberInput}
+                  />
+                </td>
+                <td className="px-3 py-2 font-number text-[17px] font-semibold">{current(r.variety)?.have ?? 0}</td>
+                <td className="px-3 py-2 text-ink-muted">{current(r.variety) ? statusLabel[current(r.variety)!.status] : '加える品種'}</td>
+                <td className="px-3 py-2">
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={r.priority}
+                    placeholder="なし"
+                    aria-label={`${r.variety} の優先度`}
+                    onChange={(e) => edit(r.variety, { priority: e.target.value })}
+                    className={numberInput}
+                  />
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <button
+                    type="button"
+                    aria-label={`${r.variety} を設定から外す`}
+                    onClick={() => setDraft((d) => d?.filter((x) => x.variety !== r.variety) ?? null)}
+                    className={plainButton}
+                  >
+                    外す
+                  </button>
+                </td>
+              </tr>
+            ))}
+      </DataTable>
+      {draft === null && device.setting.length === 0 && <p className="m-0 py-3 text-sm text-ink-muted">まだ設定していません。設定するまでは、届けることも回収することもしません。</p>}
 
       {draft !== null && (
-        <div className="flex flex-col gap-3">
-          {(problem ?? notice) !== null && (
-            <p role="alert" className="m-0 text-sm font-bold text-attention">
-              {problem ?? notice}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="加える品種"
-                value={adding}
-                onChange={(e) => setAdding(e.target.value)}
-                disabled={addable.length === 0}
-                className="min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus disabled:bg-ground"
-              >
-                <option value="">品種を選ぶ</option>
-                {addable.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={adding === ''}
-                onClick={() => {
-                  setDraft((d) => (d === null ? d : [...d, { variety: adding, target: '', priority: '' }]));
-                  setAdding('');
-                }}
-                className={plainButton}
-              >
-                加える
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(null);
-                  setNotice(null);
-                }}
-                className={plainButton}
-              >
-                やめる
-              </button>
-              <button type="button" disabled={problem !== null || saving || offline} onClick={() => void save(toSaved(draft))} className={darkButton}>
-                {saving ? '保存しています' : '設定を保存する'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <SettingFooter
+          problem={problem}
+          notice={notice}
+          blocked={blocked}
+          saving={saving}
+          saveLabel="設定を保存する"
+          onCancel={() => {
+            setDraft(null);
+            setNotice(null);
+          }}
+          onSave={() => void save(toSaved(draft))}
+        >
+          <select
+            aria-label="加える品種"
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+            disabled={addable.length === 0}
+            className={`${field} disabled:bg-ground`}
+          >
+            <option value="">品種を選ぶ</option>
+            {addable.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={adding === ''}
+            onClick={() => {
+              setDraft((d) => (d === null ? d : [...d, { variety: adding, target: '', priority: '' }]));
+              setAdding('');
+            }}
+            className={plainButton}
+          >
+            加える
+          </button>
+        </SettingFooter>
       )}
     </section>
   );
@@ -544,97 +500,106 @@ function PlaceSettingSection({
       </p>
       {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
-          <thead>
-            <tr>
-              <th scope="col" className={th}>
-                置き場所
-              </th>
-              <th scope="col" className={th}>
-                載せる品種と個数
-              </th>
-              <th scope="col" className={th}>
-                優先度
-              </th>
-              <th scope="col" className={th}>
-                いまの様子
-              </th>
+      <DataTable columns={['置き場所', '載せる品種と個数', '優先度', 'いまの様子']} minWidth="min-w-[640px]">
+        {device.places.map((place) => {
+          const editing = draft?.find((p) => p.number === place.number) ?? null;
+          return (
+            <tr key={place.number} className="border-b border-disabled-border align-top">
+              <td className="px-3 py-2.5 font-bold">置き場所{place.number}</td>
+              <td className="px-3 py-2.5">
+                {editing === null ? (
+                  place.counts.length === 0 ? (
+                    '－'
+                  ) : (
+                    place.counts.map((c) => `${c.variety} ${c.count}個`).join('、')
+                  )
+                ) : (
+                  <PlaceLinesEditor
+                    draft={editing}
+                    varieties={varieties}
+                    adding={adding[place.number] ?? ''}
+                    onAdding={(variety) => setAdding((a) => ({ ...a, [place.number]: variety }))}
+                    onChange={(change) => editPlace(place.number, change)}
+                  />
+                )}
+              </td>
+              <td className="px-3 py-2.5">
+                {editing === null ? (
+                  <span className="font-number text-[17px] font-semibold">{place.priority ?? '－'}</span>
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={editing.priority}
+                    placeholder="なし"
+                    aria-label={`置き場所${place.number} の優先度`}
+                    onChange={(e) => editPlace(place.number, (p) => ({ ...p, priority: e.target.value }))}
+                    className={numberInput}
+                  />
+                )}
+              </td>
+              <td className={`px-3 py-2.5 font-bold ${placeTone[place.tone]}`}>{place.state}</td>
             </tr>
-          </thead>
-          <tbody>
-            {device.places.map((place) => {
-              const editing = draft?.find((p) => p.number === place.number) ?? null;
-              return (
-                <tr key={place.number} className="border-b border-disabled-border align-top">
-                  <td className="px-3 py-2.5 font-bold">置き場所{place.number}</td>
-                  <td className="px-3 py-2.5">
-                    {editing === null ? (
-                      place.counts.length === 0 ? (
-                        '－'
-                      ) : (
-                        place.counts.map((c) => `${c.variety} ${c.count}個`).join('、')
-                      )
-                    ) : (
-                      <PlaceLinesEditor
-                        draft={editing}
-                        varieties={varieties}
-                        adding={adding[place.number] ?? ''}
-                        onAdding={(variety) => setAdding((a) => ({ ...a, [place.number]: variety }))}
-                        onChange={(change) => editPlace(place.number, change)}
-                      />
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    {editing === null ? (
-                      <span className="font-number text-[17px] font-semibold">{place.priority ?? '－'}</span>
-                    ) : (
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={editing.priority}
-                        placeholder="なし"
-                        aria-label={`置き場所${place.number} の優先度`}
-                        onChange={(e) => editPlace(place.number, (p) => ({ ...p, priority: e.target.value }))}
-                        className={numberInput}
-                      />
-                    )}
-                  </td>
-                  <td className={`px-3 py-2.5 font-bold ${placeTone[place.tone]}`}>{place.state}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+          );
+        })}
+      </DataTable>
 
       {draft !== null && (
-        <div className="flex flex-col gap-3">
-          {(problem ?? notice) !== null && (
-            <p role="alert" className="m-0 text-sm font-bold text-attention">
-              {problem ?? notice}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(null);
-                setNotice(null);
-              }}
-              className={plainButton}
-            >
-              やめる
-            </button>
-            <button type="button" disabled={problem !== null || saving || offline} onClick={() => void save(toSavedPlaces(draft))} className={darkButton}>
-              {saving ? '保存しています' : '置き場所の設定を保存する'}
-            </button>
-          </div>
-        </div>
+        <SettingFooter
+          problem={problem}
+          notice={notice}
+          blocked={blocked}
+          saving={saving}
+          saveLabel="置き場所の設定を保存する"
+          onCancel={() => {
+            setDraft(null);
+            setNotice(null);
+          }}
+          onSave={() => void save(toSavedPlaces(draft))}
+        />
       )}
     </section>
+  );
+}
+
+/** ストッカーの設定を変えているときの下の行（問題か断られたわけ、やめる、保存する）。children は、左に並べる欄（品種を加えるなど）。 */
+function SettingFooter({
+  problem,
+  notice,
+  blocked,
+  saving,
+  saveLabel,
+  onCancel,
+  onSave,
+  children,
+}: {
+  readonly problem: string | null;
+  readonly notice: string | null;
+  /** 今は送れないわけ（表の上に出しているので、ここでは押せなくするだけ）。 */
+  readonly blocked: string | null;
+  readonly saving: boolean;
+  readonly saveLabel: string;
+  readonly onCancel: () => void;
+  readonly onSave: () => void;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Notice text={problem ?? notice} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">{children}</div>
+        <div className="flex gap-2">
+          <button type="button" onClick={onCancel} className={plainButton}>
+            やめる
+          </button>
+          <button type="button" disabled={problem !== null || blocked !== null || saving} onClick={onSave} className={darkButton}>
+            {saving ? '保存しています' : saveLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

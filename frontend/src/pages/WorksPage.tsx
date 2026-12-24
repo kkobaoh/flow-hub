@@ -1,6 +1,8 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
+import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
@@ -141,85 +143,67 @@ export function WorksPage(props: WorksPageProps) {
             {STANDING_IN_NOTES[props.workHostLinked ? 'disconnected' : 'noHost']}
           </p>
         )}
-        {notice !== null && (
-          <p role="alert" className="m-0 text-sm font-bold text-attention">
-            {notice}
-          </p>
-        )}
+        <Notice text={notice} />
         {props.works.length === 0 ? (
           <p className={note}>{props.hostRole ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
         ) : (
-          <div className="overflow-x-auto">
-            {/* 狭い幅では、列をつぶさずに横へ送る（搬送の一覧と同じ） */}
-            <table className="w-full min-w-[820px] border-collapse text-[15px]">
-              <thead>
-                <tr>
-                  {['ID', '所在', '形', '入庫のもと', ...(props.hostRole ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
-                    <th key={c} className={th}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {props.works.map((w) => (
-                  <tr key={w.id} className="border-b border-disabled-border">
-                    <td className={`${td} font-bold`}>
-                      {w.id}
-                      {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
-                    </td>
-                    <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
-                    <td className={td}>{workFormName(w.form)}</td>
-                    <td className={td}>{entrySourceText(w.entrySource)}</td>
-                    {!props.hostRole && (
-                      <>
-                        <td className={td}>{progressText(w.designation)}</td>
-                        <td className={td}>{w.designation?.recipe ?? '－'}</td>
-                        <td className={td}>{w.designation?.size ?? '－'}</td>
-                        <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
-                      </>
-                    )}
-                    <td className={td}>{dateTimeOf(w.enteredAt)}</td>
-                    <td className={td}>{dateTimeOf(w.waitingSince)}</td>
-                    <td className="px-3 py-1.5">
-                      <RowActions reason={null}>
-                        {/* 指定と優先度の変更は、上位の役割（上位に任せていれば出さない） */}
-                        {props.hostRole ? null : w.designation === null ? (
-                          designatesOnScreen && (
-                            <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
-                              指定する
-                            </button>
-                          )
-                        ) : (
-                          <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w.id })} className={plainButton}>
-                            優先度を変える
-                          </button>
-                        )}
-                        {w.temporary && (
-                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w.id })} className={plainButton}>
-                            ID を直す
-                          </button>
-                        )}
-                        {isAbnormal(w) && (
-                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w.id })} className={plainButton}>
-                            所在を直す
-                          </button>
-                        )}
-                        {!props.hostRole && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
-                          <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
-                            加工のリクエストを出し直す
-                          </button>
-                        )}
-                        <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w.id })} className={plainButton}>
-                          取り除いた
+          <DataTable columns={['ID', '所在', '形', '入庫のもと', ...(props.hostRole ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻']} buttons="操作" minWidth="min-w-[820px]" large>
+            {props.works.map((w) => (
+              <tr key={w.id} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>
+                  {w.id}
+                  {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
+                </td>
+                <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
+                <td className={td}>{workFormName(w.form)}</td>
+                <td className={td}>{entrySourceText(w.entrySource)}</td>
+                {!props.hostRole && (
+                  <>
+                    <td className={td}>{progressText(w.designation)}</td>
+                    <td className={td}>{w.designation?.recipe ?? '－'}</td>
+                    <td className={td}>{w.designation?.size ?? '－'}</td>
+                    <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
+                  </>
+                )}
+                <td className={td}>{dateTimeOf(w.enteredAt)}</td>
+                <td className={td}>{dateTimeOf(w.waitingSince)}</td>
+                <td className="px-3 py-1.5">
+                  <RowActions reason={null}>
+                    {/* 指定と優先度の変更は、上位の役割（上位に任せていれば出さない） */}
+                    {props.hostRole ? null : w.designation === null ? (
+                      designatesOnScreen && (
+                        <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
+                          指定する
                         </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      )
+                    ) : (
+                      <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w.id })} className={plainButton}>
+                        優先度を変える
+                      </button>
+                    )}
+                    {w.temporary && (
+                      <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w.id })} className={plainButton}>
+                        ID を直す
+                      </button>
+                    )}
+                    {isAbnormal(w) && (
+                      <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w.id })} className={plainButton}>
+                        所在を直す
+                      </button>
+                    )}
+                    {!props.hostRole && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
+                      <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
+                        加工のリクエストを出し直す
+                      </button>
+                    )}
+                    <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w.id })} className={plainButton}>
+                      取り除いた
+                    </button>
+                  </RowActions>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </section>
 
@@ -286,30 +270,17 @@ function PendingDesignations({ items }: { readonly items: readonly PendingDesign
         入庫を待っている指定
       </h2>
       <p className={note}>上位システムが、入庫の前に指定したワークです。同じ ID のワークが入庫したら、この指定を当てます。取り消すときは、上位システムから取り消してください。</p>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-[15px]">
-          <thead>
-            <tr>
-              {['ID', 'レシピ', 'サイズ', '優先度', '受けた時刻'].map((c) => (
-                <th key={c} className={th}>
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((d) => (
-              <tr key={d.work} className="border-b border-disabled-border">
-                <td className={`${td} font-bold`}>{d.work}</td>
-                <td className={td}>{d.recipe}</td>
-                <td className={td}>{d.size}</td>
-                <td className={td}>{d.priority ?? '順位なし'}</td>
-                <td className={td}>{dateTimeOf(d.receivedAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable columns={['ID', 'レシピ', 'サイズ', '優先度', '受けた時刻']} minWidth="min-w-[560px]" large>
+        {items.map((d) => (
+          <tr key={d.work} className="border-b border-disabled-border">
+            <td className={`${td} font-bold`}>{d.work}</td>
+            <td className={td}>{d.recipe}</td>
+            <td className={td}>{d.size}</td>
+            <td className={td}>{d.priority ?? '順位なし'}</td>
+            <td className={td}>{dateTimeOf(d.receivedAt)}</td>
+          </tr>
+        ))}
+      </DataTable>
     </section>
   );
 }

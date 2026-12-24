@@ -12,6 +12,10 @@ export const field =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] font-normal text-graphite focus-visible:outline-3 focus-visible:outline-focus';
 export const note = 'm-0 text-[13px] text-ink-muted';
 export const th = 'border-b border-line px-3 py-2 text-left font-bold whitespace-nowrap text-ink-muted';
+/** 出すものがないときの囲み。 */
+export const emptyBox = 'm-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted';
+/** くっつけて並べる切り替え（どちらか1つを選ぶボタン）。 */
+export const segment = 'min-h-11 px-3 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-focus';
 export const td = 'px-3 py-2.5 align-top';
 export const section = 'flex flex-col gap-3 rounded-[10px] border border-line bg-paper p-5';
 

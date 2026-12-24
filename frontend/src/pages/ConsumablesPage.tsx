@@ -1,3 +1,4 @@
+import { Notice } from '../shared/components/Notice';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import {
@@ -32,7 +33,18 @@ import type { DiscardedConsumable } from '../features/tool/api/discardedConsumab
 import { ConditionChoice } from '../features/tool/ConditionChoice';
 import { needsPermission, offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
-import { Choice, FormDialog, FormFooter, note, TextField, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
+import {
+  Choice,
+  emptyBox,
+  field,
+  FormDialog,
+  FormFooter,
+  note,
+  TextField,
+  wideDarkButton as darkButton,
+  widePlainButton as plainButton,
+  wideSection as section,
+} from '../shared/components/forms';
 import { fullDateTimeOf } from '../shared/utils/dateTime';
 
 /** 登録・直すときに送る記録。 */
@@ -70,9 +82,6 @@ export interface ConsumablesPageProps {
   readonly historyStorage: Storage | null;
 }
 
-const field =
-  'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
-const emptyBox = 'm-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted';
 
 const MANUAL_OFFLINE = offlineText('在庫の手入力はできません');
 
@@ -124,7 +133,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
         >
           <label className="flex flex-col gap-1.5 text-sm font-bold">
             消耗品の ID
-            <input type="search" value={query} placeholder="消耗品の ID を入れる" onChange={(e) => setQuery(e.target.value)} className={`${field} w-64 font-normal`} />
+            <input type="search" value={query} placeholder="消耗品の ID を入れる" onChange={(e) => setQuery(e.target.value)} className={`${field} w-64`} />
           </label>
           <button type="submit" className={darkButton}>
             探す
@@ -139,9 +148,9 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       </div>
 
       {notice !== null && (
-        <p role="alert" data-manual-notice className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
+        <div data-manual-notice="">
+          <Notice text={notice} />
+        </div>
       )}
 
       {results !== null &&
@@ -330,11 +339,7 @@ function Detail({
               {cancelBlocked !== null && <p className={note}>{cancelBlocked}</p>}
             </>
           )}
-          {notice !== null && (
-            <p role="alert" className="m-0 text-sm font-bold text-attention">
-              {notice}
-            </p>
-          )}
+          <Notice text={notice} />
           <h3 className="m-0 mt-1 text-sm font-bold text-ink-muted">記録</h3>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={editBlocked !== null || manualSending} onClick={onEditRecord} className={plainButton}>

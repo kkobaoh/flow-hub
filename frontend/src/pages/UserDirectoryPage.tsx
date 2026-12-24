@@ -1,3 +1,4 @@
+import { Notice } from '../shared/components/Notice';
 import { useEffect, useState } from 'react';
 import { DirectoryAccessError, type UserDirectory } from '../features/user-management/api/userDirectory';
 import { useIdentity, type UserDirectoryClient } from '../features/auth/identity';
@@ -60,7 +61,7 @@ export function UserDirectoryPage({
     case 'login': return <p>一覧を見るには通常ログインが必要です。<a className="underline" href="/login">ログイン画面へ</a></p>;
     case 'failed': return <div role="alert"><p>ユーザーとロールを読み込めませんでした。</p>
       <button className={plainButton} onClick={() => { setView({ kind: 'loading' }); setAttempt(n => n + 1); }}>読み直す</button></div>;
-    case 'ready': return <>{notice !== null && <p role="alert" className="m-0 text-sm font-bold text-attention">{notice}</p>}<UsersPage {...view.data}
+    case 'ready': return <><Notice text={notice} /><UsersPage {...view.data}
       blocked={sendBlockedReason(null, offline ? offlineText('ユーザーとロールを変えられません') : null, sending)}
       operationLog={canManage && view.data.canAddUser ? <OperationLogPanel load={directory.loadOperations} /> : undefined}
       onSaveRole={editable ? async (id, role) => {

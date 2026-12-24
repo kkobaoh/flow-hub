@@ -1,6 +1,6 @@
-import { useMemo, type KeyboardEvent } from 'react';
-import { indicatorLight, lightLabel, type AgvId, type AgvOnMap, type LightColor, type UnplacedAgv } from '../fleet/agv';
-import { crossPoint, drawMap, panelOf, routeSegments } from './drawing';
+import { useMemo, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
+import { indicatorLight, lightLabel, type AgvId, type AgvOnMap, type IndicatorLight, type LightColor, type UnplacedAgv } from '../fleet/agv';
+import { crossPoint, drawMap, panelOf, routeSegments, type Point } from './drawing';
 import { attentionTag, contentBounds, labelSide, textWidthMm, type EquipmentId, type EquipmentOnMap } from '../tool/equipment';
 import type { MapLayout, PanelId } from './model';
 import { agvLabelFontRatio, unplacedRow } from './unplaced';
@@ -91,7 +91,12 @@ export function MapCanvas({
       run();
     }
   };
-  const onKey = (id: AgvId) => activateKey(() => select(id));
+  const markerHandlers = (id: AgvId): SVGProps<SVGGElement> => ({
+    onClick: () => select(id),
+    onKeyDown: activateKey(() => select(id)),
+    onMouseEnter: () => onHighlightAgv?.(id),
+    onMouseLeave: () => onHighlightAgv?.(null),
+  });
   const row = unplacedRow(contentBounds(d, equipment), size, unplacedAgvs.length);
   const bounds = row.bounds;
   const unplacedMarkers = unplacedAgvs.map((agv, i) => {
@@ -298,58 +303,24 @@ export function MapCanvas({
         </g>
       ))}
       {markers.map(({ agv, center, light, emphasis }) => (
-        <g
+        <AgvMarker
           key={agv.id}
-          data-agv={agv.id}
-          data-emphasis={emphasis}
-          role="button"
-          tabIndex={0}
-          aria-label={`${agv.id}（${lightLabel(light.color)}${agv.prepositionFor ? `・${agv.prepositionFor} へ先回り` : ''}）`}
-          aria-pressed={emphasis === 'selected'}
-          transform={`translate(${center.x} ${center.y}) rotate(${agv.heading})`}
-          className="cursor-pointer outline-none"
-          onClick={() => select(agv.id)}
-          onKeyDown={onKey(agv.id)}
-          onMouseEnter={() => onHighlightAgv?.(agv.id)}
-          onMouseLeave={() => onHighlightAgv?.(null)}
+          id={agv.id}
+          label={agv.label}
+          name={`${agv.id}（${lightLabel(light.color)}${agv.prepositionFor ? `・${agv.prepositionFor} へ先回り` : ''}）`}
+          center={center}
+          heading={agv.heading}
+          light={light}
+          emphasis={emphasis}
+          radius={radius}
+          size={size}
+          handlers={markerHandlers(agv.id)}
         >
-          {emphasis !== 'none' && (
-            <circle
-              r={radius * 1.35}
-              className="fill-none stroke-selection"
-              strokeWidth={size * 0.05}
-              strokeDasharray={emphasis === 'highlighted' ? `${size * 0.08} ${size * 0.06}` : undefined}
-            />
-          )}
-          <circle r={radius} className="fill-agv-body stroke-panel-line" strokeWidth={size * 0.03} />
-          {/* 向き（0度＝北を上にして描き、全体を向きの角度だけ回す） */}
-          <path
-            d={`M 0 ${-radius * 0.75} L ${radius * 0.32} ${-radius * 0.3} L ${-radius * 0.32} ${-radius * 0.3} Z`}
-            className="fill-panel-line"
-          />
-          <circle
-            data-light={light.color}
-            cx={radius * 0.72}
-            cy={-radius * 0.72}
-            r={radius * 0.3}
-            className={`${LIGHT_FILL[light.color]} stroke-panel-line${light.blinking ? ' animate-agv-blink' : ''}`}
-            strokeWidth={size * 0.02}
-          />
-          <text
-            transform={`rotate(${-agv.heading})`}
-            textAnchor="middle"
-            dominantBaseline="central"
-            y={0}
-            fontSize={size * agvLabelFontRatio(agv.label)}
-            className="fill-panel-line font-number font-bold"
-          >
-            {agv.label}
-          </text>
           {agv.prepositionFor !== undefined && (
             // 先回りで寄せている AGV（ワークのコネクテッド）：どの装置のためかを、印の下に、向きに合わせずに出す
             <PrepositionTag text={`${agv.prepositionFor} へ先回り`} heading={agv.heading} top={radius * 1.2} font={prepositionFont} pad={chipPad} round={size * 0.03} />
           )}
-        </g>
+        </AgvMarker>
       ))}
       {unplacedMarkers.length > 0 && (
         <text data-unplaced-title="" x={row.title.x} y={row.title.y} dominantBaseline="hanging" fontSize={row.titleFontMm} className="fill-graphite font-sans font-bold">
@@ -357,46 +328,104 @@ export function MapCanvas({
         </text>
       )}
       {unplacedMarkers.map(({ agv, center, light, emphasis }) => (
-        <g
+        <AgvMarker
           key={agv.id}
-          data-agv={agv.id}
-          data-unplaced=""
-          data-emphasis={emphasis}
-          role="button"
-          tabIndex={0}
-          aria-label={`${agv.id}（位置がわからない・${lightLabel(light.color)}）`}
-          aria-pressed={emphasis === 'selected'}
-          transform={`translate(${center.x} ${center.y})`}
-          className="cursor-pointer outline-none"
-          onClick={() => select(agv.id)}
-          onKeyDown={onKey(agv.id)}
-          onMouseEnter={() => onHighlightAgv?.(agv.id)}
-          onMouseLeave={() => onHighlightAgv?.(null)}
-        >
-          {emphasis !== 'none' && (
-            <circle
-              r={radius * 1.35}
-              className="fill-none stroke-selection"
-              strokeWidth={size * 0.05}
-              strokeDasharray={emphasis === 'highlighted' ? `${size * 0.08} ${size * 0.06}` : undefined}
-            />
-          )}
-          {/* 位置がわからないので、点線の枠で描き、向きの印は描かない */}
-          <circle r={radius} className="fill-agv-body/60 stroke-graphite" strokeWidth={size * 0.03} strokeDasharray={`${size * 0.06} ${size * 0.04}`} />
-          <circle
-            data-light={light.color}
-            cx={radius * 0.72}
-            cy={-radius * 0.72}
-            r={radius * 0.3}
-            className={`${LIGHT_FILL[light.color]} stroke-panel-line${light.blinking ? ' animate-agv-blink' : ''}`}
-            strokeWidth={size * 0.02}
-          />
-          <text textAnchor="middle" dominantBaseline="central" fontSize={size * agvLabelFontRatio(agv.label)} className="fill-panel-line font-number font-bold">
-            {agv.label}
-          </text>
-        </g>
+          id={agv.id}
+          label={agv.label}
+          name={`${agv.id}（位置がわからない・${lightLabel(light.color)}）`}
+          center={center}
+          heading={null}
+          light={light}
+          emphasis={emphasis}
+          radius={radius}
+          size={size}
+          handlers={markerHandlers(agv.id)}
+        />
       ))}
     </svg>
+  );
+}
+
+/** AGV の印（丸、標示灯、番号）。選んでいる・マウスを乗せているなら、まわりに輪を描く。heading が null なら、位置がわからない AGV。 */
+function AgvMarker({
+  id,
+  label,
+  name,
+  center,
+  heading,
+  light,
+  emphasis,
+  radius,
+  size,
+  handlers,
+  children,
+}: {
+  readonly id: AgvId;
+  /** 丸の中に出す番号。 */
+  readonly label: string;
+  /** 読み上げる名前。 */
+  readonly name: string;
+  readonly center: Point;
+  readonly heading: number | null;
+  readonly light: IndicatorLight;
+  readonly emphasis: 'selected' | 'highlighted' | 'none';
+  readonly radius: number;
+  /** パネルの一辺（線の太さのもと）。 */
+  readonly size: number;
+  readonly handlers: SVGProps<SVGGElement>;
+  readonly children?: ReactNode;
+}) {
+  const at = `translate(${center.x} ${center.y})`;
+  return (
+    <g
+      data-agv={id}
+      data-unplaced={heading === null ? '' : undefined}
+      data-emphasis={emphasis}
+      role="button"
+      tabIndex={0}
+      aria-label={name}
+      aria-pressed={emphasis === 'selected'}
+      transform={heading === null ? at : `${at} rotate(${heading})`}
+      className="cursor-pointer outline-none"
+      {...handlers}
+    >
+      {emphasis !== 'none' && (
+        <circle
+          r={radius * 1.35}
+          className="fill-none stroke-selection"
+          strokeWidth={size * 0.05}
+          strokeDasharray={emphasis === 'highlighted' ? `${size * 0.08} ${size * 0.06}` : undefined}
+        />
+      )}
+      {heading === null ? (
+        // 位置がわからないので、点線の枠で描き、向きの印は描かない
+        <circle r={radius} className="fill-agv-body/60 stroke-graphite" strokeWidth={size * 0.03} strokeDasharray={`${size * 0.06} ${size * 0.04}`} />
+      ) : (
+        <>
+          <circle r={radius} className="fill-agv-body stroke-panel-line" strokeWidth={size * 0.03} />
+          {/* 向き（0度＝北を上にして描き、全体を向きの角度だけ回す） */}
+          <path d={`M 0 ${-radius * 0.75} L ${radius * 0.32} ${-radius * 0.3} L ${-radius * 0.32} ${-radius * 0.3} Z`} className="fill-panel-line" />
+        </>
+      )}
+      <circle
+        data-light={light.color}
+        cx={radius * 0.72}
+        cy={-radius * 0.72}
+        r={radius * 0.3}
+        className={`${LIGHT_FILL[light.color]} stroke-panel-line${light.blinking ? ' animate-agv-blink' : ''}`}
+        strokeWidth={size * 0.02}
+      />
+      <text
+        transform={heading === null ? undefined : `rotate(${-heading})`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={size * agvLabelFontRatio(label)}
+        className="fill-panel-line font-number font-bold"
+      >
+        {label}
+      </text>
+      {children}
+    </g>
   );
 }
 

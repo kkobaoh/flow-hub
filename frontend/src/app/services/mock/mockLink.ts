@@ -14,7 +14,6 @@ import {
 import {
   sendAgvRegistrationCommand, sendAgvTypeCommand, type AgvRegistrationCommand, type AgvRegistrationResult, type AgvTypeCommand, type AgvTypeCommandResult,
 } from '../../../features/fleet/api/fleetSnapshot';
-import { sendConfigurationCommand, type ConfigurationCommand, type ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import {
   loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, toWireDraft, validateMapDraft, type CarrierHeight, type MapPublishOutcome,
 } from '../../../features/routing/api/mapDraft';
@@ -28,7 +27,12 @@ import { demoValidate } from '../../demo/demo';
 import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
 import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf } from './mockSnapshots';
 import { createMockWorld, hasPanel, revisionOf, type MockWorld, type SettingsTab } from './mockWorld';
-import type { ConfigurationTab } from '../../../features/tool/api/configurationSnapshot';
+import {
+  type ConfigurationCommand,
+  type ConfigurationResult,
+  type ConfigurationTab,
+  sendConfigurationCommand,
+} from '../../../features/tool/api/configurationSnapshot';
 
 /**
  * サーバーなしで画面を動かすつながり（standalone）。操作は、画面の中だけの世界（{@link MockWorld}）を変え、

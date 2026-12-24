@@ -1,8 +1,9 @@
+import { DataTable } from '../../../shared/components/DataTable';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Permissions } from '../../auth/permissions';
 import type { ConfigurationCommand, ConfigurationSnapshot } from '../api/configurationSnapshot';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
-import { plainButton, RowActions, section, TextField, th } from '../../../shared/components/forms';
+import { plainButton, RowActions, section, TextField } from '../../../shared/components/forms';
 import { needsPermission } from '../../../shared/utils/sendBlocked';
 import type { TabActions } from './tabs';
 
@@ -77,23 +78,9 @@ export function Table({
         )}
       </div>
       {notice}
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th key={c} scope="col" className={th}>
-                  {c}
-                </th>
-              ))}
-              <th scope="col" className={th}>
-                <span className="sr-only">操作</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>{children}</tbody>
-        </table>
-      </div>
+      <DataTable columns={columns} buttons="操作" minWidth="min-w-[720px]">
+        {children}
+      </DataTable>
     </section>
   );
 }

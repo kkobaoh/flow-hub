@@ -1,6 +1,8 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, th } from '../shared/components/forms';
+import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td } from '../shared/components/forms';
 import type { Permissions } from '../features/auth/permissions';
 import { containerPlaceText, correctable, type ContainerCommand, type ContainerData } from '../features/tool/api/containers';
 import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
@@ -55,48 +57,31 @@ export function ContainersPage(props: ContainersPageProps) {
       {deniedNote !== null && <p className="m-0 text-sm text-ink-muted">{deniedNote}</p>}
       <section className={section}>
         <p className={note}>{NOTE}</p>
-        {notice !== null && (
-          <p role="alert" className="m-0 text-sm font-bold text-attention">
-            {notice}
-          </p>
-        )}
+        <Notice text={notice} />
         {props.containers.length === 0 ? (
           <p className={note}>入れ物はありません。上位システムから搬送の頼みが届くと、ここに出ます。</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] border-collapse text-[15px]">
-              <thead>
-                <tr>
-                  {['ID', '種類', '所在', ''].map((c) => (
-                    <th key={c} className={th}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {props.containers.map((c) => (
-                  <tr key={c.id} className="border-b border-disabled-border">
-                    <td className={`${td} font-bold`}>{c.id}</td>
-                    <td className={td}>{c.kind}</td>
-                    <td className={td}>{containerPlaceText(c.place)}</td>
-                    <td className="px-3 py-1.5">
-                      <RowActions reason={null}>
-                        {correctable(c.place) && (
-                          <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'place', container: c.id })} className={plainButton}>
-                            所在を直す
-                          </button>
-                        )}
-                        <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'remove', container: c.id })} className={plainButton}>
-                          取り除いた
-                        </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable columns={['ID', '種類', '所在']} buttons="操作" minWidth="min-w-[600px]" large>
+            {props.containers.map((c) => (
+              <tr key={c.id} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{c.id}</td>
+                <td className={td}>{c.kind}</td>
+                <td className={td}>{containerPlaceText(c.place)}</td>
+                <td className="px-3 py-1.5">
+                  <RowActions reason={null}>
+                    {correctable(c.place) && (
+                      <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'place', container: c.id })} className={plainButton}>
+                        所在を直す
+                      </button>
+                    )}
+                    <button type="button" disabled={!enabled} onClick={() => setDialog({ kind: 'remove', container: c.id })} className={plainButton}>
+                      取り除いた
+                    </button>
+                  </RowActions>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </section>
 

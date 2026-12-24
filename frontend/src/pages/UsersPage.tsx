@@ -1,3 +1,6 @@
+import { Tabs } from '../shared/components/Tabs';
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { noReplyText } from '../shared/api/postCommand';
 import { errorText } from '../shared/utils/errorText';
 import { needsPermission, WAITING_TEXT } from '../shared/utils/sendBlocked';
@@ -111,31 +114,13 @@ export function UsersPage(props: UsersPageProps) {
     <>
       <p className="m-0 text-sm font-bold">{onAddUser ? 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。' : noAdmin}</p>
       {props.blocked !== null && <p className="m-0 text-sm font-bold">{props.blocked}</p>}
-      {notice !== null && (
-        <p role="status" className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
-      )}
-      <div role="tablist" aria-label="管理するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
-        {(
-          [
-            ['users', 'ユーザー'],
-            ['roles', 'ロール'],
-            ...(operationLog ? [['operations', '操作の記録'] as const] : []),
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`-mb-0.5 min-h-12 border-b-3 px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-focus ${tab === key ? 'border-graphite text-graphite' : 'border-transparent text-ink-muted'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Notice text={notice} role="status" />
+      <Tabs
+        label="管理するもの"
+        tabs={[['users', 'ユーザー'], ['roles', 'ロール'], ...(operationLog ? [['operations', '操作の記録'] as const] : [])] as const}
+        current={tab}
+        onSelect={setTab}
+      />
 
       {tab === 'operations' && operationLog ? (
         operationLog
@@ -149,64 +134,48 @@ export function UsersPage(props: UsersPageProps) {
               ユーザーを加える
             </button>
           </div>
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-sm">
-              <thead>
-                <tr>
-                  {['ユーザー ID', 'ロール', '最後のログイン', '状態'].map((h) => (
-                    <th key={h} scope="col" className={th}>
-                      {h}
-                    </th>
-                  ))}
-                  <th scope="col" className={th}>
-                    <span className="sr-only">操作</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...users]
-                  .sort((a, b) => byIdNumber(a.id, b.id))
-                  .map((u) => {
-                    const reason = props.onChangeRole ? roleChangeBlockedReason(u, users, roles) : noAdmin;
-                    return (
-                      <tr key={u.id} className="border-b border-disabled-border">
-                        <td className={`${td} font-number text-[17px] font-bold`}>{u.id}</td>
-                        <td className={td}>
-                          <select
-                            aria-label={`${u.id} のロール`}
-                            value={u.role}
-                            disabled={reason !== null || locked}
-                            onChange={(e) => props.onChangeRole?.(u.id, e.target.value)}
-                            className={`${field} disabled:bg-ground`}
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </select>
-                          {reason !== null && props.onChangeRole && <p className={`${note} mt-1`}>{reason}</p>}
-                        </td>
-                        <td className={`${td} font-number text-base font-medium`}>{u.lastLogin === null ? '－' : dateTimeOf(u.lastLogin)}</td>
-                        <td className={`${td} font-bold ${u.state.kind === 'active' ? 'text-running' : 'text-attention'}`}>{stateLabel(u.state)}</td>
-                        <td className="px-3 py-1.5">
-                          <RowActions reason={null}>
-                            {u.state.kind === 'locked' && (
-                              <button type="button" disabled={!props.onUnlock || locked} onClick={() => props.onUnlock?.(u.id)} className={darkButton}>
-                                ロックを外す
-                              </button>
-                            )}
-                            <button type="button" disabled={!onResetPassword || locked || props.currentUserId === u.id} onClick={() => setDialog({ kind: 'reset', user: u.id })} className={plainButton}>
-                              仮のパスワードにする
-                            </button>
-                          </RowActions>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable columns={['ユーザー ID', 'ロール', '最後のログイン', '状態']} buttons="操作" minWidth="min-w-[860px]">
+            {[...users]
+              .sort((a, b) => byIdNumber(a.id, b.id))
+              .map((u) => {
+                const reason = props.onChangeRole ? roleChangeBlockedReason(u, users, roles) : noAdmin;
+                return (
+                  <tr key={u.id} className="border-b border-disabled-border">
+                    <td className={`${td} font-number text-[17px] font-bold`}>{u.id}</td>
+                    <td className={td}>
+                      <select
+                        aria-label={`${u.id} のロール`}
+                        value={u.role}
+                        disabled={reason !== null || locked}
+                        onChange={(e) => props.onChangeRole?.(u.id, e.target.value)}
+                        className={`${field} disabled:bg-ground`}
+                      >
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                      {reason !== null && props.onChangeRole && <p className={`${note} mt-1`}>{reason}</p>}
+                    </td>
+                    <td className={`${td} font-number text-base font-medium`}>{u.lastLogin === null ? '－' : dateTimeOf(u.lastLogin)}</td>
+                    <td className={`${td} font-bold ${u.state.kind === 'active' ? 'text-running' : 'text-attention'}`}>{stateLabel(u.state)}</td>
+                    <td className="px-3 py-1.5">
+                      <RowActions reason={null}>
+                        {u.state.kind === 'locked' && (
+                          <button type="button" disabled={!props.onUnlock || locked} onClick={() => props.onUnlock?.(u.id)} className={darkButton}>
+                            ロックを外す
+                          </button>
+                        )}
+                        <button type="button" disabled={!onResetPassword || locked || props.currentUserId === u.id} onClick={() => setDialog({ kind: 'reset', user: u.id })} className={plainButton}>
+                          仮のパスワードにする
+                        </button>
+                      </RowActions>
+                    </td>
+                  </tr>
+                );
+              })}
+          </DataTable>
         </section>
       ) : (
         <>
@@ -219,50 +188,34 @@ export function UsersPage(props: UsersPageProps) {
                 ロールを加える
               </button>
             </div>
-            <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-sm">
-                <thead>
-                  <tr>
-                    {['ロール', 'ユーザーの数', '操作がないままログインしておける時間', '印'].map((h) => (
-                      <th key={h} scope="col" className={th}>
-                        {h}
-                      </th>
-                    ))}
-                    <th scope="col" className={th}>
-                      <span className="sr-only">操作</span>
-                    </th>
+            <DataTable columns={['ロール', 'ユーザーの数', '操作がないままログインしておける時間', '印']} buttons="操作" minWidth="min-w-[860px]">
+              {roles.map((r) => {
+                const reason = roleDeleteBlockedReason(r, users);
+                return (
+                  <tr key={r.id} className="border-b border-disabled-border">
+                    <td className={`${td} font-bold`}>{r.name}</td>
+                    <td className={`${td} font-number text-[17px] font-semibold`}>{users.filter((u) => u.role === r.id).length}</td>
+                    <td className={td}>{durationLabel(r.timeout)}</td>
+                    <td className={td}>{[r.isDefault ? 'デフォルト' : '', r.fixed ? '固定' : ''].filter((m) => m !== '').join('、')}</td>
+                    <td className="px-3 py-1.5">
+                      <RowActions reason={onDeleteRole && !r.fixed && !r.isDefault ? reason : null}>
+                        {!r.isDefault && !r.fixed && (
+                          <button type="button" disabled={!props.onMakeDefault || locked} onClick={() => props.onMakeDefault?.(r.id)} className={plainButton}>
+                            デフォルトにする
+                          </button>
+                        )}
+                        <button type="button" disabled={!onSaveRole || locked} onClick={() => setDialog({ kind: 'role', target: r })} className={plainButton}>
+                          変える
+                        </button>
+                        <button type="button" disabled={!onDeleteRole || reason !== null || locked} onClick={() => setDialog({ kind: 'deleteRole', target: r })} className={plainButton}>
+                          消す
+                        </button>
+                      </RowActions>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {roles.map((r) => {
-                    const reason = roleDeleteBlockedReason(r, users);
-                    return (
-                      <tr key={r.id} className="border-b border-disabled-border">
-                        <td className={`${td} font-bold`}>{r.name}</td>
-                        <td className={`${td} font-number text-[17px] font-semibold`}>{users.filter((u) => u.role === r.id).length}</td>
-                        <td className={td}>{durationLabel(r.timeout)}</td>
-                        <td className={td}>{[r.isDefault ? 'デフォルト' : '', r.fixed ? '固定' : ''].filter((m) => m !== '').join('、')}</td>
-                        <td className="px-3 py-1.5">
-                          <RowActions reason={onDeleteRole && !r.fixed && !r.isDefault ? reason : null}>
-                            {!r.isDefault && !r.fixed && (
-                              <button type="button" disabled={!props.onMakeDefault || locked} onClick={() => props.onMakeDefault?.(r.id)} className={plainButton}>
-                                デフォルトにする
-                              </button>
-                            )}
-                            <button type="button" disabled={!onSaveRole || locked} onClick={() => setDialog({ kind: 'role', target: r })} className={plainButton}>
-                              変える
-                            </button>
-                            <button type="button" disabled={!onDeleteRole || reason !== null || locked} onClick={() => setDialog({ kind: 'deleteRole', target: r })} className={plainButton}>
-                              消す
-                            </button>
-                          </RowActions>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                );
+              })}
+            </DataTable>
           </section>
           <PermissionMatrix locked={locked} roles={roles} onSave={props.onSavePermissionChanges} />
         </>
@@ -512,7 +465,7 @@ function RoleDialog({
           </label>
         ))}
       </fieldset>}
-      {error && <p role="alert" className="m-0 text-sm font-bold text-attention">{error}</p>}
+      <Notice text={error} />
       <FormFooter blocked={blocked ?? (busy ? WAITING_TEXT : null)} problem={problem} saveLabel="ロールを保存する" onCancel={cancel} onSave={submit} />
     </FormDialog>
   );

@@ -1,3 +1,4 @@
+import { Notice } from '../shared/components/Notice';
 import { offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useEffect, useState } from 'react';
 import { crossPoint, type Rect } from '../features/routing/drawing';
@@ -229,11 +230,7 @@ export function MapEditPage(props: MapEditPageProps) {
           </button>
         </div>
       </div>
-      {notice !== null && (
-        <p role="alert" className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
-      )}
+      <Notice text={notice} />
       {allowed && props.offline && publishReason !== OFFLINE && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
       {publishReason !== null && <p className={note}>{publishReason}</p>}
 
@@ -259,11 +256,7 @@ export function MapEditPage(props: MapEditPageProps) {
           <p className={note}>
             {pending !== null ? `${pending} とつなぐパネルを押してください。` : TOOL_HINT[tool]}
           </p>
-          {message !== null && (
-            <p role="status" className="m-0 text-sm font-bold text-attention">
-              {message}
-            </p>
-          )}
+          <Notice text={message} role="status" />
           <div className="overflow-auto rounded-lg bg-floor">
             <div className="relative" style={{ width: cols * CELL_PX, height: rows * CELL_PX }}>
               <MapCanvas layout={layout} viewBox={viewBox} equipment={equipmentOnMap} />
@@ -656,11 +649,7 @@ function PanelEditor({
             </button>
           </div>
           {!heightOk && <p className={note}>キャリアの高さは、1 以上の整数（mm）で入れてください。</p>}
-          {heightNotice !== null && (
-            <p role="alert" className="m-0 text-sm font-bold text-attention">
-              {heightNotice}
-            </p>
-          )}
+          <Notice text={heightNotice} />
         </div>
       )}
     </>

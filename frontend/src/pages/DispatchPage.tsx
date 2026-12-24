@@ -1,3 +1,5 @@
+import { emptyBox } from '../shared/components/forms';
+import { Notice } from '../shared/components/Notice';
 import { useState } from 'react';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -261,18 +263,14 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
       </div>
       <p className="m-0 text-sm text-ink-muted">{current.note}</p>
       {noPermission !== null && <p className="m-0 text-sm font-bold text-graphite">{noPermission}</p>}
-      {notice !== null && (
-        <p role="status" className="m-0 text-sm font-bold text-attention">
-          {notice}
-        </p>
-      )}
+      <Notice text={notice} role="status" />
 
       {stage === 'queued' && waiting.length > 0 && (
         <HostWaitingList waiting={waiting} blocked={heldBlocked} showBlocked={noPermission === null} sending={sending} onCancel={setPendingHeld} />
       )}
 
       {rows.length === 0 ? (
-        <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{current.empty}</p>
+        <p className={emptyBox}>{current.empty}</p>
       ) : (
         <div className="relative overflow-x-auto rounded-[10px] border border-line bg-paper">
           <table className="w-full min-w-[860px] border-collapse text-sm">

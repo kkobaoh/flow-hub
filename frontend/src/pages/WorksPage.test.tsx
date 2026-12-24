@@ -259,7 +259,7 @@ describe('WorksPage（ワークの搬送が上位と連携している。スタ�
   it('レシピ・進み具合・サイズ・優先度の列を出さず、運ぶ先は上位システムが決めると書く', () => {
     const { container } = linked();
 
-    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['ID', '所在', '形', '入庫のもと', '入庫した時刻', '待ち始めた時刻', '']);
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['ID', '所在', '形', '入庫のもと', '入庫した時刻', '待ち始めた時刻', '操作']);
     expect(container.textContent).not.toContain('指定を待っている');
     expect(container.textContent).toContain('この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。');
     expect(row(container, 'W-D').textContent).toContain('装置 FR0001（上位の知らせ）');

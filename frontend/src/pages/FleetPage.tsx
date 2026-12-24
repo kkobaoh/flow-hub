@@ -1,3 +1,5 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import {
   agvChangeBlockedReason,
@@ -17,7 +19,7 @@ import {
 } from '../features/fleet/agvRegistration';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { controlStatusLabel } from '../features/fleet/controlStatus';
-import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
+import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField } from '../shared/components/forms';
 import type { Permission, Permissions } from '../features/auth/permissions';
 import type { FleetTab } from '../features/fleet/api/fleetSnapshot';
 import type { Revisions } from '../shared/realtime/revisions';
@@ -128,9 +130,7 @@ export function FleetPage(props: FleetPageProps) {
   const typeSaveBlocked = sendBlockedReason(saveDenied(dialog?.kind === 'addType' ? 'agvTypeAdd' : 'agvTypeEdit'), typeBlocked, sending);
   const noticeOf = (about: 'agv' | 'type') =>
     notice?.about === about && (
-      <p role="alert" className="m-0 text-sm font-bold text-attention">
-        {notice.text}
-      </p>
+      <Notice text={notice.text} />
     );
 
   return (
@@ -148,68 +148,42 @@ export function FleetPage(props: FleetPageProps) {
         {missingVehicleActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingVehicleActions.join('、')}）。</p>}
         {noticeOf('agv')}
         <p className="m-0 text-sm text-ink-muted">新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。</p>
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={th}>
-                  AGV
-                </th>
-                <th scope="col" className={th}>
-                  AGV の種類
-                </th>
-                <th scope="col" className={th}>
-                  キャリアの種類
-                </th>
-                <th scope="col" className={th}>
-                  コントロールステータス
-                </th>
-                <th scope="col" className={th}>
-                  登録
-                </th>
-                <th scope="col" className={th}>
-                  <span className="sr-only">操作</span>
-                </th>
+        <DataTable columns={['AGV', 'AGV の種類', 'キャリアの種類', 'コントロールステータス', '登録']} buttons="操作" minWidth="min-w-[820px]">
+          {sortAgvEntries(entries).map((e) => {
+            const odd = e.registration === 'trafficOnly' || e.registration === 'dispatchOnly';
+            const unconfigured = e.registration === 'unconfigured';
+            const reason = agvBlocked ?? (odd ? null : agvChangeBlockedReason(e));
+            return (
+              <tr key={e.id} className={`border-b border-disabled-border ${odd || unconfigured ? 'bg-white' : ''}`}>
+                <td className={`${td} font-number text-[17px] font-bold`}>{e.id}</td>
+                <td className={td}>{e.type === null ? '－' : typeNameOf(types, e.type)}</td>
+                <td className={td}>{e.carrier ?? '－'}</td>
+                <td className={td}>{e.control === null ? '－' : controlStatusLabel[e.control]}</td>
+                <td className={`${td} font-bold ${odd || unconfigured ? 'text-attention' : 'text-running'}`}>{registrationLabel[e.registration]}</td>
+                <td className="px-3 py-1.5">
+                  <RowActions reason={agvBlocked === null ? reason : null}>
+                    {odd ? (
+                      <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || sending} onClick={() => open({ kind: 'alignAgv', id: e.id })} className={darkButton}>
+                        登録をそろえる
+                      </button>
+                    ) : unconfigured ? (
+                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={darkButton}>
+                        種類を入れる
+                      </button>
+                    ) : (
+                      <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={plainButton}>
+                        変える
+                      </button>
+                    )}
+                    <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteAgv', id: e.id })} className={plainButton}>
+                      消す
+                    </button>
+                  </RowActions>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {sortAgvEntries(entries).map((e) => {
-                const odd = e.registration === 'trafficOnly' || e.registration === 'dispatchOnly';
-                const unconfigured = e.registration === 'unconfigured';
-                const reason = agvBlocked ?? (odd ? null : agvChangeBlockedReason(e));
-                return (
-                  <tr key={e.id} className={`border-b border-disabled-border ${odd || unconfigured ? 'bg-white' : ''}`}>
-                    <td className={`${td} font-number text-[17px] font-bold`}>{e.id}</td>
-                    <td className={td}>{e.type === null ? '－' : typeNameOf(types, e.type)}</td>
-                    <td className={td}>{e.carrier ?? '－'}</td>
-                    <td className={td}>{e.control === null ? '－' : controlStatusLabel[e.control]}</td>
-                    <td className={`${td} font-bold ${odd || unconfigured ? 'text-attention' : 'text-running'}`}>{registrationLabel[e.registration]}</td>
-                    <td className="px-3 py-1.5">
-                      <RowActions reason={agvBlocked === null ? reason : null}>
-                        {odd ? (
-                          <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || sending} onClick={() => open({ kind: 'alignAgv', id: e.id })} className={darkButton}>
-                            登録をそろえる
-                          </button>
-                        ) : unconfigured ? (
-                          <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={darkButton}>
-                            種類を入れる
-                          </button>
-                        ) : (
-                          <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => open({ kind: 'changeAgv', id: e.id })} className={plainButton}>
-                            変える
-                          </button>
-                        )}
-                        <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteAgv', id: e.id })} className={plainButton}>
-                          消す
-                        </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+            );
+          })}
+        </DataTable>
       </section>
 
       <section aria-labelledby="type-title" className={section}>
@@ -225,49 +199,33 @@ export function FleetPage(props: FleetPageProps) {
         {typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
         {missingTypeActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingTypeActions.join('、')}）。</p>}
         {noticeOf('type')}
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-sm">
-            <thead>
-              <tr>
-                {['種類', 'ID', '前進の速さ', '後退の速さ', '回転の速さ', '充電に向かう残量', '割り当てに戻す残量', '特殊消耗品受け渡しパネル'].map((h) => (
-                  <th key={h} scope="col" className={th}>
-                    {h}
-                  </th>
-                ))}
-                <th scope="col" className={th}>
-                  <span className="sr-only">操作</span>
-                </th>
+        <DataTable columns={['種類', 'ID', '前進の速さ', '後退の速さ', '回転の速さ', '充電に向かう残量', '割り当てに戻す残量', '特殊消耗品受け渡しパネル']} buttons="操作" minWidth="min-w-[960px]">
+          {types.map((t) => {
+            const reason = typeDeleteBlockedReason(t, entries) ?? typeBlocked;
+            return (
+              <tr key={t.id} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{t.name}</td>
+                <td className={`${td} font-number`}>{t.id}</td>
+                <td className={`${td} font-number text-base font-semibold`}>{t.forward} mm/s</td>
+                <td className={`${td} font-number text-base font-semibold`}>{t.backward} mm/s</td>
+                <td className={`${td} font-number text-base font-semibold`}>{t.rotation} °/s</td>
+                <td className={`${td} font-number text-base font-semibold`}>{t.chargeAt}%</td>
+                <td className={`${td} font-number text-base font-semibold`}>{t.resumeAt}%</td>
+                <td className={td}>{t.special ? '走れる' : '走れない'}</td>
+                <td className="px-3 py-1.5">
+                  <RowActions reason={typeBlocked === null ? reason : null}>
+                    <button type="button" disabled={!permissions.has('agvTypeEdit') || typeBlocked !== null || sending} onClick={() => open({ kind: 'changeType', id: t.id, name: t.name })} className={plainButton}>
+                      変える
+                    </button>
+                    <button type="button" disabled={!permissions.has('agvTypeDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteType', id: t.id, name: t.name })} className={plainButton}>
+                      消す
+                    </button>
+                  </RowActions>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {types.map((t) => {
-                const reason = typeDeleteBlockedReason(t, entries) ?? typeBlocked;
-                return (
-                  <tr key={t.id} className="border-b border-disabled-border">
-                    <td className={`${td} font-bold`}>{t.name}</td>
-                    <td className={`${td} font-number`}>{t.id}</td>
-                    <td className={`${td} font-number text-base font-semibold`}>{t.forward} mm/s</td>
-                    <td className={`${td} font-number text-base font-semibold`}>{t.backward} mm/s</td>
-                    <td className={`${td} font-number text-base font-semibold`}>{t.rotation} °/s</td>
-                    <td className={`${td} font-number text-base font-semibold`}>{t.chargeAt}%</td>
-                    <td className={`${td} font-number text-base font-semibold`}>{t.resumeAt}%</td>
-                    <td className={td}>{t.special ? '走れる' : '走れない'}</td>
-                    <td className="px-3 py-1.5">
-                      <RowActions reason={typeBlocked === null ? reason : null}>
-                        <button type="button" disabled={!permissions.has('agvTypeEdit') || typeBlocked !== null || sending} onClick={() => open({ kind: 'changeType', id: t.id, name: t.name })} className={plainButton}>
-                          変える
-                        </button>
-                        <button type="button" disabled={!permissions.has('agvTypeDelete') || reason !== null || sending} onClick={() => open({ kind: 'deleteType', id: t.id, name: t.name })} className={plainButton}>
-                          消す
-                        </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+            );
+          })}
+        </DataTable>
       </section>
 
       {agvForm !== null && (

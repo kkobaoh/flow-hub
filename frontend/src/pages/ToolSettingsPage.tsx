@@ -1,3 +1,5 @@
+import { Tabs } from '../shared/components/Tabs';
+import { Notice } from '../shared/components/Notice';
 import { useState } from 'react';
 import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { Permissions } from '../features/auth/permissions';
@@ -96,11 +98,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
     actions,
     permissions,
     sendBlocked: sendBlockedReason(null, offline ? OFFLINE : null, sending),
-    notice: notice !== null && (
-      <p role="alert" className="m-0 text-sm font-bold text-attention">
-        {notice}
-      </p>
-    ),
+    notice: <Notice text={notice} />,
     revision: revisions[tab],
     operate: (command, revision) => void send(command, revision),
     inform: setNotice,
@@ -112,20 +110,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
       {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
       {workHostRole && <p className="m-0 text-sm text-ink-muted">{WORK_HOST_ROLE}</p>}
       {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_HOST_ROLE}</p>}
-      <div role="tablist" aria-label="登録するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`-mb-0.5 min-h-12 border-b-3 px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-focus ${tab === key ? 'border-graphite text-graphite' : 'border-transparent text-ink-muted'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="登録するもの" tabs={tabs} current={tab} onSelect={setTab} />
       {workStandard && STANDARD_UNUSED[tab] !== undefined && (
         <p data-standard-unused="" className="m-0 text-sm font-bold">
           {STANDARD_UNUSED[tab]}は、スタンダードでは使いません。

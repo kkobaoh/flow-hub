@@ -1,3 +1,4 @@
+import { segment } from '../../shared/components/forms';
 import { useState } from 'react';
 
 /** 画面で知らせるメッセージ。 */
@@ -19,7 +20,6 @@ export interface MessageRailProps {
   readonly onClose: () => void;
 }
 
-const segment = 'min-h-11 px-3 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-focus';
 
 /** メッセージの列。まだ見ていないものと、すべてを切り替えて見る。 */
 export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailProps) {

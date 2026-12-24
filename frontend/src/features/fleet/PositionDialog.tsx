@@ -1,3 +1,4 @@
+import { field } from '../../shared/components/forms';
 import { useEffect, useId, useRef, useState } from 'react';
 import { heading as toHeading, type PanelId } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
@@ -18,7 +19,6 @@ export interface PositionDialogProps {
   readonly onCancel: () => void;
 }
 
-const selectClass = 'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
 
 /**
  * AGV の位置（パネルと向き）を選んで決める、確かめる画面。位置リセットと、切り離しから戻すときに出す。
@@ -52,7 +52,7 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
         <label className="text-[13px] font-bold" htmlFor={`${titleId}-panel`}>
           パネル
         </label>
-        <select id={`${titleId}-panel`} aria-label="パネル" value={panel} onChange={(e) => setPanel(e.target.value)} className={selectClass}>
+        <select id={`${titleId}-panel`} aria-label="パネル" value={panel} onChange={(e) => setPanel(e.target.value)} className={field}>
           <option value="">選んでください</option>
           {panels.map((p) => (
             <option key={p.id} value={p.id}>
@@ -63,7 +63,7 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
         <label className="text-[13px] font-bold" htmlFor={`${titleId}-heading`}>
           向き
         </label>
-        <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={selectClass}>
+        <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={field}>
           {fixed === undefined && <option value="">選んでください</option>}
           {choices.map(([deg, dir]) => (
             <option key={deg} value={deg}>

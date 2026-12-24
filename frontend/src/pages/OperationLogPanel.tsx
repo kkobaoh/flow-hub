@@ -1,7 +1,9 @@
+import { Notice } from '../shared/components/Notice';
+import { DataTable } from '../shared/components/DataTable';
 import { errorText } from '../shared/utils/errorText';
 import { useEffect, useState } from 'react';
 import { type OperationEntry, type OperationFilter, type OperationPage, noFilter, resultLabel } from '../features/user-management/api/operationLog';
-import { field, note, plainButton, section, td, th } from '../shared/components/forms';
+import { field, note, plainButton, section, td } from '../shared/components/forms';
 import { fullDateTimeOf } from '../shared/utils/dateTime';
 
 type State = { readonly entries: readonly OperationEntry[]; readonly hasMore: boolean; readonly loading: boolean; readonly error: string };
@@ -52,39 +54,26 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
           絞り込む
         </button>
       </form>
-      {state.error !== '' && <p role="alert" className="m-0 text-sm font-bold text-attention">{state.error}</p>}
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[860px] border-collapse text-sm">
-          <thead>
-            <tr>
-              {['日時', 'ユーザー ID', '操作', '相手', '結果', '中身'].map((h) => (
-                <th key={h} scope="col" className={th}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {state.entries.map((entry) => (
-              <tr key={entry.id} className="border-b border-disabled-border">
-                <td className={`${td} whitespace-nowrap`}>{fullDateTimeOf(entry.at)}</td>
-                <td className={td}>{entry.user}</td>
-                <td className={td}>{entry.operation}</td>
-                <td className={`${td} break-all`}>{entry.target === '' ? '－' : entry.target}</td>
-                <td className={`${td} ${entry.succeeded ? '' : 'font-bold text-attention'}`}>{resultLabel(entry)}</td>
-                <td className={td}>
-                  {entry.detail === '' ? '－' : (
-                    <details>
-                      <summary className="cursor-pointer">見る</summary>
-                      <pre className="m-0 max-w-[48ch] text-[13px] break-all whitespace-pre-wrap">{entry.detail}</pre>
-                    </details>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Notice text={state.error} />
+      <DataTable columns={['日時', 'ユーザー ID', '操作', '相手', '結果', '中身']} minWidth="min-w-[860px]">
+        {state.entries.map((entry) => (
+          <tr key={entry.id} className="border-b border-disabled-border">
+            <td className={`${td} whitespace-nowrap`}>{fullDateTimeOf(entry.at)}</td>
+            <td className={td}>{entry.user}</td>
+            <td className={td}>{entry.operation}</td>
+            <td className={`${td} break-all`}>{entry.target === '' ? '－' : entry.target}</td>
+            <td className={`${td} ${entry.succeeded ? '' : 'font-bold text-attention'}`}>{resultLabel(entry)}</td>
+            <td className={td}>
+              {entry.detail === '' ? '－' : (
+                <details>
+                  <summary className="cursor-pointer">見る</summary>
+                  <pre className="m-0 max-w-[48ch] text-[13px] break-all whitespace-pre-wrap">{entry.detail}</pre>
+                </details>
+              )}
+            </td>
+          </tr>
+        ))}
+      </DataTable>
       {state.loading ? <p role="status" className={note}>読み込んでいます。</p>
         : state.entries.length === 0 && state.error === '' ? <p className={note}>当てはまる記録はありません。</p>
         : null}
