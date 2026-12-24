@@ -1,7 +1,6 @@
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -9,10 +8,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { drawMap } from './drawing';
-import { contentBounds } from '../tool/equipment';
-import { unplacedRow } from './unplaced';
-import { MapCanvas, type MapCanvasProps } from './MapCanvas';
+import { MapLayers, NO_EQUIPMENT, type MapCanvasProps } from './MapCanvas';
+import { useMapGeometry } from './mapGeometry';
 import {
   fitView,
   panBy,
@@ -72,13 +69,8 @@ interface Gesture {
 export function MapViewport({ size: fixedSize, focus = null, covered = NOT_COVERED, controls, ...canvas }: MapViewportProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const size = useMeasuredSize(surfaceRef, fixedSize);
-  const drawing = useMemo(() => drawMap(canvas.layout), [canvas.layout]);
-  const unplacedCount = canvas.unplacedAgvs?.length ?? 0;
-  const bounds = useMemo(
-    () => unplacedRow(contentBounds(drawing, canvas.equipment ?? []), canvas.layout.panelSizeMm, unplacedCount).bounds,
-    [drawing, canvas.equipment, canvas.layout.panelSizeMm, unplacedCount],
-  );
-  const fit = size ? fitView(bounds, size) : null;
+  const geometry = useMapGeometry(canvas.layout, canvas.equipment ?? NO_EQUIPMENT, canvas.unplacedAgvs?.length ?? 0);
+  const fit = size ? fitView(geometry.unplaced.bounds, size) : null;
   const limits = fit ? zoomLimits(fit.scale, canvas.layout.panelSizeMm) : null;
   // null のあいだは「全体が収まる大きさ」。画面の大きさが変わっても、合わせて収め直す。
   const [view, setView] = useState<View | null>(null);
@@ -225,7 +217,7 @@ export function MapViewport({ size: fixedSize, focus = null, covered = NOT_COVER
         onPointerLeave={onPointerEnd}
         onClickCapture={onClickCapture}
       >
-        {current && size && <MapCanvas {...canvas} viewBox={viewBoxOf(current, size)} />}
+        {current && size && <MapLayers {...canvas} geometry={geometry} viewBox={viewBoxOf(current, size)} />}
       </div>
       <div data-map-controls="" className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col items-center gap-2">
         {controls}

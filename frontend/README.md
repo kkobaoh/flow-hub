@@ -140,6 +140,14 @@ flowchart LR
 - `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
 - 例外が1つあります。マップの画面（`pages/MapPage.tsx`）は、マップを画面いっぱいに描くので、`MainLayout` を使わず、`app/layouts/AppHeader` を自分で並べます。
 
+#### マップの描き方
+
+マップ（`features/routing/`）は、形の計算と、描く部品を分けています。
+
+- **形**：`mapGeometry.ts` が、床の形（`drawing.ts`）と描く範囲（`unplaced.ts`）を求めます。画面いっぱいのマップでは `MapViewport` が求めて `MapLayers` へ渡し、マップの編集では `MapCanvas` が求めます。装置の札の置き方は `equipmentShape.ts`、大きさの割合は `mapScale.ts` にあります。
+- **層**：`MapLayers` が、`layers/` の部品を下から順に重ねます（パネル → 予約 → ライン → 経路 → 充電ピン・穴・番号 → 装置 → AGV → 位置がわからない AGV）。床の3つは、マップが変わるまで描き直しません（`memo`）。
+- **押せるもの**（AGV、装置、ステーション）：押す・キーで選ぶ・マウスを乗せるの扱いは、`layers/pressable.ts` 1つです。
+
 #### 様子の受け方
 
 サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 13 個です（`SnapshotKind`）。
