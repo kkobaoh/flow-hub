@@ -418,7 +418,7 @@ function MapSettings({ draft, allowed, onChange }: { readonly draft: MapDraft; r
       </h2>
       <p className={note}>パネルを押すと、そのパネルを直せます。</p>
       <div className="flex items-end gap-2">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <TextField label="パネルの一辺" unit="mm" numeric value={size} onChange={setSize} />
         </div>
         <button
@@ -464,7 +464,7 @@ function IntInput({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-end gap-2">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <TextField label={label} unit={unit} numeric value={text} onChange={setText} />
         </div>
         <button type="button" disabled={disabled || !ok || same} onClick={() => onApply(empty ? null : value)} className={plainButton}>
@@ -520,7 +520,7 @@ function PanelEditor({
       </h2>
       <div className="flex flex-col gap-1">
         <div className="flex items-end gap-2">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <TextField label="パネルの ID" value={name} onChange={setName} />
           </div>
           <button
@@ -580,7 +580,7 @@ function PanelEditor({
           onApply={(v) => onChange(setLoweringHeading(draft, id, v === null ? null : heading(v)))}
         />
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="flex flex-col gap-2">
         <IntInput
           label="十字のずれ（東）"
           unit="mm"
@@ -642,7 +642,7 @@ function PanelEditor({
               : `${height.heightMm} mm（${height.source === 'measured' ? 'AGV が測った値' : '手入力した値'}、${dateTimeOf(height.at)}）`}
           </p>
           <div className="flex items-end gap-2">
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <TextField label="キャリアの高さ" unit="mm" numeric placeholder="空なら AGV が測る" value={heightText} onChange={setHeightText} />
             </div>
             <button
