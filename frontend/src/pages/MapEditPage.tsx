@@ -311,21 +311,17 @@ export function MapEditPage(props: MapEditPageProps) {
                   );
                 })}
                 {layout.panels.map((p) => (
-                  <g key={p.id}>
-                    <rect
-                      data-edit-panel={p.id}
-                      x={p.column * size}
-                      y={p.row * size}
-                      width={size}
-                      height={size}
-                      onClick={() => pressPanel(p.id)}
-                      className={`cursor-pointer fill-transparent ${p.id === selected || p.id === pending ? 'stroke-selection' : 'stroke-transparent hover:stroke-selection/60'}`}
-                      strokeWidth={size * 0.06}
-                    />
-                    <text x={p.column * size + size * 0.06} y={p.row * size + size * 0.18} fontSize={size * 0.14} className="pointer-events-none fill-white font-number font-bold">
-                      {p.id}
-                    </text>
-                  </g>
+                  <rect
+                    key={p.id}
+                    data-edit-panel={p.id}
+                    x={p.column * size}
+                    y={p.row * size}
+                    width={size}
+                    height={size}
+                    onClick={() => pressPanel(p.id)}
+                    className={`cursor-pointer fill-transparent ${p.id === selected || p.id === pending ? 'stroke-selection' : 'stroke-transparent hover:stroke-selection/60'}`}
+                    strokeWidth={size * 0.06}
+                  />
                 ))}
               </svg>
             </div>

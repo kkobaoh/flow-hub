@@ -47,8 +47,8 @@ export interface UsersPageProps {
     | undefined;
   readonly onDeleteRole?: ((id: string) => void) | undefined;
   readonly onMakeDefault?: ((id: string) => void) | undefined;
-  /** 変えたパーミッションだけを保存する。 */
-  readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<void> | void) | undefined;
+  /** 変えたパーミッションだけを保存する。返すのは、受け付けられたか（断られたわけは、渡す側が画面の上に出す）。 */
+  readonly onSavePermissionChanges?: ((changes: readonly PermissionChange[]) => Promise<boolean>) | undefined;
   /** 今はサーバーへ送れないわけ（つながっていない、送っている途中）。送れるなら null。 */
   readonly blocked: string | null;
   /** 操作の記録（管理者だけ）。渡さなければ、タブを出さない。 */
@@ -309,7 +309,9 @@ function PermissionMatrix({
   readonly onSave: UsersPageProps['onSavePermissionChanges'];
 }) {
   const allowed = onSave !== undefined;
-  const [changes, setChanges] = useState<readonly PermissionChange[]>([]);
+  const [entered, setChanges] = useState<readonly PermissionChange[]>([]);
+  // 入れた変更のうち、今の一覧と違うものだけ（読み直した一覧で、もう同じになったもの、ロールごと消えたものは送らない）
+  const changes = entered.filter((c) => roles.some((r) => r.id === c.roleId && r.permissions.has(c.permission) !== c.enabled));
   useEditing(changes.length > 0);
   const [saving, setSaving] = useState(false);
   const has = (role: Role, permission: Permission) =>
@@ -323,8 +325,10 @@ function PermissionMatrix({
   async function save() {
     setSaving(true);
     try {
-      await onSave?.(changes);
-      setChanges([]);
+      // 断られたら、入れた変更は残す（直すか、もう一度送れるように）
+      if (await onSave?.(changes)) {
+        setChanges([]);
+      }
     } finally {
       setSaving(false);
     }

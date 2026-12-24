@@ -1,6 +1,7 @@
 import { act } from 'react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
+import { IdentityContext, realIdentity, realSession, type UserDirectoryClient } from '../features/auth/identity';
 import { UserDirectoryPage } from './UserDirectoryPage';
 
 it('保存済みのユーザーとロールを表示し、未接続の変更操作は実行させない', async () => {
@@ -68,4 +69,48 @@ it('送っているあいだは操作を押せず、応答がなければ、英�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe('パーミッションの保存', () => {
+  const role = (id: string, name: string, permissions: readonly 'systemStart'[] = []) =>
+    ({ id, name, isDefault: false, fixed: false, timeout: { amount: 8, unit: 'hours' as const }, permissions: new Set(permissions) });
+  const directoryOf = (roles: ReturnType<typeof role>[]) => ({ canAddUser: true, currentUserId: 'a', users: [], roles });
+  const show = async (directory: Pick<UserDirectoryClient, 'load' | 'savePermissions'>) => {
+    const identity = { ...realIdentity, directory: { ...realIdentity.directory, ...directory } };
+    const { container } = render(
+      <IdentityContext.Provider value={{ identity, session: realSession }}>
+        <UserDirectoryPage offline={false} />
+      </IdentityContext.Provider>,
+    );
+    await act(async () => {});
+    click(container.querySelectorAll('[role=tab]')[1]!);
+    const box = (label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const save = () => [...container.querySelectorAll('button')].find((b) => b.textContent === 'パーミッションを保存する')!;
+    return { container, box, save };
+  };
+
+  it('断られたら、わけを出し、入れた変更は残す', async () => {
+    const { container, box, save } = await show({
+      load: async () => directoryOf([role('night', '夜勤')]),
+      savePermissions: async () => {
+        throw new Error('保存できませんでした。');
+      },
+    });
+    click(box('夜勤：運転状態のスタート'));
+    await act(async () => click(save()));
+    expect(container.querySelector('[role=alert]')?.textContent).toBe('保存できませんでした。');
+    expect(box('夜勤：運転状態のスタート').checked).toBe(true);
+    expect(save().disabled).toBe(false);
+  });
+
+  it('断られたあと、ほかの画面で消されたロールへの変更は、残りの変更と一緒に送らない', async () => {
+    const load = vi.fn().mockResolvedValueOnce(directoryOf([role('night', '夜勤'), role('day', '日勤')])).mockResolvedValue(directoryOf([role('day', '日勤')]));
+    const savePermissions = vi.fn().mockRejectedValueOnce(new Error('ロールがありません。')).mockResolvedValue(undefined);
+    const { box, save } = await show({ load, savePermissions });
+    click(box('夜勤：運転状態のスタート'));
+    click(box('日勤：運転状態のスタート'));
+    await act(async () => click(save()));
+    await act(async () => click(save()));
+    expect(savePermissions).toHaveBeenLastCalledWith([{ roleId: 'day', permission: 'systemStart', enabled: true }]);
+  });
 });
