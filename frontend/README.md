@@ -43,7 +43,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 画面は、サーバー（`src/FlowHub.Api`）と SignalR と HTTP でつながります（決まりは [docs/screens.md](../docs/screens.md) の「画面とサーバーの通信」）。
 
-- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/identity/`、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables`、`/works` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
+- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/identity/`、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables`、`/works`、`/messages` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
 - Api を起こしていないときは、画面の下に「サーバーとつないでいます」の帯が出て、運転の切り替えは押せません。
 - すべての画面が、サーバーとつないだデータで動きます。見本のデータ（`src/app/demo/`）は、Storybook とテストで使います。
 - アプリの接続は `src/app/realtime/` で組み立てます。業務データの変換や操作の送信は各機能に置きます。テストや Storybook では `src/testing/` の `createFakeLink` を渡して動かします。

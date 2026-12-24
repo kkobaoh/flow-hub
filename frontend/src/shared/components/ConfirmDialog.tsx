@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { DialogBlocked, dialogCancelButton, dialogConfirmButton, DialogFrame } from './DialogFrame';
 
 export interface ConfirmDialogProps {
   readonly title: string;
@@ -17,13 +18,10 @@ export interface ConfirmDialogProps {
 }
 
 const toneClass: Record<ConfirmDialogProps['tone'], string> = {
-  primary: 'bg-running text-white',
-  danger: 'bg-estop text-white',
-  neutral: 'bg-graphite text-white',
+  primary: 'bg-running',
+  danger: 'bg-estop',
+  neutral: 'bg-graphite',
 };
-
-const buttonBase =
-  'min-h-11 rounded-lg px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 /** 影響の大きい操作の前に出す、確かめる画面。開いたら「やめる」に焦点を置き、Esc でも閉じる。 */
 export function ConfirmDialog({ title, body, confirmLabel, tone, blocked = null, onConfirm, onCancel }: ConfirmDialogProps) {
@@ -36,44 +34,19 @@ export function ConfirmDialog({ title, body, confirmLabel, tone, blocked = null,
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/55 p-4">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={bodyId}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onCancel();
-          }
-        }}
-        className="flex w-full max-w-[440px] flex-col gap-3 rounded-xl bg-paper p-6 text-graphite"
-      >
-        <h2 id={titleId} className="m-0 text-xl font-bold">
-          {title}
-        </h2>
-        <p id={bodyId} className="m-0 text-[15px] leading-relaxed">
-          {body}
-        </p>
-        {blocked !== null && (
-          <p data-confirm-blocked="" className="m-0 text-sm font-bold text-attention">
-            {blocked}
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <button ref={cancelRef} type="button" onClick={onCancel} className={`${buttonBase} border border-control-border bg-white text-graphite`}>
-            やめる
-          </button>
-          <button
-            type="button"
-            disabled={blocked !== null}
-            onClick={() => blocked === null && onConfirm()}
-            className={`${buttonBase} ${toneClass[tone]} disabled:cursor-not-allowed disabled:bg-disabled-border disabled:text-disabled-text`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
+    <DialogFrame role="alertdialog" titleId={titleId} title={title} describedBy={bodyId} width="narrow" onCancel={onCancel}>
+      <p id={bodyId} className="m-0 text-[15px] leading-relaxed">
+        {body}
+      </p>
+      <DialogBlocked reason={blocked} />
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <button ref={cancelRef} type="button" onClick={onCancel} className={dialogCancelButton}>
+          やめる
+        </button>
+        <button type="button" disabled={blocked !== null} onClick={() => blocked === null && onConfirm()} className={`${dialogConfirmButton} ${toneClass[tone]}`}>
+          {confirmLabel}
+        </button>
       </div>
-    </div>
+    </DialogFrame>
   );
 }

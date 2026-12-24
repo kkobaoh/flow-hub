@@ -96,9 +96,6 @@ export interface ServerLink {
   markMessagesSeen(upTo: number): Promise<number | 'failed'>;
 }
 
-/** 操作を送って、応答を待つ長さ。 */
-export const COMMAND_TIMEOUT_MS = 10_000;
-
 /** つなぎ直すまでの間（それまでに試した回数 → ミリ秒）。すぐ、2秒、5秒、そのあとは 10 秒ごとに、ずっと続ける。 */
 export function retryDelayMs(previousRetryCount: number): number {
   const delays = [0, 2000, 5000];

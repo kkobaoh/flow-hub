@@ -1,5 +1,6 @@
 import type { Permission } from '../../../features/auth/permissions';
 import type { Role, UserAccount } from '../../../features/user-management/users';
+import { DIRECTORY_REFUSALS } from '../../../features/user-management/api/userDirectory';
 import { demoRoles, demoUsers } from '../../demo/demo';
 import type { IdentityClient } from '../../../features/auth/identity';
 
@@ -36,12 +37,12 @@ export function createMockIdentity(): IdentityClient {
       },
       saveRole(id, input) {
         if (roles.some((r) => r.name === input.name && r.id !== id)) {
-          return Promise.reject(new Error('このロール名はすでに使われています。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.duplicateRole));
         }
         if (id === null) {
           roles = [...roles, { id: `role-${roles.length + 1}`, name: input.name, timeout: input.timeout, permissions: new Set<Permission>(input.permissions ?? []), isDefault: false, fixed: false }];
         } else if (role(id) === undefined) {
-          return Promise.reject(new Error('対象のロールが見つかりません。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.roleNotFound));
         } else {
           replaceRole(id, { name: input.name, timeout: input.timeout });
         }
@@ -51,7 +52,7 @@ export function createMockIdentity(): IdentityClient {
         for (const change of changes) {
           const target = role(change.roleId);
           if (target === undefined) {
-            return Promise.reject(new Error('対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。'));
+            return Promise.reject(new Error(DIRECTORY_REFUSALS.rolesDeleted));
           }
           const next = new Set(target.permissions);
           if (change.enabled) {
@@ -66,14 +67,14 @@ export function createMockIdentity(): IdentityClient {
       deleteRole(roleId) {
         const target = role(roleId);
         if (target === undefined || target.fixed || target.isDefault || users.some((u) => u.role === roleId)) {
-          return Promise.reject(new Error('固定・デフォルト・ユーザーに割り当て済みのロールは削除できません。一覧を確認してください。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.protectedRole));
         }
         roles = roles.filter((r) => r.id !== roleId);
         return Promise.resolve();
       },
       setDefaultRole(roleId) {
         if (role(roleId) === undefined) {
-          return Promise.reject(new Error('指定したロールが見つかりません。一覧を確認してください。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.roleNotFound));
         }
         roles = roles.map((r) => ({ ...r, isDefault: r.id === roleId }));
         return Promise.resolve();
@@ -81,7 +82,7 @@ export function createMockIdentity(): IdentityClient {
       changeUserRole(userId, roleId) {
         const admins = users.filter((u) => role(u.role)?.fixed === true);
         if (admins.length === 1 && admins[0]!.id === userId && role(roleId)?.fixed !== true) {
-          return Promise.reject(new Error('最後の管理者のロールは変更できません。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.lastAdministrator));
         }
         users = users.map((u) => (u.id === userId ? { ...u, role: roleId } : u));
         return Promise.resolve();
@@ -92,7 +93,7 @@ export function createMockIdentity(): IdentityClient {
       },
       addUser(userId) {
         if (users.some((u) => u.id === userId)) {
-          return Promise.reject(new Error('このユーザー ID はすでに登録されています。'));
+          return Promise.reject(new Error(DIRECTORY_REFUSALS.duplicateUser));
         }
         const defaultRole = roles.find((r) => r.isDefault)?.id ?? 'viewer';
         users = [...users, { id: userId, role: defaultRole, lastLogin: null, state: { kind: 'mustChangePassword' } }];

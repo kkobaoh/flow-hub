@@ -1,3 +1,4 @@
+import { needsPermission, offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import type { EquipmentId } from '../features/tool/equipment';
 import { byIdNumber } from '../shared/utils/listing';
@@ -169,7 +170,7 @@ function Inside({
           body={`置き場所${confirming} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`}
           confirmLabel="確かめたことにする"
           tone="neutral"
-          blocked={blocked ?? (sending ? '送って、結果を待っています。' : null)}
+          blocked={blocked ?? (sending ? WAITING_TEXT : null)}
           onConfirm={() => {
             if (blocked !== null || sending) return;
             const place = confirming;
@@ -313,7 +314,7 @@ function SettingSection({
   const [adding, setAdding] = useState('');
   const { sending: saving, notice, setNotice, send } = useCommand();
   const allowed = permissions.has('stockerSetting');
-  const blocked = !allowed ? 'ストッカーの設定は、操作権限が必要です。' : offline ? 'サーバーとつながっていないので、設定を変えられません。' : null;
+  const blocked = !allowed ? needsPermission('ストッカーの設定') : offline ? offlineText('設定を変えられません') : null;
   const save = (rows: readonly SavedRow[]) => send(() => onSave(rows, opened), () => setDraft(null));
   const capacity = slotCapacity(device);
   const problem = draft === null ? null : settingProblem(draft, capacity);
@@ -514,9 +515,9 @@ function PlaceSettingSection({
   const [adding, setAdding] = useState<Readonly<Record<number, string>>>({});
   const { sending: saving, notice, setNotice, send } = useCommand();
   const blocked = !permissions.has('stockerSetting')
-    ? 'ストッカーの設定は、操作権限が必要です。'
+    ? needsPermission('ストッカーの設定')
     : offline
-      ? 'サーバーとつながっていないので、設定を変えられません。'
+      ? offlineText('設定を変えられません')
       : null;
   const problem = draft === null ? null : placeProblem(draft);
 

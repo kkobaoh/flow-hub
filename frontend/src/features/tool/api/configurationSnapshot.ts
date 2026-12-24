@@ -1,3 +1,4 @@
+import { slotName } from '../placeNames';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
@@ -165,7 +166,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         const stocker = positive(r.stocker, `装置 ${id} のストッカーの番号`);
         const slot = positive(r.slot, `装置 ${id} のスロットの番号`);
         if (slot > (slots[stocker - 1] ?? 0)) {
-          throw new TypeError(`装置 ${id} に、ストッカー${stocker} のスロット${slot} はありません。`);
+          throw new TypeError(`装置 ${id} に、${slotName(stocker, slot)} はありません。`);
         }
         return { stocker, slot, rank: positive(r.rank, `装置 ${id} のスロットの順位`) };
       });

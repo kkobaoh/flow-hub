@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DeviceConfig } from '../../tool/config';
 import { recipeProblems, type DeviceWorkSetting, type RecipeConfig, type RecipeStepDevice } from '../workConfig';
 import { Choice, FormDialog, FormFooter, plainButton, td, TextField } from '../../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from '../../tool/settings/parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, saveBlocked, type TabProps } from '../../tool/settings/parts';
 
 /** レシピのタブ（入庫したワークに指定するのはだれかと、レシピ）。 */
 export function RecipeTab({ data, context }: TabProps) {
@@ -19,7 +19,7 @@ export function RecipeTab({ data, context }: TabProps) {
           value={data.workDesignationSource === 'upstream' ? '上位システム' : '画面'}
           options={['画面', '上位システム']}
           unselected={false}
-          disabled={!context.serverEnabled || !canEdit}
+          disabled={context.sendBlocked !== null || !canEdit}
           // 上位システムとつながないインテグレーテッドでは、「上位システム」にすると、だれも指定できなくなるので、選ばせない（サーバーも断る）
           disabledOptions={data.upstreamDesignation === 'noHostLink' ? ['上位システム'] : []}
           onChange={(source) => context.operate({ kind: 'setDesignationSource', source: source === '上位システム' ? 'upstream' : 'screen' }, context.revision)}
@@ -30,7 +30,7 @@ export function RecipeTab({ data, context }: TabProps) {
       <Table
         note="レシピは、ワークを運ぶ装置の順と、装置ごとのデバイスデータの名前です。工程には、ワークを扱う装置で、装置の種類が同じものだけを並べられます。前の工程の装置が出す形と、次の工程の装置が受け取る形が合わないレシピは保存できません。直しても、加工の途中のワークは入庫したときのレシピのままです。"
         addLabel="レシピを加える"
-        allowed={canAdd && context.serverEnabled}
+        allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
         columns={['レシピ', '工程']}
         notice={context.notice}
@@ -51,7 +51,7 @@ export function RecipeTab({ data, context }: TabProps) {
         ))}
       </Table>
       {remove.dialog}
-      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+      {editing !== null && (
         <RecipeDialog
           target={editing.target}
           existing={data.recipes.map((r) => r.id)}
@@ -63,6 +63,7 @@ export function RecipeTab({ data, context }: TabProps) {
             save({ kind: adding ? 'addRecipe' : 'editRecipe', recipe });
           }}
           onCancel={() => setEditing(null)}
+          blocked={saveBlocked(context, editing.target === null ? canAdd : canEdit)}
         />
       )}
     </>
@@ -77,6 +78,7 @@ function RecipeDialog({
   settings,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly target: RecipeConfig | null;
   readonly existing: readonly string[];
@@ -84,6 +86,8 @@ function RecipeDialog({
   readonly settings: readonly DeviceWorkSetting[];
   readonly onSave: (recipe: RecipeConfig) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const blank: RecipeStepDevice = { device: '', data: '' };
   const [id, setId] = useState(target?.id ?? '');
@@ -137,7 +141,7 @@ function RecipeDialog({
           ))}
         </ul>
       )}
-      <FormFooter problem={problems[0] ?? null} saveLabel="レシピを保存する" onCancel={onCancel} onSave={() => onSave(draft)} />
+      <FormFooter blocked={blocked} problem={problems[0] ?? null} saveLabel="レシピを保存する" onCancel={onCancel} onSave={() => onSave(draft)} />
     </FormDialog>
   );
 }

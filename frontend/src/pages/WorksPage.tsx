@@ -8,6 +8,7 @@ import { PLACE_KINDS, PLACE_ONLY_KINDS, placeTargetName, readDesignation, readLo
 import { workFormName } from '../features/work/workConfig';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type PendingDesignation, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface WorksPageProps {
@@ -52,6 +53,9 @@ export interface WorksPageProps {
 type Dialog = { readonly kind: 'designate' | 'priority' | 'rename' | 'remove' | 'location'; readonly work: string };
 
 /** ワークがなくなって送らなかったときに、知らせの最後に添える文。 */
+/** この画面の操作のパーミッション。 */
+type WorkPermission = 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry';
+
 const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
   designate: '指定しませんでした。',
   priority: '優先度を変えませんでした。',
@@ -87,7 +91,7 @@ export function WorksPage(props: WorksPageProps) {
   const standingIn = !props.hostRole && props.screenDesignation === 'standingIn';
   const { sending, notice, setNotice, send: sendCommand } = useCommand();
   const enabled = !props.offline && !sending;
-  const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry') => enabled && props.permissions.has(permission);
+  const can = (permission: WorkPermission) => enabled && props.permissions.has(permission);
   const send = (command: WorkCommand) => sendCommand(() => props.onOperate(command));
   // パーミッションがなくて押せない操作（押せない理由として、まとめて出す）
   // 上位に任せている操作は、この画面に出さないので、理由にも並べない
@@ -113,17 +117,14 @@ export function WorksPage(props: WorksPageProps) {
     setNotice(`${dialog.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[dialog.kind]}`);
   }
   const removing = dialog?.kind === 'remove' ? target : null;
-  const removeBlocked = !props.permissions.has('workCorrect')
-    ? 'ワークの手直しには操作権限が必要です。'
-    : props.offline
-      ? 'サーバーとつながっていないので、ワークを操作できません。'
-      : sending
-        ? '送って、結果を待っています。'
-        : null;
+  const offlineNote = props.offline ? offlineText('ワークを操作できません') : null;
+  // 確かめる画面と入力の画面を開いたあとに送れなくなったら、実行を押せなくして、わけを出す（入れた値は残す）
+  const blockedOf = (permission: WorkPermission, what: string) => sendBlockedReason(props.permissions.has(permission) ? null : needsPermission(what), offlineNote, sending);
+  const correctBlocked = blockedOf('workCorrect', 'ワークの手直し');
 
   return (
     <>
-      {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、ワークを操作できません。</p>}
+      {offlineNote !== null && <p className="m-0 text-sm font-bold">{offlineNote}</p>}
       {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
       <DeviceWatchSection devices={props.watch?.devices ?? []} loaders={props.watch?.loaders ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
@@ -224,36 +225,39 @@ export function WorksPage(props: WorksPageProps) {
 
       <PendingDesignations items={props.pendingDesignations ?? []} />
 
-      {dialog?.kind === 'designate' && target !== null && designatesOnScreen && can('workDesignate') && (
+      {dialog?.kind === 'designate' && target !== null && designatesOnScreen && (
         <DesignateDialog
           work={target}
           recipes={props.recipes}
           sizes={props.sizes}
           onSave={(designation) => run({ kind: 'designate', work: target.id, ...designation })}
           onCancel={close}
+          blocked={blockedOf('workDesignate', 'ワークの指定')}
         />
       )}
-      {dialog?.kind === 'priority' && target !== null && !props.hostRole && can('workPriority') && (
-        <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} />
+      {dialog?.kind === 'priority' && target !== null && !props.hostRole && (
+        <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} blocked={blockedOf('workPriority', '優先度の変更')} />
       )}
-      {dialog?.kind === 'rename' && target !== null && can('workCorrect') && (
+      {dialog?.kind === 'rename' && target !== null && (
         <RenameDialog
           work={target}
           existing={props.works.map((w) => w.id)}
           onSave={(id) => run({ kind: 'rename', work: target.id, id })}
           onCancel={close}
+          blocked={correctBlocked}
         />
       )}
-      {dialog?.kind === 'location' && target !== null && props.hostRole && can('workCorrect') && (
-        <PlaceDialog work={target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: target.id, place })} onCancel={close} />
+      {dialog?.kind === 'location' && target !== null && props.hostRole && (
+        <PlaceDialog work={target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: target.id, place })} onCancel={close} blocked={correctBlocked} />
       )}
-      {dialog?.kind === 'location' && target !== null && !props.hostRole && can('workCorrect') && (
+      {dialog?.kind === 'location' && target !== null && !props.hostRole && (
         <LocationDialog
           work={target}
           loaders={props.loaders}
           devices={props.devices}
           onSave={(location) => run({ kind: 'location', work: target.id, ...location })}
           onCancel={close}
+          blocked={correctBlocked}
         />
       )}
       {removing !== null && (
@@ -262,8 +266,8 @@ export function WorksPage(props: WorksPageProps) {
           body="人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。"
           confirmLabel="取り除いたにする"
           tone="danger"
-          blocked={removeBlocked}
-          onConfirm={() => removeBlocked === null && run({ kind: 'remove', work: removing.id })}
+          blocked={correctBlocked}
+          onConfirm={() => correctBlocked === null && run({ kind: 'remove', work: removing.id })}
           onCancel={close}
         />
       )}
@@ -316,12 +320,15 @@ function DesignateDialog({
   sizes,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly work: WorkView;
   readonly recipes: readonly string[];
   readonly sizes: readonly string[];
   readonly onSave: (designation: Designation) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [recipe, setRecipe] = useState('');
   const [size, setSize] = useState('');
@@ -332,18 +339,29 @@ function DesignateDialog({
       <Choice label="レシピ" value={recipe} options={recipes} onChange={setRecipe} />
       <Choice label="サイズ" value={size} options={sizes} onChange={setSize} />
       <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
-      <FormFooter problem={problemOf(input)} saveLabel="指定する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
+      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="指定する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
     </FormDialog>
   );
 }
 
-function PriorityDialog({ work, onSave, onCancel }: { readonly work: WorkView; readonly onSave: (priority: number | null) => void; readonly onCancel: () => void }) {
+function PriorityDialog({
+  work,
+  onSave,
+  onCancel,
+  blocked,
+}: {
+  readonly work: WorkView;
+  readonly onSave: (priority: number | null) => void;
+  readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
+}) {
   const [priority, setPriority] = useState(work.designation?.priority === null || work.designation === null ? '' : String(work.designation.priority));
   const input = readPriority(priority);
   return (
     <FormDialog title={`${work.id} の優先度を変える`} onCancel={onCancel}>
       <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
-      <FormFooter problem={problemOf(input)} saveLabel="優先度を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
+      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="優先度を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
     </FormDialog>
   );
 }
@@ -358,12 +376,15 @@ function LocationDialog({
   devices,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly work: WorkView;
   readonly loaders: readonly string[];
   readonly devices: readonly string[];
   readonly onSave: (location: CorrectedLocation) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const total = work.designation?.totalSteps ?? 0;
   const [kind, setKind] = useState('');
@@ -387,7 +408,7 @@ function LocationDialog({
       />
       {kind !== '' && <Choice label={targetName} value={target} options={targetName === 'ローダー' ? loaders : devices} onChange={setTarget} />}
       <TextField label={`終わった工程の数（全 ${total}）`} value={steps} onChange={setSteps} />
-      <FormFooter problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
+      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
     </FormDialog>
   );
 }
@@ -402,12 +423,15 @@ function PlaceDialog({
   devices,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly work: WorkView;
   readonly loaders: readonly string[];
   readonly devices: readonly string[];
   readonly onSave: (place: CorrectedPlaceOnly) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [kind, setKind] = useState('');
   const [target, setTarget] = useState('');
@@ -426,7 +450,7 @@ function PlaceDialog({
         }}
       />
       {kind !== '' && <Choice label={targetName} value={target} options={targetName === 'ローダー' ? loaders : devices} onChange={setTarget} />}
-      <FormFooter problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
+      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
     </FormDialog>
   );
 }
@@ -436,18 +460,21 @@ function RenameDialog({
   existing,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly work: WorkView;
   readonly existing: readonly string[];
   readonly onSave: (id: string) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [id, setId] = useState('');
   const input = readWorkId(id, existing);
   return (
     <FormDialog title={`${work.id} の ID を直す`} onCancel={onCancel}>
       <TextField label="本当の ID" value={id} onChange={setId} />
-      <FormFooter problem={problemOf(input)} saveLabel="ID を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
+      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="ID を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
     </FormDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { needsPermission } from '../../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import { LIGHT_BACKGROUND, CARDINALS, indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatus } from './agv';
 import type { Heading } from '../routing/model';
@@ -190,7 +191,7 @@ export function AgvCard({
       onChangeControl(agv.id, status, null);
     }
   };
-  const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : '緊急停止は、操作権限が必要です。';
+  const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : needsPermission('緊急停止');
   const canRecover = canClearAlarm || canResetPosition;
 
   return (
@@ -331,8 +332,8 @@ export function AgvCard({
               位置リセット
             </button>
           </div>
-          {!canClearAlarm && <p className="m-0 text-xs text-ink-muted">アラームクリアには操作権限が必要です。</p>}
-          {!canResetPosition && <p className="m-0 text-xs text-ink-muted">位置リセットには操作権限が必要です。</p>}
+          {!canClearAlarm && <p className="m-0 text-xs text-ink-muted">{needsPermission('アラームクリア')}</p>}
+          {!canResetPosition && <p className="m-0 text-xs text-ink-muted">{needsPermission('位置リセット')}</p>}
           {canClearAlarm && agv.control === 'locked' && <p className="m-0 text-xs text-ink-muted">ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。</p>}
           {detached && <p className="m-0 text-xs text-ink-muted">{NO_COMMAND}</p>}
         </div>
@@ -345,9 +346,7 @@ export function AgvCard({
         )
       ) : null}
       {canRecover ? null : (
-        <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">
-          アラームクリアと位置リセットには復旧の権限が必要です。
-        </p>
+        <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">{needsPermission('アラームクリアと位置リセット')}</p>
       )}
       {asking?.kind === 'control' && (
         <ConfirmDialog

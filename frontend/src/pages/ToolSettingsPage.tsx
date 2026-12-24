@@ -14,6 +14,7 @@ import { DeviceWorkTab } from '../features/work/settings/DeviceWorkTab';
 import { LoaderTab } from '../features/work/settings/LoaderTab';
 import { RecipeTab } from '../features/work/settings/RecipeTab';
 import { NamesTab } from '../features/work/settings/NamesTab';
+import { offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface ToolSettingsPageProps extends ToolSettingsData {
@@ -42,7 +43,7 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
 }
 
 const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
-const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
+const OFFLINE = offlineText('消耗品の構成を加えたり変えたりできません');
 const WORK_HOST_ROLE = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
 /** スタンダードでは使わない設定（タブごと。設定は残るので、出し続ける）。docs/domain/host-link.md「未決事項から推奨で決定したもの」。 */
 const STANDARD_UNUSED: Partial<Record<Tab, string>> = { deviceWork: '持てる数', loader: '置ける数', workSize: 'ワークのサイズ' };
@@ -94,7 +95,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   const context: TabContext = {
     actions,
     permissions,
-    serverEnabled: !offline && !sending,
+    sendBlocked: sendBlockedReason(null, offline ? OFFLINE : null, sending),
     notice: notice !== null && (
       <p role="alert" className="m-0 text-sm font-bold text-attention">
         {notice}

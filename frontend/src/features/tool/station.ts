@@ -1,3 +1,4 @@
+import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
@@ -103,7 +104,7 @@ export function stateLabel(state: StationItemState): string {
  */
 export function shipBlockedReason(item: StationItem, permissions: Permissions): string | null {
   if (!permissions.has('consumableShip')) {
-    return '出庫には操作権限が必要です。';
+    return needsPermission('出庫');
   }
   if (isShipmentRequested(item)) {
     return '出庫を頼んでいます。';
@@ -114,22 +115,22 @@ export function shipBlockedReason(item: StationItem, permissions: Permissions): 
 /** 出庫の頼みを取り消すのを、押せない理由（押せるなら null）。パーミッションは出庫と同じ。 */
 export function cancelShipmentBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('consumableShip')) {
-    return '出庫の頼みを取り消すには操作権限が必要です。';
+    return needsPermission('出庫の頼みを取り消す');
   }
-  return offline ? 'サーバーとつながっていないので、出庫の頼みを取り消せません。' : null;
+  return offline ? offlineText('出庫の頼みを取り消せません') : null;
 }
 
 /** 要確認の消耗品を直すのを、押せない理由（押せるなら null）。 */
 export function fixBlockedReason(permissions: Permissions): string | null {
-  return permissions.has('consumableCorrect') ? null : '要確認の消耗品を直すには操作権限が必要です。';
+  return permissions.has('consumableCorrect') ? null : needsPermission('要確認の消耗品を直す');
 }
 
 /** 補充の待ちを 0 に戻すのを、押せない理由（押せるなら null）。 */
 export function replenishmentResetBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('replenishmentWaitCancel')) {
-    return '補充の待ちを 0 に戻すには操作権限が必要です。';
+    return needsPermission('補充の待ちを 0 に戻す');
   }
-  return offline ? 'サーバーとつながっていないので、補充の待ちを 0 に戻せません。' : null;
+  return offline ? offlineText('補充の待ちを 0 に戻せません') : null;
 }
 
 /** 出庫の確かめる画面に出す文。 */

@@ -1,3 +1,4 @@
+import { offlineText } from '../../shared/utils/sendBlocked';
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
@@ -106,7 +107,7 @@ export function placeCheckBlockedReason(permissions: Permissions, offline: boole
   if (!permissions.has('consumableCorrect')) {
     return '確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。';
   }
-  return offline ? 'サーバーとつながっていないので、確かめたことにできません。' : null;
+  return offline ? offlineText('確かめたことにできません') : null;
 }
 
 /** 出す装置：指定した装置があればそれ、なければ番号がいちばん小さい装置（docs/screens.md）。 */

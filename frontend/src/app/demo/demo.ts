@@ -61,10 +61,10 @@ export const demoDestinations: readonly DestinationOption[] = [
 
 /** 見本の消耗品（一覧の消耗品のタブで探す）。 */
 export const demoConsumables: readonly ConsumableHit[] = [
-  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: equipmentId('AA0001') } },
+  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1 のスロット1', status: '使える', at: { kind: 'equipment', id: equipmentId('AA0001') } },
   { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: equipmentId('ST0001') } },
   { id: 'T-0111', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届ける予約あり（搬送 #14）', at: { kind: 'equipment', id: equipmentId('ST0001') } },
-  { id: 'T-0203', variety: '[品種B]', condition: '中古品', where: 'AA0001 のストッカー2・スロット1', status: '回収を頼んだ（廃棄）', at: { kind: 'equipment', id: equipmentId('AA0001') } },
+  { id: 'T-0203', variety: '[品種B]', condition: '中古品', where: 'AA0001 のストッカー2 のスロット1', status: '回収を頼んだ（廃棄）', at: { kind: 'equipment', id: equipmentId('AA0001') } },
   { id: 'T-0207', variety: '[品種B]', condition: '新品', where: 'AG0001 のキャリアの中', status: '届ける途中（搬送 #12、AA0001 へ）', at: { kind: 'agv', id: agvId('AG0001') } },
   { id: 'X-9001', variety: '不明', condition: '不明', where: 'ST0001', status: '要確認', at: { kind: 'equipment', id: equipmentId('ST0001') } },
 ];
@@ -90,7 +90,7 @@ export const demoEquipment: readonly EquipmentDetail[] = sampleEquipment.map((e)
     'AA0001': {
       details: {
         collectWaiting: 'T-0203（中古品・廃棄）と T-0410（設定にない品種）の回収を頼んでいます。',
-        idMismatch: 'ストッカー2・スロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
+        idMismatch: 'ストッカー2 のスロット3 の ID が記録と合いませんでした。回収を頼んでいます。',
       },
       stocker: [
         { variety: '[品種A]', target: 2, have: 2 },

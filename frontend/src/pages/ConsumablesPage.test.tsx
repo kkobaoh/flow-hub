@@ -168,7 +168,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     const { container } = setup({ selected: 'T-0101' });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
 
-    expect(item.textContent).toContain('AA0001 のストッカー1・スロット1');
+    expect(item.textContent).toContain('AA0001 のストッカー1 のスロット1');
     expect(item.textContent).toContain('[加工の種類A]');
     expect(container.querySelector('[aria-labelledby="history-title"]')?.textContent).toContain('これまでの動きを読んでいます。');
   });
@@ -291,7 +291,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     change(dialog.querySelector<HTMLSelectElement>('select[aria-label="品種"]')!, '[品種B]');
     click(dialog.querySelector<HTMLInputElement>('input[value="新品"]')!);
     const where = dialog.querySelector<HTMLSelectElement>('select[aria-label="所在"]')!;
-    change(where, [...where.options].find((o) => o.text === 'BB0001 のストッカー1・スロット4')?.value ?? '');
+    change(where, [...where.options].find((o) => o.text === 'BB0001 のストッカー1 のスロット4')?.value ?? '');
     expect(save.disabled).toBe(true);
     change(where, [...where.options].find((o) => o.text === 'ST0001')!.value);
     click(save);

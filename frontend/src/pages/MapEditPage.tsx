@@ -1,3 +1,4 @@
+import { offlineText, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useEffect, useState } from 'react';
 import { crossPoint, type Rect } from '../features/routing/drawing';
 import { equipmentId } from '../features/tool/equipment';
@@ -84,7 +85,7 @@ const TOOL_HINT: Record<Tool, string> = {
 };
 
 const CELL_PX = 72;
-const OFFLINE = 'サーバーとつながっていないので、下書きを保存したり公開したりできません。';
+const OFFLINE = offlineText('下書きを保存したり公開したりできません');
 const INTEGER = /^-?\d+$/;
 
 /** マップの編集（docs/screens.md の「6 マップの編集」）。パネルとつながりを置いて直し、下書きを保存し、検証してから公開する。 */
@@ -381,7 +382,7 @@ export function MapEditPage(props: MapEditPageProps) {
           confirmLabel={`版${props.draftVersion}を公開する`}
           tone="primary"
           // 開いたあとに、つながりが切れた・運転を始めた・AGV が走り出したなどで公開できなくなったら、押せなくして理由を出す
-          blocked={publishReason ?? (sending ? '送って、結果を待っています。' : null)}
+          blocked={publishReason ?? (sending ? WAITING_TEXT : null)}
           onConfirm={() => {
             if (publishReason !== null || sending) return;
             const sent = draft;

@@ -38,7 +38,7 @@ const data: ToolSettingsData = {
 
 function context(tab: Tab): TabContext {
   const permissions = initialRoles.管理者;
-  return { actions: tabActions(tab, permissions), permissions, serverEnabled: true, notice: null, revision: `r-${tab}`, operate: vi.fn() };
+  return { actions: tabActions(tab, permissions), permissions, sendBlocked: null, notice: null, revision: `r-${tab}`, operate: vi.fn() };
 }
 
 const confirm = (root: Element) => root.querySelector('[role="alertdialog"]')!;

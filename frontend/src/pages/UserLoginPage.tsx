@@ -1,3 +1,4 @@
+import { errorText } from '../shared/utils/errorText';
 import { useEffect, useState } from 'react';
 import { changeOwnPassword, SessionExpired, userLogin, type LoginSession } from '../features/auth/api/userLogin';
 import { darkButton, field, section } from '../shared/components/forms';
@@ -37,7 +38,7 @@ export function UserLoginPage({ api = userLogin, changeOwn = false }: { readonly
       setSession(await api.session());
     } catch (e) {
       if (e instanceof SessionExpired) { setSession(null); setPassword(''); setCurrent(''); }
-      setError(e instanceof Error ? e.message : 'サーバーに接続できませんでした。');
+      setError(errorText(e, 'サーバーに接続できませんでした。'));
     } finally {
       setBusy(false);
     }

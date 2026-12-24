@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import {
   cancelNominationBlockedReason,
@@ -29,8 +29,10 @@ import {
   type HistoryPage,
 } from '../features/tool/api/consumableHistory';
 import type { DiscardedConsumable } from '../features/tool/api/discardedConsumable';
+import { ConditionChoice } from '../features/tool/ConditionChoice';
+import { needsPermission, offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
-import { FormDialog, note, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
+import { Choice, FormDialog, FormFooter, note, TextField, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../shared/components/forms';
 import { fullDateTimeOf } from '../shared/utils/dateTime';
 
 /** 登録・直すときに送る記録。 */
@@ -72,7 +74,7 @@ const field =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[15px] text-graphite focus-visible:outline-3 focus-visible:outline-focus';
 const emptyBox = 'm-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted';
 
-const MANUAL_OFFLINE = 'サーバーとつながっていないので、在庫の手入力はできません。';
+const MANUAL_OFFLINE = offlineText('在庫の手入力はできません');
 
 /** 直す・消すときは ID だけ持ち、描くたびと送るときに今の記録から引き直す（開いた時点の写しで送らない）。 */
 type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit' | 'delete'; readonly id: string };
@@ -84,7 +86,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : '在庫を登録するには操作権限が必要です。';
+  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission('在庫の登録');
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
   const target = dialog === null || dialog.kind === 'register' ? null : (records.find((r) => r.id === dialog.id) ?? null);
@@ -212,7 +214,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           body="記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。"
           confirmLabel="記録を消す"
           tone="danger"
-          blocked={deleteBlocked ?? (sending ? '送って、結果を待っています。' : null)}
+          blocked={deleteBlocked ?? (sending ? WAITING_TEXT : null)}
           onConfirm={() => {
             if (deleteBlocked !== null || sending) return;
             const id = deleting.id;
@@ -234,6 +236,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             void send(() => save(input));
           }}
           onCancel={() => setDialog(null)}
+          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing, permissions, 'stockUpdate') ?? (props.offline ? MANUAL_OFFLINE : null)), null, sending)}
         />
       )}
     </>
@@ -260,7 +263,7 @@ function Detail({
   const [device, setDevice] = useState('');
   // 送って結果を待っているあいだは、指名と取り消しを押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, send } = useCommand();
-  const offlineNote = offline ? 'サーバーとつながっていないので、指名も取り消しもできません。' : null;
+  const offlineNote = offline ? offlineText('指名も取り消しもできません') : null;
   const nominateBlocked = nominateBlockedReason(r, permissions) ?? offlineNote;
   const cancelBlocked = cancelNominationBlockedReason(r, permissions) ?? offlineNote;
   const offlineReason = offline ? MANUAL_OFFLINE : null;
@@ -543,6 +546,7 @@ function RecordDialog({
   varieties,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly record: ConsumableRecord | null;
   readonly existingIds: readonly string[];
@@ -550,93 +554,41 @@ function RecordDialog({
   readonly varieties: readonly string[];
   readonly onSave: (input: RecordInput) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
-  const titleId = useId();
   const [original] = useState<RecordDraft>(() => (record === null ? { id: '', variety: '', condition: null, location: '' } : draftOfRecord(record)));
   const [draft, setDraft] = useState<RecordDraft>(original);
   const mode: RecordMode = record === null ? { mode: 'register', existingIds } : { mode: 'edit', original };
-  const problem = recordProblem(draft, mode);
   const chosen = locations.find((l) => locationKey(l) === draft.location);
+  // 開いているあいだに、選んだところがふさがった・なくなったら、選び直してもらう
+  const problem = recordProblem(draft, mode) ?? (chosen === undefined ? '選んだ所在は、もう選べません。選び直してください。' : null);
 
   return (
     <FormDialog title={record === null ? '手入力で登録する' : `${record.id} の記録を直す`} onCancel={onCancel}>
       <p className={note}>現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところから選びます。</p>
       <div className="flex flex-col gap-3">
-        {record === null && (
-          <label className="flex flex-col gap-1.5 text-sm font-bold">
-            ID
-            <input
-              aria-label="ID"
-              value={draft.id}
-              onChange={(e) => setDraft((d) => ({ ...d, id: e.target.value }))}
-              className={`${field} font-number text-[17px] font-semibold`}
-            />
-          </label>
-        )}
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          品種
-          <select
-            aria-label="品種"
-            value={draft.variety}
-            onChange={(e) => setDraft((d) => ({ ...d, variety: e.target.value }))}
-            className={`${field} font-normal`}
-          >
-            <option value="">選ぶ</option>
-            {varieties.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-          <legend className="p-0 text-sm font-bold">新品・中古品</legend>
-          <div className="flex gap-4">
-            {(['新品', '中古品'] as const).map((c) => (
-              <label key={c} className="flex min-h-11 items-center gap-1.5 text-[15px]">
-                <input
-                  type="radio"
-                  name={`${titleId}-condition`}
-                  value={c}
-                  checked={draft.condition === c}
-                  onChange={() => setDraft((d) => ({ ...d, condition: c }))}
-                  className="size-5 accent-graphite"
-                />
-                {c}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          所在
-          <select aria-label="所在" value={draft.location} onChange={(e) => setDraft((d) => ({ ...d, location: e.target.value }))} className={`${field} font-normal`}>
-            <option value="">選ぶ</option>
-            {locations.map((l) => (
-              <option key={locationKey(l)} value={locationKey(l)}>
-                {locationLabel(l)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {record === null && <TextField label="ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+        <Choice label="品種" value={draft.variety} options={varieties} onChange={(variety) => setDraft((d) => ({ ...d, variety }))} />
+        <ConditionChoice value={draft.condition} onChange={(condition) => setDraft((d) => ({ ...d, condition }))} />
+        <Choice
+          label="所在"
+          value={draft.location}
+          options={locations.map((l) => [locationKey(l), locationLabel(l)] as const)}
+          onChange={(location) => setDraft((d) => ({ ...d, location }))}
+        />
       </div>
-      {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onCancel} className={plainButton}>
-          やめる
-        </button>
-        <button
-          type="button"
-          disabled={problem !== null || chosen === undefined || draft.condition === null}
-          onClick={() => {
-            if (chosen !== undefined && draft.condition !== null) {
-              onSave({ id: draft.id.trim(), variety: draft.variety, condition: draft.condition, location: chosen });
-            }
-          }}
-          className={darkButton}
-        >
-          記録を保存する
-        </button>
-      </div>
+      <FormFooter
+        blocked={blocked}
+        problem={problem}
+        saveLabel="記録を保存する"
+        onCancel={onCancel}
+        onSave={() => {
+          if (chosen !== undefined && draft.condition !== null) {
+            onSave({ id: draft.id.trim(), variety: draft.variety, condition: draft.condition, location: chosen });
+          }
+        }}
+      />
     </FormDialog>
   );
 }

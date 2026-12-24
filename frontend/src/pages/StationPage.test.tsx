@@ -151,7 +151,7 @@ describe('StationPage（ステーションの在庫）', () => {
   it('パーミッションがないか、サーバーとつながっていなければ、補充の待ちを 0 に戻せず、理由を出す', () => {
     const { container } = setup();
     expect(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す').disabled).toBe(true);
-    expect(summary(container).textContent).toContain('補充の待ちを 0 に戻すには操作権限が必要です。');
+    expect(summary(container).textContent).toContain('補充の待ちを 0 に戻すには、操作権限が必要です。');
     container.remove();
 
     const offline = setup({ permissions: initialRoles.管理者, offline: true });

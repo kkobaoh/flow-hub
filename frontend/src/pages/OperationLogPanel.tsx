@@ -1,3 +1,4 @@
+import { errorText } from '../shared/utils/errorText';
 import { useEffect, useState } from 'react';
 import { type OperationEntry, type OperationFilter, type OperationPage, noFilter, resultLabel } from '../features/user-management/api/operationLog';
 import { field, note, plainButton, section, td, th } from '../shared/components/forms';
@@ -18,7 +19,7 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
       setState((before) => ({ entries: request.before === undefined ? page.entries : [...before.entries, ...page.entries], hasMore: page.hasMore, loading: false, error: '' }));
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
-      setState((before) => ({ ...before, loading: false, error: error instanceof Error ? error.message : '操作の記録を読み込めませんでした。' }));
+      setState((before) => ({ ...before, loading: false, error: errorText(error, '操作の記録を読み込めませんでした。') }));
     });
     return () => controller.abort();
   }, [load, request]);

@@ -1,3 +1,4 @@
+import { errorText } from '../shared/utils/errorText';
 import { workNotice } from '../features/work/api/worksSnapshot';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
@@ -331,7 +332,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
       await identity.logout();
       session.end();
     } catch (error) {
-      setLogoutError(error instanceof Error ? error.message : 'サーバーに接続できませんでした。');
+      setLogoutError(errorText(error, 'サーバーに接続できませんでした。'));
     } finally {
       loggingOut.current = false;
     }
@@ -528,7 +529,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'users':
-        return <UserDirectoryPage canManage={permissions.has('userAdmin')} />;
+        return <UserDirectoryPage canManage={permissions.has('userAdmin')} offline={offline} />;
       case 'mapEdit':
         if (draftView.kind === 'failed') {
           return (

@@ -1,3 +1,4 @@
+import { slotName } from '../placeNames';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { isRecord, oneOf, positive, text } from '../../../shared/api/wire';
 
@@ -170,7 +171,7 @@ export function placeText(place: HistoryPlace): string {
     case 'station':
       return place.station;
     case 'slot':
-      return `${place.device} のストッカー${place.stocker} のスロット${place.slot}`;
+      return `${place.device} の${slotName(place.stocker, place.slot)}`;
     case 'plate':
       return `${place.device} の置き場所${place.place}`;
     case 'processing':
@@ -195,7 +196,7 @@ export function historyText(change: HistoryChange): { readonly text: string; rea
     case 'conditionChanged':
       return { text: `${conditionText[change.from]}から${conditionText[change.to]}になった`, operator: null };
     case 'slotPlanned':
-      return { text: `入れ先を ${change.device} のストッカー${change.stocker} のスロット${change.slot} に決めた`, operator: null };
+      return { text: `入れ先を ${change.device} の${slotName(change.stocker, change.slot)} に決めた`, operator: null };
     case 'checkRaised':
       return { text: `要確認になった（${reasonText[change.reason]}）`, operator: null };
     case 'checkResolved':

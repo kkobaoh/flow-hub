@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useState } from 'react';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { EquipmentId } from '../features/tool/equipment';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -14,7 +14,6 @@ import {
   shipNote,
   sortStationItems,
   stateLabel,
-  type Condition,
   type Fix,
   type StationInventory,
   type StationPlateRow,
@@ -22,8 +21,9 @@ import {
   type StockSummary,
 } from '../features/tool/station';
 import { useCommand } from '../shared/utils/useCommand';
-import { darkButton, plainButton, section } from '../shared/components/forms';
-import { useEditing } from '../shared/utils/editing';
+import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, section } from '../shared/components/forms';
+import { ConditionChoice } from '../features/tool/ConditionChoice';
+import { offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
 
 export interface StationPageProps {
   readonly stations: readonly StationInventory[];
@@ -47,7 +47,7 @@ export interface StationPageProps {
 /** 断られた理由を出す場所（品種ごとの数の上か、ステーションにある消耗品の一覧の上）。 */
 type NoticeArea = 'summary' | 'items';
 
-const OFFLINE = 'サーバーとつながっていないので、出庫も、要確認を直すこともできません。';
+const OFFLINE = offlineText('出庫も、要確認を直すこともできません');
 
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
@@ -100,19 +100,19 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
     setNotice({ area: 'items', text: `${canceling} は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。` });
   }
   const cancelBlocked = cancelShipmentBlockedReason(permissions, offline);
-  const cancelDialogBlocked = cancelBlocked ?? (sending ? '送って、結果を待っています。' : null);
+  const cancelDialogBlocked = cancelBlocked ?? (sending ? WAITING_TEXT : null);
   const fixingNow = fixing === null ? null : (station.items.find((i) => i.id === fixing) ?? null);
   if (fixing !== null && fixingNow === null) {
     setFixing(null);
     setNotice({ area: 'items', text: `${fixing} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。` });
   }
-  const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? '送って、結果を待っています。' : null));
+  const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? WAITING_TEXT : null));
   const resettingNow: StockSummary | null = resetting === null ? null : (waiting.find((s) => s.variety === resetting) ?? null);
   if (resetting !== null && resettingNow === null) {
     setResetting(null);
     setNotice({ area: 'summary', text: `${resetting} の補充の待ちは、もうありません（補充が入ったか、ほかの画面で 0 に戻したかもしれません）。0 に戻しませんでした。` });
   }
-  const resetDialogBlocked = resettingNow === null ? null : (resetBlocked ?? (sending ? '送って、結果を待っています。' : null));
+  const resetDialogBlocked = resettingNow === null ? null : (resetBlocked ?? (sending ? WAITING_TEXT : null));
 
   return (
     <>
@@ -319,6 +319,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
         <FixDialog
           item={fixingNow}
           varieties={varieties}
+          blocked={sendBlockedReason(fixBlocked, null, sending)}
           onSave={(fix) => {
             const item = fixingNow.id;
             setFixing(null);
@@ -347,87 +348,28 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   );
 }
 
-function FixDialog({ item, varieties, onSave, onCancel }: { readonly item: StationItem; readonly varieties: readonly string[]; readonly onSave: (fix: Fix) => void; readonly onCancel: () => void }) {
-  const titleId = useId();
-  const varietyId = useId();
+function FixDialog({
+  item,
+  varieties,
+  blocked,
+  onSave,
+  onCancel,
+}: {
+  readonly item: StationItem;
+  readonly varieties: readonly string[];
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
+  readonly onSave: (fix: Fix) => void;
+  readonly onCancel: () => void;
+}) {
   const [fix, setFix] = useState<Fix>({ variety: '', condition: null });
-  const firstRef = useRef<HTMLSelectElement>(null);
-  useEditing();
-  const problem = fixProblem(fix);
-
-  useEffect(() => {
-    firstRef.current?.focus();
-  }, []);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/55 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onCancel();
-          }
-        }}
-        className="flex w-full max-w-[480px] flex-col gap-4 rounded-xl bg-paper p-6 text-graphite"
-      >
-        <h2 id={titleId} className="m-0 text-xl font-bold">
-          要確認の消耗品を直す：<span className="font-number">{item.id}</span>
-        </h2>
-        <p className="m-0 text-sm text-ink-muted">
-          {item.state.kind === 'needsCheck' ? item.state.reason : ''}現物を確かめて、品種と、新品か中古品かを選んでください。
-        </p>
-        <div className="flex flex-wrap gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={varietyId} className="text-sm font-bold">
-              品種
-            </label>
-            <select
-              ref={firstRef}
-              id={varietyId}
-              value={fix.variety}
-              onChange={(e) => setFix((f) => ({ ...f, variety: e.target.value }))}
-              className="min-h-11 min-w-[200px] rounded-lg border border-control-border bg-white px-2.5 text-[15px] focus-visible:outline-3 focus-visible:outline-focus"
-            >
-              <option value="">選ぶ</option>
-              {varieties.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </div>
-          <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-            <legend className="p-0 text-sm font-bold">新品・中古品</legend>
-            <div className="flex gap-4">
-              {(['新品', '中古品'] as const satisfies readonly Condition[]).map((c) => (
-                <label key={c} className="flex min-h-11 items-center gap-1.5 text-[15px]">
-                  <input
-                    type="radio"
-                    name={`${titleId}-condition`}
-                    value={c}
-                    checked={fix.condition === c}
-                    onChange={() => setFix((f) => ({ ...f, condition: c }))}
-                    className="size-5 accent-graphite"
-                  />
-                  {c}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-        {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onCancel} className={plainButton}>
-            やめる
-          </button>
-          <button type="button" disabled={problem !== null} onClick={() => onSave(fix)} className={darkButton}>
-            直して、要確認を外す
-          </button>
-        </div>
-      </div>
-    </div>
+    <FormDialog title={`要確認の消耗品を直す：${item.id}`} onCancel={onCancel}>
+      <p className={note}>{item.state.kind === 'needsCheck' ? item.state.reason : ''}現物を確かめて、品種と、新品か中古品かを選んでください。</p>
+      <Choice label="品種" value={fix.variety} options={varieties} onChange={(variety) => setFix((f) => ({ ...f, variety }))} />
+      <ConditionChoice value={fix.condition} onChange={(condition) => setFix((f) => ({ ...f, condition }))} />
+      <FormFooter blocked={blocked} problem={fixProblem(fix)} saveLabel="直して、要確認を外す" onCancel={onCancel} onSave={() => onSave(fix)} />
+    </FormDialog>
   );
 }
 

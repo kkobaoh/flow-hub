@@ -1,3 +1,4 @@
+import { errorText } from '../shared/utils/errorText';
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
 import { userProblem } from '../features/user-management/users';
@@ -16,7 +17,7 @@ export function FirstAdministratorPage({ create = createAdministrator }: { reado
     try {
       setResult({ password: await create(id.trim()) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : '通信に失敗しました。');
+      setError(errorText(e, 'サーバーに接続できませんでした。'));
     } finally {
       setBusy(false);
     }

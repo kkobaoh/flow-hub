@@ -25,7 +25,7 @@ it('記録を読み、時刻を日時にする', async () => {
 
 it('読めなければわけを出す', async () => {
   vi.stubGlobal('fetch', async () => new Response(null, { status: 403 }));
-  await expect(fetchOperations(noFilter, new AbortController().signal)).rejects.toThrow('管理者ロール');
+  await expect(fetchOperations(noFilter, new AbortController().signal)).rejects.toThrow('操作の記録の閲覧には、操作権限が必要です。');
   vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
   await expect(fetchOperations(noFilter, new AbortController().signal)).rejects.toThrow('読み込めません');
 });

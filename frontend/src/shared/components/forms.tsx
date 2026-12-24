@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useEditing } from '../utils/editing';
+import { DialogBlocked, DialogFrame } from './DialogFrame';
 
 /** 入力の画面（設定の画面で使う、ボタンと入力欄の見た目と、入力用のダイアログ）。 */
 
@@ -30,48 +31,41 @@ export function FormDialog({ title, onCancel, children }: { readonly title: stri
     ref.current?.querySelector<HTMLElement>('input, select')?.focus();
   }, []);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/55 p-4">
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onCancel();
-          }
-        }}
-        className="flex max-h-full w-full max-w-[520px] flex-col gap-4 overflow-y-auto rounded-xl bg-paper p-6 text-graphite"
-      >
-        <h2 id={titleId} className="m-0 text-xl font-bold">
-          {title}
-        </h2>
-        {children}
-      </div>
-    </div>
+    <DialogFrame role="dialog" titleId={titleId} title={title} width="wide" onCancel={onCancel} frameRef={ref}>
+      {children}
+    </DialogFrame>
   );
 }
 
-/** ダイアログの下（保存できない理由、やめる、保存する）。 */
+/**
+ * 入力の画面の下（保存できない理由、やめる、保存する）。
+ * 開いたあとにつながりが切れた・権限がなくなった・送っている途中になったら（blocked）、保存を押せなくして、そのわけを出す
+ * （入れた値は残す。docs/screens.md「どの画面にも共通の決まり」）。
+ */
 export function FormFooter({
   problem,
+  blocked,
   saveLabel,
   onCancel,
   onSave,
 }: {
+  /** 入力の誤り（なければ null）。 */
   readonly problem: string | null;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
   readonly saveLabel: string;
   readonly onCancel: () => void;
   readonly onSave: () => void;
 }) {
   return (
     <>
+      <DialogBlocked reason={blocked} />
       {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onCancel} className={plainButton}>
           やめる
         </button>
-        <button type="button" disabled={problem !== null} onClick={onSave} className={darkButton}>
+        <button type="button" disabled={problem !== null || blocked !== null} onClick={onSave} className={darkButton}>
           {saveLabel}
         </button>
       </div>

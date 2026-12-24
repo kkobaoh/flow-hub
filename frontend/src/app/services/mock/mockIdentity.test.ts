@@ -15,7 +15,7 @@ describe('createMockIdentity（サーバーなしの本人とログイン）', (
     const { directory } = createMockIdentity();
 
     expect(await directory.addUser('new01')).toBe(MOCK_TEMPORARY_PASSWORD);
-    await expect(directory.addUser('new01')).rejects.toThrow('このユーザー ID はすでに登録されています。');
+    await expect(directory.addUser('new01')).rejects.toThrow('このユーザー ID は、もう使われています');
 
     const loaded = await directory.load(signal);
     expect(loaded.users.find((u) => u.id === 'new01')?.state).toEqual({ kind: 'mustChangePassword' });
@@ -24,7 +24,7 @@ describe('createMockIdentity（サーバーなしの本人とログイン）', (
   it('割り当て済みのロールは消せず、パーミッションの変更は一覧に出る', async () => {
     const { directory } = createMockIdentity();
 
-    await expect(directory.deleteRole('operator')).rejects.toThrow('削除できません');
+    await expect(directory.deleteRole('operator')).rejects.toThrow('消せません');
     await directory.savePermissions([{ roleId: 'viewer', permission: 'userAdmin', enabled: true }]);
 
     const loaded = await directory.load(signal);

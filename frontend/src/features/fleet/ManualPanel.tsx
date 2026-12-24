@@ -1,3 +1,5 @@
+import { isWholeNumber } from '../../shared/utils/numberInput';
+import { needsPermission } from '../../shared/utils/sendBlocked';
 import { useId, useRef, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
 import { heading as toHeading, type Heading, type PanelId } from '../routing/model';
@@ -43,8 +45,7 @@ const select =
 const tab = 'min-h-11 px-3 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-focus';
 
 function parseFreeHeading(text: string): Heading | null {
-  const n = Number(text);
-  return text.trim() !== '' && Number.isInteger(n) && n >= 0 && n < 360 ? toHeading(n) : null;
+  return isWholeNumber(text) && Number(text) < 360 ? toHeading(Number(text)) : null;
 }
 
 /** マニュアル操作の欄（AGV のカードの中に出す）。送れないものは押せなくし、理由を出す。 */
@@ -59,12 +60,12 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
   const [message, setMessage] = useState<string | null>(null);
 
   const available = manualAvailability(input);
-  const stepDenied = { allowed: false, reason: '単発動作には操作権限が必要です。' };
+  const stepDenied = { allowed: false, reason: needsPermission('単発動作') };
   const a = {
-    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: '移動には操作権限が必要です。' },
+    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: needsPermission('移動') },
     step: permissions.has('manualStep') ? available.step : stepDenied,
     forwardBackward: permissions.has('manualStep') ? available.forwardBackward : stepDenied,
-    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: 'キャリア昇降には操作権限が必要です。' },
+    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: needsPermission('キャリア昇降') },
   };
   // 送ってから結果が返るまでと、つながっていないあいだは、どれも送れない
   const blocked = pending || offline;

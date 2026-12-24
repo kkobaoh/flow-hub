@@ -106,6 +106,9 @@ describe('ManualPanel', () => {
     const { container } = render(<ManualPanel {...props()} />);
     click(byText(container, '1つずつ動かす'));
 
+    // 数の書き方は、ほかの欄と同じ決まり（数字だけ。1e2 は 100 と読まない）
+    change(field<HTMLInputElement>(container, '角度を指定した回転'), '1e2');
+    expect(byText(container, 'この角度に回す').disabled).toBe(true);
     change(field<HTMLInputElement>(container, '角度を指定した回転'), '400');
 
     expect(byText(container, 'この角度に回す').disabled).toBe(true);

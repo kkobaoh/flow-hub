@@ -1,7 +1,8 @@
 import { isAbnormal, sendWorkCommand, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
-import { COMMAND_TIMEOUT_MS, type ServerHandlers, type ServerLink } from '../../realtime/link';
+import { type ServerHandlers, type ServerLink } from '../../realtime/link';
+import { COMMAND_TIMEOUT_MS } from '../../../shared/api/postCommand';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
 import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';

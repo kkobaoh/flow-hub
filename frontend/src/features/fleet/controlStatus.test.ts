@@ -95,7 +95,7 @@ describe('controlOptions（コントロールステータスの切り替え）',
 
     expect(option(input, 'assignmentPaused').allowed).toBe(true);
     expect(option(input, 'manual').allowed).toBe(false);
-    expect(option(input, 'manual').reason).toBe('マニュアル・ロック・切り離しの切り替え権限が必要です。');
+    expect(option(input, 'manual').reason).toBe('マニュアル・ロック・切り離しの切り替えには、操作権限が必要です。');
     // マニュアル中の AGV を、運用のロールはオートに戻せない（マニュアルからの切り替えも保守の操作）
     expect(option({ ...input, current: 'manual' }, 'auto').allowed).toBe(false);
   });

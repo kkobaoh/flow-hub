@@ -18,9 +18,10 @@ import {
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { controlStatusLabel } from '../features/fleet/controlStatus';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
-import type { Permissions } from '../features/auth/permissions';
+import type { Permission, Permissions } from '../features/auth/permissions';
 import type { FleetTab } from '../features/fleet/api/fleetSnapshot';
 import type { Revisions } from '../shared/realtime/revisions';
+import { needsPermission, offlineText, sendBlockedReason, WAITING_TEXT } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 
 export interface FleetPageProps {
@@ -80,8 +81,8 @@ export function FleetPage(props: FleetPageProps) {
   const missingVehicleActions = ([
     ['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる'],
   ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
-  const agvBlocked = props.offline ? 'サーバーとつながっていないので、AGV を加えたり変えたりできません。' : null;
-  const typeBlocked = props.offline ? 'サーバーとつながっていないので、種類を加えたり変えたりできません。' : null;
+  const agvBlocked = props.offline ? offlineText('AGV を加えたり変えたりできません') : null;
+  const typeBlocked = props.offline ? offlineText('種類を加えたり変えたりできません') : null;
   // 種類の操作は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send: run } = useCommand<{ readonly about: 'agv' | 'type'; readonly text: string }>();
   const close = () => setDialog(null);
@@ -109,18 +110,22 @@ export function FleetPage(props: FleetPageProps) {
   const agvForm =
     dialog?.kind === 'addAgv' ? dialog : (dialog?.kind === 'changeAgv' || dialog?.kind === 'alignAgv') && agv !== null ? { kind: dialog.kind, entry: agv } : null;
   const deletingType = dialog?.kind === 'deleteType' ? type : null;
-  const waiting = sending ? '送って、結果を待っています。' : null;
+  const waiting = sending ? WAITING_TEXT : null;
   const agvDeleteBlocked =
     deletingAgv === null
       ? null
-      : (permissions.has('agvDelete') ? null : 'AGV を消すには操作権限が必要です。') ??
+      : (permissions.has('agvDelete') ? null : needsPermission('AGV を消す')) ??
         agvBlocked ??
         (deletingAgv.registration === 'trafficOnly' || deletingAgv.registration === 'dispatchOnly' ? null : agvChangeBlockedReason(deletingAgv)) ??
         waiting;
   const typeDeleteBlocked =
     deletingType === null
       ? null
-      : (permissions.has('agvTypeDelete') ? null : '種類を消すには操作権限が必要です。') ?? typeDeleteBlockedReason(deletingType, entries) ?? typeBlocked ?? waiting;
+      : (permissions.has('agvTypeDelete') ? null : needsPermission('種類を消す')) ?? typeDeleteBlockedReason(deletingType, entries) ?? typeBlocked ?? waiting;
+  // 入力の画面を開いたあとに送れなくなったら、保存を押せなくして、わけを出す（入れた値は残す）
+  const saveDenied = (permission: Permission) => (permissions.has(permission) ? null : needsPermission('保存'));
+  const agvSaveBlocked = sendBlockedReason(saveDenied(dialog?.kind === 'addAgv' ? 'agvAdd' : dialog?.kind === 'alignAgv' ? 'agvAlign' : 'agvEdit'), agvBlocked, sending);
+  const typeSaveBlocked = sendBlockedReason(saveDenied(dialog?.kind === 'addType' ? 'agvTypeAdd' : 'agvTypeEdit'), typeBlocked, sending);
   const noticeOf = (about: 'agv' | 'type') =>
     notice?.about === about && (
       <p role="alert" className="m-0 text-sm font-bold text-attention">
@@ -140,7 +145,7 @@ export function FleetPage(props: FleetPageProps) {
           </button>
         </div>
         {agvBlocked !== null && <p className="m-0 text-sm font-bold">{agvBlocked}</p>}
-        {missingVehicleActions.length > 0 && <p className="m-0 text-sm text-ink-muted">操作権限が必要です（{missingVehicleActions.join('、')}）。</p>}
+        {missingVehicleActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingVehicleActions.join('、')}）。</p>}
         {noticeOf('agv')}
         <p className="m-0 text-sm text-ink-muted">新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。</p>
         <div className="relative overflow-x-auto">
@@ -218,7 +223,7 @@ export function FleetPage(props: FleetPageProps) {
         </div>
         <p className="m-0 text-sm text-ink-muted">変えた値は、次の割り当てと充電の判断から効きます。</p>
         {typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
-        {missingTypeActions.length > 0 && <p className="m-0 text-sm text-ink-muted">操作権限が必要です（{missingTypeActions.join('、')}）。</p>}
+        {missingTypeActions.length > 0 && <p className="m-0 text-sm text-ink-muted">この一覧の操作には、操作権限が必要です（{missingTypeActions.join('、')}）。</p>}
         {noticeOf('type')}
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[960px] border-collapse text-sm">
@@ -283,6 +288,7 @@ export function FleetPage(props: FleetPageProps) {
             );
           }}
           onCancel={close}
+          blocked={agvSaveBlocked}
         />
       )}
       {deletingAgv !== null && (
@@ -316,6 +322,7 @@ export function FleetPage(props: FleetPageProps) {
             void send('type', () => props.onSaveType(original, type, revision));
           }}
           onCancel={close}
+          blocked={typeSaveBlocked}
         />
       )}
       {deletingType !== null && (
@@ -346,6 +353,7 @@ function AgvDialog({
   carriers,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly dialog: { readonly kind: 'addAgv' } | { readonly kind: 'changeAgv' | 'alignAgv'; readonly entry: AgvEntry };
   readonly existingIds: readonly string[];
@@ -354,6 +362,8 @@ function AgvDialog({
   readonly carriers: readonly string[];
   readonly onSave: (draft: AgvDraft) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const entry = dialog.kind === 'addAgv' ? null : dialog.entry;
   const [draft, setDraft] = useState<AgvDraft>({ id: entry?.id ?? '', type: entry?.type ?? '', carrier: entry?.carrier ?? '' });
@@ -381,7 +391,7 @@ function AgvDialog({
       )}
       {showType && <Choice label="AGV の種類" value={draft.type} options={types} onChange={(type) => setDraft((d) => ({ ...d, type }))} />}
       {showCarrier && <Choice label="キャリアの種類" value={draft.carrier} options={carriers} onChange={(carrier) => setDraft((d) => ({ ...d, carrier }))} />}
-      <FormFooter problem={problem} saveLabel="AGV を保存する" onCancel={onCancel} onSave={() => onSave({ ...draft, id: draft.id.trim() })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="AGV を保存する" onCancel={onCancel} onSave={() => onSave({ ...draft, id: draft.id.trim() })} />
     </FormDialog>
   );
 }
@@ -401,6 +411,7 @@ function TypeDialog({
   defaults,
   onSave,
   onCancel,
+  blocked,
 }: {
   readonly type: AgvType | null;
   readonly existingIds: readonly string[];
@@ -409,6 +420,8 @@ function TypeDialog({
   readonly defaults: ChargeDefaults;
   readonly onSave: (type: AgvType) => void;
   readonly onCancel: () => void;
+  /** 今は送れないわけ（送れるなら null）。 */
+  readonly blocked: string | null;
 }) {
   const [draft, setDraft] = useState<TypeDraft>(() =>
     type === null ? { id: '', name: '', forward: '', backward: '', rotation: '', chargeAt: '', resumeAt: '', special: false } : typeDraftOf(type),
@@ -437,7 +450,7 @@ function TypeDialog({
         <input type="checkbox" checked={draft.special} onChange={(e) => setDraft((d) => ({ ...d, special: e.target.checked }))} className="size-5 accent-graphite" />
         特殊消耗品受け渡しパネルを走れる
       </label>
-      <FormFooter problem={problem} saveLabel="種類を保存する" onCancel={onCancel} onSave={() => onSave(toAgvType(draft, defaults))} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel="種類を保存する" onCancel={onCancel} onSave={() => onSave(toAgvType(draft, defaults))} />
     </FormDialog>
   );
 }

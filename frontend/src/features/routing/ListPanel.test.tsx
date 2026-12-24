@@ -6,7 +6,7 @@ import { tab } from '../../testing/queries';
 
 const hits: ConsumableHit[] = [
   { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: 'ST0001' } },
-  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: 'AA0001' } },
+  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1 のスロット1', status: '使える', at: { kind: 'equipment', id: 'AA0001' } },
 ] as ConsumableHit[];
 
 function props(overrides: Partial<ListPanelProps> = {}): ListPanelProps {
