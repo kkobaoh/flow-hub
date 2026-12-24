@@ -4,8 +4,8 @@ import { parseRevisions, type Revisions } from '../../../shared/realtime/revisio
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
 import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvRegistration';
-import type { ControlStatus } from '../controlStatus';
-import { isRecord, oneOf, optionalText, records, text } from '../../../shared/api/wire';
+import { CONTROL_STATUSES } from '../controlStatus';
+import { flag, isRecord, oneOf, optionalText, records, text } from '../../../shared/api/wire';
 
 /** サーバーから届く、AGV と AGV の種類の登録。変わるたびに番号が進む。 */
 export interface FleetSnapshot extends Versioned {
@@ -25,7 +25,6 @@ const FLEET_TABS = ['agv', 'agvType'] as const;
 /** AGV と AGV の種類の登録の画面で、版を持つ単位。 */
 export type FleetTab = (typeof FLEET_TABS)[number];
 
-const CONTROLS: readonly ControlStatus[] = ['auto', 'assignmentPaused', 'manual', 'locked', 'detached'];
 const REGISTRATIONS: readonly Registration[] = ['both', 'trafficOnly', 'dispatchOnly', 'unconfigured'];
 
 function number(value: unknown, what: string): number {
@@ -44,9 +43,6 @@ export function parseFleet(value: unknown): FleetSnapshot {
     version: parseVersion(value.version, 'AGV と AGV の種類の登録'),
     types: records(value.types, 'AGV の種類').map((t) => {
       const id = text(t.id, '種類の ID');
-      if (typeof t.special !== 'boolean') {
-        throw new TypeError(`種類 ${id} の、特殊消耗品受け渡しパネルを走れるかが正しくありません。`);
-      }
       return {
         id,
         name: text(t.name, `種類 ${id} の名前`),
@@ -55,7 +51,7 @@ export function parseFleet(value: unknown): FleetSnapshot {
         rotation: number(t.rotation, `種類 ${id} の回転の速さ`),
         chargeAt: number(t.chargeAt, `種類 ${id} の充電に向かう残量`),
         resumeAt: number(t.resumeAt, `種類 ${id} の割り当てに戻す残量`),
-        special: t.special,
+        special: flag(t.special, `種類 ${id} の、特殊消耗品受け渡しパネルを走れるか`),
       };
     }),
     entries: records(value.agvs, 'AGV').map((a) => {
@@ -64,7 +60,7 @@ export function parseFleet(value: unknown): FleetSnapshot {
         id: agvId(id),
         type: optionalText(a.type, `${id} の種類`),
         carrier: optionalText(a.carrier, `${id} のキャリアの種類`),
-        control: a.control === null ? null : oneOf(a.control, CONTROLS, `${id} のコントロールステータス`),
+        control: a.control === null ? null : oneOf(a.control, CONTROL_STATUSES, `${id} のコントロールステータス`),
         registration: oneOf(a.registration, REGISTRATIONS, `${id} の登録`),
       };
     }),

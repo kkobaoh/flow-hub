@@ -1,6 +1,7 @@
+import { CHECK_REASONS, type CheckReason } from '../checkReasons';
 import { slotName } from '../placeNames';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
-import { isRecord, oneOf, positive, text } from '../../../shared/api/wire';
+import { assertRecord, date, isRecord, oneOf, positive, text } from '../../../shared/api/wire';
 
 /** これまでの動きの種類（画面で、種類ごとに出す・出さないを選ぶ）。 */
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
@@ -32,7 +33,6 @@ export type HistoryPlace =
   | { readonly kind: 'unknown' };
 
 type Condition = 'new' | 'used';
-type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind' | 'returnedAfterDiscard';
 
 /** これまでの動きの中身。 */
 export type HistoryChange =
@@ -62,7 +62,6 @@ export interface HistoryPage {
 
 const CATEGORIES = HISTORY_CATEGORIES.map((c) => c.category);
 const CONDITIONS = ['new', 'used'] as const;
-const REASONS = ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const;
 
 function parsePlace(value: unknown): HistoryPlace {
   if (!isRecord(value)) {
@@ -102,7 +101,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
     case 'slotPlanned':
       return { kind, device: text(v.deviceSerialNumber, '装置'), stocker: positive(v.stocker, 'ストッカーの番号'), slot: positive(v.slot, 'スロットの番号') };
     case 'checkRaised':
-      return { kind, reason: oneOf(v.reason, REASONS, '要確認のわけ') };
+      return { kind, reason: oneOf(v.reason, CHECK_REASONS, '要確認のわけ') };
     case 'checkResolved':
       return { kind };
     case 'registered':
@@ -134,13 +133,8 @@ export function parseHistoryPage(value: unknown): HistoryPage {
   return {
     hasMore: value.hasMore,
     entries: value.entries.map((e: unknown) => {
-      if (!isRecord(e)) {
-        throw new TypeError('これまでの動きの1件の形が正しくありません。');
-      }
-      const at = new Date(text(e.at, '日時'));
-      if (Number.isNaN(at.getTime())) {
-        throw new TypeError(`日時が正しくありません（${String(e.at)}）。`);
-      }
+      assertRecord(e, 'これまでの動きの1件');
+      const at = date(e.at, '日時');
       return { at, category: oneOf(e.category, CATEGORIES, 'これまでの動きの種類'), change: parseChange(e) };
     }),
   };

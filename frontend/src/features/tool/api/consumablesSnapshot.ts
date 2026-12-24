@@ -1,10 +1,11 @@
+import { CHECK_REASONS, type CheckReason } from '../checkReasons';
 import { agvId } from '../../fleet/agv';
 import type { ConsumableHit } from '../../routing/ListPanel';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { locationLabel, type ConsumableLocation, type ConsumableRecord } from '../consumables';
 import { equipmentId } from '../equipment';
-import type { CheckReason, ServerCondition } from './equipmentStatus';
-import { flag, isRecord, oneOf, optionalText, positive, text } from '../../../shared/api/wire';
+import type { ServerCondition } from './equipmentStatus';
+import { assertRecord, flag, isRecord, oneOf, optionalText, positive, text } from '../../../shared/api/wire';
 
 /** 届ける・回収するの予約（サーバーの ReservationView）。 */
 export interface ReservationData {
@@ -37,9 +38,7 @@ export interface ConsumablesSnapshot extends Versioned {
 }
 
 function location(value: unknown, what: string): ConsumableLocation {
-  if (!isRecord(value)) {
-    throw new TypeError(`${what}の形が正しくありません。`);
-  }
+  assertRecord(value, what);
   const kind = oneOf(value.kind, ['station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, what);
   switch (kind) {
     case 'station':
@@ -61,9 +60,7 @@ function location(value: unknown, what: string): ConsumableLocation {
 }
 
 function parseConsumable(value: unknown): ConsumableData {
-  if (!isRecord(value)) {
-    throw new TypeError('消耗品の形が正しくありません。');
-  }
+  assertRecord(value, '消耗品');
   const id = text(value.id, '消耗品の ID');
   const r = value.reservation;
   const d = value.designation;
@@ -76,7 +73,7 @@ function parseConsumable(value: unknown): ConsumableData {
     processType: optionalText(value.processType, `${id} の加工の種類`),
     condition: value.condition === null ? null : oneOf(value.condition, ['new', 'used'] as const, `${id} の新品・中古品`),
     location: location(value.location, `${id} の所在`),
-    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind', 'returnedAfterDiscard'] as const, `${id} の要確認のわけ`),
+    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, CHECK_REASONS, `${id} の要確認のわけ`),
     reservation:
       r === null
         ? null

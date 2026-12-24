@@ -1,5 +1,5 @@
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import { flag } from '../../../shared/api/wire';
+import { assertRecord, flag } from '../../../shared/api/wire';
 
 /** 上位システムとの連携のモード（ワークと消耗品それぞれ）。サーバーの <c>GET /system/host-link</c> と、ハブの <c>hostLink</c> と同じ言葉。 */
 export type HostLinkMode = 'standard' | 'connected' | 'integrated';
@@ -70,10 +70,8 @@ function mode(value: unknown, what: string): HostLinkMode {
 
 /** サーバーから届いた値を検証して、上位システムとの連携の様子にする。形が正しくなければ例外にする（連携の判定がなければ、モードから決め直さない）。 */
 export function parseHostLink(value: unknown): HostLinkSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('上位システムとの連携の様子の形が正しくありません。');
-  }
-  const { version, workMode, consumableMode, hostConnection, workHost, stoppedBy, workLinked, consumableLinked, workCellLinked, sendsReports } = value as Record<string, unknown>;
+  assertRecord(value, '上位システムとの連携の様子');
+  const { version, workMode, consumableMode, hostConnection, workHost, stoppedBy, workLinked, consumableLinked, workCellLinked, sendsReports } = value;
   if (!CONNECTIONS.includes(hostConnection)) {
     throw new TypeError(`知らない、上位との通信の様子です（${String(hostConnection)}）。`);
   }

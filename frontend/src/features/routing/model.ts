@@ -26,7 +26,8 @@ export function heading(degrees: number): Heading {
   return degrees as Heading;
 }
 
-export type PanelType = 'Normal' | 'Transfer' | 'Standby' | 'SpecialTransfer';
+export const PANEL_TYPES = ['Normal', 'Transfer', 'Standby', 'SpecialTransfer'] as const;
+export type PanelType = (typeof PANEL_TYPES)[number];
 
 /** キャリアの高さを持てるパネル（受け渡しパネルと、特殊消耗品受け渡しパネル）か。 */
 export const holdsCarrierHeight = (type: PanelType): boolean => type === 'Transfer' || type === 'SpecialTransfer';

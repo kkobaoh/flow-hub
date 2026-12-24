@@ -1,3 +1,4 @@
+import { count, record } from '../../../shared/api/wire';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { postWithSession } from '../../../shared/api/postCommand';
 
@@ -6,11 +7,7 @@ const SEEN_PATH = '/messages/seen';
 
 /** サーバーから届いた、どこまで見たか（0 以上の整数）。形が正しくなければ例外にする。 */
 function parseSeen(value: unknown): number {
-  const seen = typeof value === 'object' && value !== null ? (value as Record<string, unknown>).seenUpTo : undefined;
-  if (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 0) {
-    throw new TypeError(`どこまで見たかが正しくありません（${String(seen)}）。`);
-  }
-  return seen;
+  return count(record(value, 'どこまで見たか').seenUpTo, 'どこまで見たか');
 }
 
 /**

@@ -6,6 +6,27 @@
 /** JSON のオブジェクトか（並びも通す。並びなら、続けて読む項目の確かめで例外になる）。 */
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** JSON のオブジェクトであることを確かめる（このあとは、項目を読める）。 */
+export function assertRecord(value: unknown, what: string): asserts value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}の形が正しくありません。`);
+  }
+}
+
+/** JSON のオブジェクト（{@link assertRecord} と同じ確かめをして、値で返す）。 */
+export function record(value: unknown, what: string): Record<string, unknown> {
+  assertRecord(value, what);
+  return value;
+}
+
+/** 並び（中身は、呼ぶ側が1つずつ確かめる）。 */
+export function list(value: unknown, what: string): readonly unknown[] {
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${what}の並びが正しくありません。`);
+  }
+  return value;
+}
+
 /** 空でない文字。 */
 export function text(value: unknown, what: string): string {
   if (typeof value !== 'string' || value.trim() === '') {

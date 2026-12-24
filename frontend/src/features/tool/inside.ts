@@ -1,6 +1,6 @@
+import type { CheckReason } from './checkReasons';
 import { panelId } from '../routing/model';
 import type {
-  CheckReason,
   DeviceStatus,
   HeldStatus,
   PlatePlaceStatus,

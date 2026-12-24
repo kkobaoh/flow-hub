@@ -3,7 +3,8 @@ import type { Permissions } from '../auth/permissions';
 import type { ManualActivity } from './manual';
 
 /** コントロールステータス（docs/domain/traffic.md「コントロールステータス」）。 */
-export type ControlStatus = 'auto' | 'assignmentPaused' | 'manual' | 'locked' | 'detached';
+export const CONTROL_STATUSES = ['auto', 'assignmentPaused', 'manual', 'locked', 'detached'] as const;
+export type ControlStatus = (typeof CONTROL_STATUSES)[number];
 
 /** AGV の動きの状態。positionUnknown は、位置がわからない（位置リセットの前など。サーバーの「未登録」）。 */
 export type AgvOperation = 'idle' | 'traveling' | 'emergencyStopped' | 'fault' | 'awaitingPositionReset' | 'positionUnknown';

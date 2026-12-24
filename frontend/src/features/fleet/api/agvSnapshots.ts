@@ -1,5 +1,6 @@
+import { assertRecord, flag, list, oneOf, optionalText, positive, text } from '../../../shared/api/wire';
 import type { AgvDetail, AgvTransport } from '../AgvCard';
-import type { AgvOperation, ControlStatus } from '../controlStatus';
+import { CONTROL_STATUSES, type AgvOperation, type ControlStatus } from '../controlStatus';
 import type { ManualActivity } from '../manual';
 import { agvId, type Activity, type AgvPosition, type Charging } from '../agv';
 import { heading, panelId, type MapLayout, type PanelId } from '../../routing/model';
@@ -96,45 +97,21 @@ export interface AgvsSnapshot extends Versioned {
   readonly agvs: readonly AgvWire[];
 }
 
-const STATES: ReadonlySet<string> = new Set<AgvServerState>(['unregistered', 'resettingPosition', 'idle', 'moving', 'emergencyStopped', 'error']);
-const STAGES: ReadonlySet<string> = new Set(Object.keys(STAGE_LABELS));
-const CONTROLS: ReadonlySet<string> = new Set<ControlStatus>(['auto', 'assignmentPaused', 'manual', 'locked', 'detached']);
-const MANUALS: ReadonlySet<string> = new Set<ManualActivity>(['none', 'destination', 'steps']);
-const CHARGINGS: ReadonlySet<string> = new Set<AgvChargingWire>(['charging', 'failed', 'unknown']);
+const STATES: readonly AgvServerState[] = ['unregistered', 'resettingPosition', 'idle', 'moving', 'emergencyStopped', 'error'];
+const STAGES = Object.keys(STAGE_LABELS) as TransportStageWire[];
+const MANUALS: readonly ManualActivity[] = ['none', 'destination', 'steps'];
+const CHARGINGS: readonly AgvChargingWire[] = ['charging', 'failed', 'unknown'];
 
 /** サーバーから届いた値を検証して、AGV の様子にする。形が正しくなければ例外にする。 */
 export function parseAgvs(value: unknown): AgvsSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('AGV の様子の形が正しくありません。');
-  }
-  const { version, agvs } = value as Record<string, unknown>;
-  if (!Array.isArray(agvs)) {
-    throw new TypeError('AGV の様子に、AGV の並びがありません。');
-  }
-  return { version: parseVersion(version, 'AGV の様子'), agvs: agvs.map(parseAgv) };
+  assertRecord(value, 'AGV の様子');
+  return { version: parseVersion(value.version, 'AGV の様子'), agvs: list(value.agvs, 'AGV').map(parseAgv) };
 }
 
 function parseAgv(value: unknown): AgvWire {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError('AGV の形が正しくありません。');
-  }
-  const v = value as Record<string, unknown>;
-  if (typeof v.serialNumber !== 'string') {
-    throw new TypeError('AGV のシリアルナンバーがありません。');
-  }
-  const id = agvId(v.serialNumber);
-  if (typeof v.state !== 'string' || !STATES.has(v.state)) {
-    throw new TypeError(`${id} の状態がわかりません（${String(v.state)}）。`);
-  }
-  if (typeof v.control !== 'string' || !CONTROLS.has(v.control)) {
-    throw new TypeError(`${id} のコントロールステータスがわかりません（${String(v.control)}）。`);
-  }
-  if (typeof v.manual !== 'string' || !MANUALS.has(v.manual)) {
-    throw new TypeError(`${id} のマニュアルの様子がわかりません（${String(v.manual)}）。`);
-  }
-  if (typeof v.carrierMoving !== 'boolean') {
-    throw new TypeError(`${id} のキャリアの様子がありません。`);
-  }
+  assertRecord(value, 'AGV ');
+  const v = value;
+  const id = agvId(text(v.serialNumber, 'AGV のシリアルナンバー'));
   const located = v.panel !== null && v.panel !== undefined;
   if (located !== (v.heading !== null && v.heading !== undefined)) {
     throw new TypeError(`${id} のパネルと向きは、両方あるか両方ないかのどちらかです。`);
@@ -142,21 +119,11 @@ function parseAgv(value: unknown): AgvWire {
   if (located && (typeof v.panel !== 'string' || typeof v.heading !== 'number')) {
     throw new TypeError(`${id} の位置の形が正しくありません。`);
   }
-  const charging = v.charging ?? 'unknown';
-  if (typeof charging !== 'string' || !CHARGINGS.has(charging)) {
-    throw new TypeError(`${id} の充電の様子がわかりません（${String(charging)}）。`);
-  }
-  const hidden = v.transportHidden ?? false;
-  if (typeof hidden !== 'boolean') {
-    throw new TypeError(`${id} の搬送を隠した印が正しくありません（${String(hidden)}）。`);
-  }
+  const hidden = flag(v.transportHidden ?? false, `${id} の搬送を隠した印`);
   if (hidden && v.transport !== null && v.transport !== undefined) {
     throw new TypeError(`${id} の搬送は、隠した印があるのに、中身があります。`);
   }
-  const contactMaybeLost = v.contactMaybeLost ?? false;
-  if (typeof contactMaybeLost !== 'boolean') {
-    throw new TypeError(`${id} の通信の様子がわかりません（${String(contactMaybeLost)}）。`);
-  }
+  const contactMaybeLost = flag(v.contactMaybeLost ?? false, `${id} の通信の様子`);
   const battery = v.batteryPercent ?? null;
   if (battery !== null && (typeof battery !== 'number' || !Number.isInteger(battery) || battery < 0 || battery > 100)) {
     throw new TypeError(`${id} の充電残量が正しくありません（${String(battery)}）。`);
@@ -169,22 +136,20 @@ function parseAgv(value: unknown): AgvWire {
     ...(hidden ? { transportHidden: true as const } : {}),
     panel: located ? panelId(v.panel as string) : null,
     heading: located ? heading(v.heading as number) : null,
-    state: v.state as AgvServerState,
-    control: v.control as ControlStatus,
-    carrierMoving: v.carrierMoving,
+    state: oneOf(v.state, STATES, `${id} の状態`),
+    control: oneOf(v.control, CONTROL_STATUSES, `${id} のコントロールステータス`),
+    carrierMoving: flag(v.carrierMoving, `${id} のキャリアの様子`),
     batteryPercent: battery,
-    manual: v.manual as ManualActivity,
+    manual: oneOf(v.manual, MANUALS, `${id} のマニュアルの様子`),
     waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
-    charging: charging as AgvChargingWire,
+    charging: oneOf(v.charging ?? 'unknown', CHARGINGS, `${id} の充電の様子`),
     ...(contactMaybeLost ? { contactMaybeLost } : {}),
   };
 }
 
 function parseWaiting(value: unknown, id: string): AgvWaitingWire {
-  if (typeof value !== 'object' || value === null) {
-    throw new TypeError(`${id} の待っているわけの形が正しくありません。`);
-  }
-  const w = value as Record<string, unknown>;
+  assertRecord(value, `${id} の待っているわけ`);
+  const w = value;
   switch (w.kind) {
     case 'none':
     case 'blocked':
@@ -229,26 +194,17 @@ function parseTransport(value: unknown, id: string): TransportWire | null {
   if (value === null) {
     return null;
   }
-  if (typeof value !== 'object') {
-    throw new TypeError(`${id} の搬送の形が正しくありません。`);
-  }
-  const t = value as Record<string, unknown>;
-  if (typeof t.id !== 'number' || !Number.isInteger(t.id) || t.id < 1) {
-    throw new TypeError(`${id} の搬送の番号が正しくありません（${String(t.id)}）。`);
-  }
-  if (typeof t.from !== 'string' || typeof t.to !== 'string') {
-    throw new TypeError(`${id} の搬送の、搬送元か搬送先がありません。`);
-  }
-  if (typeof t.stage !== 'string' || !STAGES.has(t.stage)) {
-    throw new TypeError(`${id} の搬送の段階がわかりません（${String(t.stage)}）。`);
-  }
-  if (typeof t.paused !== 'boolean') {
-    throw new TypeError(`${id} の搬送が、一時停止しているかがわかりません。`);
-  }
-  if (t.work !== undefined && t.work !== null && (typeof t.work !== 'string' || t.work.trim() === '')) {
-    throw new TypeError(`${id} の搬送のワークが正しくありません。`);
-  }
-  return { id: t.id, from: t.from, to: t.to, stage: t.stage as TransportStageWire, paused: t.paused, ...(typeof t.work === 'string' ? { work: t.work } : {}) };
+  assertRecord(value, `${id} の搬送`);
+  const t = value;
+  const work = optionalText(t.work ?? null, `${id} の搬送のワーク`);
+  return {
+    id: positive(t.id, `${id} の搬送の番号`),
+    from: text(t.from, `${id} の搬送の搬送元`),
+    to: text(t.to, `${id} の搬送の搬送先`),
+    stage: oneOf(t.stage, STAGES, `${id} の搬送の段階`),
+    paused: flag(t.paused, `${id} の搬送が、一時停止しているか`),
+    ...(work === null ? {} : { work }),
+  };
 }
 
 function transportOf(t: TransportWire | null): AgvTransport | null {
