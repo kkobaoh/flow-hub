@@ -39,6 +39,11 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
             Invalid($"パネルの一辺の長さは、1 以上にしてください（{PanelSizeMm}）。");
         }
 
+        if (Panels.Count == 0)
+        {
+            Invalid("パネルが1枚もありません。1枚以上置いてください。");
+        }
+
         var panels = new List<Panel>();
         var placements = new Dictionary<PanelId, PanelPlacement>();
         foreach (var (index, draft) in Panels.Index())

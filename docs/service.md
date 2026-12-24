@@ -126,8 +126,6 @@ New-NetFirewallRule -DisplayName 'FlowHub（画面）' -Direction Inbound -Proto
 
 ## 4. DB を作り、始める
 
-> **マップがまだない、新しい現場** では、`Start-Service` の前に、最初のマップを用意します（[docs/installation.md「3. 最初のマップを作る」](installation.md#3-最初のマップを作る)）。
-
 **新しく開いた** 管理者の PowerShell で流します（2 で書いた、設定の場所の環境変数を読むため）。
 
 ```powershell
