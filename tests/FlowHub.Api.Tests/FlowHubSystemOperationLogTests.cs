@@ -155,7 +155,7 @@ public sealed class FlowHubSystemOperationLogTests : FlowHubSystemTestBase
             Assert.Equal("""{"result":"accepted"}""", await response.Content.ReadAsStringAsync(Token));
         }
 
-        Assert.Equal("操作の記録を残せませんでした", Assert.Single(notices.Recent).Title); // 続いても1時間に1回
+        Assert.Equal("操作の記録を残せませんでした", Assert.Single(notices.Recent).Title.Japanese); // 続いても1時間に1回
         Assert.Equal(2, _logs.Entries.Count(entry => entry.Level == LogLevel.Error));
     }
 

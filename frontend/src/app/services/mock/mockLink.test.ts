@@ -169,7 +169,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.cancelHeldRequest('CMD-0031')).toBe('canceled');
     expect(last('onWorkWatch').waiting.map((w) => w.commandId)).toEqual(['CMD-0032']);
-    expect(last('onMessages').messages[0]?.title).toBe('上位の頼み CMD-0031 を取りやめました');
+    expect(last('onMessages').messages[0]?.title.ja).toBe('上位の頼み CMD-0031 を取りやめました');
     // もう待っていない頼みと、受けていない頼みは、見つからない（何も変えない）
     expect(await link.cancelHeldRequest('CMD-0031')).toBe('unknownCommand');
     expect(await link.cancelHeldRequest('CMD-9999')).toBe('unknownCommand');
@@ -306,7 +306,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.cancelTransport(12)).toBe('canceled');
 
     expect(last('onTransports').transports.map((t) => t.id)).not.toContain(12);
-    expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
+    expect(last('onMessages').messages[0]!.title.ja).toBe('搬送 12 を取りやめました');
   });
 
   it('中断した搬送は、AGV が動かせればやり直すと走り出し、取りやめると一覧から消える', async () => {

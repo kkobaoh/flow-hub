@@ -19,8 +19,8 @@ internal sealed partial class HostReportsDroppedNotifier(ILogger<HostReportsDrop
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Count, integrationEvent.FirstSequence, integrationEvent.LastSequence, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "上位への報告を捨てました",
-            $"上位システムへ届く前の報告が、ためておく上限（設定の {FlowHubSettings.HostReportCapacityKey}）を超えたので、古いものから {integrationEvent.Count} 件（連番 {integrationEvent.FirstSequence}〜{integrationEvent.LastSequence}）を捨てました。上位システムとつながったら、上位システムの側で、今の様子と突き合わせてください。",
+            new("上位への報告を捨てました", "Reports to the host system were discarded"),
+            new($"上位システムへ届く前の報告が、ためておく上限（設定の {FlowHubSettings.HostReportCapacityKey}）を超えたので、古いものから {integrationEvent.Count} 件（連番 {integrationEvent.FirstSequence}〜{integrationEvent.LastSequence}）を捨てました。上位システムとつながったら、上位システムの側で、今の様子と突き合わせてください。", $"The unsent reports to the host system exceeded the storage limit ({FlowHubSettings.HostReportCapacityKey}), so the oldest {integrationEvent.Count} (sequence numbers {integrationEvent.FirstSequence} to {integrationEvent.LastSequence}) were discarded. When the host system is connected again, compare it with the current state on the host side."),
             NoticeAudience.WithPermission(PermissionName.ViewTransports),
             cancellationToken);
     }
@@ -42,16 +42,16 @@ internal sealed partial class HostConnectionChangedNotifier(ILogger<HostConnecti
         {
             LogConnected(logger, m.EventId, m.CorrelationId, m.CausationId);
             return notices.PostAsync(
-                "上位へ報告を送れるようになりました",
-                "上位システムへ、また報告が届くようになりました。ためておいた報告を、順に送ります。",
+                new("上位へ報告を送れるようになりました", "Reports to the host system are being sent again"),
+                new("上位システムへ、また報告が届くようになりました。ためておいた報告を、順に送ります。", "Reports are reaching the host system again. The stored reports are being sent in order."),
                 NoticeAudience.WithPermission(PermissionName.ViewTransports),
                 cancellationToken);
         }
 
         LogLost(logger, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "上位へ報告を送れません",
-            $"上位システムへ報告が届きません（{integrationEvent.Detail}）。受けた搬送は最後まで運び、報告はためておいて、届くようになったら順に送ります。上位システムとの通信を確かめてください。",
+            new("上位へ報告を送れません", "Reports cannot be sent to the host system"),
+            new($"上位システムへ報告が届きません（{integrationEvent.Detail}）。受けた搬送は最後まで運び、報告はためておいて、届くようになったら順に送ります。上位システムとの通信を確かめてください。", "Reports are not reaching the host system (see the server log). Accepted transports will be carried out to the end, and reports are stored and sent in order once the connection is back. Check the connection to the host system."),
             NoticeAudience.WithPermission(PermissionName.ViewTransports),
             cancellationToken);
     }
@@ -135,8 +135,8 @@ internal sealed partial class HostTransportReleasedNotifier(ILogger<HostTranspor
             case HostReleaseBasis.HoldLimitPassed:
                 LogHoldLimitPassed(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
                 return notices.PostAsync(
-                    "待たせる期限を過ぎたので、装置の知らせを待たずに運びます",
-                    $"上位システムの頼み {integrationEvent.Command}（ワーク {integrationEvent.Work}）は、装置の知らせを待っていましたが、待たせる期限（設定の {TimeoutSetting.HostHoldLimitKey}）を過ぎたので、知らせを待たずに運びます。受け渡しの許可を装置が出さなければ、そこで待ちます。装置の知らせが届いているか、確かめてください。わけ：{integrationEvent.Detail}",
+                    new("待たせる期限を過ぎたので、装置の知らせを待たずに運びます", "Hold time limit passed, so it will be transported without waiting for the device"),
+                    new($"上位システムの頼み {integrationEvent.Command}（ワーク {integrationEvent.Work}）は、装置の知らせを待っていましたが、待たせる期限（設定の {TimeoutSetting.HostHoldLimitKey}）を過ぎたので、知らせを待たずに運びます。受け渡しの許可を装置が出さなければ、そこで待ちます。装置の知らせが届いているか、確かめてください。わけ：{integrationEvent.Detail}", $"Host request {integrationEvent.Command} (workpiece {integrationEvent.Work}) was waiting for a report from the device, but the hold time limit ({TimeoutSetting.HostHoldLimitKey}) passed, so it will be transported without it. If the device does not permit the transfer, it will wait there. Check whether the device's reports are arriving."),
                     NoticeAudience.WithPermission(PermissionName.ViewTransports),
                     cancellationToken);
             default:

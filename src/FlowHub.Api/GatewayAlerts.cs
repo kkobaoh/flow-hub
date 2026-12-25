@@ -34,8 +34,8 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
         ArgumentNullException.ThrowIfNull(body);
         LogUnreadable(logger, agv.ToString(), Shorten(body));
         return notices.PostAsync(
-            "AGV から読めない通知が届きました",
-            $"{agv} から、知らない種類か、壊れた内容の通知が届いたので、受け付けませんでした。AGV のソフトウェアと通信を確かめてください。",
+            new("AGV から読めない通知が届きました", "Unreadable report from an AGV"),
+            new($"{agv} から、知らない種類か、壊れた内容の通知が届いたので、受け付けませんでした。AGV のソフトウェアと通信を確かめてください。", $"{agv} sent a report of an unknown kind or with broken contents, so it was rejected. Check the AGV software and the network."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -45,8 +45,8 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
         ArgumentNullException.ThrowIfNull(body);
         LogUnreadableHost(logger, request, Shorten(body));
         return notices.PostAsync(
-            "上位システムから読めない頼みが届きました",
-            $"上位システムから、項目が足りないか、壊れた内容の頼み（{request}）が届いたので、「読めない頼み」として断りました。上位システムの設定と通信を確かめてください。",
+            new("上位システムから読めない頼みが届きました", "Unreadable request from the host system"),
+            new($"上位システムから、項目が足りないか、壊れた内容の頼み（{request}）が届いたので、「読めない頼み」として断りました。上位システムの設定と通信を確かめてください。", $"The host system sent a request ({request}) with missing fields or broken contents, so it was refused as unreadable. Check the host system settings and the network."),
             NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
@@ -70,10 +70,10 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
             _keyRejectedSinceNotice = 0;
         }
 
-        var suppressed = others > 0 ? $"この1分に、ほかに {others} 件、同じわけで断りました。" : string.Empty;
+        LocalizedText suppressed = others > 0 ? new($"この1分に、ほかに {others} 件、同じわけで断りました。", $"{others} more were refused for the same reason in the last minute. ") : LocalizedText.Empty;
         return notices.PostAsync(
-            "上位システムからの頼みを、キーが合わないので断りました",
-            $"上位システムからの窓口に、設定したキー（{HostConnectionSetting.ApiKeyKey}）と合わないキーか、キーのない頼み（{request}）が届いたので、断りました。{suppressed}上位システムの側のキーの設定を確かめてください。",
+            new("上位システムからの頼みを、キーが合わないので断りました", "Request from the host system refused because the key did not match"),
+            new($"上位システムからの窓口に、設定したキー（{HostConnectionSetting.ApiKeyKey}）と合わないキーか、キーのない頼み（{request}）が届いたので、断りました。{suppressed.Japanese}上位システムの側のキーの設定を確かめてください。", $"A request ({request}) arrived at the host system endpoint without a key, or with one that does not match the configured key ({HostConnectionSetting.ApiKeyKey}), so it was refused. {suppressed.English}Check the key configured on the host system."),
             NoticeAudience.Administrators, cancellationToken);
     }
 
@@ -93,8 +93,8 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
 
         LogPreviousKeyUsed(logger, request);
         return notices.PostAsync(
-            "上位システムが、入れ替える前のキーを使っています",
-            $"上位システムの頼み（{request}）に、前のキーが付いていました（受け付けました）。上位システムの側のキーを、新しいものに替えてください。替わる前に設定の {HostConnectionSetting.PreviousApiKeyKey} を消すと、頼みを断ることになります。",
+            new("上位システムが、入れ替える前のキーを使っています", "The host system is using the previous key"),
+            new($"上位システムの頼み（{request}）に、前のキーが付いていました（受け付けました）。上位システムの側のキーを、新しいものに替えてください。替わる前に設定の {HostConnectionSetting.PreviousApiKeyKey} を消すと、頼みを断ることになります。", $"A host system request ({request}) used the previous key (it was accepted). Change the key on the host system to the new one. If {HostConnectionSetting.PreviousApiKeyKey} is removed from the settings before that, its requests will be refused."),
             NoticeAudience.Administrators, cancellationToken);
     }
 

@@ -23,7 +23,23 @@ public sealed record LoginSessionId
 
     public override string ToString() => Value;
 }
-public sealed record CurrentAccount(string UserId, string RoleName, IReadOnlyList<string> Permissions);
+
+/// <summary>ログインしている人。</summary>
+/// <param name="Language">その人が選んだ、画面の言語。</param>
+public sealed record CurrentAccount(string UserId, string RoleName, IReadOnlyList<string> Permissions, DisplayLanguage Language);
+
+/// <summary>画面の言語（利用者ごとに選ぶ。docs/screens.md「言語」）。</summary>
+public enum DisplayLanguage
+{
+    /// <summary>まだ選んでいない（どの言語で出すかは、画面が決める）。</summary>
+    NotChosen,
+
+    Japanese,
+
+    English,
+}
+
+public enum ChooseLanguageResult { Chosen, Expired }
 
 public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
 
@@ -162,6 +178,9 @@ public enum DeleteRoleResult { Deleted, NotFound, Protected, Forbidden }
 public interface IUserLogins
 {
     Task<CurrentAccount?> GetCurrentAccountAsync(UserSession session, CancellationToken token);
+
+    /// <summary>本人が、画面の言語を選ぶ（どの端末でも、その言語で出す）。</summary>
+    Task<ChooseLanguageResult> ChooseLanguageAsync(UserSession session, DisplayLanguage language, CancellationToken token);
 
     Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token);
 

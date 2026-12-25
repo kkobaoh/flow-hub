@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Identity.Infrastructure.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261222022508_InitialIdentity")]
+    [Migration("20261225154335_InitialIdentity")]
     partial class InitialIdentity
     {
         /// <inheritdoc />
@@ -172,6 +172,9 @@ namespace FlowHub.Identity.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("Failures")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Language")
                         .HasColumnType("integer");
 
                     b.Property<long?>("LastLoginTicks")

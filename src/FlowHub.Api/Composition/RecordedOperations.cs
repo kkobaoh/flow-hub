@@ -110,6 +110,7 @@ internal static class RecordedOperations
         ["/identity/user/logout"] = "ログアウトする",
         ["/identity/user/initial-password"] = "はじめのパスワードを決める",
         ["/identity/user/password"] = "自分のパスワードを変える",
+        ["/identity/user/language"] = "自分の画面の言語を変える",
         ["/identity/user/users"] = "ユーザーを加える",
         ["/identity/user/users/role"] = "ユーザーのロールを変える",
         ["/identity/user/users/temporary-password"] = "仮のパスワードを出し直す",

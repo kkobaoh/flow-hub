@@ -122,8 +122,8 @@ internal sealed partial class OperationRecorder(IOperationLog log, INoticeBoard 
         try
         {
             await notices.PostAsync(
-                "操作の記録を残せませんでした",
-                $"画面の操作（{operation}）は受け付けましたが、だれが何をしたかの記録を残せませんでした。DB の様子とログを確かめてください。続いても、知らせるのは1時間に1回です。",
+                new("操作の記録を残せませんでした", "Operation record could not be saved"),
+                new($"画面の操作（{operation}）は受け付けましたが、だれが何をしたかの記録を残せませんでした。DB の様子とログを確かめてください。続いても、知らせるのは1時間に1回です。", $"The screen operation ({operation}) was accepted, but the record of who did what could not be saved. Check the database and the server log. Even if this continues, it is reported only once an hour."),
                 NoticeAudience.Administrators, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)

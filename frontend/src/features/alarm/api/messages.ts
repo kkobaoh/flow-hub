@@ -1,12 +1,13 @@
-import { assertRecord, date, list, positive, text } from '../../../shared/api/wire';
+import { assertRecord, date, list, positive } from '../../../shared/api/wire';
+import { parseLocalizedText, type LocalizedText } from '../../../shared/i18n/language';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** サーバーに残しているメッセージ。番号は、知らせた順に 1 から付く。 */
 export interface ServerMessage {
   readonly sequence: number;
   readonly at: Date;
-  readonly title: string;
-  readonly detail: string;
+  readonly title: LocalizedText;
+  readonly detail: LocalizedText;
 }
 
 /** サーバーから届くメッセージの様子（残しているもの全部、新しい順）。増えるたびに番号が進む。 */
@@ -16,12 +17,12 @@ export interface MessagesSnapshot extends Versioned {
 
 function parseMessage(value: unknown): ServerMessage {
   assertRecord(value, 'メッセージ');
-  const { detail } = value;
-  // 中身は、空の文字でもよい
-  if (typeof detail !== 'string') {
-    throw new TypeError('メッセージの中身が正しくありません。');
+  const title = parseLocalizedText(value.title, 'メッセージの見出し');
+  if (title.ja === '' || title.en === '') {
+    throw new TypeError('メッセージの見出しが空です。');
   }
-  return { sequence: positive(value.sequence, 'メッセージの番号'), at: date(value.at, 'メッセージの時刻'), title: text(value.title, 'メッセージの見出し'), detail };
+  // 中身は、空の文字でもよい
+  return { sequence: positive(value.sequence, 'メッセージの番号'), at: date(value.at, 'メッセージの時刻'), title, detail: parseLocalizedText(value.detail, 'メッセージの中身') };
 }
 
 /** サーバーから届いた値を検証して、メッセージの様子にする。形が正しくなければ例外にする。 */

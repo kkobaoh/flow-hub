@@ -1,3 +1,4 @@
+using FlowHub.Api.Composition;
 using FlowHub.Identity.Contracts;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Notifications.Contracts;
@@ -17,8 +18,8 @@ internal sealed partial class AgvAutoRegisteredNotifier(ILogger<AgvAutoRegistere
         Log(logger, integrationEvent.Agv, m.EventId, m.CorrelationId, m.CausationId);
 
         await notices.PostAsync(
-            "AGV を登録しました",
-            $"{integrationEvent.Agv} から初めて通信があったので、登録しました。AGV と AGV の種類の登録の画面で、種類とキャリアの種類を入れてください。入れるまでは動かしません。",
+            new("AGV を登録しました", "AGV registered"),
+            new($"{integrationEvent.Agv} から初めて通信があったので、登録しました。AGV と AGV の種類の登録の画面で、種類とキャリアの種類を入れてください。入れるまでは動かしません。", $"{integrationEvent.Agv} contacted the system for the first time, so it was registered. Enter its type and carrier type on the AGV registration screen. It will not be moved until you do."),
             NoticeAudience.WithPermission(PermissionName.ViewAgvs), cancellationToken).ConfigureAwait(false);
         await reloadFleet(cancellationToken).ConfigureAwait(false);
     }
@@ -36,8 +37,8 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "マニュアルの動作を途中で止めました",
-            $"{integrationEvent.Agv} は、マニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。",
+            new("マニュアルの動作を途中で止めました", "Manual steps stopped partway"),
+            new($"{integrationEvent.Agv} は、マニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。", $"{integrationEvent.Agv} could not reserve the panels for its queued manual steps, so it stopped there and the remaining steps were discarded."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -54,8 +55,8 @@ internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFaile
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Panel.ToString(), m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "充電できていません",
-            $"{integrationEvent.Agv} は、充電ピンのあるパネル {integrationEvent.Panel} に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。",
+            new("充電できていません", "AGV is not charging"),
+            new($"{integrationEvent.Agv} は、充電ピンのあるパネル {integrationEvent.Panel} に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。", $"{integrationEvent.Agv} is stopped on panel {integrationEvent.Panel}, which has a charging pin, but it is not charging. Check the charging pin and the AGV."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -72,8 +73,8 @@ internal sealed partial class AgvContactLostNotifier(ILogger<AgvContactLostNotif
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), integrationEvent.LastContactAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "AGV との通信が切れているおそれがあります",
-            $"{integrationEvent.Agv} から GET も通知も来なくなりました。通信が切れているおそれがあるので、新しい搬送は割り当てません（予約と今の搬送はそのままです）。AGV の電源と通信を確かめてください。",
+            new("AGV との通信が切れているおそれがあります", "AGV may be offline"),
+            new($"{integrationEvent.Agv} から GET も通知も来なくなりました。通信が切れているおそれがあるので、新しい搬送は割り当てません（予約と今の搬送はそのままです）。AGV の電源と通信を確かめてください。", $"{integrationEvent.Agv} has stopped sending requests and reports. It may be offline, so no new transports will be assigned to it (its reservations and current transport are kept). Check its power and network."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -95,25 +96,25 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
         switch (integrationEvent.Reason)
         {
             case IgnoredReportReason.Meaningless:
-                LogWarning(logger, agv, report, integrationEvent.Number, "意味のわからない通知（送っていない番号など）", m.EventId, m.CorrelationId, m.CausationId);
+                LogWarning(logger, agv, report.Japanese, integrationEvent.Number, "意味のわからない通知（送っていない番号など）", m.EventId, m.CorrelationId, m.CausationId);
                 return notices.PostAsync(
-                    "意味のわからない通知を受け付けませんでした",
-                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、送っていない番号などのため受け付けませんでした。",
+                    new("意味のわからない通知を受け付けませんでした", "Unrecognized AGV report rejected"),
+                    new($"{agv} から {report.Japanese}（番号 {integrationEvent.Number}）の通知が届きましたが、送っていない番号などのため受け付けませんでした。", $"{agv} sent a report ({report.English}, number {integrationEvent.Number}). It was rejected because, for example, that number was never issued."),
                     NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
             case IgnoredReportReason.Unexpected:
-                LogWarning(logger, agv, report, integrationEvent.Number, "予期しない通知", m.EventId, m.CorrelationId, m.CausationId);
+                LogWarning(logger, agv, report.Japanese, integrationEvent.Number, "予期しない通知", m.EventId, m.CorrelationId, m.CausationId);
                 return notices.PostAsync(
-                    "予期しない通知を無視しました",
-                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、その指示を出していないので無視しました。",
+                    new("予期しない通知を無視しました", "Unexpected AGV report ignored"),
+                    new($"{agv} から {report.Japanese}（番号 {integrationEvent.Number}）の通知が届きましたが、その指示を出していないので無視しました。", $"{agv} sent a report ({report.English}, number {integrationEvent.Number}). It was ignored because no such instruction had been given."),
                     NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
             case IgnoredReportReason.Duplicate:
-                LogInformation(logger, agv, report, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
+                LogInformation(logger, agv, report.Japanese, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
             case IgnoredReportReason.Stale:
                 LogInformation(
                     logger,
                     agv,
-                    report,
+                    report.Japanese,
                     integrationEvent.Number,
                     integrationEvent.Report is AgvReportKind.Error or AgvReportKind.Battery
                         ? "古い通知（連番が、すでに受けた通知より古い。エラーは、アラームクリア・位置リセットの完了より前に送られたもの）"
@@ -123,27 +124,27 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
                     m.CausationId);
                 return Task.CompletedTask;
             case IgnoredReportReason.InError:
-                LogInformation(logger, agv, report, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
+                LogInformation(logger, agv, report.Japanese, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
             case IgnoredReportReason.Detached:
-                LogInformation(logger, agv, report, integrationEvent.Number, "切り離し中の AGV からの通知（マップの上にいないので、状態を変えない）", m.EventId, m.CorrelationId, m.CausationId);
+                LogInformation(logger, agv, report.Japanese, integrationEvent.Number, "切り離し中の AGV からの通知（マップの上にいないので、状態を変えない）", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
             default:
                 throw new InvalidOperationException($"想定していない無視の理由です：{integrationEvent.Reason}");
         }
     }
 
-    private static string NameOf(AgvReportKind report) => report switch
+    private static LocalizedText NameOf(AgvReportKind report) => report switch
     {
-        AgvReportKind.Moved => "移動の完了",
-        AgvReportKind.Rotated => "回転の完了",
-        AgvReportKind.CarrierLowered => "キャリアが下がった",
-        AgvReportKind.CarrierRaised => "キャリアが上がった",
-        AgvReportKind.CarrierHeightMeasured => "キャリアの高さの測定",
-        AgvReportKind.AlarmCleared => "アラームクリアの完了",
-        AgvReportKind.PositionResetCompleted => "位置リセットの完了",
-        AgvReportKind.Error => "エラー（番号は通知の連番）",
-        AgvReportKind.Battery => "充電残量（番号は通知の連番）",
+        AgvReportKind.Moved => new("移動の完了", "move completed"),
+        AgvReportKind.Rotated => new("回転の完了", "rotation completed"),
+        AgvReportKind.CarrierLowered => new("キャリアが下がった", "carrier lowered"),
+        AgvReportKind.CarrierRaised => new("キャリアが上がった", "carrier raised"),
+        AgvReportKind.CarrierHeightMeasured => new("キャリアの高さの測定", "carrier height measured"),
+        AgvReportKind.AlarmCleared => new("アラームクリアの完了", "alarm clear completed"),
+        AgvReportKind.PositionResetCompleted => new("位置リセットの完了", "position reset completed"),
+        AgvReportKind.Error => new("エラー（番号は通知の連番）", "error; the number is the report sequence number"),
+        AgvReportKind.Battery => new("充電残量（番号は通知の連番）", "battery level; the number is the report sequence number"),
         _ => throw new InvalidOperationException($"想定していない通知の種類です：{report}"),
     };
 
@@ -163,8 +164,8 @@ internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> log
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "AGV が異常になりました",
-            $"{integrationEvent.Agv} は、位置がずれたおそれがあるので止めています。予約はそのまま保っています。AGV の位置を確かめて、位置リセットをしてください。",
+            new("AGV が異常になりました", "AGV fault"),
+            new($"{integrationEvent.Agv} は、位置がずれたおそれがあるので止めています。予約はそのまま保っています。AGV の位置を確かめて、位置リセットをしてください。", $"{integrationEvent.Agv} is stopped because its position may be off. Its reservations are kept. Check where the AGV is, then reset its position."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -184,8 +185,8 @@ internal sealed partial class AgvCommandNumbersRecountedNotifier(ILogger<AgvComm
         var agv = integrationEvent.Agv.ToString();
         Log(logger, agv, integrationEvent.LastReceived, integrationEvent.LastIssued, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "コマンドの番号を数え直しました",
-            $"{agv} から、まだ渡していない番号 {integrationEvent.LastReceived} まで受け取ったと届きました（今の番号は {integrationEvent.LastIssued}）。番号を {integrationEvent.LastReceived + 1} から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。",
+            new("コマンドの番号を数え直しました", "Command numbers restarted"),
+            new($"{agv} から、まだ渡していない番号 {integrationEvent.LastReceived} まで受け取ったと届きました（今の番号は {integrationEvent.LastIssued}）。番号を {integrationEvent.LastReceived + 1} から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。", $"{agv} reported receiving commands up to number {integrationEvent.LastReceived}, which has not been issued yet (the current number is {integrationEvent.LastIssued}). Numbering restarts from {integrationEvent.LastReceived + 1}. This can happen after the database is restored. Watch how the AGV moves."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -200,11 +201,11 @@ internal sealed partial class WaitCycleDetectedNotifier(ILogger<WaitCycleDetecte
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var agvs = string.Join("、", integrationEvent.Agvs);
-        Log(logger, agvs, m.EventId, m.CorrelationId, m.CausationId);
+        var agvs = NoticeText.List(integrationEvent.Agvs);
+        Log(logger, agvs.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "AGV が互いを待って動けません",
-            $"{agvs} が互いを待って動けなくなっていたので、全台の計画を立て直しました。解けなければ、1台を待機パネルへ逃がします。",
+            new("AGV が互いを待って動けません", "AGVs are blocking each other"),
+            new($"{agvs.Japanese} が互いを待って動けなくなっていたので、全台の計画を立て直しました。解けなければ、1台を待機パネルへ逃がします。", $"{agvs.English} were waiting for each other and could not move, so the plan for all AGVs was rebuilt. If that does not clear it, one of them will be moved aside to a standby panel."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -221,8 +222,8 @@ internal sealed partial class AgvEscapedNotifier(ILogger<AgvEscapedNotifier> log
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Standby.ToString(), integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "AGV を待機パネルへ逃がしました",
-            $"待ちの輪を解くために、{integrationEvent.Agv} を待機パネル {integrationEvent.Standby} へ逃がしました。着いたら、もとの行き先へ向かいます。{integrationEvent.Reason}",
+            new("AGV を待機パネルへ逃がしました", "AGV moved aside to a standby panel"),
+            new($"待ちの輪を解くために、{integrationEvent.Agv} を待機パネル {integrationEvent.Standby} へ逃がしました。着いたら、もとの行き先へ向かいます。{integrationEvent.Reason}", $"To clear the deadlock, {integrationEvent.Agv} was moved aside to standby panel {integrationEvent.Standby}. After it arrives, it will head for its original destination. The reason is in the server log."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
@@ -254,15 +255,15 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var agvs = string.Join("、", integrationEvent.Agvs);
-        var gaveUp = string.Join("、", integrationEvent.GaveUp);
-        Log(logger, agvs, gaveUp, m.EventId, m.CorrelationId, m.CausationId);
-        var why = integrationEvent.GaveUp.Count == 0
-            ? "空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません"
-            : $"{gaveUp} は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません（ほかに逃がせる AGV もありません）";
+        var agvs = NoticeText.List(integrationEvent.Agvs);
+        var gaveUp = NoticeText.List(integrationEvent.GaveUp);
+        Log(logger, agvs.Japanese, gaveUp.Japanese, m.EventId, m.CorrelationId, m.CausationId);
+        LocalizedText why = integrationEvent.GaveUp.Count == 0
+            ? new("空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません", "no AGV can be moved aside because no route to a free standby panel can be reserved")
+            : new($"{gaveUp.Japanese} は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません（ほかに逃がせる AGV もありません）", $"{gaveUp.English} will not be moved aside again because it keeps getting blocked (and no other AGV can be moved aside)");
         return notices.PostAsync(
-            "待ちの輪を解けません",
-            $"{agvs} が互いを待って動けませんが、{why}。人の操作が要ります（どれかの行き先を変える、搬送を取りやめるなど）。決まった時間ごとに、計画の立て直しは試し直します。",
+            new("待ちの輪を解けません", "Deadlock cannot be cleared"),
+            new($"{agvs.Japanese} が互いを待って動けませんが、{why.Japanese}。人の操作が要ります（どれかの行き先を変える、搬送を取りやめるなど）。決まった時間ごとに、計画の立て直しは試し直します。", $"{agvs.English} are waiting for each other and cannot move, and {why.English}. An operator needs to act: change a destination or cancel a transport, for example. The system keeps trying to rebuild the plan at regular intervals."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 

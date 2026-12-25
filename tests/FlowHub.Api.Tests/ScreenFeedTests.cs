@@ -147,11 +147,11 @@ public sealed class ScreenFeedTests : IDisposable
     public async Task 知らせが増えたらメッセージの番号を進めて新しい順に送る()
     {
         var at = new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);
-        var first = new Notice(1, at, "搬送を中断しました", "搬送 #11");
+        var first = new Notice(1, at, new("搬送を中断しました", "Title"), new("搬送 #11", "Detail"));
         _notices = () => [first];
         Attach();
 
-        var second = new Notice(2, at.AddMinutes(1), "行ける充電ポートがありません", "AG0002");
+        var second = new Notice(2, at.AddMinutes(1), new("行ける充電ポートがありません", "Title"), new("AG0002", "Detail"));
         _notices = () => [second, first];
         await _feed.PublishIfChangedAsync(Token);
         _notices = () => [second, first]; // 同じ知らせを読み直しても送らない
@@ -162,7 +162,7 @@ public sealed class ScreenFeedTests : IDisposable
         var snapshot = Assert.IsType<MessagesSnapshot>(sent.Payload);
         Assert.Equal(2, snapshot.Version);
         Assert.Equal(
-            [new MessageSnapshot(2, at.AddMinutes(1), "行ける充電ポートがありません", "AG0002"), new MessageSnapshot(1, at, "搬送を中断しました", "搬送 #11")],
+            [new MessageSnapshot(2, at.AddMinutes(1), new("行ける充電ポートがありません", "Title"), new("AG0002", "Detail")), new MessageSnapshot(1, at, new("搬送を中断しました", "Title"), new("搬送 #11", "Detail"))],
             snapshot.Messages);
     }
 

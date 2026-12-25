@@ -36,8 +36,8 @@ internal static partial class AfterWorkFailures
             {
                 LogHandlingFailed(logger, failure.Exception, failure.EventName, failure.HandlerName, failure.CorrelationId);
                 await notices.PostAsync(
-                    "知らせを受けた処理に失敗しました",
-                    $"流れ「{failure.CorrelationId}」で、知らせ（{failure.EventName}）を受けた処理（{failure.HandlerName}）に失敗しました。自動ではやり直しません。搬送の一覧と、消耗品やワークの所在を確かめて、直してください。くわしくはログを見てください。",
+                    new("知らせを受けた処理に失敗しました", "Processing after a report failed"),
+                    new($"流れ「{failure.CorrelationId}」で、知らせ（{failure.EventName}）を受けた処理（{failure.HandlerName}）に失敗しました。自動ではやり直しません。搬送の一覧と、消耗品やワークの所在を確かめて、直してください。くわしくはログを見てください。", $"In flow \"{failure.CorrelationId}\", the processing ({failure.HandlerName}) that received a report ({failure.EventName}) failed. It will not be retried automatically. Check the transport list and the locations of consumables and workpieces, and correct them. See the server log for details."),
                     NoticeAudience.Administrators,
                     CancellationToken.None).ConfigureAwait(false);
             }
@@ -46,8 +46,8 @@ internal static partial class AfterWorkFailures
         {
             LogFailed(logger, exception);
             await notices.PostAsync(
-                "操作のあとの処理に失敗しました",
-                "操作や知らせは受け付けましたが、そのあとの処理（搬送を頼む、画面を新しくする、など）の途中で失敗しました。搬送の一覧と画面の様子を確かめてください。くわしくはログを見てください。",
+                new("操作のあとの処理に失敗しました", "Processing after an operation failed"),
+                new("操作や知らせは受け付けましたが、そのあとの処理（搬送を頼む、画面を新しくする、など）の途中で失敗しました。搬送の一覧と画面の様子を確かめてください。くわしくはログを見てください。", "The operation or report was accepted, but the processing after it (requesting a transport, updating the screen, and so on) failed partway. Check the transport list and the screens. See the server log for details."),
                 NoticeAudience.Administrators,
                 CancellationToken.None).ConfigureAwait(false);
         }
@@ -67,8 +67,8 @@ internal static partial class AfterWorkFailures
         ArgumentNullException.ThrowIfNull(logger);
         LogTimerFailed(logger, exception, work);
         await notices.PostAsync(
-            "タイマーの処理に失敗しました",
-            $"時間で動く処理（{work}）に失敗しました。自動ではやり直しません。搬送の一覧と、AGV の様子を確かめて、直してください。くわしくはログを見てください。",
+            new("タイマーの処理に失敗しました", "Timed processing failed"),
+            new($"時間で動く処理（{work}）に失敗しました。自動ではやり直しません。搬送の一覧と、AGV の様子を確かめて、直してください。くわしくはログを見てください。", "Processing that runs on a timer failed. It will not be retried automatically. Check the transport list and the AGVs, and correct them. See the server log for details."),
             NoticeAudience.Administrators,
             CancellationToken.None).ConfigureAwait(false);
     }
@@ -86,8 +86,8 @@ internal static partial class AfterWorkFailures
         ArgumentNullException.ThrowIfNull(logger);
         LogAssignmentFailed(logger, exception, work);
         await notices.PostAsync(
-            "搬送の割り当てに失敗しました",
-            $"{work}に失敗しました。搬送は受け付けてあり、割り当て待ちのままなら、AGV が空いたときなどに割り当てます。搬送の一覧と、AGV の様子を確かめてください。くわしくはログを見てください。",
+            new("搬送の割り当てに失敗しました", "Transport assignment failed"),
+            new($"{work}に失敗しました。搬送は受け付けてあり、割り当て待ちのままなら、AGV が空いたときなどに割り当てます。搬送の一覧と、AGV の様子を確かめてください。くわしくはログを見てください。", "Assigning an AGV to a transport failed. The transport was accepted; if it is still waiting for assignment, it will be assigned when, for example, an AGV becomes free. Check the transport list and the AGVs. See the server log for details."),
             NoticeAudience.Administrators,
             CancellationToken.None).ConfigureAwait(false);
     }

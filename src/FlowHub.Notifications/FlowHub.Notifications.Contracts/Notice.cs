@@ -22,18 +22,20 @@ public sealed record Notice
     public const int MaxDetailLength = 1000;
 
     /// <summary>
-    /// 見出しと中身が上限より長ければ、切り詰めて最後を「…」にする（長い文のせいで、知らせそのものが残らないことがないように。
+    /// 見出しと中身が（言語ごとに）上限より長ければ、切り詰めて最後を「…」にする（長い文のせいで、知らせそのものが残らないことがないように。
     /// 2026-12-09 に決定。全文は、知らせる側がログに残している）。
     /// </summary>
-    public Notice(long sequence, DateTimeOffset at, string title, string detail)
+    public Notice(long sequence, DateTimeOffset at, LocalizedText title, LocalizedText detail)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title.Japanese, nameof(title));
+        ArgumentException.ThrowIfNullOrWhiteSpace(title.English, nameof(title));
         ArgumentNullException.ThrowIfNull(detail);
         Sequence = sequence;
         At = at;
-        Title = Fit(title, MaxTitleLength);
-        Detail = Fit(detail, MaxDetailLength);
+        Title = title.Select(text => Fit(text, MaxTitleLength));
+        Detail = detail.Select(text => Fit(text, MaxDetailLength));
     }
 
     /// <summary>上限に収める。切るところが、2つ組の文字（サロゲートペア）の途中なら、手前で切る。</summary>
@@ -66,8 +68,8 @@ public sealed record Notice
     public DateTimeOffset At { get; }
 
     /// <summary>何が起きたか（短い見出し）。</summary>
-    public string Title { get; }
+    public LocalizedText Title { get; }
 
     /// <summary>くわしい中身（どの AGV、どの搬送など）。</summary>
-    public string Detail { get; }
+    public LocalizedText Detail { get; }
 }

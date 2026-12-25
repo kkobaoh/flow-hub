@@ -89,9 +89,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Contains(warnings, m => m.Contains("AG0003", StringComparison.Ordinal) && m.Contains("交通整理", StringComparison.Ordinal));
 
         var notices = system.Notices.Recent;
-        Assert.All(notices, n => Assert.Equal("AGV の登録が食い違っています", n.Title));
-        Assert.Contains(notices, n => n.Detail.Contains("AG0002", StringComparison.Ordinal) && n.Detail.Contains("走行", StringComparison.Ordinal));
-        Assert.Contains(notices, n => n.Detail.Contains("AG0003", StringComparison.Ordinal) && n.Detail.Contains("配車", StringComparison.Ordinal));
+        Assert.All(notices, n => Assert.Equal("AGV の登録が食い違っています", n.Title.Japanese));
+        Assert.Contains(notices, n => n.Detail.Japanese.Contains("AG0002", StringComparison.Ordinal) && n.Detail.Japanese.Contains("走行", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Detail.Japanese.Contains("AG0003", StringComparison.Ordinal) && n.Detail.Japanese.Contains("配車", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -253,9 +253,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromMinutes(5), _system.Consumables.PlateAnswerTimeout);
-        var notices = _system.Notices.Recent.Where(n => n.Title == "設定の誤り").ToArray();
-        Assert.Contains(notices, n => n.Detail.Contains("Consumables:PlateAnswerTimeout", StringComparison.Ordinal));
-        Assert.Contains(notices, n => n.Detail.Contains("Traffic:Planning:ContactLossAfter", StringComparison.Ordinal) && n.Detail.Contains("使わない", StringComparison.Ordinal));
+        var notices = _system.Notices.Recent.Where(n => n.Title.Japanese == "設定の誤り").ToArray();
+        Assert.Contains(notices, n => n.Detail.Japanese.Contains("Consumables:PlateAnswerTimeout", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Detail.Japanese.Contains("Traffic:Planning:ContactLossAfter", StringComparison.Ordinal) && n.Detail.Japanese.Contains("使わない", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -307,9 +307,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.PickTimeout);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("Station:PickTimeout", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("30 秒待ちます", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("Station:PickTimeout", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("30 秒待ちます", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -333,9 +333,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromMinutes(5), _system.Dispatching.TransferOverdueAfter);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("Dispatching:TransferOverdueAfter", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("300 秒を過ぎても", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("Dispatching:TransferOverdueAfter", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("300 秒を過ぎても", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -372,9 +372,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromMinutes(60), _system.Consumables.ReplenishmentOverdueAfter);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("Consumables:ReplenishmentOverdueAfter", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("3600 秒たっても", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("Consumables:ReplenishmentOverdueAfter", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("3600 秒たっても", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -399,9 +399,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromMinutes(1), _system.Consumables.PickRetryAfter);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("Station:PickRetryAfter", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("60 秒後に", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("Station:PickRetryAfter", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("60 秒後に", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -426,9 +426,9 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromSeconds(60), _system.Traffic.ContactLossAfter);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("Traffic:ContactLossAfter", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("60 秒", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("Traffic:ContactLossAfter", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("60 秒", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -472,8 +472,8 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         time.Advance(TimeSpan.FromMinutes(10));
         await _system.Consumables.WhenTimersIdleAsync();
 
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "補充が入庫されません");
-        Assert.Contains("V-9", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "補充が入庫されません");
+        Assert.Contains("V-9", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -494,8 +494,8 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
 
         Assert.Equal(new LostLocation(), _system.Consumables.GetConsumable(new ConsumableId("T-1")).Location);
         Assert.True(_system.Consumables.TryGetConsumable(new ConsumableId("T-2"), out _));
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "再起動したので、AGV の中にあった消耗品を所在不明にしました");
-        Assert.Contains("T-1", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "再起動したので、AGV の中にあった消耗品を所在不明にしました");
+        Assert.Contains("T-1", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("T-1", StringComparison.Ordinal));
     }
 
@@ -535,8 +535,8 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Null(_system.Consumables.PlateRequest(new PlateRequestId(12)));
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "再起動したので、AGV が積んでいたプレートを所在不明にしました");
-        Assert.Contains("DP", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "再起動したので、AGV が積んでいたプレートを所在不明にしました");
+        Assert.Contains("DP", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("プレート 12", StringComparison.Ordinal));
     }
 
@@ -550,7 +550,7 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
         Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.ExternalCallTimeout);
-        Assert.DoesNotContain(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.DoesNotContain(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
     }
 
     [Fact]
@@ -564,7 +564,7 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
 
         Assert.Equal(TimeSpan.FromSeconds(10), _system.Consumables.ExternalCallTimeout);
         Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("External:CallTimeout", StringComparison.Ordinal));
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
-        Assert.Contains("External:CallTimeout", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "設定の誤り");
+        Assert.Contains("External:CallTimeout", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 }

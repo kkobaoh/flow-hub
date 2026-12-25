@@ -88,7 +88,7 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
             .Take(count)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { Audience = row.RequiredPermission is { } permission ? NoticeAudience.WithPermission(permission) : NoticeAudience.Administrators, Kind = kind })];
+        return [.. rows.Select(row => new Notice(row.Sequence, row.At, new LocalizedText(row.Title, row.TitleEnglish), new LocalizedText(row.Detail, row.DetailEnglish)) { Audience = row.RequiredPermission is { } permission ? NoticeAudience.WithPermission(permission) : NoticeAudience.Administrators, Kind = kind })];
     }
 
     public async Task AddAsync(Notice notice, long dropUpTo, CancellationToken cancellationToken)
@@ -96,7 +96,7 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
         ArgumentNullException.ThrowIfNull(notice);
         var waiting = IsWaiting(notice.Kind);
         await using var context = createContext();
-        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.Audience.TryGetPermission(out var permission) ? permission : null, Waiting = waiting });
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At.ToUniversalTime(), Title = notice.Title.Japanese, TitleEnglish = notice.Title.English, Detail = notice.Detail.Japanese, DetailEnglish = notice.Detail.English, RequiredPermission = notice.Audience.TryGetPermission(out var permission) ? permission : null, Waiting = waiting });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // 同じ種類の、決まった件数より古いものを消す（DB に頼む検索は単純に保つ）

@@ -373,7 +373,7 @@ function createIntegratedWorld(clock: Clock): MockWorld {
       },
     ],
     messages: [
-      { sequence: 1, at: at(5), title: 'サーバーなしで動かしています', detail: '表示と操作は、画面の中だけの見本のデータです。読み込み直すと元に戻ります。' },
+      { sequence: 1, at: at(5), title: { ja: 'サーバーなしで動かしています', en: 'Running without a server' }, detail: { ja: '表示と操作は、画面の中だけの見本のデータです。読み込み直すと元に戻ります。', en: 'What you see and do is sample data kept only in this screen. Reload to reset it.' } },
     ],
     nextMessage: 2,
     containers: [],

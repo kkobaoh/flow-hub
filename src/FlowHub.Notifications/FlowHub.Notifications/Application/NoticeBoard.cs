@@ -66,13 +66,13 @@ internal sealed class NoticeBoard : INoticeBoard
         }
     }
 
-    public Task<Notice> PostAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken) =>
+    public Task<Notice> PostAsync(LocalizedText title, LocalizedText detail, NoticeAudience audience, CancellationToken cancellationToken) =>
         PostAsync(NoticeKind.Occurrence, title, detail, audience, cancellationToken);
 
-    public Task<Notice> PostWaitingAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken) =>
+    public Task<Notice> PostWaitingAsync(LocalizedText title, LocalizedText detail, NoticeAudience audience, CancellationToken cancellationToken) =>
         PostAsync(NoticeKind.Waiting, title, detail, audience, cancellationToken);
 
-    private async Task<Notice> PostAsync(NoticeKind kind, string title, string detail, NoticeAudience audience, CancellationToken cancellationToken)
+    private async Task<Notice> PostAsync(NoticeKind kind, LocalizedText title, LocalizedText detail, NoticeAudience audience, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audience);
         if (_permissions is not null && audience.TryGetPermission(out var permission) && !_permissions.Contains(permission))

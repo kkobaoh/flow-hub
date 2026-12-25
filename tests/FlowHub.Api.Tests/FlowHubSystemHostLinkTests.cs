@@ -159,12 +159,12 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await SettleAsync(system);
 
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れません")));
-        Assert.Contains("503", system.Notices.Recent.First(n => n.Title == "上位へ報告を送れません").Detail, StringComparison.Ordinal);
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese == "上位へ報告を送れません")));
+        Assert.Contains("503", system.Notices.Recent.First(n => n.Title.Japanese == "上位へ報告を送れません").Detail.Japanese, StringComparison.Ordinal);
 
         receiver.Status = 204; // 上位が戻った。ためておいた報告を、同じ連番で送り直す
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "connected"), "上位との通信が、戻りません。");
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れるようになりました")));
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese == "上位へ報告を送れるようになりました")));
         Assert.Equal([1L, 2L], receiver.Reports.Select(r => r["sequence"]!.GetValue<long>())); // 起動したときの停止と、警報
     }
 
@@ -180,7 +180,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
         // 確かめの間隔（既定 30秒）より、ずっと短いあいだに、切れているになる（報告は、起動したときの停止のほかは、まだ何も足していない）
         Assert.True(await TestWait.EventuallyAsync(() => system.ReadHostLink().ToStatus().HostConnection == "disconnected"), "上位との通信が、切れているになりません。");
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位へ報告を送れません")));
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese == "上位へ報告を送れません")));
     }
 
     [Fact]
@@ -201,8 +201,8 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         Assert.Equal("""{"operation":"stopped"}""", await answered.Content.ReadAsStringAsync(Token));
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, refused.StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, noKey.StatusCode);
-        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "上位システムからの頼みを、キーが合わないので断りました"); // 続けて届いても、画面のメッセージは1分に1回（ログには毎回。GatewayAlertsTests）
-        Assert.DoesNotContain("wrong-key", notice.Detail, StringComparison.Ordinal);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title.Japanese == "上位システムからの頼みを、キーが合わないので断りました"); // 続けて届いても、画面のメッセージは1分に1回（ログには毎回。GatewayAlertsTests）
+        Assert.DoesNotContain("wrong-key", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("secret-key", StringComparison.Ordinal) || entry.Message.Contains("wrong-key", StringComparison.Ordinal));
     }
 

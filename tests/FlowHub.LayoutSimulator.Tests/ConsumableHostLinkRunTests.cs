@@ -91,7 +91,7 @@ public sealed class ConsumableHostLinkRunTests
         Assert.Equal(new ContainerLost(ContainerLostReason.IdMismatch), site.ContainerLocationOf(P1));
         Assert.Equal(new HostContainerIdMismatchReport(C1, P1, new ContainerId("P-9")), site.Reports.Select(r => r.Content).OfType<HostContainerIdMismatchReport>().Single());
         Assert.Contains(new HostContainerLocationReport(P1, AtStation, HostPlace.Unknown), site.Reports.Select(r => r.Content));
-        Assert.Contains(site.Server.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います");
+        Assert.Contains(site.Server.Notices.Recent, n => n.Title.Japanese == "受け渡した入れ物の ID が約束と違います");
 
         // 所在不明にした入れ物は、装置へ降ろす許可を出さない（推測で受け渡さない）。搬送は受け渡しを待ったまま止まり、警報を報告する（人が確かめて取りやめる）
         await site.RunUntilAsync(

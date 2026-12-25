@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Api.Hosting;
 
@@ -67,7 +68,7 @@ internal sealed partial class ServerCertificates : IDisposable
 
     /// <summary>見張り始める。すぐに1回確かめ、そのあと <see cref="Interval"/> ごとに確かめる。</summary>
     /// <param name="notice">画面で知らせる（題と中身）。</param>
-    public void Watch(ILogger logger, Func<string, string, Task> notice)
+    public void Watch(ILogger logger, Func<LocalizedText, LocalizedText, Task> notice)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(notice);
@@ -89,7 +90,7 @@ internal sealed partial class ServerCertificates : IDisposable
             && (usages.Length == 0 || usages.Any(usage => usage.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == ServerAuthentication)));
     }
 
-    private async Task CheckAsync(ILogger logger, Func<string, string, Task> notice)
+    private async Task CheckAsync(ILogger logger, Func<LocalizedText, LocalizedText, Task> notice)
     {
         if (Interlocked.Exchange(ref _checking, 1) != 0)
         {
@@ -128,7 +129,7 @@ internal sealed partial class ServerCertificates : IDisposable
         }
     }
 
-    private async Task NoticeExpiryAsync(ILogger logger, Func<string, string, Task> notice)
+    private async Task NoticeExpiryAsync(ILogger logger, Func<LocalizedText, LocalizedText, Task> notice)
     {
         var now = _timeProvider.GetUtcNow();
         var current = _current;
@@ -140,8 +141,10 @@ internal sealed partial class ServerCertificates : IDisposable
 
         LogExpiring(logger, current.Subject, current.NotAfter);
         await notice(
-            left <= TimeSpan.Zero ? "画面の HTTPS の証明書の期限が切れました" : $"画面の HTTPS の証明書の期限が、あと{Math.Ceiling(left.TotalDays):F0}日で切れます",
-            $"証明書（{current.Subject}）の期限は {current.NotAfter:yyyy-MM-dd HH:mm} です。切れると、画面を開くときに警告が出るか、開けなくなります。新しい証明書を入れてください（FlowHub を止めなくても、1時間のうちに切り替わります。手順は docs/service.md）。")
+            left <= TimeSpan.Zero
+                ? new("画面の HTTPS の証明書の期限が切れました", "The HTTPS certificate for the screens has expired")
+                : new($"画面の HTTPS の証明書の期限が、あと{Math.Ceiling(left.TotalDays):F0}日で切れます", $"The HTTPS certificate for the screens expires in {Math.Ceiling(left.TotalDays):F0} days"),
+            new($"証明書（{current.Subject}）の期限は {current.NotAfter:yyyy-MM-dd HH:mm} です。切れると、画面を開くときに警告が出るか、開けなくなります。新しい証明書を入れてください（FlowHub を止めなくても、1時間のうちに切り替わります。手順は docs/service.md）。", $"The certificate ({current.Subject}) expires at {current.NotAfter:yyyy-MM-dd HH:mm}. After that, browsers will show a warning or refuse to open the screens. Install a new certificate (it takes effect within an hour without stopping FlowHub; see docs/service.md)."))
             .ConfigureAwait(false);
         _noticedAt = now;
     }

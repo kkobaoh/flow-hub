@@ -27,8 +27,8 @@ public sealed class RoleScreenDisconnectionTests
             new ScreenConnections(), ["operator"], notices, NullLogger.Instance, TestContext.Current.CancellationToken);
 
         var notice = Assert.Single(notices.Recent);
-        Assert.Equal("画面とのつながりを切れませんでした", notice.Title);
-        Assert.Contains("operator", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("画面とのつながりを切れませんでした", notice.Title.Japanese);
+        Assert.Contains("operator", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Equal(NoticeAudience.Administrators, notice.Audience);
     }
 

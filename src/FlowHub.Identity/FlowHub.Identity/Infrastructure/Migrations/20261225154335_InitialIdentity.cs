@@ -107,6 +107,7 @@ namespace FlowHub.Identity.Infrastructure.Migrations
                     Failures = table.Column<int>(type: "integer", nullable: false),
                     LockedUntilTicks = table.Column<long>(type: "bigint", nullable: false),
                     LockGeneration = table.Column<long>(type: "bigint", nullable: false),
+                    Language = table.Column<int>(type: "integer", nullable: false),
                     Version = table.Column<long>(type: "bigint", nullable: false)
                 },
                 constraints: table =>

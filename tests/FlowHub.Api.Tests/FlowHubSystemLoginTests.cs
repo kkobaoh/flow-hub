@@ -242,6 +242,12 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
         Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
         Assert.Equal("閲覧のみ", currentAccount["roleName"]!.GetValue<string>());
         Assert.Equal(ServerRegion.IanaNameOf(TimeZoneInfo.Local), (string?)currentAccount["timeZone"]);
+        Assert.Equal("notChosen", (string?)currentAccount["language"]);
+        using (var chosen = await Send("/identity/user/language", """{"language":"en"}""", await FormToken("/identity/user/session")))
+            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        using (var unknownLanguage = await Send("/identity/user/language", """{"language":"fr"}""", await FormToken("/identity/user/session")))
+            Assert.Equal(HttpStatusCode.BadRequest, unknownLanguage.StatusCode);
+        Assert.Equal("en", (string?)JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!["language"]);
         Assert.Equal("processTypeAdd", Assert.Single(currentAccount["permissions"]!.AsArray(), p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         var viewerToken = await FormToken("/identity/user/session");
         using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
@@ -611,6 +617,7 @@ public sealed class FlowHubSystemLoginTests : FlowHubSystemTestBase
     [InlineData("/identity/user/roles/delete", """{"roleId":"gone"}""")]
     [InlineData("/identity/user/roles/default", """{"roleId":"gone"}""")]
     [InlineData("/identity/user/password", """{"currentPassword":"screen-test-password","password":"another-test-password"}""")]
+    [InlineData("/identity/user/language", """{"language":"en"}""")]
     [InlineData("/identity/user/logout", "{}")]
     [InlineData("/messages/seen", """{"seenUpTo":0}""")]
     public async Task ログインしていてもCSRFトークンが正しくない頼みは断る(string path, string body)

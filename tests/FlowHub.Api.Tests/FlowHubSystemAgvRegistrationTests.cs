@@ -123,7 +123,7 @@ public sealed class FlowHubSystemAgvRegistrationTests : FlowHubSystemTestBase
         // 知らせは、リクエストのあとの後始末で届く（応答が返ってから届くことがある）
         Assert.True(await EventuallyAsync(() => RegistrationOf(system, "AG0009") is not null));
         Assert.Equal(new AgvRegistrationView("AG0009", null, null, "unconfigured"), RegistrationOf(system, "AG0009"));
-        Assert.Contains(system.Notices.Recent, n => n.Title == "AGV を登録しました" && n.Detail.Contains("AG0009", StringComparison.Ordinal));
+        Assert.Contains(system.Notices.Recent, n => n.Title.Japanese == "AGV を登録しました" && n.Detail.Japanese.Contains("AG0009", StringComparison.Ordinal));
 
         var configured = await OperateAsync(client, "/agv-registrations/AG0009/edit", """{ "type": "small", "carrier": "X" }""");
 

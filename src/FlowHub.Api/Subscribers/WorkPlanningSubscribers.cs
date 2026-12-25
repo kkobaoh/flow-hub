@@ -33,20 +33,20 @@ internal sealed partial class WorkTransportWaitingNotifier(ILogger<WorkTransport
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var reason = ReasonText(integrationEvent.Reason);
-        Log(logger, integrationEvent.Work.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        LocalizedText reason = ReasonText(integrationEvent.Reason);
+        Log(logger, integrationEvent.Work.Value, reason.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            "ワークを運べません",
-            $"ワーク {integrationEvent.Work} を運べずに待っています。{reason}",
+            new("ワークを運べません", "Workpiece cannot be transported"),
+            new($"ワーク {integrationEvent.Work} を運べずに待っています。{reason.Japanese}", $"Workpiece {integrationEvent.Work} is waiting to be transported. {reason.English}"),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
-    internal static string ReasonText(WorkTransportWaitingReason reason) => reason switch
+    internal static LocalizedText ReasonText(WorkTransportWaitingReason reason) => reason switch
     {
-        WorkTransportWaitingReason.CarrierNotSet => "このワークの形を運ぶキャリアの種類を、まだ決めていません。消耗品の構成の「装置のワーク」タブで決めてください。",
-        WorkTransportWaitingReason.DestinationsUnreachable => "受け入れできる運ぶ先へ、どれも行けません。マップを確かめてください。",
-        WorkTransportWaitingReason.PlaceNotRegistered => "ワークのいる場所か運ぶ先が、登録にありません（受け渡しパネルがわかりません）。消耗品の構成の画面を確かめてください。",
+        WorkTransportWaitingReason.CarrierNotSet => new("このワークの形を運ぶキャリアの種類を、まだ決めていません。消耗品の構成の「装置のワーク」タブで決めてください。", "The carrier type for this workpiece shape has not been chosen yet. Choose it on the \"Device workpieces\" tab of the consumable configuration screen."),
+        WorkTransportWaitingReason.DestinationsUnreachable => new("受け入れできる運ぶ先へ、どれも行けません。マップを確かめてください。", "None of the destinations that can accept it can be reached. Check the map."),
+        WorkTransportWaitingReason.PlaceNotRegistered => new("ワークのいる場所か運ぶ先が、登録にありません（受け渡しパネルがわかりません）。消耗品の構成の画面を確かめてください。", "The place where the workpiece is, or its destination, is not registered (its transfer panel is unknown). Check the consumable configuration screen."),
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、待っているわけです。"),
     };
 

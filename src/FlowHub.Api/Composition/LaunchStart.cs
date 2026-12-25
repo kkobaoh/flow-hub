@@ -24,8 +24,8 @@ internal static partial class LaunchStart
             case OperationStartResult.MapNotPublished:
                 LogMapNotPublished(logger);
                 await notices.PostAsync(
-                    "マップを公開してください",
-                    "起動したときにスタートする設定ですが、マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。",
+                    new("マップを公開してください", "Publish a map"),
+                    new("起動したときにスタートする設定ですが、マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。", "The system is set to start when launched, but no map has been published yet, so it was not started. Publish a map in map editing, then start the system."),
                     NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken).ConfigureAwait(false);
                 break;
             case OperationStartResult.MapPublishing:

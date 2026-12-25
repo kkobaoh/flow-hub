@@ -122,7 +122,7 @@ public sealed class ServerCertificatesTests : IDisposable
         using var certificates = Open(Save(Make(Now.AddDays(-1), Now.AddDays(31))));
         certificates.Watch(_logs.CreateLogger("c"), (title, _) =>
         {
-            noticed.Add(title);
+            noticed.Add(title.Japanese);
             return Task.CompletedTask;
         });
 

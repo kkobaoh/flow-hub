@@ -16,9 +16,9 @@ public sealed class NoticeBoardTests
         var clock = new FakeTimeProvider(T0);
         var board = InMemoryNotices.Create(clock, capacity: 10);
 
-        var first = await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.Administrators, Token);
+        var first = await board.PostAsync(new("搬送を中断しました", "搬送を中断しました"), new("搬送 #11", "搬送 #11"), NoticeAudience.Administrators, Token);
         clock.Advance(TimeSpan.FromMinutes(5));
-        await board.PostAsync("予約が取れずに止まっています", "AG0001", NoticeAudience.Administrators, Token);
+        await board.PostAsync(new("予約が取れずに止まっています", "予約が取れずに止まっています"), new("AG0001", "AG0001"), NoticeAudience.Administrators, Token);
 
         Assert.Equal(1, first.Sequence);
         Assert.Equal(T0, first.At);
@@ -33,10 +33,10 @@ public sealed class NoticeBoardTests
 
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"知らせ{i}", $"知らせ{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
 
-        Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
+        Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title.Japanese));
     }
 
     [Fact]
@@ -44,15 +44,15 @@ public sealed class NoticeBoardTests
     {
         var board = InMemoryNotices.Create(new FakeTimeProvider(T0), capacity: 2);
 
-        await board.PostAsync("起きた1", string.Empty, NoticeAudience.Administrators, Token);
-        var waiting = await board.PostWaitingAsync("待ち2", "中身", NoticeAudience.WithPermission("viewWorks"), Token);
+        await board.PostAsync(new("起きた1", "起きた1"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
+        var waiting = await board.PostWaitingAsync(new("待ち2", "待ち2"), new("中身", "中身"), NoticeAudience.WithPermission("viewWorks"), Token);
         for (var i = 3; i <= 5; i++)
         {
-            await board.PostAsync($"起きた{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"起きた{i}", $"起きた{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
 
-        Assert.Equal(["起きた5", "起きた4", "待ち2"], board.Recent.Select(n => n.Title));
-        Assert.Equal((2L, T0, "中身", NoticeKind.Waiting, NoticeAudience.WithPermission("viewWorks")), (waiting.Sequence, waiting.At, waiting.Detail, waiting.Kind, waiting.Audience));
+        Assert.Equal(["起きた5", "起きた4", "待ち2"], board.Recent.Select(n => n.Title.Japanese));
+        Assert.Equal((2L, T0, "中身", NoticeKind.Waiting, NoticeAudience.WithPermission("viewWorks")), (waiting.Sequence, waiting.At, waiting.Detail.Japanese, waiting.Kind, waiting.Audience));
     }
 
     [Fact]
@@ -60,13 +60,13 @@ public sealed class NoticeBoardTests
     {
         var board = InMemoryNotices.Create(new FakeTimeProvider(T0), capacity: 2);
 
-        await board.PostAsync("起きた1", string.Empty, NoticeAudience.Administrators, Token);
+        await board.PostAsync(new("起きた1", "起きた1"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         for (var i = 2; i <= 4; i++)
         {
-            await board.PostWaitingAsync($"待ち{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostWaitingAsync(new($"待ち{i}", $"待ち{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
 
-        Assert.Equal(["待ち4", "待ち3", "起きた1"], board.Recent.Select(n => n.Title));
+        Assert.Equal(["待ち4", "待ち3", "起きた1"], board.Recent.Select(n => n.Title.Japanese));
     }
 
     /// <summary>決めた番号の知らせだけ、残すのに失敗する保存先。</summary>
@@ -96,13 +96,13 @@ public sealed class NoticeBoardTests
         var board = new NoticeBoard(repository, new FakeTimeProvider(T0), capacity: 10, new HashSet<string> { "viewMap" });
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => board.PostAsync("知らせ1", string.Empty, NoticeAudience.WithPermission("viewmap"), Token));
+            () => board.PostAsync(new("知らせ1", "知らせ1"), LocalizedText.Empty, NoticeAudience.WithPermission("viewmap"), Token));
         await Assert.ThrowsAsync<ArgumentException>(
-            () => board.PostWaitingAsync("待ち1", string.Empty, NoticeAudience.WithPermission("viewmap"), Token));
-        await board.PostAsync("知らせ2", string.Empty, NoticeAudience.WithPermission("viewMap"), Token);
-        await board.PostAsync("知らせ3", string.Empty, NoticeAudience.Administrators, Token);
+            () => board.PostWaitingAsync(new("待ち1", "待ち1"), LocalizedText.Empty, NoticeAudience.WithPermission("viewmap"), Token));
+        await board.PostAsync(new("知らせ2", "知らせ2"), LocalizedText.Empty, NoticeAudience.WithPermission("viewMap"), Token);
+        await board.PostAsync(new("知らせ3", "知らせ3"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
 
-        Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
+        Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title.Japanese));
         Assert.Equal([1, 2], repository.Added); // 断った知らせは、番号も使わない
     }
 
@@ -111,12 +111,12 @@ public sealed class NoticeBoardTests
     {
         var repository = new FailingRepository(failingSequence: 2);
         var board = new NoticeBoard(repository, new FakeTimeProvider(T0), capacity: 10);
-        await board.PostAsync("知らせ1", string.Empty, NoticeAudience.Administrators, Token);
+        await board.PostAsync(new("知らせ1", "知らせ1"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => board.PostAsync("知らせ2", string.Empty, NoticeAudience.Administrators, Token));
-        var afterFailure = board.Recent.Select(n => n.Title).ToArray();
-        var next = await board.PostAsync("知らせ3", string.Empty, NoticeAudience.Administrators, Token);
+            () => board.PostAsync(new("知らせ2", "知らせ2"), LocalizedText.Empty, NoticeAudience.Administrators, Token));
+        var afterFailure = board.Recent.Select(n => n.Title.Japanese).ToArray();
+        var next = await board.PostAsync(new("知らせ3", "知らせ3"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
 
         Assert.Equal(["知らせ1"], afterFailure);
         Assert.Equal(3, next.Sequence);
@@ -133,20 +133,21 @@ public sealed class NoticeBoardTests
     [Fact]
     public void 知らせの番号は1以上で見出しは空にできない()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Notice(0, T0, "見出し", string.Empty));
-        Assert.Throws<ArgumentException>(() => new Notice(1, T0, " ", string.Empty));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Notice(0, T0, new("見出し", "Title"), LocalizedText.Empty));
+        Assert.Throws<ArgumentException>(() => new Notice(1, T0, new(" ", "Title"), LocalizedText.Empty));
+        Assert.Throws<ArgumentException>(() => new Notice(1, T0, new("見出し", " "), LocalizedText.Empty));
     }
 
     [Fact]
     public void 長すぎる見出しと中身は切り詰めて最後を三点リーダーにする()
     {
-        var notice = new Notice(1, T0, new string('あ', Notice.MaxTitleLength + 1), new string('い', Notice.MaxDetailLength + 50));
-        var fits = new Notice(2, T0, new string('あ', Notice.MaxTitleLength), new string('い', Notice.MaxDetailLength));
+        var notice = new Notice(1, T0, Both(new string('あ', Notice.MaxTitleLength + 1)), Both(new string('い', Notice.MaxDetailLength + 50)));
+        var fits = new Notice(2, T0, Both(new string('あ', Notice.MaxTitleLength)), Both(new string('い', Notice.MaxDetailLength)));
 
-        Assert.Equal(new string('あ', Notice.MaxTitleLength - 1) + "…", notice.Title);
-        Assert.Equal(new string('い', Notice.MaxDetailLength - 1) + "…", notice.Detail);
-        Assert.Equal((Notice.MaxTitleLength, Notice.MaxDetailLength), (fits.Title.Length, fits.Detail.Length)); // ちょうどの長さは、そのまま
-        Assert.DoesNotContain('…', fits.Title + fits.Detail);
+        Assert.Equal(new string('あ', Notice.MaxTitleLength - 1) + "…", notice.Title.English);
+        Assert.Equal(Both(new string('い', Notice.MaxDetailLength - 1) + "…"), notice.Detail);
+        Assert.Equal((Notice.MaxTitleLength, Notice.MaxDetailLength), (fits.Title.Japanese.Length, fits.Detail.Japanese.Length)); // ちょうどの長さは、そのまま
+        Assert.DoesNotContain('…', fits.Title.Japanese + fits.Detail.Japanese);
     }
 
     [Fact]
@@ -154,8 +155,10 @@ public sealed class NoticeBoardTests
     {
         var title = new string('あ', Notice.MaxTitleLength - 2) + "😀😀"; // 上限の1つ手前から、2つ組の文字が始まる
 
-        var notice = new Notice(1, T0, title, string.Empty);
+        var notice = new Notice(1, T0, Both(title), LocalizedText.Empty);
 
-        Assert.Equal(new string('あ', Notice.MaxTitleLength - 2) + "…", notice.Title);
+        Assert.Equal(new string('あ', Notice.MaxTitleLength - 2) + "…", notice.Title.Japanese);
     }
+
+    private static LocalizedText Both(string text) => new(text, text);
 }

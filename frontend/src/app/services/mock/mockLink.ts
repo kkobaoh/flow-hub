@@ -1,3 +1,4 @@
+import type { LocalizedText } from '../../../shared/i18n/language';
 import { isAbnormal, sendWorkCommand, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
@@ -90,8 +91,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       return result;
     }, (r) => r !== 'stale' && accepted(r));
 
-  const notice = (title: string, detail: string) => {
-    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail });
+  /** 見本のデータを変えたことを、メッセージで知らせる。 */
+  const notice = (title: LocalizedText) => {
+    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail: { ja: '画面の中だけの見本のデータです。', en: 'This is sample data kept only in this screen.' } });
   };
 
   return {
@@ -119,7 +121,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'notCancelable';
           }
           world.transports = world.transports.filter((t) => t !== transport);
-          notice(`搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `搬送 ${number} を取りやめました`, en: `Transport ${number} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',
@@ -157,7 +159,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return { kind: 'notNow', reason: 'systemStopped' };
           }
           world.transports = world.transports.map((t) => (t === transport ? { ...t, refusal: null } : t));
-          notice(`搬送 ${number} の受け渡しの許可を出しました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `搬送 ${number} の受け渡しの許可を出しました`, en: `Transfer for transport ${number} permitted` });
           return { kind: 'granted' };
         },
         (r) => r.kind === 'granted',
@@ -174,7 +176,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'agvNotReady';
           }
           world.transports = world.transports.filter((t) => t !== transport);
-          notice(`中断した搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `中断した搬送 ${number} を取りやめました`, en: `Interrupted transport ${number} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',
@@ -188,7 +190,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'unknownCommand';
           }
           world.workWatch = { ...world.workWatch, waiting: world.workWatch.waiting.filter((w) => w !== request) };
-          notice(`上位の頼み ${commandId} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `上位の頼み ${commandId} を取りやめました`, en: `Host request ${commandId} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',

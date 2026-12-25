@@ -63,15 +63,15 @@ internal sealed partial class HistoryPurger : IDisposable
     internal async Task PurgeOnTimerAsync()
     {
         // 片方が消せなくても、もう片方は消す
-        await PurgeAsync("消耗品のこれまでの動き", _retention, NoticeAudience.WithPermission(PermissionName.ViewConsumables), () =>
+        await PurgeAsync(new("消耗品のこれまでの動き", "consumable history"), _retention, NoticeAudience.WithPermission(PermissionName.ViewConsumables), () =>
         {
             _consumables.PurgeHistory(_retention);
             return Task.CompletedTask;
         }).ConfigureAwait(false);
-        await PurgeAsync("画面の操作の記録", _operationRetention, NoticeAudience.Administrators, () => PurgeOperationsAsync(CancellationToken.None)).ConfigureAwait(false);
+        await PurgeAsync(new("画面の操作の記録", "screen operation records"), _operationRetention, NoticeAudience.Administrators, () => PurgeOperationsAsync(CancellationToken.None)).ConfigureAwait(false);
     }
 
-    private async Task PurgeAsync(string what, TimeSpan retention, NoticeAudience audience, Func<Task> purge)
+    private async Task PurgeAsync(LocalizedText what, TimeSpan retention, NoticeAudience audience, Func<Task> purge)
     {
         try
         {
@@ -79,10 +79,10 @@ internal sealed partial class HistoryPurger : IDisposable
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Data.Common.DbException or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
-            LogPurgeFailed(_logger, exception, what);
+            LogPurgeFailed(_logger, exception, what.Japanese);
             await _notices.PostAsync(
-                "古い記録を消せませんでした",
-                $"{what}のうち、残す期間（{retention.TotalDays:F0}日）より古い記録を消せませんでした。1日後にまた試します。続くときは、DB の様子とログを確かめてください。",
+                new("古い記録を消せませんでした", "Old records could not be deleted"),
+                new($"{what.Japanese}のうち、残す期間（{retention.TotalDays:F0}日）より古い記録を消せませんでした。1日後にまた試します。続くときは、DB の様子とログを確かめてください。", $"Records older than the retention period ({retention.TotalDays:F0} days) could not be deleted from the {what.English}. It will be tried again in one day. If this continues, check the database and the server log."),
                 audience,
                 CancellationToken.None).ConfigureAwait(false);
             await _afterWork(CancellationToken.None).ConfigureAwait(false);

@@ -171,6 +171,9 @@ namespace FlowHub.Identity.Infrastructure.Migrations
                     b.Property<int>("Failures")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Language")
+                        .HasColumnType("integer");
+
                     b.Property<long?>("LastLoginTicks")
                         .HasColumnType("bigint");
 

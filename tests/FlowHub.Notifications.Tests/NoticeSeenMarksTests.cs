@@ -41,7 +41,7 @@ public sealed class NoticeSeenMarksTests : IDisposable
     {
         for (var i = 1; i <= count; i++)
         {
-            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"知らせ{i}", $"知らせ{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
     }
 

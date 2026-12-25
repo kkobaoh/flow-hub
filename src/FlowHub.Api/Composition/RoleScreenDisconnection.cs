@@ -33,11 +33,11 @@ internal static partial class RoleScreenDisconnection
         catch (Exception exception) when (exception is InvalidOperationException or System.Data.Common.DbException or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
             // 保存は済んでいるので、保存した結果は変えない（戻さない）。つながりは切らないまま、ログと画面で知らせる（基本の原則5。2026-12-12 に決定）
-            var roles = string.Join("、", roleIds);
-            LogDisconnectFailed(logger, exception, roles);
+            var roles = NoticeText.List(roleIds);
+            LogDisconnectFailed(logger, exception, roles.Japanese);
             await notices.PostAsync(
-                "画面とのつながりを切れませんでした",
-                $"ロール（{roles}）の保存は済みましたが、利用者の一覧を読めなかったので、そのロールを持つ人の画面とのつながりを切れませんでした。その人の画面は、つなぎ直すまで前のパーミッションのままです。画面を開き直してもらってください。続くときは、DB の様子とログを確かめてください。",
+                new("画面とのつながりを切れませんでした", "Screen connections could not be closed"),
+                new($"ロール（{roles.Japanese}）の保存は済みましたが、利用者の一覧を読めなかったので、そのロールを持つ人の画面とのつながりを切れませんでした。その人の画面は、つなぎ直すまで前のパーミッションのままです。画面を開き直してもらってください。続くときは、DB の様子とログを確かめてください。", $"The roles ({roles.English}) were saved, but the user list could not be read, so the screens of people with those roles could not be disconnected. Their screens keep the previous permissions until they reconnect. Ask them to reopen the screen. If this continues, check the database and the server log."),
                 NoticeAudience.Administrators,
                 CancellationToken.None).ConfigureAwait(false);
             return;

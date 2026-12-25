@@ -1,12 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../../shared/i18n/language';
 import type { ServerMessage } from './api/messages';
 import { formatMessageTime, latestSequence, railMessages, type LocalMessage } from './messageList';
 
 const at = (iso: string) => new Date(iso);
-const server = (sequence: number, iso: string): ServerMessage => ({ sequence, at: at(iso), title: `知らせ${sequence}`, detail: `中身${sequence}` });
+const server = (sequence: number, iso: string): ServerMessage => ({ sequence, at: at(iso), title: { ja: `知らせ${sequence}`, en: `Notice ${sequence}` }, detail: { ja: `中身${sequence}`, en: `Detail ${sequence}` } });
 const now = at('2026-11-24T15:00:00');
 
 describe('railMessages（メッセージの列に出すもの）', () => {
+  afterEach(() => setLanguage('ja'));
+
+  it('サーバーのメッセージは、今の画面の言語の文で出す', () => {
+    setLanguage('en');
+    const [message] = railMessages([server(3, '2026-11-24T10:00:00')], 0, [], now);
+    expect([message?.title, message?.detail]).toEqual(['Notice 3', 'Detail 3']);
+  });
+
   it('サーバーのメッセージは、見たところより新しい番号だけ「まだ見ていない」にする', () => {
     const list = railMessages([server(3, '2026-11-24T10:00:00'), server(2, '2026-11-24T09:00:00')], 2, [], now);
 
