@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { listSeparator } from '../../shared/i18n/language';
 import { oneOf } from '../../shared/api/wire';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
@@ -6,10 +7,10 @@ import { kindMissingProblem, nameProblem, type DeviceConfig } from '../tool/conf
 /** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
 export type WorkForm = 'framed' | 'bare';
 
-export const WORK_FORMS: readonly (readonly [WorkForm, string])[] = [
-  ['framed', 'フレームに載っている'],
-  ['bare', 'そのまま'],
-];
+export const WORK_FORMS: readonly (readonly [WorkForm, string])[] = sayEach([
+  ['framed', { ja: 'フレームに載っている', en: 'On a frame' }],
+  ['bare', { ja: 'そのまま', en: 'Bare' }],
+]);
 
 /** 画面に出す、ワークの形の名前。 */
 export function workFormName(form: WorkForm): string {
@@ -68,12 +69,12 @@ export interface LoaderDraft {
 /** ローダーを保存できない理由。加えるときは、シリアルナンバーが空でなく、ほかと重ならないこと。 */
 export function loaderProblem(draft: LoaderDraft, existing: readonly string[], adding: boolean): string | null {
   return (
-    (adding ? nameProblem(draft.id, 'ローダーのシリアルナンバー', existing, null) : null) ??
-    (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (adding ? kindMissingProblem('ローダーの種類', draft.kind, draft.id) : null) ??
-    (draft.input === '' ? '入庫する形を選んでください。' : null) ??
-    (draft.output === '' ? '出庫する形を選んでください。' : null) ??
-    (isPositiveWholeNumber(draft.capacity) ? null : '置ける数を、1 以上の整数で入れてください。')
+    (adding ? nameProblem(draft.id, say({ ja: 'ローダーのシリアルナンバー', en: 'loader serial number' }), existing, null) : null) ??
+    (draft.panel === '' ? say({ ja: '受け渡しパネルを選んでください。', en: 'Choose a transfer panel.' }) : null) ??
+    (adding ? kindMissingProblem(say({ ja: 'ローダーの種類', en: 'loader type' }), draft.kind, draft.id) : null) ??
+    (draft.input === '' ? say({ ja: '入庫する形を選んでください。', en: 'Choose the receiving shape.' }) : null) ??
+    (draft.output === '' ? say({ ja: '出庫する形を選んでください。', en: 'Choose the shipping shape.' }) : null) ??
+    (isPositiveWholeNumber(draft.capacity) ? null : say({ ja: '置ける数を、1 以上の整数で入れてください。', en: 'Enter a whole number of 1 or more for the capacity.' }))
   );
 }
 
@@ -100,22 +101,22 @@ export function recipeProblems(
   settings: readonly DeviceWorkSetting[],
   devices: readonly DeviceConfig[],
 ): readonly string[] {
-  const named = adding ? nameProblem(draft.id, 'レシピの名前', existing, null) : null;
+  const named = adding ? nameProblem(draft.id, say({ ja: 'レシピの名前', en: 'recipe name' }), existing, null) : null;
   if (named !== null) {
     return [named];
   }
   if (draft.steps.length === 0) {
-    return ['工程を1つ以上入れてください。'];
+    return [say({ ja: '工程を1つ以上入れてください。', en: 'Enter at least one step.' })];
   }
   const shape = draft.steps.flatMap((step, i) => {
     const n = i + 1;
     if (step.length === 0) {
-      return [`工程${n}：装置を1台以上選んでください。`];
+      return [say({ ja: `工程${n}：装置を1台以上選んでください。`, en: `Step ${n}: choose at least one device.` })];
     }
     return [
-      ...step.filter((d) => d.device === '').map(() => `工程${n}：装置を選んでください。`),
-      ...step.filter((d) => d.device !== '' && d.data.trim() === '').map((d) => `工程${n}：${d.device} のデバイスデータの名前を入れてください。`),
-      ...[...new Set(step.map((d) => d.device).filter((d, j, all) => d !== '' && all.indexOf(d) !== j))].map((d) => `工程${n}：${d} を2回並べています。`),
+      ...step.filter((d) => d.device === '').map(() => say({ ja: `工程${n}：装置を選んでください。`, en: `Step ${n}: choose a device.` })),
+      ...step.filter((d) => d.device !== '' && d.data.trim() === '').map((d) => say({ ja: `工程${n}：${d.device} のデバイスデータの名前を入れてください。`, en: `Step ${n}: enter the device data name for ${d.device}.` })),
+      ...[...new Set(step.map((d) => d.device).filter((d, j, all) => d !== '' && all.indexOf(d) !== j))].map((d) => say({ ja: `工程${n}：${d} を2回並べています。`, en: `Step ${n}: ${d} is listed twice.` })),
     ];
   });
   if (shape.length > 0) {
@@ -135,13 +136,13 @@ export function recipeProblems(
               const before = settingOf(from.device);
               const after = settingOf(to);
               return before !== undefined && after !== undefined && before.output !== after.input
-                ? [`工程${n}：${from.device} が出す形（${workFormName(before.output)}）と、${to} が受け取る形（${workFormName(after.input)}）が合いません。`]
+                ? [say({ ja: `工程${n}：${from.device} が出す形（${workFormName(before.output)}）と、${to} が受け取る形（${workFormName(after.input)}）が合いません。`, en: `Step ${n}: the output shape of ${from.device} (${workFormName(before.output)}) does not match the input shape of ${to} (${workFormName(after.input)}).` })]
                 : [];
             }),
           );
     return [
-      ...ids.filter((d) => settingOf(d) === undefined).map((d) => `工程${n}：${d} は、ワークを扱う装置ではありません（装置のワークのタブで決めてください）。`),
-      ...(kinds.length > 1 ? [`工程${n}：装置の種類がそろっていません（${kinds.join(listSeparator())}）。`] : []),
+      ...ids.filter((d) => settingOf(d) === undefined).map((d) => say({ ja: `工程${n}：${d} は、ワークを扱う装置ではありません（装置のワークのタブで決めてください）。`, en: `Step ${n}: ${d} is not a device that handles workpieces (set it up on the device workpieces tab).` })),
+      ...(kinds.length > 1 ? [say({ ja: `工程${n}：装置の種類がそろっていません（${kinds.join(listSeparator())}）。`, en: `Step ${n}: the device types do not match (${kinds.join(listSeparator())}).` })] : []),
       ...disconnected,
     ];
   });
@@ -150,10 +151,10 @@ export function recipeProblems(
 /** 装置のワークの設定を保存できない理由（形は既定の値を置かず、必ず選ぶ）。 */
 export function deviceWorkProblem(draft: DeviceWorkDraft): string | null {
   if (draft.input === '') {
-    return '受け取る形を選んでください。';
+    return say({ ja: '受け取る形を選んでください。', en: 'Choose the input shape.' });
   }
   if (draft.output === '') {
-    return '出す形を選んでください。';
+    return say({ ja: '出す形を選んでください。', en: 'Choose the output shape.' });
   }
-  return isPositiveWholeNumber(draft.capacity) ? null : '持てる数を、1 以上の整数で入れてください。';
+  return isPositiveWholeNumber(draft.capacity) ? null : say({ ja: '持てる数を、1 以上の整数で入れてください。', en: 'Enter a whole number of 1 or more for the capacity.' });
 }

@@ -65,7 +65,7 @@ describe('toRecord（消耗品の検索の画面に出す形にする）', () =>
       id: 'T-1',
       variety: 'DR-5',
       processKind: 'drill',
-      condition: '新品',
+      condition: 'new',
       location: { kind: 'station', station: 'ST0001' },
       needsCheck: false,
       reservation: { transport: 3, assigned: true, purpose: 'AA0001 へ届ける' },

@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { panelChoices } from '../../tool/config';
 import { loaderProblem, WORK_FORMS, workFormName, type LoaderConfig, type LoaderDraft, type LoaderToSave, type WorkForm } from '../workConfig';
@@ -14,11 +15,11 @@ export function LoaderTab({ data, context }: TabProps) {
   return (
     <>
       <Table
-        note="ローダーは、ワークを入出庫する口です。入庫する形・出庫する形は、フレームに載っているか、そのままかです。出庫は、入庫したローダーへ戻します。"
-        addLabel="ローダーを加える"
+        note={say({ ja: 'ローダーは、ワークを入出庫する口です。入庫する形・出庫する形は、フレームに載っているか、そのままかです。出庫は、入庫したローダーへ戻します。', en: 'Loaders are where workpieces are received and shipped. The receiving and shipping shapes are either on a frame or bare. Workpieces are shipped back to the loader they were received at.' })}
+        addLabel={say({ ja: 'ローダーを加える', en: 'Add loader' })}
         allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
-        columns={['ローダー', 'ローダーの種類', '受け渡しパネル', '入庫する形', '出庫する形', '置ける数']}
+        columns={[say({ ja: 'ローダー', en: 'Loader' }), say({ ja: 'ローダーの種類', en: 'Loader type' }), say({ ja: '受け渡しパネル', en: 'Transfer panel' }), say({ ja: '入庫する形', en: 'Receiving shape' }), say({ ja: '出庫する形', en: 'Shipping shape' }), say({ ja: '置ける数', en: 'Capacity' })]}
         notice={context.notice}
       >
         {data.loaders.map((l) => (
@@ -26,7 +27,7 @@ export function LoaderTab({ data, context }: TabProps) {
             <td className={`${td} font-bold`}>{l.id}</td>
             <td className={td}>{l.kind}</td>
             <td className={td}>{l.panel}</td>
-            <td className={td}>{l.setting === null ? '設定がない' : workFormName(l.setting.input)}</td>
+            <td className={td}>{l.setting === null ? say({ ja: '設定がない', en: 'Not configured' }) : workFormName(l.setting.input)}</td>
             <td className={td}>{l.setting === null ? '－' : workFormName(l.setting.output)}</td>
             <td className={`${td} ${num}`}>{l.setting === null ? '－' : l.setting.capacity}</td>
             <td className="px-3 py-1.5">
@@ -34,7 +35,7 @@ export function LoaderTab({ data, context }: TabProps) {
                 context={context}
                 reason={null}
                 onChange={() => setEditing({ target: l })}
-                onDelete={() => remove.ask('ローダー', l.id, { kind: 'deleteLoader', id: l.id })}
+                onDelete={() => remove.ask(say({ ja: 'ローダー', en: 'loader' }), l.id, { kind: 'deleteLoader', id: l.id })}
               />
             </td>
           </tr>
@@ -90,21 +91,21 @@ function LoaderDialog({
   );
   const problem = loaderProblem(draft, existing, target === null);
   return (
-    <FormDialog title={target === null ? 'ローダーを加える' : `${target.id} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="ローダーのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
-      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+    <FormDialog title={target === null ? say({ ja: 'ローダーを加える', en: 'Add loader' }) : say({ ja: `${target.id} を変える`, en: `Change ${target.id}` })} onCancel={onCancel}>
+      {target === null && <TextField label={say({ ja: 'ローダーのシリアルナンバー', en: 'Loader serial number' })} value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label={say({ ja: '受け渡しパネル', en: 'Transfer panel' })} value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
       <TextField
-        label={target === null ? 'ローダーの種類（空なら、シリアルナンバーの先頭の2文字）' : 'ローダーの種類（空なら、今のまま）'}
+        label={target === null ? say({ ja: 'ローダーの種類（空なら、シリアルナンバーの先頭の2文字）', en: 'Loader type (if empty, the first two letters of the serial number)' }) : say({ ja: 'ローダーの種類（空なら、今のまま）', en: 'Loader type (if empty, unchanged)' })}
         value={draft.kind}
         onChange={(kind) => setDraft((d) => ({ ...d, kind }))}
       />
-      <Choice label="入庫する形" value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
-      <Choice label="出庫する形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
-      <TextField label="置ける数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
+      <Choice label={say({ ja: '入庫する形', en: 'Receiving shape' })} value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
+      <Choice label={say({ ja: '出庫する形', en: 'Shipping shape' })} value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
+      <TextField label={say({ ja: '置ける数', en: 'Capacity' })} value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
       <FormFooter
         blocked={blocked}
         problem={problem}
-        saveLabel="ローダーを保存する"
+        saveLabel={say({ ja: 'ローダーを保存する', en: 'Save loader' })}
         onCancel={onCancel}
         onSave={() => {
           if (draft.input !== '' && draft.output !== '') {

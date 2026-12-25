@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useIssuedPassword } from '../features/user-management/IssuedPassword';
 import { PermissionMatrix } from '../features/user-management/PermissionMatrix';
 import { RoleSection, type RoleSectionProps } from '../features/user-management/RoleSection';
-import { NO_ADMIN, type PermissionChange } from '../features/user-management/users';
+import { noAdmin, type PermissionChange } from '../features/user-management/users';
 import { UserSection, type UserSectionProps } from '../features/user-management/UserSection';
 import { BlockedNote, Notice } from '../shared/components/Notice';
 import { Tabs } from '../shared/components/Tabs';
@@ -30,7 +30,7 @@ export function UsersPage({ operationLog, blocked, onIssuedClosed, onSavePermiss
 
   return (
     <>
-      <p className="m-0 text-sm font-bold">{props.onAddUser ? say({ ja: 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。', en: 'You can add users, change their roles and unlock them.' }) : NO_ADMIN}</p>
+      <p className="m-0 text-sm font-bold">{props.onAddUser ? say({ ja: 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。', en: 'You can add users, change their roles and unlock them.' }) : noAdmin()}</p>
       <BlockedNote text={blocked} />
       <Notice text={notice} role="status" />
       <Tabs

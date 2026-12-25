@@ -9,7 +9,7 @@ import { errorText } from '../../shared/utils/errorText';
 import { waitingText } from '../../shared/utils/sendBlocked';
 import { useOpenTarget } from '../../shared/utils/useOpenTarget';
 import { permissionLabels, type Permission } from '../auth/permissions';
-import { durationLabel, durationUnitLabel, NO_ADMIN, roleDeleteBlockedReason, roleProblem, type Duration, type DurationUnit, type Role, type RoleDraft, type UserAccount } from './users';
+import { durationLabel, durationUnitLabel, noAdmin, roleDeleteBlockedReason, roleProblem, type Duration, type DurationUnit, type Role, type RoleDraft, type UserAccount } from './users';
 
 /** 渡されていない操作は、押せなくする（管理者のロールだけに渡す）。 */
 export interface RoleSectionProps {
@@ -35,22 +35,22 @@ type RoleRef = { readonly id: string; readonly name: string };
 export function RoleSection({ roles, users, onSaveRole, onDeleteRole, onMakeDefault, blocked, inform }: RoleSectionProps) {
   const [adding, setAdding] = useState(false);
   const roleOf = (role: RoleRef) => roles.find((r) => r.id === role.id);
-  const [editing, setEditing] = useOpenTarget(roleOf, ({ name }) => inform(`${name} は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。`));
-  const [deleting, setDeleting] = useOpenTarget(roleOf, ({ name }) => inform(`${name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`));
+  const [editing, setEditing] = useOpenTarget(roleOf, ({ name }) => inform(say({ ja: `${name} は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。`, en: `${name} no longer exists (it may have been deleted on another screen). It was not changed.` })));
+  const [deleting, setDeleting] = useOpenTarget(roleOf, ({ name }) => inform(say({ ja: `${name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`, en: `${name} no longer exists (it may have been deleted on another screen). It was not deleted.` })));
   const locked = blocked !== null;
-  const deleteBlocked = deleting === null ? null : !onDeleteRole ? NO_ADMIN : (roleDeleteBlockedReason(deleting.target, users) ?? blocked);
+  const deleteBlocked = deleting === null ? null : !onDeleteRole ? noAdmin() : (roleDeleteBlockedReason(deleting.target, users) ?? blocked);
   return (
     <>
-      <section aria-label="ロール" className={section}>
+      <section aria-label={say({ ja: 'ロール', en: 'Roles' })} className={section}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="m-0 max-w-[70ch] text-sm text-ink-muted">
-            管理者のロールは、名前とパーミッションが固定で、消せません。デフォルトのロールは消せません（中身は変えられます）。
+            {say({ ja: '管理者のロールは、名前とパーミッションが固定で、消せません。デフォルトのロールは消せません（中身は変えられます）。', en: 'The administrator role has a fixed name and permissions and cannot be deleted. The default role cannot be deleted (its contents can be changed).' })}
           </p>
           <button type="button" disabled={!onSaveRole || locked} onClick={() => setAdding(true)} className={plainButton}>
-            ロールを加える
+            {say({ ja: 'ロールを加える', en: 'Add role' })}
           </button>
         </div>
-        <DataTable columns={['ロール', 'ユーザーの数', '操作がないままログインしておける時間', '印']} buttons="操作" minWidth="min-w-[860px]">
+        <DataTable columns={[say({ ja: 'ロール', en: 'Role' }), say({ ja: 'ユーザーの数', en: 'Users' }), say({ ja: '操作がないままログインしておける時間', en: 'Log out after no activity for' }), say({ ja: '印', en: 'Mark' })]} buttons={say({ ja: '操作', en: 'Actions' })} minWidth="min-w-[860px]">
           {roles.map((r) => {
             const reason = roleDeleteBlockedReason(r, users);
             return (
@@ -58,19 +58,19 @@ export function RoleSection({ roles, users, onSaveRole, onDeleteRole, onMakeDefa
                 <td className={`${td} font-bold`}>{r.name}</td>
                 <td className={`${td} font-number text-[17px] font-semibold`}>{users.filter((u) => u.role === r.id).length}</td>
                 <td className={td}>{durationLabel(r.timeout)}</td>
-                <td className={td}>{[r.isDefault ? 'デフォルト' : '', r.fixed ? '固定' : ''].filter((m) => m !== '').join(listSeparator())}</td>
+                <td className={td}>{[r.isDefault ? say({ ja: 'デフォルト', en: 'Default' }) : '', r.fixed ? say({ ja: '固定', en: 'Fixed' }) : ''].filter((m) => m !== '').join(listSeparator())}</td>
                 <td className="px-3 py-1.5">
                   <RowActions reason={onDeleteRole && !r.fixed && !r.isDefault ? reason : null}>
                     {!r.isDefault && !r.fixed && (
                       <button type="button" disabled={!onMakeDefault || locked} onClick={() => onMakeDefault?.(r.id)} className={plainButton}>
-                        デフォルトにする
+                        {say({ ja: 'デフォルトにする', en: 'Make default' })}
                       </button>
                     )}
                     <button type="button" disabled={!onSaveRole || locked} onClick={() => setEditing(r)} className={plainButton}>
-                      変える
+                      {say({ ja: '変える', en: 'Change' })}
                     </button>
                     <button type="button" disabled={!onDeleteRole || reason !== null || locked} onClick={() => setDeleting(r)} className={plainButton}>
-                      消す
+                      {say({ ja: '消す', en: 'Delete' })}
                     </button>
                   </RowActions>
                 </td>
@@ -89,14 +89,14 @@ export function RoleSection({ roles, users, onSaveRole, onDeleteRole, onMakeDefa
             setAdding(false);
             setEditing(null);
           }}
-          blocked={onSaveRole ? blocked : NO_ADMIN}
+          blocked={onSaveRole ? blocked : noAdmin()}
         />
       )}
       {deleting !== null && (
         <ConfirmDialog
-          title={`${deleting.target.name} を消しますか？`}
-          body="このロールを消します。消したロールは、元に戻せません。"
-          confirmLabel="ロールを消す"
+          title={say({ ja: `${deleting.target.name} を消しますか？`, en: `Delete ${deleting.target.name}?` })}
+          body={say({ ja: 'このロールを消します。消したロールは、元に戻せません。', en: 'This role is deleted. This cannot be undone.' })}
+          confirmLabel={say({ ja: 'ロールを消す', en: 'Delete role' })}
           tone="danger"
           blocked={deleteBlocked}
           onConfirm={() => {
@@ -145,14 +145,14 @@ function RoleDialog({
   const cancel = () => { if (!busy) onCancel(); };
   const problem = roleProblem(draft, roles, target?.id ?? null);
   return (
-    <FormDialog title={target === null ? 'ロールを加える' : `${target.name} を変える`} onCancel={cancel}>
-      {target?.fixed !== true && <TextField label="ロールの名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
+    <FormDialog title={target === null ? say({ ja: 'ロールを加える', en: 'Add role' }) : say({ ja: `${target.name} を変える`, en: `Change ${target.name}` })} onCancel={cancel}>
+      {target?.fixed !== true && <TextField label={say({ ja: 'ロールの名前', en: 'Role name' })} value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <TextField label="ログインしておける時間" numeric value={draft.amount} onChange={(amount) => setDraft((d) => ({ ...d, amount }))} />
+          <TextField label={say({ ja: 'ログインしておける時間', en: 'Time until logout' })} numeric value={draft.amount} onChange={(amount) => setDraft((d) => ({ ...d, amount }))} />
         </div>
         <Choice
-          label="単位"
+          label={say({ ja: '単位', en: 'Unit' })}
           unselected={false}
           value={draft.unit}
           options={(Object.keys(durationUnitLabel) as DurationUnit[]).map((u) => [u, durationUnitLabel[u]] as const)}
@@ -160,7 +160,7 @@ function RoleDialog({
         />
       </div>
       {target === null && <fieldset disabled={busy} className="grid gap-2">
-        <legend>付与するパーミッション</legend>
+        <legend>{say({ ja: '付与するパーミッション', en: 'Permissions to grant' })}</legend>
         {permissionLabels.filter(([key]) => key !== 'userAdmin').map(([key, names]) => [key, say(names)] as const).map(([key, label]) => (
           <label key={key} className="flex gap-2">
             <input type="checkbox" aria-label={label} checked={selected.includes(key)} onChange={event => {
@@ -171,7 +171,7 @@ function RoleDialog({
         ))}
       </fieldset>}
       <Notice text={error} />
-      <FormFooter blocked={blocked ?? (busy ? waitingText() : null)} problem={problem} saveLabel="ロールを保存する" onCancel={cancel} onSave={submit} />
+      <FormFooter blocked={blocked ?? (busy ? waitingText() : null)} problem={problem} saveLabel={say({ ja: 'ロールを保存する', en: 'Save role' })} onCancel={cancel} onSave={submit} />
     </FormDialog>
   );
 }

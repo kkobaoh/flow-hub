@@ -207,7 +207,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('消耗品を手入力で登録すると、記録とステーションの在庫に出る。同じ ID は断る', async () => {
     const { link, last } = connect();
-    const record = { id: 'NEW-1', variety: 'DR-5', condition: '新品' as const, location: { kind: 'station' as const, station: 'ST0001' } };
+    const record = { id: 'NEW-1', variety: 'DR-5', condition: 'new' as const, location: { kind: 'station' as const, station: 'ST0001' } };
 
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('saved');
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('alreadyRegistered');

@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { useRef, type ReactNode } from 'react';
 import { MapLayers, NO_EQUIPMENT, type MapCanvasProps } from './MapCanvas';
 import { useMapGeometry } from './mapGeometry';
@@ -53,14 +54,14 @@ export function MapViewport({ size: fixedSize, focus = null, covered = NOT_COVER
       <div data-map-controls="" className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col items-center gap-2">
         {controls}
         {controls && <div aria-hidden="true" className="h-px w-7 bg-control-border" />}
-        <ZoomButton label="拡大する" onClick={() => zoomFromCenter(BUTTON_ZOOM)}>
+        <ZoomButton label={say({ ja: '拡大する', en: 'Zoom in' })} onClick={() => zoomFromCenter(BUTTON_ZOOM)}>
           <path d="M12 5v14" />
           <path d="M5 12h14" />
         </ZoomButton>
-        <ZoomButton label="縮小する" onClick={() => zoomFromCenter(1 / BUTTON_ZOOM)}>
+        <ZoomButton label={say({ ja: '縮小する', en: 'Zoom out' })} onClick={() => zoomFromCenter(1 / BUTTON_ZOOM)}>
           <path d="M5 12h14" />
         </ZoomButton>
-        <ZoomButton label="表示の位置を戻す" onClick={view.reset}>
+        <ZoomButton label={say({ ja: '表示の位置を戻す', en: 'Reset view' })} onClick={view.reset}>
           <circle cx="12" cy="12" r="7" />
           <circle cx="12" cy="12" r="2" />
           <path d="M12 2v3" />

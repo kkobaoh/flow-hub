@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { sortById } from '../../shared/utils/listing';
 import type { EquipmentId } from './equipment';
 
@@ -25,7 +26,7 @@ export function EquipmentSelect({
       >
         {sortById(items).map((i) => (
           <option key={i.id} value={i.id}>
-            {i.id}（受け渡しパネル {i.panel}）
+            {say({ ja: `${i.id}（受け渡しパネル ${i.panel}）`, en: `${i.id} (transfer panel ${i.panel})` })}
           </option>
         ))}
       </select>

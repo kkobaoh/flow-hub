@@ -1,4 +1,4 @@
-import { say, sayEach } from '../../shared/i18n/language';
+import { say, sayEach, noted, labeled } from '../../shared/i18n/language';
 import { needsPermission } from '../../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import { LIGHT_BACKGROUND, CARDINALS, indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatus } from './agv';
@@ -83,7 +83,7 @@ const OPERATION_LABEL: Record<Exclude<AgvOperation, 'idle'>, string> = sayEach({
 
 function headingText(h: Heading): string {
   const cardinal = CARDINALS.find(([degrees]) => degrees === h)?.[1];
-  return cardinal ? `${h}°（${cardinal}）` : `${h}°`;
+  return cardinal ? noted(`${h}°`, cardinal) : `${h}°`;
 }
 
 function positionText(position: AgvPosition): string {
@@ -171,7 +171,7 @@ export function AgvCard({
     manualActivity: agv.manualActivity ?? 'none',
     permissions,
   });
-  const reasons = [...new Set(options.flatMap((o) => (o.reason ? [`${o.label}：${o.reason}`] : [])))];
+  const reasons = [...new Set(options.flatMap((o) => (o.reason ? [labeled(o.label, o.reason)] : [])))];
   const detached = agv.control === 'detached';
   const canStop = permissions.has('emergencyStop') && !detached && !offline;
   // 緊急停止のほかの操作は、つながっていないときと、送って結果を待っているあいだは押せない

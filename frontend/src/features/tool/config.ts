@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { listSeparator } from '../../shared/i18n/language';
 import { slotName } from './placeNames';
 import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
@@ -106,16 +107,16 @@ export function kindDraftOf(kind: ConsumableKindConfig): KindDraft {
 /** 消耗品の種類の設定を保存できない理由。品種があるあいだは、加工の種類を変えられない。 */
 export function kindProblem(draft: KindDraft, kind: ConsumableKindConfig): string | null {
   return (
-    (draft.processKind === '' ? '加工の種類を選んでください。' : null) ??
+    (draft.processKind === '' ? say({ ja: '加工の種類を選んでください。', en: 'Choose a processing type.' }) : null) ??
     (kind.hasVarieties && kind.setup !== null && kind.setup.processKind !== draft.processKind
-      ? `${kind.name} の品種があるので、加工の種類を変えられません。`
+      ? say({ ja: `${kind.name} の品種があるので、加工の種類を変えられません。`, en: `There are varieties of ${kind.name}, so its processing type cannot be changed.` })
       : null) ??
     (kind.carriage === 'plate'
       ? draft.plate === ''
-        ? 'プレートの種類を選んでください。'
+        ? say({ ja: 'プレートの種類を選んでください。', en: 'Choose a plate type.' })
         : null
-      : (draft.carrier.trim() === '' ? 'キャリアの種類を入れてください。' : null) ??
-        (isPositiveWholeNumber(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
+      : (draft.carrier.trim() === '' ? say({ ja: 'キャリアの種類を入れてください。', en: 'Enter the carrier type.' }) : null) ??
+        (isPositiveWholeNumber(draft.capacity) ? null : say({ ja: 'キャリアに入る個数を、1 以上の整数で入れてください。', en: 'Enter a whole number of 1 or more for the count per carrier.' })))
   );
 }
 
@@ -128,22 +129,22 @@ export function kindSetupOf(draft: KindDraft, kind: ConsumableKindConfig): KindS
 
 /** プレートの種類を保存できない理由。original は直す前のプレートの種類（加えるときは null）。 */
 export function plateTypeProblem(draft: { readonly id: string; readonly capacity: string }, existing: readonly string[], original: PlateTypeConfig | null): string | null {
-  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (isPositiveWholeNumber(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
+  return nameProblem(draft.id, say({ ja: 'プレートの種類の名前', en: 'plate type name' }), existing, original?.id ?? null) ?? (isPositiveWholeNumber(draft.capacity) ? null : say({ ja: '1枚に載る個数を、1 以上の整数で入れてください。', en: 'Enter a whole number of 1 or more for the count per plate.' }));
 }
 
 /** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
 export function plateTypeDeleteBlockedReason(plate: PlateTypeConfig, kinds: readonly ConsumableKindConfig[]): string | null {
-  return plate.usedBy.length === 0 ? null : `${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} が使っているので、消せません。`;
+  return plate.usedBy.length === 0 ? null : say({ ja: `${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} が使っているので、消せません。`, en: `It cannot be deleted because ${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} use it.` });
 }
 
 /** 届ける元のステーションの選び方（nearest：装置から近い順、oldest：古いものから）。 */
 export type StationSelection = 'nearest' | 'oldest';
 
 /** 選び方の名前と説明。 */
-export const STATION_SELECTIONS: readonly (readonly [StationSelection, string])[] = [
-  ['nearest', '装置から近い順（必要なものがそろうステーションのうち、装置までの経路が短いもの）'],
-  ['oldest', '古いものから（品種ごとに、入庫した日時が一番古いものがあるステーション）'],
-];
+export const STATION_SELECTIONS: readonly (readonly [StationSelection, string])[] = sayEach([
+  ['nearest', { ja: '装置から近い順（必要なものがそろうステーションのうち、装置までの経路が短いもの）', en: 'Nearest to the device (of the stations that have everything needed, the one with the shortest route)' }],
+  ['oldest', { ja: '古いものから（品種ごとに、入庫した日時が一番古いものがあるステーション）', en: 'Oldest first (for each variety, the station with the item received earliest)' }],
+]);
 
 /** 送るステーションの構成と、その下書き。 */
 export interface StationDraft {
@@ -195,10 +196,10 @@ export function draftSlotRanks(draft: DeviceDraft): SlotRank[] {
 export function nameProblem(name: string, label: string, existing: readonly string[], original: string | null): string | null {
   const n = name.trim();
   if (n === '') {
-    return `${label}を入れてください。`;
+    return say({ ja: `${label}を入れてください。`, en: `Enter the ${label}.` });
   }
   if (existing.includes(n) && n !== original) {
-    return `${n} は、もう登録してあります。`;
+    return say({ ja: `${n} は、もう登録してあります。`, en: `${n} is already registered.` });
   }
   return null;
 }
@@ -210,13 +211,13 @@ export function nameOnlyProblem(name: string, label: string, existing: readonly 
 
 /** 加工の種類を加えられない理由。 */
 export function processKindProblem(name: string, existing: readonly string[]): string | null {
-  return nameProblem(name, '加工の種類の名前', existing, null);
+  return nameProblem(name, say({ ja: '加工の種類の名前', en: 'processing type name' }), existing, null);
 }
 
 /** 加工の種類を消すのを押せない理由。その加工の種類に入れた消耗品の種類がなければ消せる（品種がなくても、入れていれば消せない）。 */
 export function processKindDeleteBlockedReason(name: string, kinds: readonly ConsumableKindConfig[]): string | null {
   const users = kinds.filter((k) => k.setup?.processKind === name).map((k) => k.name);
-  return users.length === 0 ? null : `${users.join(listSeparator())} を入れているので、消せません。`;
+  return users.length === 0 ? null : say({ ja: `${users.join(listSeparator())} を入れているので、消せません。`, en: `It cannot be deleted because it includes ${users.join(listSeparator())}.` });
 }
 
 /** 品種を加えられる消耗品の種類（設定を決めたもの）。 */
@@ -232,29 +233,29 @@ export function kindName(id: string, kinds: readonly ConsumableKindConfig[]): st
 /** 品種を保存できない理由。original は直す前の品種（加えるときは null）。消耗品の種類は、使われていないときだけ変えられる。 */
 export function varietyProblem(draft: VarietyDraft, existing: readonly string[], original: Variety | null): string | null {
   return (
-    nameProblem(draft.name, '品種の名前', existing, original?.name ?? null) ??
-    (draft.kind === '' ? '消耗品の種類を選んでください。' : null) ??
-    (original !== null && original.inUse && original.kind !== draft.kind ? `${original.name} は使われているので、消耗品の種類を変えられません。` : null)
+    nameProblem(draft.name, say({ ja: '品種の名前', en: 'variety name' }), existing, original?.name ?? null) ??
+    (draft.kind === '' ? say({ ja: '消耗品の種類を選んでください。', en: 'Choose a consumable type.' }) : null) ??
+    (original !== null && original.inUse && original.kind !== draft.kind ? say({ ja: `${original.name} は使われているので、消耗品の種類を変えられません。`, en: `${original.name} is in use, so its consumable type cannot be changed.` }) : null)
   );
 }
 
 export function varietyDeleteBlockedReason(variety: Variety): string | null {
-  return variety.inUse ? `${variety.name} は、消耗品の記録かストッカーの設定で使っているので、消せません。` : null;
+  return variety.inUse ? say({ ja: `${variety.name} は、消耗品の記録かストッカーの設定で使っているので、消せません。`, en: `${variety.name} is used in the consumable records or stocker settings, so it cannot be deleted.` }) : null;
 }
 
 /** ID を品種に加えられない理由。どの品種にもまだ対応させていない ID だけ加えられる。 */
 export function idProblem(id: string, varieties: readonly Variety[]): string | null {
   const i = id.trim();
   if (i === '') {
-    return 'ID を入れてください。';
+    return say({ ja: 'ID を入れてください。', en: 'Enter an ID.' });
   }
   const owner = varieties.find((v) => v.ids.includes(i));
-  return owner ? `${i} は、もう ${owner.name} に対応させてあります。` : null;
+  return owner ? say({ ja: `${i} は、もう ${owner.name} に対応させてあります。`, en: `${i} is already assigned to ${owner.name}.` }) : null;
 }
 
 /** ID を外すのを押せない理由。在庫にある ID は外せない。 */
 export function removeIdBlockedReason(variety: Variety, id: string): string | null {
-  return variety.stockedIds.includes(id) ? `${id} は在庫にあるので、外せません。` : null;
+  return variety.stockedIds.includes(id) ? say({ ja: `${id} は在庫にあるので、外せません。`, en: `${id} is in stock, so it cannot be removed.` }) : null;
 }
 
 /** ストッカーを外した下書き（index は 0 から）。外したストッカーの順位は捨て、あとのストッカーの順位は番号を詰める。 */
@@ -289,33 +290,33 @@ function hasDefaultKind(serialNumber: string): boolean {
 /** 種類（装置、ローダー）を入れないと保存できない理由（空でも、シリアルナンバーの先頭の2文字を使えるなら null）。 */
 export function kindMissingProblem(what: string, kind: string, serialNumber: string): string | null {
   return kind.trim() === '' && !hasDefaultKind(serialNumber)
-    ? `${what}を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。`
+    ? say({ ja: `${what}を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。`, en: `Enter the ${what} (the serial number is not two uppercase letters and four digits, so its first two letters cannot be used).` })
     : null;
 }
 
 /** 装置を保存できない理由。original は直す前の装置（加えるときは null）。減らすのは、減るぶんが空のときだけ。 */
 export function deviceProblem(draft: DeviceDraft, existing: readonly string[], original: DeviceConfig | null): string | null {
   const basic =
-    nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
-    (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (!isWholeNumber(draft.places) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
-    kindMissingProblem('装置の種類', draft.kind, draft.id);
+    nameProblem(draft.id, say({ ja: '装置のシリアルナンバー', en: 'device serial number' }), existing, original?.id ?? null) ??
+    (draft.panel === '' ? say({ ja: '受け渡しパネルを選んでください。', en: 'Choose a transfer panel.' }) : null) ??
+    (!isWholeNumber(draft.places) ? say({ ja: 'プレートの置き場所の枚数を、0 以上の整数で入れてください。', en: 'Enter a whole number of 0 or more for the number of plate places.' }) : null) ??
+    kindMissingProblem(say({ ja: '装置の種類', en: 'device type' }), draft.kind, draft.id);
   if (basic !== null) {
     return basic;
   }
   const bad = draft.slots.findIndex((s) => !isPositiveWholeNumber(s));
   if (bad >= 0) {
-    return `ストッカー${bad + 1} のスロットの数を、1 以上の整数で入れてください。`;
+    return say({ ja: `ストッカー${bad + 1} のスロットの数を、1 以上の整数で入れてください。`, en: `Enter a whole number of 1 or more for the number of slots in stocker ${bad + 1}.` });
   }
   const badRank = draftSlots(draft).find((s) => s.text !== '' && !isPositiveWholeNumber(s.text));
   if (badRank !== undefined) {
-    return `${slotName(badRank.stocker, badRank.slot)} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
+    return say({ ja: `${slotName(badRank.stocker, badRank.slot)} の順位は、1 以上の整数で入れてください（空なら設定しません）。`, en: `Enter a whole number of 1 or more for the rank of ${slotName(badRank.stocker, badRank.slot)} (leave empty for none).` });
   }
   if (original === null) {
     return null;
   }
   if (original.busy && draft.panel !== original.panel) {
-    return `${original.id} は使われているので、受け渡しパネルを変えられません。`;
+    return say({ ja: `${original.id} は使われているので、受け渡しパネルを変えられません。`, en: `${original.id} is in use, so its transfer panel cannot be changed.` });
   }
   const slots = draft.slots.map(Number);
   for (const [i, used] of original.occupied.entries()) {
@@ -323,12 +324,12 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
       continue;
     }
     if (i >= slots.length) {
-      return `ストッカー${i + 1} に消耗品があるので、減らせません。`;
+      return say({ ja: `ストッカー${i + 1} に消耗品があるので、減らせません。`, en: `Stocker ${i + 1} holds consumables, so it cannot be removed.` });
     }
     const count = slots[i] ?? 0;
     const over = used.filter((n) => n > count).sort((a, b) => a - b)[0];
     if (over !== undefined) {
-      return `ストッカー${i + 1} のスロット${over} に消耗品があるので、減らせません。`;
+      return say({ ja: `ストッカー${i + 1} のスロット${over} に消耗品があるので、減らせません。`, en: `Slot ${over} of stocker ${i + 1} holds a consumable, so it cannot be reduced.` });
     }
   }
   return null;
@@ -337,13 +338,13 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
 /** 装置を消すのを押せない理由。hasWorkSetting は、ワークの設定があるか（あれば、先に装置のワークのタブで外す）。 */
 export function deviceDeleteBlockedReason(device: DeviceConfig, hasWorkSetting: boolean): string | null {
   if (device.busy) {
-    return `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。`;
+    return say({ ja: `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。`, en: `${device.id} holds consumables or has related transports, so it cannot be deleted.` });
   }
-  return hasWorkSetting ? `${device.id} は、ワークの設定があるので、消せません。先に、装置のワークのタブで外してください。` : null;
+  return hasWorkSetting ? say({ ja: `${device.id} は、ワークの設定があるので、消せません。先に、装置のワークのタブで外してください。`, en: `${device.id} has workpiece settings, so it cannot be deleted. Remove them first on the device workpieces tab.` }) : null;
 }
 
 export function stationDeleteBlockedReason(station: StationConfig): string | null {
-  return station.busy ? `${station.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。` : null;
+  return station.busy ? say({ ja: `${station.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。`, en: `${station.id} holds consumables or has related transports, so it cannot be deleted.` }) : null;
 }
 
 /** 選べる受け渡しパネル：まだどこにも使われていないもの。直すときは、いまのパネルも。 */
@@ -359,10 +360,10 @@ export function panelChoices(transferPanels: readonly string[], used: readonly s
 export function stationProblem(draft: StationDraft, existing: readonly string[], original: StationConfig | null, kinds: readonly ConsumableKindConfig[]): string | null {
   const carriages = new Set(draft.kinds.map((id) => kinds.find((k) => k.id === id)?.carriage));
   return (
-    nameProblem(draft.id, 'ステーションのシリアルナンバー', existing, original?.id ?? null) ??
-    (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (draft.kinds.length === 0 ? '扱える消耗品の種類を、1つ以上選んでください。' : null) ??
-    (carriages.size > 1 ? '運び方の違う消耗品の種類（プレートで運ぶダイシングブレード・プリカットボードと、グラインダーホイール）は、一緒に選べません。' : null) ??
-    (original !== null && original.busy && draft.panel !== original.panel ? `${original.id} は使われているので、受け渡しパネルを変えられません。` : null)
+    nameProblem(draft.id, say({ ja: 'ステーションのシリアルナンバー', en: 'station serial number' }), existing, original?.id ?? null) ??
+    (draft.panel === '' ? say({ ja: '受け渡しパネルを選んでください。', en: 'Choose a transfer panel.' }) : null) ??
+    (draft.kinds.length === 0 ? say({ ja: '扱える消耗品の種類を、1つ以上選んでください。', en: 'Choose at least one consumable type it handles.' }) : null) ??
+    (carriages.size > 1 ? say({ ja: '運び方の違う消耗品の種類（プレートで運ぶダイシングブレード・プリカットボードと、グラインダーホイール）は、一緒に選べません。', en: 'Consumable types carried in different ways (dicing blades and precut boards on plates, and grinder wheels) cannot be chosen together.' }) : null) ??
+    (original !== null && original.busy && draft.panel !== original.panel ? say({ ja: `${original.id} は使われているので、受け渡しパネルを変えられません。`, en: `${original.id} is in use, so its transfer panel cannot be changed.` }) : null)
   );
 }

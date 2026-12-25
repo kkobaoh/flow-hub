@@ -1,3 +1,5 @@
+import { conditionLabel } from '../station';
+import { say, together } from '../../../shared/i18n/language';
 import { useEffect, useState, type ReactNode } from 'react';
 import { wideSection as section } from '../../../shared/components/forms';
 import { fullDateTimeOf } from '../../../shared/utils/dateTime';
@@ -43,7 +45,7 @@ export function DiscardedRecord({
       <>
         {otherwise}
         <p role="alert" className="m-0 text-[15px]">
-          廃棄した記録があるかを、読めませんでした。サーバーとのつながりを確かめて、探し直してください。
+          {say({ ja: '廃棄した記録があるかを、読めませんでした。サーバーとのつながりを確かめて、探し直してください。', en: 'The discard records could not be read. Check the connection to the server and search again.' })}
         </p>
       </>
     );
@@ -56,12 +58,12 @@ export function DiscardedRecord({
             {result.id}
           </h2>
           <span className="text-[15px] font-bold">
-            {result.variety ?? '品種不明'}・{result.condition === 'new' ? '新品' : '中古品'}
+            {together(result.variety ?? say({ ja: '品種不明', en: 'Variety unknown' }), conditionLabel[result.condition])}
           </span>
-          <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">廃棄した</span>
+          <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">{say({ ja: '廃棄した', en: 'Discarded' })}</span>
         </div>
         <p className="m-0 text-[15px]">
-          {fullDateTimeOf(result.at)} に、ステーション {result.station} が廃棄品として排出しました。今の在庫にはありません。
+          {say({ ja: `${fullDateTimeOf(result.at)} に、ステーション ${result.station} が廃棄品として排出しました。今の在庫にはありません。`, en: `Removed as waste by station ${result.station} at ${fullDateTimeOf(result.at)}. It is not in the current stock.` })}
         </p>
       </section>
       <ConsumableHistory id={result.id} revision="discarded" onLoad={onLoadHistory} storage={storage} />

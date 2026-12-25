@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { Choice, FormDialog, FormFooter, note, TextField } from '../../../shared/components/forms';
 import { ConditionChoice } from '../ConditionChoice';
@@ -36,17 +37,17 @@ export function RecordDialog({
   const mode: RecordMode = record === null ? { mode: 'register', existingIds } : { mode: 'edit', original };
   const chosen = locations.find((l) => locationKey(l) === draft.location);
   // 開いているあいだに、選んだところがふさがった・なくなったら、選び直してもらう
-  const problem = recordProblem(draft, mode) ?? (chosen === undefined ? '選んだ所在は、もう選べません。選び直してください。' : null);
+  const problem = recordProblem(draft, mode) ?? (chosen === undefined ? say({ ja: '選んだ所在は、もう選べません。選び直してください。', en: 'The chosen location is no longer available. Choose again.' }) : null);
 
   return (
-    <FormDialog title={record === null ? '手入力で登録する' : `${record.id} の記録を直す`} onCancel={onCancel}>
-      <p className={note}>現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところか、プレートがある置き場所から選びます。</p>
+    <FormDialog title={record === null ? say({ ja: '手入力で登録する', en: 'Register manually' }) : say({ ja: `${record.id} の記録を直す`, en: `Correct the record of ${record.id}` })} onCancel={onCancel}>
+      <p className={note}>{say({ ja: '現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところか、プレートがある置き場所から選びます。', en: 'Corrects a record that does not match the actual item. Choose the location from stations, free places in device stockers, or places that have a plate.' })}</p>
       <div className="flex flex-col gap-3">
         {record === null && <TextField label="ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
-        <Choice label="品種" value={draft.variety} options={varieties} onChange={(variety) => setDraft((d) => ({ ...d, variety }))} />
+        <Choice label={say({ ja: '品種', en: 'Variety' })} value={draft.variety} options={varieties} onChange={(variety) => setDraft((d) => ({ ...d, variety }))} />
         <ConditionChoice value={draft.condition} onChange={(condition) => setDraft((d) => ({ ...d, condition }))} />
         <Choice
-          label="所在"
+          label={say({ ja: '所在', en: 'Location' })}
           value={draft.location}
           options={locations.map((l) => [locationKey(l), locationLabel(l)] as const)}
           onChange={(location) => setDraft((d) => ({ ...d, location }))}
@@ -55,7 +56,7 @@ export function RecordDialog({
       <FormFooter
         blocked={blocked}
         problem={problem}
-        saveLabel="記録を保存する"
+        saveLabel={say({ ja: '記録を保存する', en: 'Save record' })}
         onCancel={onCancel}
         onSave={() => {
           if (chosen !== undefined && draft.condition !== null) {

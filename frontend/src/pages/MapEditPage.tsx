@@ -46,7 +46,7 @@ export interface MapEditPageProps {
   readonly onDirtyChange: (dirty: boolean) => void;
 }
 
-const OFFLINE = () => offlineText(say({ ja: '下書きを保存したり公開したりできません', en: 'the draft cannot be saved or published' }));
+const offlineNote = () => offlineText(say({ ja: '下書きを保存したり公開したりできません', en: 'the draft cannot be saved or published' }));
 /** マップの編集（docs/screens.md の「6 マップの編集」）。パネルとつながりを置いて直し、下書きを保存し、検証してから公開する。 */
 export function MapEditPage(props: MapEditPageProps) {
   const { saved, permissions } = props;
@@ -94,7 +94,7 @@ export function MapEditPage(props: MapEditPageProps) {
   });
   const publishReason = !allowed && canPublish && props.savedAt === null
     ? say({ ja: '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。', en: 'There is no saved shared draft. The map can be published after someone with editing permission saves one.' })
-    : props.offline && canPublish ? OFFLINE() : publishBlocked;
+    : props.offline && canPublish ? offlineNote() : publishBlocked;
 
   const pickTool = (t: Tool) => {
     setTool(t);
@@ -163,7 +163,7 @@ export function MapEditPage(props: MapEditPageProps) {
         </div>
       </div>
       <Notice text={notice} />
-      {allowed && props.offline && publishReason !== OFFLINE() && <p className="m-0 text-sm font-bold">{OFFLINE()}</p>}
+      {allowed && props.offline && publishReason !== offlineNote() && <p className="m-0 text-sm font-bold">{offlineNote()}</p>}
       {publishReason !== null && <p className={note}>{publishReason}</p>}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[180px_minmax(0,1fr)_320px]">

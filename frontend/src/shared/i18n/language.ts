@@ -48,8 +48,12 @@ const isText = (value: object): value is LocalizedText => 'ja' in value && 'en' 
  */
 export function sayEach<const T extends object>(table: T): Said<NoInfer<T>> {
   const said = Array.isArray(table) ? [] : {};
-  for (const [key, value] of Object.entries(table)) {
-    if (typeof value !== 'object' || value === null || tables.has(value)) {
+  for (const [key, { value, get }] of Object.entries<PropertyDescriptor>(Object.getOwnPropertyDescriptors(table))) {
+    if (get !== undefined) {
+      Object.defineProperty(said, key, { get, enumerable: true }); // 読むたびに文を作るもの
+    } else if (Array.isArray(table) && key === 'length') {
+      continue;
+    } else if (typeof value !== 'object' || value === null || tables.has(value)) {
       Object.defineProperty(said, key, { value, enumerable: true });
     } else if (isText(value)) {
       Object.defineProperty(said, key, { get: () => say(value), enumerable: true });
@@ -59,6 +63,21 @@ export function sayEach<const T extends object>(table: T): Said<NoInfer<T>> {
   }
   tables.add(said);
   return said as Said<NoInfer<T>>;
+}
+
+/** 補足をかっこに入れて、名前などのうしろに付ける（日本語は「名前（補足）」、英語は「name (note)」）。 */
+export function noted(text: string, note: string): string {
+  return say({ ja: `${text}（${note}）`, en: `${text} (${note})` });
+}
+
+/** 名前と、その中身を書く（日本語は「名前：中身」、英語は「name: value」）。 */
+export function labeled(label: string, value: string): string {
+  return say({ ja: `${label}：${value}`, en: `${label}: ${value}` });
+}
+
+/** 1つのものについての、短い言葉を続けて書く（日本語は「・」で、英語はカンマで区切る）。 */
+export function together(...words: readonly string[]): string {
+  return words.join(say({ ja: '・', en: ', ' }));
 }
 
 /** 名前などを並べて書くときの区切り。 */

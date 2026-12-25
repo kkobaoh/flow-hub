@@ -1,3 +1,5 @@
+import { conditionLabel } from '../station';
+import { say } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { DataTable } from '../../../shared/components/DataTable';
@@ -38,7 +40,7 @@ export interface ItemsSectionProps {
   readonly onFix: (station: EquipmentId, item: string, fix: Fix) => Promise<string | null>;
 }
 
-const OFFLINE = offlineText('出庫も、要確認を直すこともできません');
+const offlineNote = () => offlineText(say({ ja: '出庫も、要確認を直すこともできません', en: 'consumables cannot be shipped or corrected' }));
 
 /** ステーションにある消耗品と、出庫、出庫の頼みの取り消し、要確認の消耗品を直す。 */
 export function ItemsSection({ station, varieties, permissions, offline, command, onShip, onCancelShipment, onFix }: ItemsSectionProps) {
@@ -46,22 +48,22 @@ export function ItemsSection({ station, varieties, permissions, offline, command
   const itemOf = (id: string) => station.items.find((i) => i.id === id);
   // 確かめる画面・直す画面の相手（出庫する、出庫の頼みを取り消す、直す消耗品と、待ちを 0 に戻す品種）
   const [shipping, setShipping] = useOpenTarget(itemOf, (id) =>
-    command.setNotice(`${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。`),
+    command.setNotice(say({ ja: `${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。`, en: `${id} is no longer at this station (it may have been shipped on another screen or transported). It was not shipped.` })),
   );
   const [canceling, setCanceling] = useOpenTarget(
     (id: string) => {
       const item = itemOf(id);
       return item !== undefined && isShipmentRequested(item) ? item : undefined;
     },
-    (id) => command.setNotice(`${id} は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。`),
+    (id) => command.setNotice(say({ ja: `${id} は、もう出庫を頼んでいません（出たか、ほかの画面で取り消したかもしれません）。取り消しませんでした。`, en: `No shipment is requested for ${id} any more (it may have been shipped, or canceled on another screen). Nothing was canceled.` })),
   );
   const [fixing, setFixing] = useOpenTarget(itemOf, (id) =>
-    command.setNotice(`${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。`),
+    command.setNotice(say({ ja: `${id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。`, en: `${id} is no longer at this station (it may have been shipped on another screen or transported). It was not corrected.` })),
   );
   const items = sortStationItems(station.items);
   const checkCount = items.filter((i) => i.state.kind === 'needsCheck').length;
   const shown = checkOnly ? items.filter((i) => i.state.kind === 'needsCheck') : items;
-  const fixBlocked = fixBlockedReason(permissions) ?? (offline ? OFFLINE : null);
+  const fixBlocked = fixBlockedReason(permissions) ?? (offline ? offlineNote() : null);
   const cancelBlocked = cancelShipmentBlockedReason(permissions, offline);
 
   return (
@@ -69,13 +71,13 @@ export function ItemsSection({ station, varieties, permissions, offline, command
       <section aria-labelledby="items-title" className={section}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="items-title" className="m-0 text-lg font-bold">
-            ステーションにある消耗品
+            {say({ ja: 'ステーションにある消耗品', en: 'Consumables at the station' })}
           </h2>
-          <div role="group" aria-label="表示する消耗品" className="flex overflow-hidden rounded-lg border border-control-border bg-white">
+          <div role="group" aria-label={say({ ja: '表示する消耗品', en: 'Consumables to show' })} className="flex overflow-hidden rounded-lg border border-control-border bg-white">
             {(
               [
-                [false, 'すべて'],
-                [true, `要確認だけ（${checkCount}）`],
+                [false, say({ ja: 'すべて', en: 'All' })],
+                [true, say({ ja: `要確認だけ（${checkCount}）`, en: `Needs checking only (${checkCount})` })],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -93,33 +95,33 @@ export function ItemsSection({ station, varieties, permissions, offline, command
         <BlockedNote text={fixBlocked} />
         <Notice text={command.notice} />
         {shown.length === 0 ? (
-          <p className="m-0 py-2 text-[15px] text-ink-muted">{checkOnly ? '要確認の消耗品はありません。' : 'ステーションに消耗品はありません。'}</p>
+          <p className="m-0 py-2 text-[15px] text-ink-muted">{checkOnly ? say({ ja: '要確認の消耗品はありません。', en: 'No consumables need checking.' }) : say({ ja: 'ステーションに消耗品はありません。', en: 'There are no consumables at the station.' })}</p>
         ) : (
-          <DataTable columns={['ID', '品種', '新品・中古品', '入庫した日時', '状態']} buttons="操作" minWidth="min-w-[820px]">
+          <DataTable columns={['ID', say({ ja: '品種', en: 'Variety' }), say({ ja: '新品・中古品', en: 'New or used' }), say({ ja: '入庫した日時', en: 'Received' }), say({ ja: '状態', en: 'Status' })]} buttons={say({ ja: '操作', en: 'Actions' })} minWidth="min-w-[820px]">
             {shown.map((i) => {
               const check = i.state.kind === 'needsCheck';
               const blocked = isShipmentRequested(i) ? cancelBlocked : (fixBlocked ?? shipBlockedReason(i, permissions));
               return (
                 <tr key={i.id} className={`border-b border-disabled-border align-top ${check ? 'bg-white' : ''}`}>
                   <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{i.id}</td>
-                  <td className="px-3 py-2.5 font-bold">{i.variety ?? '不明'}</td>
-                  <td className="px-3 py-2.5">{i.condition ?? '不明'}</td>
+                  <td className="px-3 py-2.5 font-bold">{i.variety ?? say({ ja: '不明', en: 'Unknown' })}</td>
+                  <td className="px-3 py-2.5">{i.condition !== null ? conditionLabel[i.condition] : say({ ja: '不明', en: 'Unknown' })}</td>
                   <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(i.receivedAt)}</td>
                   <td className={`px-3 py-2.5 font-bold ${check ? 'text-attention' : i.state.kind === 'available' ? 'text-running' : 'text-graphite'}`}>{stateLabel(i.state)}</td>
                   <td className="px-3 py-1.5">
                     <div className="flex justify-end gap-2">
                       {check && (
                         <button type="button" disabled={fixBlocked !== null || command.sending} onClick={() => setFixing(i.id)} className={darkButton}>
-                          確かめて直す
+                          {say({ ja: '確かめて直す', en: 'Check and correct' })}
                         </button>
                       )}
                       {isShipmentRequested(i) ? (
                         <button type="button" disabled={cancelBlocked !== null || command.sending} onClick={() => setCanceling(i.id)} className={plainButton}>
-                          出庫の頼みを取り消す
+                          {say({ ja: '出庫の頼みを取り消す', en: 'Cancel shipment request' })}
                         </button>
                       ) : (
                         <button type="button" disabled={blocked !== null || command.sending} onClick={() => setShipping(i.id)} className={plainButton}>
-                          出庫する
+                          {say({ ja: '出庫する', en: 'Ship' })}
                         </button>
                       )}
                     </div>
@@ -134,9 +136,9 @@ export function ItemsSection({ station, varieties, permissions, offline, command
 
       {shipping !== null && (
         <ConfirmDialog
-          title={`${shipping.target.id} を出庫しますか？`}
+          title={say({ ja: `${shipping.target.id} を出庫しますか？`, en: `Ship ${shipping.target.id}?` })}
           body={shipNote(shipping.target)}
-          confirmLabel="出庫する"
+          confirmLabel={say({ ja: '出庫する', en: 'Ship' })}
           tone="neutral"
           blocked={sendBlockedReason(fixBlocked ?? shipBlockedReason(shipping.target, permissions), null, command.sending)}
           onConfirm={() => {
@@ -148,9 +150,9 @@ export function ItemsSection({ station, varieties, permissions, offline, command
       )}
       {canceling !== null && (
         <ConfirmDialog
-          title={`${canceling.target.id} の出庫の頼みを取り消しますか？`}
-          body="頼んだ出庫が行われないとわかったときに使います。ステーションへは取り消しを知らせないので、先に、ステーションが出さないことを確かめてください。取り消すと、また届けたり、もう一度出庫を頼んだりできます。"
-          confirmLabel="頼みを取り消す"
+          title={say({ ja: `${canceling.target.id} の出庫の頼みを取り消しますか？`, en: `Cancel the shipment request for ${canceling.target.id}?` })}
+          body={say({ ja: '頼んだ出庫が行われないとわかったときに使います。ステーションへは取り消しを知らせないので、先に、ステーションが出さないことを確かめてください。取り消すと、また届けたり、もう一度出庫を頼んだりできます。', en: 'Use this when you know the requested shipment will not happen. The station is not told about the cancellation, so first make sure the station will not release it. After canceling, it can be delivered, or its shipment requested again.' })}
+          confirmLabel={say({ ja: '頼みを取り消す', en: 'Cancel request' })}
           tone="neutral"
           blocked={sendBlockedReason(cancelBlocked, null, command.sending)}
           onConfirm={() => {
@@ -192,11 +194,11 @@ function FixDialog({
 }) {
   const [fix, setFix] = useState<Fix>({ variety: '', condition: null });
   return (
-    <FormDialog title={`要確認の消耗品を直す：${item.id}`} onCancel={onCancel}>
-      <p className={note}>{item.state.kind === 'needsCheck' ? item.state.reason : ''}現物を確かめて、品種と、新品か中古品かを選んでください。</p>
-      <Choice label="品種" value={fix.variety} options={varieties} onChange={(variety) => setFix((f) => ({ ...f, variety }))} />
+    <FormDialog title={say({ ja: `要確認の消耗品を直す：${item.id}`, en: `Correct a consumable that needs checking: ${item.id}` })} onCancel={onCancel}>
+      <p className={note}>{say({ ja: `${item.state.kind === 'needsCheck' ? item.state.reason : ''}現物を確かめて、品種と、新品か中古品かを選んでください。`, en: `${item.state.kind === 'needsCheck' ? item.state.reason : ''}Check the actual item, then choose its variety and whether it is new or used.` })}</p>
+      <Choice label={say({ ja: '品種', en: 'Variety' })} value={fix.variety} options={varieties} onChange={(variety) => setFix((f) => ({ ...f, variety }))} />
       <ConditionChoice value={fix.condition} onChange={(condition) => setFix((f) => ({ ...f, condition }))} />
-      <FormFooter blocked={blocked} problem={fixProblem(fix)} saveLabel="直して、要確認を外す" onCancel={onCancel} onSave={() => onSave(fix)} />
+      <FormFooter blocked={blocked} problem={fixProblem(fix)} saveLabel={say({ ja: '直して、要確認を外す', en: 'Correct and clear the check' })} onCancel={onCancel} onSave={() => onSave(fix)} />
     </FormDialog>
   );
 }

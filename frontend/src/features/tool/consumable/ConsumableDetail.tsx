@@ -1,3 +1,5 @@
+import { conditionLabel } from '../station';
+import { say, together } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { field, note, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../../../shared/components/forms';
 import { Notice } from '../../../shared/components/Notice';
@@ -5,7 +7,7 @@ import { sortById } from '../../../shared/utils/listing';
 import { offlineText } from '../../../shared/utils/sendBlocked';
 import { useCommand } from '../../../shared/utils/useCommand';
 import type { Permissions } from '../../auth/permissions';
-import { cancelNominationBlockedReason, editBlockedReason, locationLabel, MANUAL_OFFLINE, nominateBlockedReason, type ConsumableRecord } from '../consumables';
+import { cancelNominationBlockedReason, editBlockedReason, locationLabel, manualOffline, nominateBlockedReason, type ConsumableRecord } from '../consumables';
 import type { DeviceInside } from '../devices';
 
 /** 開いている消耗品の所在と予約。指名し、記録を直す・消す画面を開く。 */
@@ -34,19 +36,19 @@ export function ConsumableDetail({
   const [device, setDevice] = useState('');
   // 送って結果を待っているあいだは、指名と取り消しを押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, send } = useCommand();
-  const offlineNote = offline ? offlineText('指名も取り消しもできません') : null;
+  const offlineNote = offline ? offlineText(say({ ja: '指名も取り消しもできません', en: 'designations cannot be made or canceled' })) : null;
   const nominateBlocked = nominateBlockedReason(r, permissions) ?? offlineNote;
   const cancelBlocked = cancelNominationBlockedReason(r, permissions) ?? offlineNote;
-  const offlineReason = offline ? MANUAL_OFFLINE : null;
+  const offlineReason = offline ? manualOffline() : null;
   const editBlocked = editBlockedReason(r, permissions, 'stockUpdate') ?? offlineReason;
   const deleteBlocked = editBlockedReason(r, permissions, 'stockDelete') ?? offlineReason;
   const reservation =
-    r.reservation === null ? 'なし' : r.reservation.transport === null ? r.reservation.purpose : `搬送 #${r.reservation.transport}（${r.reservation.purpose}）`;
+    r.reservation === null ? say({ ja: 'なし', en: 'None' }) : r.reservation.transport === null ? r.reservation.purpose : say({ ja: `搬送 #${r.reservation.transport}（${r.reservation.purpose}）`, en: `Transport #${r.reservation.transport} (${r.reservation.purpose})` });
   const facts: readonly (readonly [string, string])[] = [
-    ['所在', locationLabel(r.location)],
-    ['加工の種類', r.processKind ?? '不明'],
-    ['予約', reservation],
-    ['指名', r.nomination === null ? 'なし' : `${r.nomination.device} へ届けるものに指名`],
+    [say({ ja: '所在', en: 'Location' }), locationLabel(r.location)],
+    [say({ ja: '加工の種類', en: 'Processing type' }), r.processKind ?? say({ ja: '不明', en: 'Unknown' })],
+    [say({ ja: '予約', en: 'Reservation' }), reservation],
+    [say({ ja: '指名', en: 'Designation' }), r.nomination === null ? say({ ja: 'なし', en: 'None' }) : say({ ja: `${r.nomination.device} へ届けるものに指名`, en: `Designated for delivery to ${r.nomination.device}` })],
   ];
 
   return (
@@ -56,10 +58,10 @@ export function ConsumableDetail({
           {r.id}
         </h2>
         <span className="text-[15px] font-bold">
-          {r.variety ?? '品種不明'}・{r.condition ?? '新品か中古品か不明'}
+          {together(r.variety ?? say({ ja: '品種不明', en: 'Variety unknown' }), r.condition !== null ? conditionLabel[r.condition] : say({ ja: '新品か中古品か不明', en: 'New or used unknown' }))}
         </span>
-        {r.needsCheck && <span className="rounded-full bg-attention px-2.5 py-0.5 text-[13px] font-bold text-white">要確認</span>}
-        {r.shipping && <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">出庫を頼んだ</span>}
+        {r.needsCheck && <span className="rounded-full bg-attention px-2.5 py-0.5 text-[13px] font-bold text-white">{say({ ja: '要確認', en: 'Needs checking' })}</span>}
+        {r.shipping && <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">{say({ ja: '出庫を頼んだ', en: 'Shipment requested' })}</span>}
       </div>
       <div className="flex flex-wrap gap-6">
         <dl className="m-0 grid flex-[1_1_320px] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-5 gap-y-2.5 text-[15px]">
@@ -71,12 +73,12 @@ export function ConsumableDetail({
           ))}
         </dl>
         <div className="flex flex-[1_1_320px] flex-col gap-3">
-          <h3 className="m-0 text-sm font-bold text-ink-muted">装置へ届けるものに指名する（AGV での交換）</h3>
+          <h3 className="m-0 text-sm font-bold text-ink-muted">{say({ ja: '装置へ届けるものに指名する（AGV での交換）', en: 'Designate for delivery to a device (swap on an AGV)' })}</h3>
           {r.nomination === null ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <select aria-label="届ける装置" value={device} disabled={nominateBlocked !== null} onChange={(e) => setDevice(e.target.value)} className={`${field} disabled:bg-ground`}>
-                  <option value="">装置を選ぶ</option>
+                <select aria-label={say({ ja: '届ける装置', en: 'Destination device' })} value={device} disabled={nominateBlocked !== null} onChange={(e) => setDevice(e.target.value)} className={`${field} disabled:bg-ground`}>
+                  <option value="">{say({ ja: '装置を選ぶ', en: 'Choose a device' })}</option>
                   {sortById(devices).map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.id}
@@ -84,29 +86,29 @@ export function ConsumableDetail({
                     ))}
                 </select>
                 <button type="button" disabled={nominateBlocked !== null || device === '' || sending} onClick={() => void send(() => onNominate(r.id, device))} className={darkButton}>
-                  指名する
+                  {say({ ja: '指名する', en: 'Designate' })}
                 </button>
               </div>
-              <p className={note}>{nominateBlocked ?? '照合が合わなかった消耗品を回収したあとや、その品種が足りなくなったときに、ほかのものより先に届けます。'}</p>
+              <p className={note}>{nominateBlocked ?? say({ ja: '照合が合わなかった消耗品を回収したあとや、その品種が足りなくなったときに、ほかのものより先に届けます。', en: 'It is delivered before others when a mismatched consumable has been collected or when its variety runs short.' })}</p>
             </>
           ) : (
             <>
               <div>
                 <button type="button" disabled={cancelBlocked !== null || sending} onClick={() => void send(() => onCancelNomination(r.id))} className={plainButton}>
-                  指名を取り消す
+                  {say({ ja: '指名を取り消す', en: 'Cancel designation' })}
                 </button>
               </div>
               {cancelBlocked !== null && <p className={note}>{cancelBlocked}</p>}
             </>
           )}
           <Notice text={notice} />
-          <h3 className="m-0 mt-1 text-sm font-bold text-ink-muted">記録</h3>
+          <h3 className="m-0 mt-1 text-sm font-bold text-ink-muted">{say({ ja: '記録', en: 'Record' })}</h3>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={editBlocked !== null || manualSending} onClick={onEditRecord} className={plainButton}>
-              記録を直す
+              {say({ ja: '記録を直す', en: 'Correct record' })}
             </button>
             <button type="button" disabled={deleteBlocked !== null || manualSending} onClick={onDeleteRecord} className={plainButton}>
-              記録を消す
+              {say({ ja: '記録を消す', en: 'Delete record' })}
             </button>
           </div>
           {editBlocked !== null && <p className={note}>{editBlocked}</p>}

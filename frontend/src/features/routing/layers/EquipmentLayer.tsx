@@ -1,4 +1,4 @@
-import { listSeparator } from '../../../shared/i18n/language';
+import { listSeparator, noted } from '../../../shared/i18n/language';
 import type { EquipmentId, EquipmentOnMap } from '../../tool/equipment';
 import { tileOf, type MapDrawing } from '../drawing';
 import { placeChips, type Chip, type ChipKind } from '../equipmentShape';
@@ -28,7 +28,7 @@ export function EquipmentLayer({
     const chips = placeChips(e, tileOf(drawing, e.panel).rect, size);
     const tags = chips.filter((c) => c.kind !== 'name').map((c) => c.text);
     return (
-      <g key={e.id} data-equipment={e.id} {...pressable(e.id, tags.length > 0 ? `${e.id}（${tags.join(listSeparator())}）` : e.id, emphasis, onSelect, onHighlight)}>
+      <g key={e.id} data-equipment={e.id} {...pressable(e.id, tags.length > 0 ? noted(e.id, tags.join(listSeparator())) : e.id, emphasis, onSelect, onHighlight)}>
         <Outline equipment={e} size={size} emphasis={emphasis} />
         {chips.map((c) => (
           <ChipMark key={`${c.kind}:${c.text}`} chip={c} size={size} />

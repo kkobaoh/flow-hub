@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import type { Permission, Permissions } from '../auth/permissions';
 import { dateTimeOf } from '../../shared/utils/dateTime';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
@@ -11,7 +12,7 @@ export interface PermissionChange {
   readonly enabled: boolean;
 }
 
-export const durationUnitLabel: Record<DurationUnit, string> = { minutes: '分', hours: '時間', days: '日' };
+export const durationUnitLabel: Record<DurationUnit, string> = sayEach({ minutes: { ja: '分', en: 'minutes' }, hours: { ja: '時間', en: 'hours' }, days: { ja: '日', en: 'days' } });
 
 /** 操作がないままログインしておける時間。 */
 export interface Duration {
@@ -49,7 +50,7 @@ export interface RoleDraft {
 export function roleChangeBlockedReason(user: UserAccount, users: readonly UserAccount[], roles: readonly Role[]): string | null {
   const admin = roles.find((r) => r.fixed);
   if (admin !== undefined && user.role === admin.id && users.filter((u) => u.role === admin.id).length <= 1) {
-    return '最後の管理者なので、ロールを付け替えられません。';
+    return say({ ja: '最後の管理者なので、ロールを付け替えられません。', en: 'This is the last administrator, so the role cannot be changed.' });
   }
   return null;
 }
@@ -57,37 +58,37 @@ export function roleChangeBlockedReason(user: UserAccount, users: readonly UserA
 /** ロールを消せない理由。管理者のロール、デフォルトのロール、ユーザーに付けてあるロールは消せない。 */
 export function roleDeleteBlockedReason(role: Role, users: readonly UserAccount[]): string | null {
   if (role.fixed) {
-    return '管理者のロールは消せません。';
+    return say({ ja: '管理者のロールは消せません。', en: 'The administrator role cannot be deleted.' });
   }
   if (role.isDefault) {
-    return 'デフォルトのロールは消せません。';
+    return say({ ja: 'デフォルトのロールは消せません。', en: 'The default role cannot be deleted.' });
   }
   const count = users.filter((u) => u.role === role.id).length;
-  return count === 0 ? null : `${count}人のユーザーに付けてあるので、消せません。先にロールを付け替えてください。`;
+  return count === 0 ? null : say({ ja: `${count}人のユーザーに付けてあるので、消せません。先にロールを付け替えてください。`, en: `It is assigned to ${count} users, so it cannot be deleted. Change their roles first.` });
 }
 
 export function userProblem(id: string, existing: readonly string[]): string | null {
   const i = id.trim();
   if (i === '') {
-    return 'ユーザー ID を入れてください。';
+    return say({ ja: 'ユーザー ID を入れてください。', en: 'Enter a user ID.' });
   }
   if (i === 'setup') {
-    return 'setup は初期設定専用のユーザー ID です。';
+    return say({ ja: 'setup は初期設定専用のユーザー ID です。', en: '"setup" is a user ID reserved for setup.' });
   }
-  return existing.includes(i) ? `${i} は、もう使っています。` : null;
+  return existing.includes(i) ? say({ ja: `${i} は、もう使っています。`, en: `${i} is already in use.` }) : null;
 }
 
 /** ロールを保存できない理由。original は直すロールの id（加えるときは null）。 */
 export function roleProblem(draft: RoleDraft, roles: readonly Role[], original: string | null): string | null {
   const name = draft.name.trim();
   if (name === '') {
-    return 'ロールの名前を入れてください。';
+    return say({ ja: 'ロールの名前を入れてください。', en: 'Enter the role name.' });
   }
   if (roles.some((r) => r.name === name && r.id !== original)) {
-    return `${name} は、もう使っています。`;
+    return say({ ja: `${name} は、もう使っています。`, en: `${name} is already in use.` });
   }
   if (!isPositiveWholeNumber(draft.amount)) {
-    return 'ログインしておける時間を、1 以上の整数で入れてください。';
+    return say({ ja: 'ログインしておける時間を、1 以上の整数で入れてください。', en: 'Enter a whole number of 1 or more for the time until logout.' });
   }
   return null;
 }
@@ -99,13 +100,13 @@ export function durationLabel(d: Duration): string {
 export function stateLabel(state: UserState): string {
   switch (state.kind) {
     case 'active':
-      return '使える';
+      return say({ ja: '使える', en: 'Active' });
     case 'locked':
-      return `ロック中（ログインの失敗が続いたため。${dateTimeOf(state.until)} まで）`;
+      return say({ ja: `ロック中（ログインの失敗が続いたため。${dateTimeOf(state.until)} まで）`, en: `Locked (repeated failed logins; until ${dateTimeOf(state.until)})` });
     case 'mustChangePassword':
-      return '仮のパスワード（次のログインで変更を求める）';
+      return say({ ja: '仮のパスワード（次のログインで変更を求める）', en: 'Temporary password (must be changed at the next login)' });
   }
 }
 
 /** 管理者のロールがなくて、変えられないわけ。 */
-export const NO_ADMIN = needsPermission('ユーザーとロールの変更');
+export const noAdmin = () => needsPermission(say({ ja: 'ユーザーとロールの変更', en: 'Changing users and roles' }));

@@ -3,7 +3,7 @@ import { initialRoles } from '../auth/permissions';
 import { fixBlockedReason, fixProblem, shipBlockedReason, shipNote, sortStationItems, stateLabel, type StationItem } from './station';
 
 function item(id: string, state: StationItem['state'] = { kind: 'available' }): StationItem {
-  return { id, variety: '[品種A]', condition: '新品', receivedAt: new Date('2026-11-20T14:02:00'), state };
+  return { id, variety: '[品種A]', condition: 'new', receivedAt: new Date('2026-11-20T14:02:00'), state };
 }
 
 describe('sortStationItems（並べ方）', () => {
@@ -67,7 +67,7 @@ describe('fixProblem（直すのを保存できない理由）', () => {
   it('品種と、新品か中古品かを、どちらも選ぶまで保存できない', () => {
     expect(fixProblem({ variety: '', condition: null })).not.toBeNull();
     expect(fixProblem({ variety: '[品種A]', condition: null })).toBe('新品か中古品かを選んでください。');
-    expect(fixProblem({ variety: '', condition: '新品' })).toBe('品種を選んでください。');
-    expect(fixProblem({ variety: '[品種A]', condition: '中古品' })).toBeNull();
+    expect(fixProblem({ variety: '', condition: 'new' })).toBe('品種を選んでください。');
+    expect(fixProblem({ variety: '[品種A]', condition: 'used' })).toBeNull();
   });
 });

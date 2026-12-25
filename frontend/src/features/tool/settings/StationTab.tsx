@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { listSeparator } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import {
@@ -29,21 +30,21 @@ export function StationTab({ data, context }: TabProps) {
     <>
       <div className="flex flex-col gap-1.5">
         <Choice
-          label="届ける元のステーションの選び方"
+          label={say({ ja: '届ける元のステーションの選び方', en: 'How the source station is chosen' })}
           value={data.stationSelection}
           options={STATION_SELECTIONS}
           unselected={false}
           disabled={context.sendBlocked !== null || !context.permissions.has('stationSelection')}
           onChange={(rule) => context.operate({ kind: 'setStationSelection', rule: rule as StationSelection }, context.revision)}
         />
-        <p className="m-0 text-[13px] text-ink-muted">同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。</p>
+        <p className="m-0 text-[13px] text-ink-muted">{say({ ja: '同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。', en: 'Decides which station to deliver from when several have the same variety. Only consumable types a station handles are considered.' })}</p>
       </div>
       <Table
-        note="ステーションの仕様が決まるまでは、スペースの数は扱いません。"
-        addLabel="ステーションを加える"
+        note={say({ ja: 'ステーションの仕様が決まるまでは、スペースの数は扱いません。', en: 'The number of spaces is not managed until the station specification is decided.' })}
+        addLabel={say({ ja: 'ステーションを加える', en: 'Add station' })}
         allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
-        columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
+        columns={[say({ ja: 'ステーション', en: 'Station' }), say({ ja: '受け渡しパネル', en: 'Transfer panel' }), say({ ja: '扱える消耗品の種類', en: 'Consumable types handled' })]}
         notice={context.notice}
       >
         {sortById(data.stations).map((s) => (
@@ -56,7 +57,7 @@ export function StationTab({ data, context }: TabProps) {
                   context={context}
                   reason={stationDeleteBlockedReason(s)}
                   onChange={() => setEditing({ target: s })}
-                  onDelete={() => remove.ask('ステーション', s.id, { kind: 'deleteStation', id: s.id })}
+                  onDelete={() => remove.ask(say({ ja: 'ステーション', en: 'station' }), s.id, { kind: 'deleteStation', id: s.id })}
                 />
               </td>
             </tr>
@@ -106,11 +107,11 @@ function StationDialog({
   const toggle = (id: string, on: boolean) =>
     setDraft((d) => ({ ...d, kinds: kinds.map((k) => k.id).filter((k) => (k === id ? on : d.kinds.includes(k))) }));
   return (
-    <FormDialog title={target === null ? 'ステーションを加える' : `${target.id} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="ステーションのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
-      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+    <FormDialog title={target === null ? say({ ja: 'ステーションを加える', en: 'Add station' }) : say({ ja: `${target.id} を変える`, en: `Change ${target.id}` })} onCancel={onCancel}>
+      {target === null && <TextField label={say({ ja: 'ステーションのシリアルナンバー', en: 'Station serial number' })} value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label={say({ ja: '受け渡しパネル', en: 'Transfer panel' })} value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1.5 text-sm font-bold">扱える消耗品の種類</legend>
+        <legend className="mb-1.5 text-sm font-bold">{say({ ja: '扱える消耗品の種類', en: 'Consumable types handled' })}</legend>
         {kinds.map((k) => (
           <label key={k.id} className="flex min-h-11 items-center gap-2 text-[15px]">
             <input type="checkbox" className="size-5" checked={draft.kinds.includes(k.id)} onChange={(e) => toggle(k.id, e.target.checked)} />
@@ -118,7 +119,7 @@ function StationDialog({
           </label>
         ))}
       </fieldset>
-      <FormFooter blocked={blocked} problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel={say({ ja: 'ステーションを保存する', en: 'Save station' })} onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
     </FormDialog>
   );
 }

@@ -357,13 +357,13 @@ describe('App', () => {
       select.value = 'DR-6';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    click(dialog.querySelector<HTMLInputElement>('input[value="中古品"]')!);
+    click(dialog.querySelector<HTMLInputElement>('input[value="used"]')!);
     await act(async () => {
       click(byText(dialog, '直して、要確認を外す'));
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'correct', consumable: 'X-1', variety: 'DR-6', condition: '中古品' }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'correct', consumable: 'X-1', variety: 'DR-6', condition: 'used' }]);
     window.location.hash = '';
   });
 

@@ -1,4 +1,4 @@
-import { say } from '../shared/i18n/language';
+import { say, noted } from '../shared/i18n/language';
 import { useState } from 'react';
 import type { Permissions } from '../features/auth/permissions';
 import type { HistoryPage } from '../features/tool/api/consumableHistory';
@@ -7,7 +7,7 @@ import { ConsumableDetail } from '../features/tool/consumable/ConsumableDetail';
 import { ConsumableHistory } from '../features/tool/consumable/ConsumableHistory';
 import { DiscardedRecord } from '../features/tool/consumable/DiscardedRecord';
 import { RecordDialog, type RecordInput } from '../features/tool/consumable/RecordDialog';
-import { editBlockedReason, findConsumables, locationLabel, locationOptions, MANUAL_OFFLINE, type ConsumableRecord } from '../features/tool/consumables';
+import { editBlockedReason, findConsumables, locationLabel, locationOptions, manualOffline, type ConsumableRecord } from '../features/tool/consumables';
 import type { DeviceInside } from '../features/tool/devices';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { emptyBox, field, note, wideDarkButton as darkButton, widePlainButton as plainButton } from '../shared/components/forms';
@@ -50,7 +50,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [registering, setRegistering] = useState(false);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission(say({ ja: '在庫の登録', en: 'Stock registration' }));
+  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? manualOffline() : null) : needsPermission(say({ ja: '在庫の登録', en: 'Stock registration' }));
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
   // 直す・消す画面を開いているあいだに記録から消えたら（ほかの人が消した、出庫した）、送らずに閉じて知らせる
@@ -62,7 +62,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
     setRegistering(false);
     setEditing(null);
   };
-  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting.target, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
+  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting.target, permissions, 'stockDelete') ?? (props.offline ? manualOffline() : null));
 
   const submit = () => {
     const q = query.trim();
@@ -125,7 +125,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
                 >
                   <span className="font-number text-[17px] font-bold">{r.id}</span>
                   <span className="text-[13px] text-ink-muted">
-                    {r.variety ?? say({ ja: '品種不明', en: 'Variety unknown' })}（{locationLabel(r.location)}）
+                    {noted(r.variety ?? say({ ja: '品種不明', en: 'Variety unknown' }), locationLabel(r.location))}
                   </span>
                 </button>
               </li>
@@ -203,7 +203,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             void send(() => save(input));
           }}
           onCancel={closeRecord}
-          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing.target, permissions, 'stockUpdate') ?? (props.offline ? MANUAL_OFFLINE : null)), null, sending)}
+          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing.target, permissions, 'stockUpdate') ?? (props.offline ? manualOffline() : null)), null, sending)}
         />
       )}
     </>

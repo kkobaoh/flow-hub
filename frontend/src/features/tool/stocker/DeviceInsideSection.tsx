@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import type { ReactNode } from 'react';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { widePlainButton as plainButton, wideSection as section } from '../../../shared/components/forms';
@@ -38,12 +39,12 @@ export function DeviceInsideSection({
   return (
     <section aria-labelledby="inside-title" className={section}>
       <h2 id="inside-title" className="m-0 text-lg font-bold">
-        装置の中
+        {say({ ja: '装置の中', en: 'Inside the device' })}
       </h2>
       <Notice text={notice} />
       {anyCheck && blocked !== null && <p className="m-0 text-[13px] text-ink-muted">{blocked}</p>}
       <div className="flex flex-wrap items-stretch gap-4">
-        <Part title="加工部" grow="flex-[1_1_180px]">
+        <Part title={say({ ja: '加工部', en: 'Processing section' })} grow="flex-[1_1_180px]">
           <Items items={device.processing} dashed />
         </Part>
         {device.stockers.map((s) => (
@@ -63,15 +64,15 @@ export function DeviceInsideSection({
             )}
           </Part>
         ))}
-        <Part title="受け渡し部" grow="flex-[1_1_160px]">
+        <Part title={say({ ja: '受け渡し部', en: 'Transfer section' })} grow="flex-[1_1_160px]">
           <Items items={device.handover} />
         </Part>
       </div>
       {confirming !== null && (
         <ConfirmDialog
-          title={`置き場所${confirming.key} を確かめましたか？`}
-          body={`置き場所${confirming.key} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`}
-          confirmLabel="確かめたことにする"
+          title={say({ ja: `置き場所${confirming.key} を確かめましたか？`, en: `Have you checked place ${confirming.key}?` })}
+          body={say({ ja: `置き場所${confirming.key} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`, en: `The location of the plate to be delivered to place ${confirming.key} is unknown, so no plate is being requested. Check the actual place, and if it can take the plate in its settings, mark it as checked. A plate will then be requested again at the next check if needed.` })}
+          confirmLabel={say({ ja: '確かめたことにする', en: 'Mark as checked' })}
           tone="neutral"
           blocked={sendBlockedReason(null, blocked, sending)}
           onConfirm={() => {
@@ -96,9 +97,9 @@ function PlaceBox({ place, check }: { readonly place: PlatePlaceBox; readonly ch
       ? 'border border-dashed border-control-border bg-ground'
       : 'border border-control-border bg-white';
   return (
-    <div role="group" aria-label={`置き場所${place.number}`} className={`flex min-h-40 flex-col gap-1.5 rounded-lg p-2.5 ${frame}`}>
+    <div role="group" aria-label={say({ ja: `置き場所${place.number}`, en: `Place ${place.number}` })} className={`flex min-h-40 flex-col gap-1.5 rounded-lg p-2.5 ${frame}`}>
       <div className="flex items-baseline justify-between gap-1.5">
-        <span className="text-[13px] font-bold">置き場所{place.number}</span>
+        <span className="text-[13px] font-bold">{say({ ja: `置き場所${place.number}`, en: `Place ${place.number}` })}</span>
         {place.plateType !== null && <span className="text-xs text-ink-muted">{place.plateType}</span>}
       </div>
       {place.items.map((item, i) => (
@@ -110,8 +111,8 @@ function PlaceBox({ place, check }: { readonly place: PlatePlaceBox; readonly ch
       ))}
       <div className={`mt-auto text-xs font-bold ${placeTone[place.tone]}`}>{place.state}</div>
       {place.needsCheck && (
-        <button type="button" aria-label={`置き場所${place.number} を確かめた`} disabled={check.disabled} onClick={() => check.onCheck(place.number)} className={plainButton}>
-          確かめた
+        <button type="button" aria-label={say({ ja: `置き場所${place.number} を確かめた`, en: `Mark place ${place.number} as checked` })} disabled={check.disabled} onClick={() => check.onCheck(place.number)} className={plainButton}>
+          {say({ ja: '確かめた', en: 'Checked' })}
         </button>
       )}
     </div>
@@ -150,7 +151,7 @@ function Items({ items, dashed = false }: { readonly items: readonly HeldConsuma
 
 function Box({ item, dashed = false }: { readonly item: HeldConsumable | null; readonly dashed?: boolean }) {
   if (item === null) {
-    return <div className="flex min-h-[120px] flex-1 items-center justify-center rounded-lg border border-line bg-ground text-sm text-ink-muted">空き</div>;
+    return <div className="flex min-h-[120px] flex-1 items-center justify-center rounded-lg border border-line bg-ground text-sm text-ink-muted">{say({ ja: '空き', en: 'Free' })}</div>;
   }
   const border = item.tone === 'blocked' ? 'border-2 border-attention' : dashed ? 'border-2 border-dashed border-control-border' : 'border border-control-border';
   return <div className={`flex min-h-[120px] flex-1 flex-col gap-0.5 rounded-lg bg-white p-3 ${border}`}><Consumable item={item} /></div>;
@@ -165,8 +166,8 @@ function SlotBox({ number, content }: { readonly number: number; readonly conten
       : 'border border-dashed border-control-border bg-ground';
   return (
     <div data-slot className={`flex min-h-[120px] flex-col gap-0.5 rounded-lg p-2.5 ${look}`}>
-      <div className="text-xs text-ink-muted">スロット{number}</div>
-      {content.kind === 'empty' ? <div className="mt-auto text-xs text-ink-muted">空き</div> : <Consumable item={content.consumable} />}
+      <div className="text-xs text-ink-muted">{say({ ja: `スロット${number}`, en: `Slot ${number}` })}</div>
+      {content.kind === 'empty' ? <div className="mt-auto text-xs text-ink-muted">{say({ ja: '空き', en: 'Free' })}</div> : <Consumable item={content.consumable} />}
     </div>
   );
 }

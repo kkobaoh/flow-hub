@@ -1,10 +1,14 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
 import type { Permissions } from '../auth/permissions';
 
-export type Condition = '新品' | '中古品';
+export type Condition = 'new' | 'used';
+
+/** 新品・中古品の、画面に出す名前。 */
+export const conditionLabel: Readonly<Record<Condition, string>> = sayEach({ new: { ja: '新品', en: 'New' }, used: { ja: '中古品', en: 'Used' } });
 
 /** ステーションにある消耗品の状態。 */
 export type StationItemState =
@@ -82,17 +86,17 @@ export function isShipmentRequested(item: StationItem): boolean {
 export function stateLabel(state: StationItemState): string {
   switch (state.kind) {
     case 'available':
-      return '届けられる';
+      return say({ ja: '届けられる', en: 'Deliverable' });
     case 'reserved':
-      return `届ける予約あり（${state.device} へ）`;
+      return say({ ja: `届ける予約あり（${state.device} へ）`, en: `Reserved for delivery (to ${state.device})` });
     case 'nominated':
-      return `指名あり（${state.device}）`;
+      return say({ ja: `指名あり（${state.device}）`, en: `Designated (${state.device})` });
     case 'needsCheck':
-      return state.shipmentRequested === true ? '要確認（出庫を頼んだ）' : '要確認';
+      return state.shipmentRequested === true ? say({ ja: '要確認（出庫を頼んだ）', en: 'Needs checking (shipment requested)' }) : say({ ja: '要確認', en: 'Needs checking' });
     case 'shipping':
-      return '出庫を頼んだ';
+      return say({ ja: '出庫を頼んだ', en: 'Shipment requested' });
     case 'notDeliverable':
-      return '届けない（中古品）';
+      return say({ ja: '届けない（中古品）', en: 'Not delivered (used)' });
     default:
       throw new Error(`知らない状態です: ${JSON.stringify(state satisfies never)}`);
   }
@@ -104,10 +108,10 @@ export function stateLabel(state: StationItemState): string {
  */
 export function shipBlockedReason(item: StationItem, permissions: Permissions): string | null {
   if (!permissions.has('consumableShip')) {
-    return needsPermission('出庫');
+    return needsPermission(say({ ja: '出庫', en: 'Shipping' }));
   }
   if (isShipmentRequested(item)) {
-    return '出庫を頼んでいます。';
+    return say({ ja: '出庫を頼んでいます。', en: 'Its shipment is already requested.' });
   }
   return null;
 }
@@ -115,32 +119,32 @@ export function shipBlockedReason(item: StationItem, permissions: Permissions): 
 /** 出庫の頼みを取り消すのを、押せない理由（押せるなら null）。パーミッションは出庫と同じ。 */
 export function cancelShipmentBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('consumableShip')) {
-    return needsPermission('出庫の頼みを取り消す');
+    return needsPermission(say({ ja: '出庫の頼みを取り消す', en: 'Canceling shipment requests' }));
   }
-  return offline ? offlineText('出庫の頼みを取り消せません') : null;
+  return offline ? offlineText(say({ ja: '出庫の頼みを取り消せません', en: 'shipment requests cannot be canceled' })) : null;
 }
 
 /** 要確認の消耗品を直すのを、押せない理由（押せるなら null）。 */
 export function fixBlockedReason(permissions: Permissions): string | null {
-  return permissions.has('consumableCorrect') ? null : needsPermission('要確認の消耗品を直す');
+  return permissions.has('consumableCorrect') ? null : needsPermission(say({ ja: '要確認の消耗品を直す', en: 'Correcting consumables that need checking' }));
 }
 
 /** 補充の待ちを 0 に戻すのを、押せない理由（押せるなら null）。 */
 export function replenishmentResetBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('replenishmentWaitCancel')) {
-    return needsPermission('補充の待ちを 0 に戻す');
+    return needsPermission(say({ ja: '補充の待ちを 0 に戻す', en: 'Resetting waiting replenishment to 0' }));
   }
-  return offline ? offlineText('補充の待ちを 0 に戻せません') : null;
+  return offline ? offlineText(say({ ja: '補充の待ちを 0 に戻せません', en: 'waiting replenishment cannot be reset' })) : null;
 }
 
 /** 出庫の確かめる画面に出す文。 */
 export function shipNote(item: StationItem): string {
-  const base = 'ステーションに取り出しを頼みます。出たら、記録から消します。';
+  const base = say({ ja: 'ステーションに取り出しを頼みます。出たら、記録から消します。', en: 'The station is asked to release it. Once it is out, it is removed from the records.' });
   switch (item.state.kind) {
     case 'reserved':
-      return `届ける予約（${item.state.device} へ）を解いて出します。届ける搬送に AGV を割り当て済みなら、出庫できません。${base}`;
+      return say({ ja: `届ける予約（${item.state.device} へ）を解いて出します。届ける搬送に AGV を割り当て済みなら、出庫できません。${base}`, en: `Its delivery reservation (to ${item.state.device}) is released first. It cannot be shipped if an AGV is already assigned to deliver it. ${base}` });
     case 'nominated':
-      return `指名（${item.state.device}）を外して出します。${base}`;
+      return say({ ja: `指名（${item.state.device}）を外して出します。${base}`, en: `Its designation (${item.state.device}) is removed first. ${base}` });
     default:
       return base;
   }
@@ -149,13 +153,13 @@ export function shipNote(item: StationItem): string {
 /** 直すのを保存できない理由（保存できるなら null）。品種と、新品か中古品かを、どちらも選ぶ。 */
 export function fixProblem(fix: Fix): string | null {
   if (fix.variety === '' && fix.condition === null) {
-    return '品種と、新品か中古品かを選んでください。';
+    return say({ ja: '品種と、新品か中古品かを選んでください。', en: 'Choose the variety and whether it is new or used.' });
   }
   if (fix.variety === '') {
-    return '品種を選んでください。';
+    return say({ ja: '品種を選んでください。', en: 'Choose a variety.' });
   }
   if (fix.condition === null) {
-    return '新品か中古品かを選んでください。';
+    return say({ ja: '新品か中古品かを選んでください。', en: 'Choose new or used.' });
   }
   return null;
 }

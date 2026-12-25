@@ -55,10 +55,10 @@ const SERVER_RESULTS: readonly Exclude<AgvCommandResult, 'refused' | 'failed' | 
 ];
 
 /** 知らない AGV（200 と notFound）で断られたときの知らせ。 */
-export const UNKNOWN_AGV = () => notFoundText(say({ ja: 'その AGV ', en: 'That AGV' }), say({ ja: '登録が変わったかもしれません。', en: 'Its registration may have changed. ' }), say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
+export const unknownAgv = () => notFoundText(say({ ja: 'その AGV ', en: 'That AGV' }), say({ ja: '登録が変わったかもしれません。', en: 'Its registration may have changed. ' }), say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
 
 /** 送った内容の誤り（400）で断られたときの知らせ。 */
-export const INVALID_AGV_COMMAND = () => invalidText(say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
+export const invalidAgvCommand = () => invalidText(say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
 
 /** 操作を、サーバーの HTTP の窓口（/agvs/{id}/…）へ送る形にする。 */
 export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly path: string; readonly body: Record<string, unknown> } {
@@ -114,9 +114,9 @@ export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']
     case 'refused':
       return say({ ja: '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。', en: 'The command was not accepted in the current AGV state (nothing was changed). Check the AGV.' });
     case 'notFound':
-      return UNKNOWN_AGV();
+      return unknownAgv();
     case 'invalid':
-      return INVALID_AGV_COMMAND();
+      return invalidAgvCommand();
     case 'failed':
       return noReplyText(say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
     case 'alreadyThere':

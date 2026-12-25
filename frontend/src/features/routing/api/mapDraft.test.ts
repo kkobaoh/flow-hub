@@ -108,7 +108,7 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/validate');
     expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ draft: wireDraft });
     expect(await validateMapDraft('', draft, 1000)).toEqual(['マップを検証する権限がありません。']);
-    expect(await validateMapDraft('', draft, 1000)).toEqual([VALIDATION_FAILED]);
+    expect(await validateMapDraft('', draft, 1000)).toEqual([VALIDATION_FAILED.ja]);
   });
 
   it('キャリアの高さを入れる・空にする。断られたら理由を出す', async () => {

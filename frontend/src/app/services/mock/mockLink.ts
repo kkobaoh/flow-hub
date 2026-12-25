@@ -7,7 +7,7 @@ import { COMMAND_TIMEOUT_MS } from '../../../shared/api/postCommand';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
 import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
-import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult, type ManualRecord } from '../../../features/tool/api/consumableCommands';
+import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult } from '../../../features/tool/api/consumableCommands';
 import {
   sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport,
   type HeldCancelResult, type InterruptedTransportResult, type PermissionRetryResult, type TransportCancelResult,
@@ -334,7 +334,6 @@ function operateAgv(world: MockWorld, id: string, command: AgvCommand): AgvComma
   }
 }
 
-const conditionOf = (record: ManualRecord) => (record.condition === '新品' ? ('new' as const) : ('used' as const));
 
 function operateConsumables(world: MockWorld, command: ConsumableCommand): ConsumableCommandResult {
   const find = (id: string) => world.consumables.find((c) => c.id === id);
@@ -382,7 +381,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       if (c === undefined || c.checkReason === null) {
         return 'notNeedingCheck';
       }
-      replace(c.id, { variety: command.variety, processType: processTypeOf(command.variety), condition: command.condition === '新品' ? 'new' : 'used', checkReason: null });
+      replace(c.id, { variety: command.variety, processType: processTypeOf(command.variety), condition: command.condition, checkReason: null });
       return 'corrected';
     }
     case 'designate': {
@@ -412,7 +411,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
           id: command.record.id,
           variety: command.record.variety,
           processType: processTypeOf(command.record.variety),
-          condition: conditionOf(command.record),
+          condition: command.record.condition,
           location: command.record.location,
           checkReason: null,
           reservation: null,
@@ -438,7 +437,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       replace(command.record.id, {
         variety: command.record.variety,
         processType: processTypeOf(command.record.variety),
-        condition: conditionOf(command.record),
+        condition: command.record.condition,
         location: command.record.location,
         checkReason: null,
         reservation: null,

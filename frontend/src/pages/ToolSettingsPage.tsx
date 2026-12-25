@@ -46,7 +46,7 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
 }
 
 const NO_PERMISSION = { ja: 'このタブで許可されている構成操作はありません。', en: 'There are no configuration operations you are permitted to do on this tab.' };
-const OFFLINE = () => offlineText(say({ ja: '消耗品の構成を加えたり変えたりできません', en: 'the consumable configuration cannot be changed' }));
+const offlineNote = () => offlineText(say({ ja: '消耗品の構成を加えたり変えたりできません', en: 'the consumable configuration cannot be changed' }));
 const WORK_HOST_ROLE = { ja: 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。', en: 'At this site, the host system manages workpiece recipes and designations for received workpieces (the recipe tab is not shown).' };
 /** スタンダードでは使わない設定（タブごと。設定は残るので、出し続ける）。docs/domain/host-link.md「未決事項から推奨で決定したもの」。 */
 const STANDARD_UNUSED: Partial<Record<Tab, string>> = sayEach({ deviceWork: { ja: '持てる数', en: 'Capacity (device)' }, loader: { ja: '置ける数', en: 'Capacity (loader)' }, workSize: { ja: 'ワークのサイズ', en: 'Workpiece sizes' } });
@@ -98,7 +98,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   const context: TabContext = {
     actions,
     permissions,
-    sendBlocked: sendBlockedReason(null, offline ? OFFLINE() : null, sending),
+    sendBlocked: sendBlockedReason(null, offline ? offlineNote() : null, sending),
     notice: <Notice text={notice} />,
     revision: revisions[tab],
     operate: (command, revision) => void send(command, revision),
@@ -108,7 +108,7 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   return (
     <>
       <BlockedNote text={blocked} />
-      {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE()}</p>}
+      {blocked === null && offline && <p className="m-0 text-sm font-bold">{offlineNote()}</p>}
       {workHostRole && <p className="m-0 text-sm text-ink-muted">{say(WORK_HOST_ROLE)}</p>}
       {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{say(CONSUMABLE_HOST_ROLE)}</p>}
       <Tabs label={say({ ja: '登録するもの', en: 'What to register' })} tabs={tabs} current={tab} onSelect={setTab} />

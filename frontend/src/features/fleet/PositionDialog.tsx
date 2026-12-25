@@ -1,4 +1,4 @@
-import { say } from '../../shared/i18n/language';
+import { say, noted } from '../../shared/i18n/language';
 import { field } from '../../shared/components/forms';
 import { useEffect, useId, useRef, useState } from 'react';
 import { heading as toHeading, type PanelId } from '../routing/model';
@@ -68,7 +68,7 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
           {fixed === undefined && <option value="">{say({ ja: '選んでください', en: 'Choose' })}</option>}
           {choices.map(([deg, dir]) => (
             <option key={deg} value={deg}>
-              {deg}°（{dir}）
+              {noted(`${deg}°`, dir)}
             </option>
           ))}
         </select>

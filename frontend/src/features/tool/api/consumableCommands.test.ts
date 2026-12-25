@@ -30,13 +30,13 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
   });
 
   it('在庫の手入力（登録・直す・消す）', () => {
-    const record = { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } } as const;
+    const record = { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } } as const;
 
     expect(consumableCommandRequest({ kind: 'register', record })).toEqual({
       path: '/consumables',
       body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', deviceSerialNumber: 'AA0001', stocker: 1, slot: 2 } },
     });
-    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST0001' } } })).toEqual({
+    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: 'used', location: { kind: 'station', station: 'ST0001' } } })).toEqual({
       path: '/consumables/T-1/edit',
       body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', stationSerialNumber: 'ST0001' } },
     });
@@ -45,13 +45,13 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
   });
 
   it('手入力で選べない所在（AGV の中など）は、送らずに例外にする', () => {
-    expect(() => consumableCommandRequest({ kind: 'register', record: { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'unknown' } } })).toThrow();
+    expect(() => consumableCommandRequest({ kind: 'register', record: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'unknown' } } })).toThrow();
   });
 
   it('出庫と、要確認を直す', () => {
     expect(consumableCommandRequest({ kind: 'cancelShipment', consumable: 'T 1/x' })).toEqual({ path: '/consumables/T%201%2Fx/cancel-shipment', body: {} });
     expect(consumableCommandRequest({ kind: 'ship', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/ship', body: {} });
-    expect(consumableCommandRequest({ kind: 'correct', consumable: 'X-1', variety: 'DR-5', condition: '中古品' })).toEqual({
+    expect(consumableCommandRequest({ kind: 'correct', consumable: 'X-1', variety: 'DR-5', condition: 'used' })).toEqual({
       path: '/consumables/X-1/correct',
       body: { variety: 'DR-5', condition: 'used' },
     });

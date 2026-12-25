@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { useState, type ReactNode } from 'react';
 import { noReplyText } from '../../shared/api/postCommand';
 import { darkButton, FormDialog, note, plainButton } from '../../shared/components/forms';
@@ -34,22 +35,22 @@ export function useIssuedPassword(onClosed: (() => void) | undefined): {
   const dialog = (
     <>
       {issued?.kind === 'password' && (
-        <FormDialog title={`${issued.user} の仮のパスワード`} onCancel={close}>
-          <p className={note}>この画面を閉じると、もう見られません。本人に伝えてください。次のログインで、パスワードの変更を求めます。</p>
+        <FormDialog title={say({ ja: `${issued.user} の仮のパスワード`, en: `Temporary password for ${issued.user}` })} onCancel={close}>
+          <p className={note}>{say({ ja: 'この画面を閉じると、もう見られません。本人に伝えてください。次のログインで、パスワードの変更を求めます。', en: 'It cannot be shown again after you close this screen. Give it to the user. They will be asked to change it at the next login.' })}</p>
           <p className="m-0 rounded-lg border border-control-border bg-white px-4 py-3 text-center font-number text-[24px] font-bold tracking-wider select-all">{issued.password}</p>
           <div className="flex justify-end">
             <button type="button" onClick={close} className={darkButton}>
-              閉じる
+              {say({ ja: '閉じる', en: 'Close' })}
             </button>
           </div>
         </FormDialog>
       )}
       {issued?.kind === 'failed' && (
-        <FormDialog title="仮のパスワードを作れませんでした" onCancel={close}>
+        <FormDialog title={say({ ja: '仮のパスワードを作れませんでした', en: 'The temporary password could not be created' })} onCancel={close}>
           <p className="m-0 text-[15px]">{issued.message}</p>
           <div className="flex justify-end">
             <button type="button" onClick={close} className={plainButton}>
-              閉じる
+              {say({ ja: '閉じる', en: 'Close' })}
             </button>
           </div>
         </FormDialog>

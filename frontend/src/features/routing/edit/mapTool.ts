@@ -1,3 +1,4 @@
+import { sayEach } from '../../../shared/i18n/language';
 import { connect, panelTypeLabel, placePanel, removePanel, type MapDraft } from '../mapEdit';
 import type { PanelId, PanelType } from '../model';
 
@@ -5,25 +6,25 @@ import type { PanelId, PanelType } from '../model';
 export type Tool = 'select' | PanelType | 'connect' | 'erase';
 
 /** 「置くもの」に並べる順と名前。 */
-export const TOOLS: readonly (readonly [Tool, string])[] = [
-  ['select', '選ぶ'],
+export const TOOLS: readonly (readonly [Tool, string])[] = sayEach([
+  ['select', { ja: '選ぶ', en: 'Select' }],
   ['Normal', panelTypeLabel.Normal],
   ['Transfer', panelTypeLabel.Transfer],
   ['Standby', panelTypeLabel.Standby],
   ['SpecialTransfer', panelTypeLabel.SpecialTransfer],
-  ['connect', 'つなぐ'],
-  ['erase', '消す'],
-];
+  ['connect', { ja: 'つなぐ', en: 'Connect' }],
+  ['erase', { ja: '消す', en: 'Erase' }],
+]);
 
-export const TOOL_HINT: Readonly<Record<Tool, string>> = {
-  select: 'パネルを押すと、右の欄で直せます。',
-  Normal: '空いた格子を押すと、通常パネルを置きます。',
-  Transfer: '空いた格子を押すと、受け渡しパネルを置きます。',
-  Standby: '空いた格子を押すと、待機パネルを置きます。',
-  SpecialTransfer: '空いた格子を押すと、特殊消耗品受け渡しパネルを置きます。',
-  connect: 'つなぐ2枚のパネルを、順に押します（上下左右の隣だけ）。',
-  erase: 'パネルかつながりを押すと、消します。',
-};
+export const TOOL_HINT: Readonly<Record<Tool, string>> = sayEach({
+  select: { ja: 'パネルを押すと、右の欄で直せます。', en: 'Press a panel to edit it in the pane on the right.' },
+  Normal: { ja: '空いた格子を押すと、通常パネルを置きます。', en: 'Press an empty cell to place a normal panel.' },
+  Transfer: { ja: '空いた格子を押すと、受け渡しパネルを置きます。', en: 'Press an empty cell to place a transfer panel.' },
+  Standby: { ja: '空いた格子を押すと、待機パネルを置きます。', en: 'Press an empty cell to place a standby panel.' },
+  SpecialTransfer: { ja: '空いた格子を押すと、特殊消耗品受け渡しパネルを置きます。', en: 'Press an empty cell to place a special consumable transfer panel.' },
+  connect: { ja: 'つなぐ2枚のパネルを、順に押します（上下左右の隣だけ）。', en: 'Press the two panels to connect in order (only neighbors above, below, left or right).' },
+  erase: { ja: 'パネルかつながりを押すと、消します。', en: 'Press a panel or connection to erase it.' },
+});
 
 /** 編集中のマップと、選んでいるもの。 */
 export interface EditState {

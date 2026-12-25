@@ -1,4 +1,4 @@
-import { say, currentLanguage, type LocalizedText, type Language } from '../../shared/i18n/language';
+import { say, currentLanguage, noted, labeled, type LocalizedText, type Language } from '../../shared/i18n/language';
 import { useEffect, useRef, useState } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
 import { screens, pagePermission, type ScreenKey } from '../screens';
@@ -53,7 +53,8 @@ const menuItem =
 const smallButton =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[13px] font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
-const LANGUAGES = [['ja', '日本語'], ['en', 'English']] as const satisfies readonly (readonly [Language, string])[];
+/** 言語の名前（読めない言語になっていても選べるように、それぞれの言語で出す）。 */
+const LANGUAGE_NAMES: LocalizedText = { ja: '日本語', en: 'English' };
 
 /** どの画面にも出す上の帯。左に名前と運転状態、右にユーザーとメニュー。名前を押すと、マップの画面へ移る。 */
 export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, onChooseLanguage, unreadable = [], hostLink = HOST_LINK_UNKNOWN }: AppHeaderProps) {
@@ -135,14 +136,14 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
             ] as const
           ).map(([what, text, withHost]) => (
             <span key={what} className={`rounded-full border px-2.5 py-1 ${withHost ? 'border-white text-white' : 'border-header-border text-header-muted'}`}>
-              {what}：{text}
+              {labeled(what, text)}
             </span>
           ))}
         </div>
       )}
       <div className="flex-1 max-sm:hidden" />
       <span className="hidden text-sm text-header-muted sm:inline">
-        {user.name}（{user.role}）
+        {noted(user.name, user.role)}
       </span>
       <div ref={menuRef} className="relative">
         <button
@@ -184,9 +185,8 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
                   {say({ ja: 'ログアウト', en: 'Log out' })}
                 </button>
               </div>
-              {/* 読めない言語になっていても選べるように、言語の名前は、それぞれの言語で出す */}
               <div role="group" aria-label={say({ ja: '画面の言語', en: 'Language' })} className="flex w-full gap-1.5">
-                {LANGUAGES.map(([language, name]) => (
+                {(['ja', 'en'] as const).map((language) => (
                   <button
                     key={language}
                     type="button"
@@ -195,7 +195,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
                     onClick={act(() => onChooseLanguage(language))}
                     className={`${smallButton} flex-1 aria-pressed:border-graphite aria-pressed:bg-graphite aria-pressed:text-white`}
                   >
-                    {name}
+                    {LANGUAGE_NAMES[language]}
                   </button>
                 ))}
               </div>

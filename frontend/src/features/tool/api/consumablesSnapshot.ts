@@ -1,3 +1,5 @@
+import { conditionLabel } from '../station';
+import { say, noted } from '../../../shared/i18n/language';
 import { CHECK_REASONS, type CheckReason } from '../checkReasons';
 import { agvId } from '../../fleet/agv';
 import type { ConsumableHit } from '../../routing/ListPanel';
@@ -97,7 +99,7 @@ export function parseConsumables(value: unknown): ConsumablesSnapshot {
 }
 
 /** 予約の目的の文（届ける先か、回収すること）。 */
-const purposeOf = (r: ReservationData): string => (r.kind === 'delivery' ? `${r.device ?? '装置'} へ届ける` : '装置から回収する');
+const purposeOf = (r: ReservationData): string => (r.kind === 'delivery' ? say({ ja: `${r.device ?? say({ ja: '装置', en: 'the device' })} へ届ける`, en: `Deliver to ${r.device ?? say({ ja: '装置', en: 'the device' })}` }) : say({ ja: '装置から回収する', en: 'Collect from the device' }));
 
 /** サーバーから届いた記録を、消耗品の検索の画面に出す形にする。 */
 export function toRecord(d: ConsumableData): ConsumableRecord {
@@ -105,7 +107,7 @@ export function toRecord(d: ConsumableData): ConsumableRecord {
     id: d.id,
     variety: d.variety,
     processKind: d.processType,
-    condition: d.condition === 'new' ? '新品' : d.condition === 'used' ? '中古品' : null,
+    condition: d.condition,
     location: d.location,
     needsCheck: d.checkReason !== null,
     reservation: d.reservation === null ? null : { transport: d.reservation.transport, assigned: d.reservation.assigned, purpose: purposeOf(d.reservation) },
@@ -117,20 +119,20 @@ export function toRecord(d: ConsumableData): ConsumableRecord {
 /** マップの「消耗品を探す」に出す状態の文（要確認、出庫を頼んだ、予約、指名の順に1つ）。 */
 function statusOf(d: ConsumableData): string {
   if (d.checkReason !== null) {
-    return '要確認';
+    return say({ ja: '要確認', en: 'Needs checking' });
   }
   if (d.shipping) {
-    return '出庫を頼んだ';
+    return say({ ja: '出庫を頼んだ', en: 'Shipment requested' });
   }
   if (d.reservation !== null) {
-    const label = d.reservation.kind === 'delivery' ? '届ける予約あり' : '回収の予約あり';
-    const number = d.reservation.transport === null ? '' : `搬送 #${d.reservation.transport}、`;
-    return `${label}（${number}${purposeOf(d.reservation)}）`;
+    const label = d.reservation.kind === 'delivery' ? say({ ja: '届ける予約あり', en: 'Reserved for delivery' }) : say({ ja: '回収の予約あり', en: 'Reserved for collection' });
+    const number = d.reservation.transport === null ? '' : say({ ja: `搬送 #${d.reservation.transport}、`, en: `transport #${d.reservation.transport}, ` });
+    return noted(label, `${number}${purposeOf(d.reservation)}`);
   }
   if (d.designation !== null) {
-    return `指名あり（${d.designation.device}）`;
+    return say({ ja: `指名あり（${d.designation.device}）`, en: `Designated (${d.designation.device})` });
   }
-  return '予約なし';
+  return say({ ja: '予約なし', en: 'No reservation' });
 }
 
 /** マップで目立たせる場所（AGV か、装置かステーション）。所在不明や、積んでいる AGV がわからなければ null。 */
@@ -157,8 +159,8 @@ export function toHit(d: ConsumableData): ConsumableHit {
   const record = toRecord(d);
   return {
     id: d.id,
-    variety: d.variety ?? '不明',
-    condition: record.condition ?? '不明',
+    variety: d.variety ?? say({ ja: '不明', en: 'Unknown' }),
+    condition: record.condition !== null ? conditionLabel[record.condition] : say({ ja: '不明', en: 'Unknown' }),
     where: locationLabel(d.location),
     status: statusOf(d),
     at: placeOf(d.location),

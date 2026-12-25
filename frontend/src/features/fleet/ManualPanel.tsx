@@ -1,4 +1,4 @@
-import { say } from '../../shared/i18n/language';
+import { say, noted } from '../../shared/i18n/language';
 import { field, segment } from '../../shared/components/forms';
 import { isWholeNumber } from '../../shared/utils/numberInput';
 import { needsPermission } from '../../shared/utils/sendBlocked';
@@ -142,7 +142,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             <option value="">{say({ ja: '指定しない', en: 'Not specified' })}</option>
             {CARDINALS.map(([deg, dir]) => (
               <option key={deg} value={deg}>
-                {deg}°（{dir}）
+                {noted(`${deg}°`, dir)}
               </option>
             ))}
           </select>
@@ -184,7 +184,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
                 onClick={() => void send('step', () => onStep({ kind: 'rotate', heading: toHeading(deg) }))}
                 className={button}
               >
-                {deg}°（{dir}）
+                {noted(`${deg}°`, dir)}
               </button>
             ))}
           </div>

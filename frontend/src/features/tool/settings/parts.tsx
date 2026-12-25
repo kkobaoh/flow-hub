@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { DataTable } from '../../../shared/components/DataTable';
 import { useState, type ReactNode } from 'react';
 import type { Permissions } from '../../auth/permissions';
@@ -79,7 +80,7 @@ export function Table({
         )}
       </div>
       {notice}
-      <DataTable columns={columns} buttons="操作" minWidth="min-w-[720px]">
+      <DataTable columns={columns} buttons={say({ ja: '操作', en: 'Actions' })} minWidth="min-w-[720px]">
         {children}
       </DataTable>
     </section>
@@ -96,7 +97,7 @@ export function RowButtons({
   onChange,
   onDelete,
   extra,
-  changeLabel = '変える',
+  changeLabel = say({ ja: '変える', en: 'Change' }),
 }: {
   readonly context: TabContext;
   readonly reason: string | null;
@@ -117,7 +118,7 @@ export function RowButtons({
       )}
       {onDelete !== null && (
         <button type="button" disabled={!serverEnabled || !canDelete || reason !== null} onClick={onDelete} className={plainButton}>
-          消す
+          {say({ ja: '消す', en: 'Delete' })}
         </button>
       )}
     </RowActions>
@@ -145,16 +146,16 @@ export function useDeleteConfirm(
       const now = check(d.name);
       return now === 'gone' ? undefined : { blocked: now };
     },
-    (d) => context.inform(`${d.name} は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。`),
+    (d) => context.inform(say({ ja: `${d.name} は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。`, en: `${d.name} no longer exists (it may have been changed on another screen). It was not deleted.` })),
   );
   const close = () => setOpened(null);
   const dialog = opened !== null && (
     <ConfirmDialog
-      title={`${opened.key.name} を消しますか？`}
-      body={`この${opened.key.what}の登録を消します。消した登録は、元に戻せません。`}
-      confirmLabel={`${opened.key.what}を消す`}
+      title={say({ ja: `${opened.key.name} を消しますか？`, en: `Delete ${opened.key.name}?` })}
+      body={say({ ja: `この${opened.key.what}の登録を消します。消した登録は、元に戻せません。`, en: `This ${opened.key.what} is deleted. This cannot be undone.` })}
+      confirmLabel={say({ ja: `${opened.key.what}を消す`, en: `Delete ${opened.key.what}` })}
       tone="danger"
-      blocked={context.actions.canDelete ? (context.sendBlocked ?? opened.target.blocked) : needsPermission(`${opened.key.what}を消す`)}
+      blocked={context.actions.canDelete ? (context.sendBlocked ?? opened.target.blocked) : needsPermission(say({ ja: `${opened.key.what}を消す`, en: `Deleting (${opened.key.what})` }))}
       onConfirm={() => {
         context.operate(opened.key.command, opened.key.revision);
         close();
@@ -172,7 +173,7 @@ export function useDeleteConfirm(
 
 /** 加える・変える入力の画面で、今は保存できないわけ（保存できるなら null）。allowed は、その操作のパーミッションがあるか。 */
 export function saveBlocked(context: TabContext, allowed: boolean): string | null {
-  return allowed ? context.sendBlocked : needsPermission('保存');
+  return allowed ? context.sendBlocked : needsPermission(say({ ja: '保存', en: 'Saving' }));
 }
 
 /** 加える・変える入力の画面の、開いている様子（null なら閉じている。target が null なら加える）。 */
@@ -194,7 +195,7 @@ export function useEditDialog<T>(
   const [adding, setAdding] = useState<string | null>(null);
   const [opened, setOpened] = useOpenTarget(
     (d: { readonly key: string; readonly label: string; readonly revision: string }) => find(d.key),
-    (d) => context.inform(`${d.label} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`),
+    (d) => context.inform(say({ ja: `${d.label} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`, en: `${d.label} no longer exists (it may have been changed on another screen). It was not changed.` })),
   );
   const editing: Editing<T> = opened !== null ? { target: opened.target } : adding !== null ? { target: null } : null;
   const set = (next: Editing<T>) => {
@@ -232,7 +233,7 @@ export function CarrierField({
         <TextField label={label} value={draft} onChange={setDraft} />
       </div>
       <button type="button" disabled={disabled || trimmed === '' || trimmed === current} onClick={() => onSave(trimmed)} className={plainButton}>
-        決める
+        {say({ ja: '決める', en: 'Set' })}
       </button>
       {current === null && <p className="m-0 w-full text-[13px] font-bold text-attention">{missing}</p>}
     </div>

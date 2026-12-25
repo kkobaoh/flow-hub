@@ -1,4 +1,4 @@
-import { say } from '../../shared/i18n/language';
+import { say, labeled } from '../../shared/i18n/language';
 import { useState } from 'react';
 import { darkButton, section, th } from '../../shared/components/forms';
 import { useEditing } from '../../shared/utils/editing';
@@ -47,10 +47,10 @@ export function PermissionMatrix({
     <section aria-labelledby="perm-title" className={section}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="perm-title" className="m-0 text-lg font-bold">
-          ロールごとのパーミッション
+          {say({ ja: 'ロールごとのパーミッション', en: 'Permissions by role' })}
         </h2>
         <button type="button" disabled={!allowed || saving || locked || changes.length === 0} onClick={save} className={darkButton}>
-          パーミッションを保存する
+          {say({ ja: 'パーミッションを保存する', en: 'Save permissions' })}
         </button>
       </div>
       <div className="relative overflow-x-auto">
@@ -58,7 +58,7 @@ export function PermissionMatrix({
           <thead>
             <tr>
               <th scope="col" className={th}>
-                パーミッション
+                {say({ ja: 'パーミッション', en: 'Permission' })}
               </th>
               {roles.map((r) => (
                 <th key={r.id} scope="col" className={`${th} text-center`}>
@@ -80,7 +80,7 @@ export function PermissionMatrix({
                       checked={has(r, p)}
                       disabled={!allowed || saving || r.fixed || p === 'userAdmin'}
                       onChange={event => toggle(r, p, event.target.checked)}
-                      aria-label={`${r.name}：${label}`}
+                      aria-label={labeled(r.name, label)}
                       className="size-5 accent-graphite"
                     />
                   </td>

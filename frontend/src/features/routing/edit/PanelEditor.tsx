@@ -1,3 +1,4 @@
+import { say, noted, listSeparator } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { field, note, plainButton, TextField } from '../../../shared/components/forms';
 import { Notice } from '../../../shared/components/Notice';
@@ -18,12 +19,12 @@ export function MapSettings({ draft, allowed, onChange }: { readonly draft: MapD
   return (
     <>
       <h2 id="prop-title" className="m-0 text-lg font-bold">
-        マップ全体
+        {say({ ja: 'マップ全体', en: 'Whole map' })}
       </h2>
-      <p className={note}>パネルを押すと、そのパネルを直せます。</p>
+      <p className={note}>{say({ ja: 'パネルを押すと、そのパネルを直せます。', en: 'Press a panel to edit it.' })}</p>
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
-          <TextField label="パネルの一辺" unit="mm" numeric value={size} onChange={setSize} />
+          <TextField label={say({ ja: 'パネルの一辺', en: 'Panel side' })} unit="mm" numeric value={size} onChange={setSize} />
         </div>
         <button
           type="button"
@@ -31,10 +32,10 @@ export function MapSettings({ draft, allowed, onChange }: { readonly draft: MapD
           onClick={() => onChange({ ...draft, layout: { ...draft.layout, panelSizeMm: Number(size) } })}
           className={plainButton}
         >
-          当てる
+          {say({ ja: '当てる', en: 'Apply' })}
         </button>
       </div>
-      {!ok && <p className={note}>パネルの一辺は、1 以上の整数（mm）で入れてください。</p>}
+      {!ok && <p className={note}>{say({ ja: 'パネルの一辺は、1 以上の整数（mm）で入れてください。', en: 'Enter a whole number of 1 or more (mm) for the panel side.' })}</p>}
     </>
   );
 }
@@ -64,7 +65,7 @@ function IntInput({
   const value = Number(text);
   const ok = empty ? allowEmpty : INTEGER.test(text.trim()) && (min === undefined || value >= min) && (max === undefined || value <= max);
   const same = empty ? initial === null : value === initial;
-  const range = min !== undefined && max !== undefined ? `${min}〜${max} の整数` : min !== undefined ? `${min} 以上の整数` : '整数';
+  const range = min !== undefined && max !== undefined ? say({ ja: `${min}〜${max} の整数`, en: `a whole number from ${min} to ${max}` }) : min !== undefined ? say({ ja: `${min} 以上の整数`, en: `a whole number of ${min} or more` }) : say({ ja: '整数', en: 'a whole number' });
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-end gap-2">
@@ -72,10 +73,10 @@ function IntInput({
           <TextField label={label} unit={unit} numeric value={text} onChange={setText} />
         </div>
         <button type="button" disabled={disabled || !ok || same} onClick={() => onApply(empty ? null : value)} className={plainButton}>
-          当てる
+          {say({ ja: '当てる', en: 'Apply' })}
         </button>
       </div>
-      {!ok && <p className={note}>{`${label}は、${range}で入れてください。`}</p>}
+      {!ok && <p className={note}>{say({ ja: `${label}は、${range}で入れてください。`, en: `${label}: enter ${range}.` })}</p>}
     </div>
   );
 }
@@ -117,12 +118,12 @@ export function PanelEditor({
   return (
     <>
       <h2 id="prop-title" className="m-0 text-lg font-bold">
-        選んだパネル：<span className="font-number text-xl">{id}</span>
+        {say({ ja: '選んだパネル：', en: 'Selected panel: ' })}<span className="font-number text-xl">{id}</span>
       </h2>
       <div className="flex flex-col gap-1">
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <TextField label="パネルの ID" value={name} onChange={setName} />
+            <TextField label={say({ ja: 'パネルの ID', en: 'Panel ID' })} value={name} onChange={setName} />
           </div>
           <button
             type="button"
@@ -143,14 +144,14 @@ export function PanelEditor({
             }}
             className={plainButton}
           >
-            ID を直す
+            {say({ ja: 'ID を直す', en: 'Change ID' })}
           </button>
         </div>
         {renameError !== null && <p className="m-0 text-[13px] font-bold text-attention">{renameError}</p>}
       </div>
       <label className="flex flex-col gap-1.5 text-sm font-bold">
-        種類
-        <select aria-label="種類" value={panel.type} disabled={!allowed} onChange={(e) => onChange(setPanelType(draft, id, e.target.value as PanelType))} className={field}>
+        {say({ ja: '種類', en: 'Type' })}
+        <select aria-label={say({ ja: '種類', en: 'Type' })} value={panel.type} disabled={!allowed} onChange={(e) => onChange(setPanelType(draft, id, e.target.value as PanelType))} className={field}>
           {(Object.keys(panelTypeLabel) as PanelType[]).map((t) => (
             <option key={t} value={t}>
               {panelTypeLabel[t]}
@@ -158,7 +159,7 @@ export function PanelEditor({
           ))}
         </select>
       </label>
-      {(panel.type === 'Transfer' || panel.type === 'SpecialTransfer') && <p className="m-0 text-sm">受け渡しの相手：{partner?.id ?? 'なし（消耗品の構成で決めます）'}</p>}
+      {(panel.type === 'Transfer' || panel.type === 'SpecialTransfer') && <p className="m-0 text-sm">{say({ ja: `受け渡しの相手：${partner?.id ?? say({ ja: 'なし（消耗品の構成で決めます）', en: 'none (set in consumable configuration)' })}`, en: `Transfer partner: ${partner?.id ?? say({ ja: 'なし（消耗品の構成で決めます）', en: 'none (set in consumable configuration)' })}` })}</p>}
       <label className="flex min-h-11 items-center gap-2 text-[15px]">
         <input
           type="checkbox"
@@ -167,12 +168,12 @@ export function PanelEditor({
           onChange={(e) => onChange(updatePanel(draft, id, (p) => ({ ...p, hasChargingPin: e.target.checked })))}
           className="size-5 accent-graphite"
         />
-        充電ピンあり{pinAllowed ? '' : '（このパネルには付けられません）'}
+        {say({ ja: `充電ピンあり${pinAllowed ? '' : say({ ja: '（このパネルには付けられません）', en: ' (not allowed on this panel)' })}`, en: `Has charging pin${pinAllowed ? '' : say({ ja: '（このパネルには付けられません）', en: ' (not allowed on this panel)' })}` })}
       </label>
       {panel.type === 'SpecialTransfer' && (
         <IntInput
-          label="キャリアを下ろす角度"
-          unit="北が0度、時計回り"
+          label={say({ ja: 'キャリアを下ろす角度', en: 'Carrier lowering angle' })}
+          unit={say({ ja: '北が0度、時計回り', en: 'North is 0 degrees, clockwise' })}
           initial={panel.carrierLoweringHeading ?? null}
           min={0}
           max={359}
@@ -183,14 +184,14 @@ export function PanelEditor({
       )}
       <div className="flex flex-col gap-2">
         <IntInput
-          label="十字のずれ（東）"
+          label={say({ ja: '十字のずれ（東）', en: 'Cross offset (east)' })}
           unit="mm"
           initial={panel.crossOffsetMm.x}
           disabled={!allowed}
           onApply={(v) => onChange(updatePanel(draft, id, (p) => ({ ...p, crossOffsetMm: { ...p.crossOffsetMm, x: v ?? 0 } })))}
         />
         <IntInput
-          label="十字のずれ（南）"
+          label={say({ ja: '十字のずれ（南）', en: 'Cross offset (south)' })}
           unit="mm"
           initial={panel.crossOffsetMm.y}
           disabled={!allowed}
@@ -199,8 +200,8 @@ export function PanelEditor({
       </div>
 
       <div className="flex flex-col gap-2">
-        <h3 className="m-0 text-sm font-bold text-ink-muted">つながり</h3>
-        {links.length === 0 && <p className={note}>つながりはありません。「つなぐ」で隣のパネルとつなぎます。</p>}
+        <h3 className="m-0 text-sm font-bold text-ink-muted">{say({ ja: 'つながり', en: 'Connections' })}</h3>
+        {links.length === 0 && <p className={note}>{say({ ja: 'つながりはありません。「つなぐ」で隣のパネルとつなぎます。', en: 'There are no connections. Use "Connect" to connect it with a neighboring panel.' })}</p>}
         {links.map((c) => {
           const view = connectionView(c, id);
           // 受け渡し・待機パネルへのつながりは、一方通行にできない
@@ -211,13 +212,13 @@ export function PanelEditor({
           return (
             <div key={`${c.from}-${c.to}`} className="flex flex-col gap-2 rounded-lg border border-line bg-white p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold">{view.other} へ</span>
+                <span className="font-bold">{say({ ja: `${view.other} へ`, en: `To ${view.other}` })}</span>
                 <button type="button" disabled={!allowed} onClick={() => onChange(removeConnection(draft, c))} className={plainButton}>
-                  外す
+                  {say({ ja: '外す', en: 'Remove' })}
                 </button>
               </div>
-              <IntInput label={`${view.other} までの距離`} unit="mm" initial={c.distanceMm} min={1} disabled={!allowed} onApply={(v) => onChange(setConnection(draft, c, id, { distanceMm: v ?? c.distanceMm }))} />
-              <IntInput label={`${view.other} へ進む向き`} unit="度" initial={view.heading} min={0} max={359} disabled={!allowed} onApply={(v) => onChange(setConnection(draft, c, id, { heading: v ?? view.heading }))} />
+              <IntInput label={say({ ja: `${view.other} までの距離`, en: `Distance to ${view.other}` })} unit="mm" initial={c.distanceMm} min={1} disabled={!allowed} onApply={(v) => onChange(setConnection(draft, c, id, { distanceMm: v ?? c.distanceMm }))} />
+              <IntInput label={say({ ja: `${view.other} へ進む向き`, en: `Direction to ${view.other}` })} unit={say({ ja: '度', en: 'deg' })} initial={view.heading} min={0} max={359} disabled={!allowed} onApply={(v) => onChange(setConnection(draft, c, id, { heading: v ?? view.heading }))} />
               <label className="flex min-h-11 items-center gap-2 text-[14px]">
                 <input
                   type="checkbox"
@@ -226,7 +227,7 @@ export function PanelEditor({
                   onChange={(e) => onChange(setConnection(draft, c, id, { oneWay: e.target.checked }))}
                   className="size-5 accent-graphite"
                 />
-                一方通行（{c.from} から {c.to} へだけ）{fixedTwoWay ? '：受け渡し・待機パネルへのつながりは、一方通行にできません' : ''}
+                {say({ ja: `一方通行（${c.from} から ${c.to} へだけ）${fixedTwoWay ? say({ ja: '：受け渡し・待機パネルへのつながりは、一方通行にできません', en: ': connections to transfer and standby panels cannot be one-way' }) : ''}`, en: `One way (only ${c.from} to ${c.to})${fixedTwoWay ? say({ ja: '：受け渡し・待機パネルへのつながりは、一方通行にできません', en: ': connections to transfer and standby panels cannot be one-way' }) : ''}` })}
               </label>
             </div>
           );
@@ -237,15 +238,15 @@ export function PanelEditor({
 
       {height !== undefined && (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
-          <h3 className="m-0 text-sm font-bold text-ink-muted">キャリアの高さ（下書きとは別に、保存するとすぐ使います）</h3>
+          <h3 className="m-0 text-sm font-bold text-ink-muted">{say({ ja: 'キャリアの高さ（下書きとは別に、保存するとすぐ使います）', en: 'Carrier height (separate from the draft; used as soon as it is saved)' })}</h3>
           <p className={note}>
             {height === null
-              ? '設定なし（AGV が測ります）'
-              : `${height.heightMm} mm（${height.source === 'measured' ? 'AGV が測った値' : '手入力した値'}、${dateTimeOf(height.at)}）`}
+              ? say({ ja: '設定なし（AGV が測ります）', en: 'not set (the AGV measures it)' })
+              : noted(`${height.heightMm} mm`, [height.source === 'measured' ? say({ ja: 'AGV が測った値', en: 'measured by an AGV' }) : say({ ja: '手入力した値', en: 'entered manually' }), dateTimeOf(height.at)].join(listSeparator()))}
           </p>
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
-              <TextField label="キャリアの高さ" unit="mm" numeric placeholder="空なら AGV が測る" value={heightText} onChange={setHeightText} />
+              <TextField label={say({ ja: 'キャリアの高さ', en: 'Carrier height' })} unit="mm" numeric placeholder={say({ ja: '空なら AGV が測る', en: 'empty: measured by an AGV' })} value={heightText} onChange={setHeightText} />
             </div>
             <button
               type="button"
@@ -253,10 +254,10 @@ export function PanelEditor({
               onClick={() => void saveHeight(heightText.trim() === '' ? null : Number(heightText))}
               className={plainButton}
             >
-              高さを保存する
+              {say({ ja: '高さを保存する', en: 'Save height' })}
             </button>
           </div>
-          {!heightOk && <p className={note}>キャリアの高さは、1 以上の整数（mm）で入れてください。</p>}
+          {!heightOk && <p className={note}>{say({ ja: 'キャリアの高さは、1 以上の整数（mm）で入れてください。', en: 'Enter a whole number of 1 or more (mm) for the carrier height.' })}</p>}
           <Notice text={heightNotice} />
         </div>
       )}
@@ -287,20 +288,20 @@ function OutlineEditor({
   }));
   const ok = INTEGER.test(text.x.trim()) && INTEGER.test(text.y.trim()) && isPositiveWholeNumber(text.width) && isPositiveWholeNumber(text.height);
   const fields: readonly (readonly [keyof typeof text, string])[] = [
-    ['x', '左（東へ）'],
-    ['y', '上（南へ）'],
-    ['width', '幅'],
-    ['height', '奥行き'],
+    ['x', say({ ja: '左（東へ）', en: 'Left (eastward)' })],
+    ['y', say({ ja: '上（南へ）', en: 'Top (southward)' })],
+    ['width', say({ ja: '幅', en: 'Width' })],
+    ['height', say({ ja: '奥行き', en: 'Depth' })],
   ];
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3">
-      <h3 className="m-0 text-sm font-bold text-ink-muted">{equipment} の外形（mm。マップの左上が 0）</h3>
+      <h3 className="m-0 text-sm font-bold text-ink-muted">{say({ ja: `${equipment} の外形（mm。マップの左上が 0）`, en: `Outline of ${equipment} (mm; the top left of the map is 0)` })}</h3>
       <div className="grid grid-cols-2 gap-2">
         {fields.map(([key, label]) => (
-          <TextField key={key} label={`外形の${label}`} numeric value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} />
+          <TextField key={key} label={say({ ja: `外形の${label}`, en: `Outline: ${label}` })} numeric value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} />
         ))}
       </div>
-      {!ok && <p className={note}>左と上は整数、幅と奥行きは 1 以上の整数で、すべて入れてください。</p>}
+      {!ok && <p className={note}>{say({ ja: '左と上は整数、幅と奥行きは 1 以上の整数で、すべて入れてください。', en: 'Fill in all fields: whole numbers for left and top, whole numbers of 1 or more for width and depth.' })}</p>}
       <div>
         <button
           type="button"
@@ -311,7 +312,7 @@ function OutlineEditor({
           }}
           className={plainButton}
         >
-          外形を当てる
+          {say({ ja: '外形を当てる', en: 'Apply outline' })}
         </button>
       </div>
     </div>

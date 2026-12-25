@@ -45,6 +45,14 @@ describe('sayEach', () => {
     expect(all.map(([, label]) => label)).toEqual(['A', 'B']);
   });
 
+  it('読むたびに文を作るもの（get）は、覚えずに、読むたびに作る', () => {
+    const table = sayEach({ plain: { ja: 'あ', en: 'A' }, get made() { return say({ ja: 'い', en: 'B' }); } });
+
+    setLanguage('en');
+
+    expect([table.plain, table.made]).toEqual(['A', 'B']);
+  });
+
   it('読むたびに、そのときの言語の文になる（表の中の表と並びも。文でないものは、そのまま）', () => {
     const table = sayEach({ stopped: { ja: '停止中', en: 'Stopped' }, speed: 3, tabs: [['a', { ja: 'あ', en: 'A' }]] });
     expect(table.stopped).toBe('停止中');

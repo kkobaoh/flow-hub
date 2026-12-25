@@ -15,8 +15,8 @@ const st1: StationInventory = {
   panel: panelId('ST'),
   summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 2 }],
   items: [
-    { id: 'T-0111', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },
-    { id: 'T-0110', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'available' } },
+    { id: 'T-0111', variety: '[品種A]', condition: 'new', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },
+    { id: 'T-0110', variety: '[品種A]', condition: 'new', receivedAt: at, state: { kind: 'available' } },
     { id: 'X-9001', variety: null, condition: null, receivedAt: at, state: { kind: 'needsCheck', reason: '登録されていない ID として入ってきました。' } },
   ],
   emptyPlates: [],
@@ -198,7 +198,7 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(onShip).not.toHaveBeenCalled();
   });
 
-  const shippingItem = { id: 'T-0112', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'shipping' } } as const;
+  const shippingItem = { id: 'T-0112', variety: '[品種A]', condition: 'new', receivedAt: at, state: { kind: 'shipping' } } as const;
   const withShipping: StationInventory = { ...st1, items: [...st1.items, shippingItem] };
 
   it('出庫を頼んだものは、確かめてから、頼みを取り消せる', async () => {
@@ -282,7 +282,7 @@ describe('StationPage（ステーションの在庫）', () => {
     click(byText(rowOf(container, 'X-9001'), '確かめて直す'));
     const dialog = container.querySelector('[role="dialog"]')!;
     change(dialog.querySelector<HTMLSelectElement>('select')!, '[品種B]');
-    click(dialog.querySelector<HTMLInputElement>('input[value="新品"]')!);
+    click(dialog.querySelector<HTMLInputElement>('input[value="new"]')!);
     click(byText(dialog, '直して、要確認を外す'));
     await flush();
 
@@ -308,11 +308,11 @@ describe('StationPage（ステーションの在庫）', () => {
 
     change(dialog.querySelector<HTMLSelectElement>('select')!, '[品種B]');
     expect(save.disabled).toBe(true);
-    click(dialog.querySelector<HTMLInputElement>('input[value="中古品"]')!);
+    click(dialog.querySelector<HTMLInputElement>('input[value="used"]')!);
     click(save);
     await flush();
 
-    expect(onFix).toHaveBeenCalledWith('ST0001', 'X-9001', { variety: '[品種B]', condition: '中古品' });
+    expect(onFix).toHaveBeenCalledWith('ST0001', 'X-9001', { variety: '[品種B]', condition: 'used' });
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 

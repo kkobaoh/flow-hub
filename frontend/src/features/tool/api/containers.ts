@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../../shared/i18n/language';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -31,11 +32,11 @@ export interface ContainersSnapshot extends Versioned {
   readonly containers: readonly ContainerData[];
 }
 
-const LOST_REASONS: Readonly<Record<ContainerLostReason, string>> = {
-  idMismatch: '受け渡しで、約束と違う入れ物の ID が届きました',
-  transferInterrupted: '受け渡しの途中で、搬送を取りやめました',
-  restarted: 'AGV の中にあったまま、システムを再起動しました',
-};
+const LOST_REASONS: Readonly<Record<ContainerLostReason, string>> = sayEach({
+  idMismatch: { ja: '受け渡しで、約束と違う入れ物の ID が届きました', en: 'an unexpected container ID was reported at the transfer' },
+  transferInterrupted: { ja: '受け渡しの途中で、搬送を取りやめました', en: 'the transport was canceled during the transfer' },
+  restarted: { ja: 'AGV の中にあったまま、システムを再起動しました', en: 'the system was restarted while it was on an AGV' },
+});
 
 function place(value: unknown): ContainerPlace {
   assertRecord(value, '入れ物の所在');
@@ -70,13 +71,13 @@ export function parseContainers(value: unknown): ContainersSnapshot {
 export function containerPlaceText(value: ContainerPlace): string {
   switch (value.kind) {
     case 'station':
-      return `ステーション ${value.serialNumber}`;
+      return say({ ja: `ステーション ${value.serialNumber}`, en: `Station ${value.serialNumber}` });
     case 'device':
-      return `装置 ${value.serialNumber}`;
+      return say({ ja: `装置 ${value.serialNumber}`, en: `Device ${value.serialNumber}` });
     case 'agv':
-      return `AGV の中（搬送 #${value.transportId}）`;
+      return say({ ja: `AGV の中（搬送 #${value.transportId}）`, en: `On an AGV (transport #${value.transportId})` });
     case 'lost':
-      return `所在不明（${LOST_REASONS[value.lostReason]}）`;
+      return say({ ja: `所在不明（${LOST_REASONS[value.lostReason]}）`, en: `Unknown (${LOST_REASONS[value.lostReason]})` });
     default:
       throw new Error(`知らない所在です: ${JSON.stringify(value satisfies never)}`);
   }
@@ -122,13 +123,13 @@ export function containerNotice(result: ContainerResult): string | null {
     case 'saved':
       return null;
     case 'notCorrectable':
-      return 'その入れ物は、所在不明か AGV の中ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'その入れ物は、所在不明か AGV の中ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。', en: 'The container\'s location is not unknown and it is not on an AGV, so its location could not be corrected (nothing was changed). Check the display.' });
     case 'placeNotRegistered':
-      return 'そのステーションか装置は、登録にないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'そのステーションか装置は、登録にないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。', en: 'That station or device is not registered, so the location could not be corrected (nothing was changed). Check the display.' });
     case 'notFound':
-      return 'その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'その入れ物は、もう記録にありません（何も変えていません）。表示を確かめてください。', en: 'That container is no longer in the records (nothing was changed). Check the display.' });
     case 'forbidden':
-      return forbiddenText('入れ物を手直しする');
+      return forbiddenText(say({ ja: '入れ物を手直しする', en: 'correct containers' }));
     case 'invalid':
       return invalidText();
     case 'failed':

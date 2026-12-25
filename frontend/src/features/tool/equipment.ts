@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import type { Rect } from '../routing/drawing';
 import type { PanelId } from '../routing/model';
 
@@ -42,17 +43,17 @@ export interface EquipmentOnMap {
 export function attentionTag(a: Attention): string {
   switch (a.kind) {
     case 'shortage':
-      return `不足 ${a.count}`;
+      return say({ ja: `不足 ${a.count}`, en: `Short ${a.count}` });
     case 'collectWaiting':
-      return `回収待ち ${a.count}`;
+      return say({ ja: `回収待ち ${a.count}`, en: `To collect ${a.count}` });
     case 'idMismatch':
-      return 'ID 食い違い';
+      return say({ ja: 'ID 食い違い', en: 'ID mismatch' });
     case 'setupError':
-      return '段取り替えのエラー';
+      return say({ ja: '段取り替えのエラー', en: 'Setup change error' });
     case 'needsCheck':
-      return `要確認 ${a.count}`;
+      return say({ ja: `要確認 ${a.count}`, en: `To check ${a.count}` });
     case 'replenishWaiting':
-      return `補充待ち ${a.count}`;
+      return say({ ja: `補充待ち ${a.count}`, en: `Replenishing ${a.count}` });
   }
 }
 
@@ -60,17 +61,17 @@ export function attentionTag(a: Attention): string {
 export function attentionNote(a: Attention): string {
   switch (a.kind) {
     case 'shortage':
-      return `不足が ${a.count}個`;
+      return say({ ja: `不足が ${a.count}個`, en: `${a.count} short` });
     case 'collectWaiting':
-      return `回収待ちが ${a.count}個`;
+      return say({ ja: `回収待ちが ${a.count}個`, en: `${a.count} waiting for collection` });
     case 'idMismatch':
-      return 'ID が食い違った';
+      return say({ ja: 'ID が食い違った', en: 'ID mismatch' });
     case 'setupError':
-      return '段取り替えのエラー';
+      return say({ ja: '段取り替えのエラー', en: 'Setup change error' });
     case 'needsCheck':
-      return `要確認の消耗品が ${a.count}個`;
+      return say({ ja: `要確認の消耗品が ${a.count}個`, en: `${a.count} consumables need checking` });
     case 'replenishWaiting':
-      return `補充待ちが ${a.count}個`;
+      return say({ ja: `補充待ちが ${a.count}個`, en: `${a.count} awaiting replenishment` });
   }
 }
 

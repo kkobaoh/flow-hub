@@ -1,3 +1,4 @@
+import { say, sayEach, noted } from '../../shared/i18n/language';
 import { listSeparator } from '../../shared/i18n/language';
 import { useId, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
@@ -44,12 +45,12 @@ export interface ListPanelProps {
 
 type Tab = 'agv' | 'device' | 'station' | 'consumable';
 
-const TABS: readonly (readonly [Tab, string, string])[] = [
-  ['agv', 'AGV', 'AGV の番号で探す'],
-  ['device', '装置', '装置の名前で探す'],
-  ['station', 'ステーション', 'ステーションの名前で探す'],
-  ['consumable', '消耗品', '消耗品の ID で探す'],
-];
+const TABS: readonly (readonly [Tab, string, string])[] = sayEach([
+  ['agv', 'AGV', { ja: 'AGV の番号で探す', en: 'Search by AGV number' }],
+  ['device', { ja: '装置', en: 'Devices' }, { ja: '装置の名前で探す', en: 'Search by device name' }],
+  ['station', { ja: 'ステーション', en: 'Stations' }, { ja: 'ステーションの名前で探す', en: 'Search by station name' }],
+  ['consumable', { ja: '消耗品', en: 'Consumables' }, { ja: '消耗品の ID で探す', en: 'Search by consumable ID' }],
+]);
 
 interface Row {
   readonly key: string;
@@ -79,8 +80,8 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
               key: a.id,
               ref: { kind: 'agv', id: a.id },
               title: a.id,
-              sub: `${lightLabel(light.color)}（${controlStatusLabel[a.control]}）${a.contactMaybeLost ? '・通信が切れているおそれ' : ''}`,
-              right: a.batteryPercent === null ? '不明' : `${a.batteryPercent}%`,
+              sub: `${noted(lightLabel(light.color), controlStatusLabel[a.control])}${a.contactMaybeLost ? say({ ja: '・通信が切れているおそれ', en: ', may be offline' }) : ''}`,
+              right: a.batteryPercent === null ? say({ ja: '不明', en: 'unknown' }) : `${a.batteryPercent}%`,
               dot: `ring-1 ring-graphite ${LIGHT_BACKGROUND[light.color]}`,
             };
           });
@@ -95,8 +96,8 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
             key: e.id,
             ref: { kind: 'equipment', id: e.id },
             title: e.id,
-            sub: e.attentions.length > 0 ? e.attentions.map(attentionTag).join(listSeparator()) : '気をつけることはありません',
-            right: `パネル ${e.panel}`,
+            sub: e.attentions.length > 0 ? e.attentions.map(attentionTag).join(listSeparator()) : say({ ja: '気をつけることはありません', en: 'Nothing needs attention' }),
+            right: say({ ja: `パネル ${e.panel}`, en: `Panel ${e.panel}` }),
             dot: e.attentions.length > 0 ? 'bg-attention' : 'ring-1 ring-control-border ring-inset',
           }));
       case 'consumable':
@@ -106,7 +107,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
                 key: c.id,
                 ref: { kind: 'consumable', id: c.id },
                 title: c.id,
-                sub: `${c.variety}（${c.where}）`,
+                sub: noted(c.variety, c.where),
                 right: c.condition,
                 dot: 'invisible',
               }));
@@ -115,14 +116,14 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
 
   const emptyText =
     tab === 'consumable' && query.trim() === ''
-      ? '消耗品の ID を入れると、ある場所をマップで示します。'
-      : `「${query}」に合うものはありません。${tab === 'consumable' ? 'ID' : tab === 'agv' ? '番号' : '名前'}を確かめてください。`;
+      ? say({ ja: '消耗品の ID を入れると、ある場所をマップで示します。', en: 'Enter a consumable ID to show where it is on the map.' })
+      : say({ ja: `「${query}」に合うものはありません。${tab === 'consumable' ? 'ID' : tab === 'agv' ? say({ ja: '番号', en: 'number' }) : say({ ja: '名前', en: 'name' })}を確かめてください。`, en: `Nothing matches "${query}". Check the ${tab === 'consumable' ? 'ID' : tab === 'agv' ? say({ ja: '番号', en: 'number' }) : say({ ja: '名前', en: 'name' })}.` });
 
   return (
     <section aria-labelledby="list-title" className="flex flex-col bg-paper text-graphite">
       <div className="sticky top-0 z-1 bg-paper">
-        <CardHeader titleId="list-title" title="一覧" numeric={false} onClose={onClose} />
-        <div role="tablist" aria-label="一覧の種類" className="grid grid-cols-4 border-b border-line">
+        <CardHeader titleId="list-title" title={say({ ja: '一覧', en: 'List' })} numeric={false} onClose={onClose} />
+        <div role="tablist" aria-label={say({ ja: '一覧の種類', en: 'List type' })} className="grid grid-cols-4 border-b border-line">
           {TABS.filter(([key]) => !visible || key === 'agv' || visible.has(({ device: 'viewDevices', station: 'viewStation', consumable: 'viewConsumables' } as const)[key])).map(([key, name]) => (
             <button
               key={key}

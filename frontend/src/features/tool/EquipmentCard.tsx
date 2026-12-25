@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { attentionNote, type AttentionKind, type EquipmentId, type EquipmentOnMap } from './equipment';
 import { CardHeader } from '../../shared/components/CardHeader';
 import type { Permissions } from '../auth/permissions';
@@ -55,8 +56,8 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
   const device = e.kind === 'device';
   const screen = device ? 'devices' : 'station';
   const primary = device
-    ? { label: 'ストッカーの設定を変える（段取り替え）', allowed: permissions.has('stockerSetting') }
-    : { label: '要確認の消耗品を直す', allowed: permissions.has('consumableCorrect') };
+    ? { label: say({ ja: 'ストッカーの設定を変える（段取り替え）', en: 'Changing stocker settings (setup change)' }), allowed: permissions.has('stockerSetting') }
+    : { label: say({ ja: '要確認の消耗品を直す', en: 'Correcting consumables that need checking' }), allowed: permissions.has('consumableCorrect') };
 
   return (
     <section aria-labelledby={`equipment-${e.id}`} className="flex flex-col bg-paper text-graphite">
@@ -64,7 +65,7 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
         <CardHeader
           titleId={`equipment-${e.id}`}
           title={e.id}
-          subtitle={`${device ? '装置' : 'ステーション'}（受け渡しパネル ${e.panel}）`}
+          subtitle={say({ ja: `${device ? say({ ja: '装置', en: 'Device' }) : say({ ja: 'ステーション', en: 'Station' })}（受け渡しパネル ${e.panel}）`, en: `${device ? say({ ja: '装置', en: 'Device' }) : say({ ja: 'ステーション', en: 'Station' })} (transfer panel ${e.panel})` })}
           onClose={onClose}
           onBack={onBack}
         />
@@ -72,7 +73,7 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
 
       {e.attentions.length > 0 ? (
         <div className="flex flex-col gap-2 border-b border-line px-5 py-4">
-          <h3 className="m-0 text-sm font-bold">気をつけること</h3>
+          <h3 className="m-0 text-sm font-bold">{say({ ja: '気をつけること', en: 'Needs attention' })}</h3>
           {e.attentions.map((a) => (
             <div key={a.kind} data-note="" className="flex flex-col gap-0.5 rounded-lg border border-attention bg-white px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-sm font-bold">
@@ -88,25 +89,25 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m5 12 5 5 9-10" />
           </svg>
-          気をつけることはありません
+          {say({ ja: '気をつけることはありません', en: 'Nothing needs attention' })}
         </div>
       )}
 
       {e.kind === 'device' && e.work && (
         <div data-work-watch="" className="flex flex-col gap-2 border-b border-line px-5 py-4">
-          <h3 className="m-0 text-sm font-bold">装置の様子（ワーク）</h3>
+          <h3 className="m-0 text-sm font-bold">{say({ ja: '装置の様子（ワーク）', en: 'Device status (workpieces)' })}</h3>
           <DeviceWatchSummary device={e.work.device} preposition={e.work.preposition} />
         </div>
       )}
 
       <div className="flex flex-col gap-2 px-5 py-4">
-        <h3 className="m-0 text-sm font-bold">{device ? 'ストッカーの設定' : '品種ごとの数'}</h3>
+        <h3 className="m-0 text-sm font-bold">{device ? say({ ja: 'ストッカーの設定', en: 'Stocker settings' }) : say({ ja: '品種ごとの数', en: 'Quantities by variety' })}</h3>
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
-              <th scope="col" className={th}>品種</th>
-              <th scope="col" className={th}>{device ? '設定' : '届けられる新品'}</th>
-              <th scope="col" className={th}>{device ? 'ある新品' : '補充待ち'}</th>
+              <th scope="col" className={th}>{say({ ja: '品種', en: 'Variety' })}</th>
+              <th scope="col" className={th}>{device ? say({ ja: '設定', en: 'Setting' }) : say({ ja: '届けられる新品', en: 'New, deliverable' })}</th>
+              <th scope="col" className={th}>{device ? say({ ja: 'ある新品', en: 'New items present' }) : say({ ja: '補充待ち', en: 'Awaiting replenishment' })}</th>
             </tr>
           </thead>
           <tbody>
@@ -124,8 +125,8 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
         </table>
         <p className="m-0 text-[13px] text-ink-muted">
           {e.kind === 'device'
-            ? `スロット ${e.slots.total}（空き ${e.slots.free}、届ける途中 ${e.slots.delivering}）。ある新品には、届ける途中のものを含みます。`
-            : '届ける予約が付いている新品は、数に入れていません。'}
+            ? say({ ja: `スロット ${e.slots.total}（空き ${e.slots.free}、届ける途中 ${e.slots.delivering}）。ある新品には、届ける途中のものを含みます。`, en: `Slots ${e.slots.total} (free ${e.slots.free}, being delivered ${e.slots.delivering}). New items present include those being delivered.` })
+            : say({ ja: '届ける予約が付いている新品は、数に入れていません。', en: 'New items reserved for delivery are not counted.' })}
         </p>
       </div>
 
@@ -134,7 +135,7 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
           {primary.label}
         </button>
         <button type="button" onClick={() => onOpen(screen, e.id)} className={`${action} border border-control-border bg-white text-graphite`}>
-          {device ? '装置とストッカーを開く' : 'ステーションの在庫を開く'}
+          {device ? say({ ja: '装置とストッカーを開く', en: 'Open devices and stockers' }) : say({ ja: 'ステーションの在庫を開く', en: 'Open station stock' })}
         </button>
       </div>
     </section>

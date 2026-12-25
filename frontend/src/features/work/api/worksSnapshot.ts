@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../../shared/i18n/language';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -29,33 +30,33 @@ export type WorkLocation =
 export type DevicePhase = 'processing' | 'finished' | 'needsCheck' | 'notTracked';
 
 /** 段階の言葉（場所だけのときは、付けない）。 */
-const DEVICE_PHASES: Readonly<Record<DevicePhase, string | null>> = { processing: '加工中', finished: '加工が終わった', needsCheck: '要確認', notTracked: null };
+const DEVICE_PHASES: Readonly<Record<DevicePhase, string | null>> = sayEach({ processing: { ja: '加工中', en: 'processing' }, finished: { ja: '加工が終わった', en: 'processing finished' }, needsCheck: { ja: '要確認', en: 'needs checking' }, notTracked: null });
 
 function deviceText(device: string, phase: DevicePhase): string {
   const label = DEVICE_PHASES[phase];
-  return label === null ? `装置 ${device}` : `装置 ${device}（${label}）`;
+  return label === null ? say({ ja: `装置 ${device}`, en: `Device ${device}` }) : say({ ja: `装置 ${device}（${label}）`, en: `Device ${device} (${label})` });
 }
 
 /** 所在がわからなくなったわけ。 */
 export type WorkLostReason = 'idMismatch' | 'transferInterrupted' | 'restartedOnAgv';
 
-const LOST_REASONS: Readonly<Record<WorkLostReason, string>> = {
-  idMismatch: '受け渡しで違う ID が届いた',
-  transferInterrupted: '受け渡しの途中で取りやめた',
-  restartedOnAgv: 'AGV の中のまま再起動した',
-};
+const LOST_REASONS: Readonly<Record<WorkLostReason, string>> = sayEach({
+  idMismatch: { ja: '受け渡しで違う ID が届いた', en: 'an unexpected ID was reported at the transfer' },
+  transferInterrupted: { ja: '受け渡しの途中で取りやめた', en: 'canceled during the transfer' },
+  restartedOnAgv: { ja: 'AGV の中のまま再起動した', en: 'restarted while on an AGV' },
+});
 
 /** 画面に出す、所在の文。 */
 export function locationText(location: WorkLocation): string {
   switch (location.kind) {
     case 'loader':
-      return `ローダー ${location.loader}`;
+      return say({ ja: `ローダー ${location.loader}`, en: `Loader ${location.loader}` });
     case 'device':
       return deviceText(location.device, location.phase);
     case 'agv':
-      return `AGV の中（搬送 #${location.transport}）`;
+      return say({ ja: `AGV の中（搬送 #${location.transport}）`, en: `On an AGV (transport #${location.transport})` });
     case 'unknown':
-      return `所在不明（${LOST_REASONS[location.reason]}）`;
+      return say({ ja: `所在不明（${LOST_REASONS[location.reason]}）`, en: `Unknown (${LOST_REASONS[location.reason]})` });
     default:
       throw new Error(`知らない所在です: ${JSON.stringify(location satisfies never)}`);
   }
@@ -64,11 +65,11 @@ export function locationText(location: WorkLocation): string {
 /** 画面に出す、進み具合の文（指定を待っている、次の工程、すべての工程が終わった）。 */
 export function progressText(designation: WorkDesignation | null): string {
   if (designation === null) {
-    return '指定を待っている';
+    return say({ ja: '指定を待っている', en: 'Waiting for designation' });
   }
   return designation.completedSteps >= designation.totalSteps
-    ? `全 ${designation.totalSteps} 工程が終わった`
-    : `工程 ${designation.completedSteps + 1} / 全 ${designation.totalSteps}`;
+    ? say({ ja: `全 ${designation.totalSteps} 工程が終わった`, en: `All ${designation.totalSteps} steps finished` })
+    : say({ ja: `工程 ${designation.completedSteps + 1} / 全 ${designation.totalSteps}`, en: `Step ${designation.completedSteps + 1} of ${designation.totalSteps}` });
 }
 
 /** ワークの入庫のもと：入庫したローダーか、上位が「その上にある」と知らせた装置。 */
@@ -81,9 +82,9 @@ export interface WorkEntrySource {
 export function entrySourceText(source: WorkEntrySource): string {
   switch (source.kind) {
     case 'loader':
-      return `ローダー ${source.serialNumber}`;
+      return say({ ja: `ローダー ${source.serialNumber}`, en: `Loader ${source.serialNumber}` });
     case 'device':
-      return `装置 ${source.serialNumber}（上位の知らせ）`;
+      return say({ ja: `装置 ${source.serialNumber}（上位の知らせ）`, en: `Device ${source.serialNumber} (reported by the host system)` });
     default:
       throw new Error(`知らない入庫のもとです: ${JSON.stringify(source.kind satisfies never)}`);
   }
@@ -387,52 +388,52 @@ export async function sendWorkCommand(baseUrl: ServerTarget, command: WorkComman
 export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): string | null {
   switch (result) {
     case 'accepted':
-      return kind === 'retryProcessing' ? '装置が、加工のリクエストを受けました。加工が始まるのを待ちます。' : null;
+      return kind === 'retryProcessing' ? say({ ja: '装置が、加工のリクエストを受けました。加工が始まるのを待ちます。', en: 'The device accepted the processing request. Waiting for processing to start.' }) : null;
     case 'designated':
     case 'saved':
     case 'corrected':
       return null;
     case 'notAbnormal':
-      return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。', en: 'The workpiece\'s location is not unknown, it is not on an AGV and it does not need checking, so its location could not be corrected (nothing was changed). Check the display.' });
     case 'placeNotConfigured':
-      return 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした（何も変えていません）。表示を確かめてください。', en: 'That loader or device has no workpiece settings, so the location could not be corrected (nothing was changed). Check the display.' });
     case 'stepsOutOfRange':
-      return '終わった工程の数が、0 からレシピの工程の数までにないので、所在を直せませんでした（何も変えていません）。0 からレシピの工程の数までで入れてください。';
+      return say({ ja: '終わった工程の数が、0 からレシピの工程の数までにないので、所在を直せませんでした（何も変えていません）。0 からレシピの工程の数までで入れてください。', en: 'The number of finished steps is not between 0 and the number of steps in the recipe, so the location could not be corrected (nothing was changed). Enter a number in that range.' });
     case 'doesNotFitRecipe':
-      return '所在と終わった工程の数が、レシピと合わないので、直せませんでした（何も変えていません）。加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったときの数で入れてください。';
+      return say({ ja: '所在と終わった工程の数が、レシピと合わないので、直せませんでした（何も変えていません）。加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったときの数で入れてください。', en: 'The location and the number of finished steps do not fit the recipe, so it could not be corrected (nothing was changed). Use the device of the next step if processing, the device of the last finished step if processing finished, or, for a loader, a count of zero steps or all steps finished.' });
     case 'refused':
-      return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
+      return say({ ja: '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。', en: 'The device refused the processing request. The workpiece still needs checking. Check the device.' });
     case 'noReply':
-      return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
+      return say({ ja: '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。', en: 'The device did not answer the processing request. The workpiece still needs checking. Check the device.' });
     case 'hostRole':
       // 上位の役割の操作を断った。指定は、上位が指定する現場で、上位とつながり直した直後に入れ違いに送ったときにも届く
       return kind === 'designate'
-        ? 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。'
-        : 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
+        ? say({ ja: 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません（何も変えていません）。表示を確かめてください。', en: 'At this site, the host system makes designations for received workpieces. They cannot be made from the screen (nothing was changed). Check the display.' })
+        : say({ ja: 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。', en: 'At this site, the host system does that operation. It is not available from the screen (nothing was changed). Check the display.' });
     case 'notNeedsCheck':
-      return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'そのワークは、装置の上で要確認ではないので、出し直せませんでした（何も変えていません）。表示を確かめてください。', en: 'The workpiece is not on a device needing a check, so the request could not be resent (nothing was changed). Check the display.' });
     case 'notFound':
-      return notFoundText('そのワーク');
+      return notFoundText(say({ ja: 'そのワーク', en: 'That workpiece' }));
     case 'alreadyDesignated':
-      return 'そのワークは、もう指定してあります（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'そのワークは、もう指定してあります（何も変えていません）。表示を確かめてください。', en: 'That workpiece already has a designation (nothing was changed). Check the display.' });
     case 'recipeNotFound':
-      return 'そのレシピが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
+      return say({ ja: 'そのレシピが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。', en: 'That recipe was not found (nothing was changed). Check the consumable configuration screen.' });
     case 'sizeNotFound':
-      return 'そのサイズが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。';
+      return say({ ja: 'そのサイズが見つかりませんでした（何も変えていません）。消耗品の構成の画面で確かめてください。', en: 'That size was not found (nothing was changed). Check the consumable configuration screen.' });
     case 'inputFormMismatch':
-      return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
+      return say({ ja: 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。', en: 'The input shape of the device in the first step does not match the workpiece shape, so it could not be designated (nothing was changed). Choose another recipe.' });
     case 'outputFormMismatch':
-      return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない（出庫は入庫したローダーへ戻します）ので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。';
+      return say({ ja: 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない（出庫は入庫したローダーへ戻します）ので、指定できませんでした（何も変えていません）。ほかのレシピを選んでください。', en: 'The output shape of the device in the last step does not match the shipping shape of the loader it was received at (it is shipped back to that loader), so it could not be designated (nothing was changed). Choose another recipe.' });
     case 'entrySourceNotLoader':
-      return 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした（何も変えていません）。表示を確かめてください。', en: 'The workpiece was not received at a loader (the host system reported it on a device), so it has no shipping destination and could not be designated (nothing was changed). Check the display.' });
     case 'notDesignated':
-      return 'そのワークは、まだ指定を待っているので、優先度を変えられませんでした（何も変えていません）。先に指定してください。';
+      return say({ ja: 'そのワークは、まだ指定を待っているので、優先度を変えられませんでした（何も変えていません）。先に指定してください。', en: 'That workpiece is still waiting for a designation, so its priority could not be changed (nothing was changed). Designate it first.' });
     case 'notTemporary':
-      return '仮の ID のワークではないので、ID を直せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: '仮の ID のワークではないので、ID を直せませんでした（何も変えていません）。表示を確かめてください。', en: 'That workpiece does not have a temporary ID, so its ID could not be corrected (nothing was changed). Check the display.' });
     case 'alreadyRegistered':
-      return 'その ID のワークが、もうあります（何も変えていません）。ほかの ID を入れてください。';
+      return say({ ja: 'その ID のワークが、もうあります（何も変えていません）。ほかの ID を入れてください。', en: 'A workpiece with that ID already exists (nothing was changed). Enter another ID.' });
     case 'forbidden':
-      return forbiddenText('ワークを操作する');
+      return forbiddenText(say({ ja: 'ワークを操作する', en: 'operate on workpieces' }));
     case 'invalid':
       return invalidText();
     case 'failed':

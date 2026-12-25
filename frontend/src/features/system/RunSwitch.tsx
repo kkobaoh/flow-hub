@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import { useState } from 'react';
 import type { RunIndicator } from './systemStatus';
@@ -18,20 +19,20 @@ export interface RunSwitchProps {
 
 type Asking = 'start' | 'stop' | null;
 
-const confirmTexts = {
+const confirmTexts = sayEach({
   stop: {
-    title: '運転を停止しますか',
-    body: '新しい搬送を割り当てなくなり、走っている搬送は一時停止します。AGV は、近くの待機パネルなどへ移って止まります。マニュアル操作は、停止のあいだも使えます。',
-    label: '停止する',
+    title: { ja: '運転を停止しますか', en: 'Stop the system?' },
+    body: { ja: '新しい搬送を割り当てなくなり、走っている搬送は一時停止します。AGV は、近くの待機パネルなどへ移って止まります。マニュアル操作は、停止のあいだも使えます。', en: 'No new transports will be assigned, and running transports are paused. AGVs move to a nearby standby panel or similar and stop. Manual operation remains available while stopped.' },
+    label: { ja: '停止する', en: 'Stop' },
     tone: 'neutral',
   },
   start: {
-    title: '運転をスタートしますか',
-    body: '搬送の割り当てを始めます。一時停止していた搬送は、続きから走ります。',
-    label: 'スタートする',
+    title: { ja: '運転をスタートしますか', en: 'Start the system?' },
+    body: { ja: '搬送の割り当てを始めます。一時停止していた搬送は、続きから走ります。', en: 'Transport assignment begins. Paused transports continue from where they stopped.' },
+    label: { ja: 'スタートする', en: 'Start' },
     tone: 'primary',
   },
-} as const;
+});
 
 const side = 'min-h-11 rounded-md px-4 disabled:cursor-not-allowed disabled:opacity-60 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
@@ -48,19 +49,19 @@ export function RunSwitch({ run, blocked, canStart = true, canStop = true, onSta
   // 押せないときは、そのわけを切り替えのそばに出す。どちらの操作権限もなければ、待っても押せるようにならないので、それを先に出す
   const lockedNote =
     blocked === 'offline'
-      ? offlineText('切り替えられません')
+      ? offlineText(say({ ja: '切り替えられません', en: 'the system cannot be started or stopped' }))
       : blocked === 'sending'
-        ? '切り替えを送って、結果を待っています。'
+        ? say({ ja: '切り替えを送って、結果を待っています。', en: 'Sent. Waiting for the result.' })
         : run === 'unknown'
-          ? '運転状態を確かめているので、まだ切り替えられません。'
+          ? say({ ja: '運転状態を確かめているので、まだ切り替えられません。', en: 'The run status is still being checked, so it cannot be changed yet.' })
           : null;
-  const permissionNote = !canStart ? needsPermission('スタート') : !canStop ? needsPermission('停止') : null;
-  const note = !canStart && !canStop ? needsPermission('運転の切り替え') : (lockedNote ?? permissionNote);
+  const permissionNote = !canStart ? needsPermission(say({ ja: 'スタート', en: 'Starting the system' })) : !canStop ? needsPermission(say({ ja: '停止', en: 'Stopping the system' })) : null;
+  const note = !canStart && !canStop ? needsPermission(say({ ja: '運転の切り替え', en: 'Starting and stopping' })) : (lockedNote ?? permissionNote);
 
   return (
     <>
-      <div role="group" aria-label="運転状態" className="flex items-center gap-1.5 rounded-[10px] bg-graphite p-2">
-        <span className="px-1 text-[13px] text-header-muted">運転</span>
+      <div role="group" aria-label={say({ ja: '運転状態', en: 'Run status' })} className="flex items-center gap-1.5 rounded-[10px] bg-graphite p-2">
+        <span className="px-1 text-[13px] text-header-muted">{say({ ja: '運転', en: 'System' })}</span>
         <button
           type="button"
           aria-pressed={running}
@@ -68,7 +69,7 @@ export function RunSwitch({ run, blocked, canStart = true, canStop = true, onSta
           onClick={() => run === 'stopped' && setAsking('start')}
           className={`${side} ${running ? 'bg-running text-white' : 'bg-transparent text-header-muted'}`}
         >
-          スタート
+          {say({ ja: 'スタート', en: 'Start' })}
         </button>
         <button
           type="button"
@@ -77,7 +78,7 @@ export function RunSwitch({ run, blocked, canStart = true, canStop = true, onSta
           onClick={() => running && setAsking('stop')}
           className={`${side} ${run === 'stopped' ? 'bg-paper text-graphite' : 'bg-transparent text-header-muted'}`}
         >
-          停止
+          {say({ ja: '停止', en: 'Stop' })}
         </button>
       </div>
       {note !== null && <p className="m-0 mt-1 max-w-60 rounded-md bg-paper/90 px-2 py-1 text-right text-xs text-graphite">{note}</p>}

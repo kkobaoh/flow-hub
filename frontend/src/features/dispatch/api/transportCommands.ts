@@ -4,7 +4,7 @@ import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOpera
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
 /** 知らない搬送（200 と notFound）で断られたときの知らせ。 */
-const UNKNOWN_TRANSPORT = () => notFoundText(say({ ja: 'その搬送', en: 'That transport' }), say({ ja: 'もう終わったか、ほかの画面で取りやめられたかもしれません。', en: 'It may have finished or been canceled on another screen. ' }));
+const unknownTransport = () => notFoundText(say({ ja: 'その搬送', en: 'That transport' }), say({ ja: 'もう終わったか、ほかの画面で取りやめられたかもしれません。', en: 'It may have finished or been canceled on another screen. ' }));
 
 /**
  * 搬送を取りやめた結果（サーバーの TransportEndpoints の言葉。上位の窓口の取りやめと同じ言葉。docs/host-protocol.md）。
@@ -34,7 +34,7 @@ export function cancelNotice(result: TransportCancelResult): string | null {
     case 'forbidden':
       return forbiddenText(say({ ja: '搬送を取りやめる', en: 'cancel transports' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT();
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -95,7 +95,7 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
     case 'forbidden':
       return forbiddenText(say({ ja: '中断した搬送をやり直す・取りやめる', en: 'retry or cancel interrupted transports' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT();
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -204,7 +204,7 @@ export function permissionRetryNotice(result: PermissionRetryResult): string {
     case 'forbidden':
       return forbiddenText(say({ ja: '許可を頼み直す', en: 'request transfer permission again' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT();
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':

@@ -1,4 +1,4 @@
-import { say, sayEach } from '../../../shared/i18n/language';
+import { say, sayEach, labeled } from '../../../shared/i18n/language';
 import { listSeparator } from '../../../shared/i18n/language';
 import { agvId } from '../../fleet/agv';
 import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapshots';
@@ -68,7 +68,7 @@ const REFUSAL_LABELS: Record<TransferRefusalReason, string> = sayEach({
 
 /** 断ったわけを、画面に出す文にする（消耗品があれば添える）。 */
 export function refusalText(reason: TransferRefusalReason, consumables: readonly string[]): string {
-  return consumables.length === 0 ? REFUSAL_LABELS[reason] : `${REFUSAL_LABELS[reason]}：${consumables.join(listSeparator())}`;
+  return consumables.length === 0 ? REFUSAL_LABELS[reason] : labeled(REFUSAL_LABELS[reason], consumables.join(listSeparator()));
 }
 
 /** サーバーから届く、1つの搬送。 */

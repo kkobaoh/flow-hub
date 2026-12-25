@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { useState, type ReactNode } from 'react';
 import { field, wideDarkButton as darkButton, widePlainButton as plainButton, wideSection as section } from '../../../shared/components/forms';
 import { BlockedNote, Notice } from '../../../shared/components/Notice';
@@ -31,7 +32,7 @@ export function useSettingDraft<D>(revision: string, permissions: Permissions, o
     saving,
     notice,
     /** 今は設定を変えられないわけ（変えられるなら null）。 */
-    blocked: !permissions.has('stockerSetting') ? needsPermission('ストッカーの設定') : offline ? offlineText('設定を変えられません') : null,
+    blocked: !permissions.has('stockerSetting') ? needsPermission(say({ ja: 'ストッカーの設定', en: 'Stocker settings' })) : offline ? offlineText(say({ ja: '設定を変えられません', en: 'settings cannot be changed' })) : null,
   };
 }
 
@@ -121,10 +122,10 @@ export function SettingFooter({
         <div className="flex flex-wrap items-center gap-2">{children}</div>
         <div className="flex gap-2">
           <button type="button" onClick={onCancel} className={plainButton}>
-            やめる
+            {say({ ja: 'やめる', en: 'Cancel' })}
           </button>
           <button type="button" disabled={problem !== null || blocked !== null || saving} onClick={onSave} className={darkButton}>
-            {saving ? '保存しています' : saveLabel}
+            {saving ? say({ ja: '保存しています', en: 'Saving' }) : saveLabel}
           </button>
         </div>
       </div>
@@ -163,7 +164,7 @@ export function VarietyAdder({
             : `${field} disabled:bg-ground`
         }
       >
-        <option value="">品種を選ぶ</option>
+        <option value="">{say({ ja: '品種を選ぶ', en: 'Choose a variety' })}</option>
         {choices.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -180,7 +181,7 @@ export function VarietyAdder({
         }}
         className={plainButton}
       >
-        加える
+        {say({ ja: '加える', en: 'Add' })}
       </button>
     </div>
   );

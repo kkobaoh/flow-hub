@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { listSeparator } from '../../shared/i18n/language';
 import { useNow } from '../../shared/utils/clock';
 import {
@@ -46,7 +47,7 @@ export function FinishForecast({ at }: { readonly at: Date }) {
   return (
     <span data-forecast={forecast.overdue ? 'overdue' : 'ahead'} className={forecast.overdue ? 'font-bold text-attention' : 'font-bold'}>
       {forecast.text}
-      <span className="font-normal text-ink-muted">（{forecast.clock} の見込み）</span>
+      <span className="font-normal text-ink-muted">{say({ ja: `（${forecast.clock} の見込み）`, en: ` (expected ${forecast.clock})` })}</span>
     </span>
   );
 }
@@ -60,7 +61,7 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
   const waits = pickupWaitTexts(device.pickupWaits);
   return (
     <div className="flex flex-col gap-2.5">
-      <ul aria-label="装置の様子" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      <ul aria-label={say({ ja: '装置の様子', en: 'Device status' })} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
         {conditions.map((c) => (
           <li key={c.kind} data-condition={c.kind} className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${CONDITION_STYLE[c.kind]}`}>
             {conditionText(c)}
@@ -75,13 +76,13 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1.5 text-sm">
         {device.processing.length > 0 && (
           <>
-            <dt className={term}>加工中</dt>
+            <dt className={term}>{say({ ja: '加工中', en: 'Processing' })}</dt>
             <dd className={`${value} font-number font-semibold`}>{device.processing.join(listSeparator())}</dd>
           </>
         )}
         {device.expectedFinishAt !== null && (
           <>
-            <dt className={term}>終わる見込み</dt>
+            <dt className={term}>{say({ ja: '終わる見込み', en: 'Expected finish' })}</dt>
             <dd className={value}>
               <FinishForecast at={device.expectedFinishAt} />
             </dd>
@@ -89,22 +90,22 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
         )}
         {device.finished.length > 0 && (
           <>
-            <dt className={term}>取り待ち</dt>
+            <dt className={term}>{say({ ja: '取り待ち', en: 'Waiting for pickup' })}</dt>
             <dd className={`${value} font-number font-semibold`}>{device.finished.join(listSeparator())}</dd>
           </>
         )}
         {preposition !== null && (
           <>
-            <dt className={term}>先回り</dt>
+            <dt className={term}>{say({ ja: '先回り', en: 'Pre-positioning' })}</dt>
             <dd className={value}>
               <span data-preposition="" className="font-bold">
-                {preposition.agv} を近くへ寄せています
+                {say({ ja: `${preposition.agv} を近くへ寄せています`, en: `${preposition.agv} is moving close by` })}
               </span>
               <span className="block text-[13px] text-ink-muted">{prepositionNote(preposition)}</span>
             </dd>
           </>
         )}
-        <dt className={term}>待ち時間</dt>
+        <dt className={term}>{say({ ja: '待ち時間', en: 'Waiting time' })}</dt>
         <dd className={value}>
           <span data-pickup-waits="" className="flex flex-wrap gap-x-3">
             <span>{waits.today}</span>
@@ -120,7 +121,7 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
 export function LoaderWatchSummary({ loader }: { readonly loader: WatchedLoader }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <ul aria-label="ローダーの様子" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      <ul aria-label={say({ ja: 'ローダーの様子', en: 'Loader status' })} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
         {loaderConditions(loader).map((c) => (
           <li key={c.kind} data-condition={c.kind} className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${LOADER_CONDITION_STYLE[c.kind]}`}>
             {loaderConditionText(c)}
@@ -129,12 +130,12 @@ export function LoaderWatchSummary({ loader }: { readonly loader: WatchedLoader 
       </ul>
       {loader.signals === 'neverHeard' && (
         <p data-never-heard-note="" className="m-0 text-[13px] text-ink-muted">
-          ローダーからの知らせが、まだ届いていません。
+          {say({ ja: 'ローダーからの知らせが、まだ届いていません。', en: 'No reports have arrived from the loader yet.' })}
         </p>
       )}
       {loader.entered.length > 0 && (
         <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1.5 text-sm">
-          <dt className={term}>入庫待ち</dt>
+          <dt className={term}>{say({ ja: '入庫待ち', en: 'Waiting to be picked up' })}</dt>
           <dd data-entered="" className={`${value} font-number font-semibold`}>
             {loader.entered.join(listSeparator())}
           </dd>
@@ -163,10 +164,10 @@ export function DeviceWatchSection({
   return (
     <section aria-labelledby="device-watch-title" className="flex flex-col gap-3 rounded-[10px] border border-line bg-paper p-5">
       <h2 id="device-watch-title" className="m-0 text-base font-bold">
-        装置とローダーの様子
+        {say({ ja: '装置とローダーの様子', en: 'Device and loader status' })}
       </h2>
       <p className="m-0 text-[13px] text-ink-muted">
-        装置とローダーの知らせから覚えた様子です。加工が終わる見込みは、これまでの加工の時間から見積もったものです。待ち時間は、加工が終わってから AGV が積み終えるまでの時間です。ローダーは、入庫して運ばれるのを待っているワークと、出庫を受け入れできるかを出します。
+        {say({ ja: '装置とローダーの知らせから覚えた様子です。加工が終わる見込みは、これまでの加工の時間から見積もったものです。待ち時間は、加工が終わってから AGV が積み終えるまでの時間です。ローダーは、入庫して運ばれるのを待っているワークと、出庫を受け入れできるかを出します。', en: 'Status remembered from device and loader reports. The expected finish is estimated from past processing times. The waiting time is from the end of processing until an AGV finishes loading. Loaders show the workpieces waiting to be transported after receiving, and whether they can accept shipments.' })}
       </p>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 p-0">
         {devices.map((d) => (
@@ -178,7 +179,7 @@ export function DeviceWatchSection({
         {loaders.map((l) => (
           <li key={`loader:${l.serialNumber}`} data-loader-watch={l.serialNumber} className="flex flex-col gap-2.5 rounded-lg border border-line bg-white p-3.5">
             <h3 className="m-0 font-number text-lg font-bold">
-              <span className="font-sans text-[13px] font-bold text-ink-muted">ローダー</span> {l.serialNumber}
+              <span className="font-sans text-[13px] font-bold text-ink-muted">{say({ ja: 'ローダー', en: 'Loader' })}</span> {l.serialNumber}
             </h3>
             <LoaderWatchSummary loader={l} />
           </li>

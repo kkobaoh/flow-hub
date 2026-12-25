@@ -1,4 +1,4 @@
-import { say } from '../i18n/language';
+import { say, noted } from '../i18n/language';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useEditing } from '../utils/editing';
 import { DialogBlocked, DialogFrame } from './DialogFrame';
@@ -140,7 +140,7 @@ export function TextField({
   const listId = useId();
   return (
     <label className="flex flex-col gap-1.5 text-sm font-bold">
-      {unit === undefined ? label : `${label}（${unit}）`}
+      {unit === undefined ? label : noted(label, unit)}
       <input
         aria-label={label}
         type={numeric ? 'number' : 'text'}

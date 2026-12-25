@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
 import type { CorrectedPlace, CorrectedPlaceOnly } from './api/worksSnapshot';
 
@@ -12,7 +13,7 @@ export function readPriority(text: string): WorkInput<number | null> {
   if (text.trim() === '') {
     return ready(null);
   }
-  return isPositiveWholeNumber(text) ? ready(Number(text)) : problem('優先度は、1 以上の整数で入れてください（空なら順位なし）。');
+  return isPositiveWholeNumber(text) ? ready(Number(text)) : problem(say({ ja: '優先度は、1 以上の整数で入れてください（空なら順位なし）。', en: 'For the priority, enter a whole number of 1 or more (empty for no rank).' }));
 }
 
 /** 入庫したワークへの指定（レシピ、サイズ、優先度）。 */
@@ -25,32 +26,37 @@ export interface Designation {
 /** 入庫の指定の入力を読む。選んでいない欄は空の文字。 */
 export function readDesignation(recipe: string, size: string, priorityText: string): WorkInput<Designation> {
   if (recipe === '') {
-    return problem('レシピを選んでください。');
+    return problem(say({ ja: 'レシピを選んでください。', en: 'Choose a recipe.' }));
   }
   if (size === '') {
-    return problem('サイズを選んでください。');
+    return problem(say({ ja: 'サイズを選んでください。', en: 'Choose a size.' }));
   }
   const priority = readPriority(priorityText);
   return priority.kind === 'ready' ? ready({ recipe, size, priority: priority.value }) : priority;
 }
 
 /** 所在を直すときに選ぶ、所在の種類（インテグレーテッド。加工の段階も選ぶ）。 */
-export const PLACE_KINDS = ['ローダーの上', '装置の上で加工中', '装置の上で加工が終わった'] as const;
+export const PLACE_KINDS = sayEach([{ ja: 'ローダーの上', en: 'On a loader' }, { ja: '装置の上で加工中', en: 'Being processed on a device' }, { ja: '装置の上で加工が終わった', en: 'Processing finished on a device' }]);
 
 /** 所在を直すときに選ぶ、所在の種類（ワークの搬送が上位と連携しているとき。レシピを持たないので、加工の段階は選ばない）。 */
-export const PLACE_ONLY_KINDS = ['ローダーの上', '装置の上'] as const;
+export const PLACE_ONLY_KINDS = sayEach([{ ja: 'ローダーの上', en: 'On a loader' }, { ja: '装置の上', en: 'On a device' }]);
 
-/** 所在の種類から、続けて選ぶ相手（ローダーか装置）。どちらの種類の一覧でも、先頭がローダー。 */
-export function placeTargetName(kind: string): 'ローダー' | '装置' {
-  return kind === PLACE_KINDS[0] ? 'ローダー' : '装置';
+/** ローダーの上を選んだか。どちらの種類の一覧でも、先頭がローダー。 */
+export function isLoaderPlace(kind: string): boolean {
+  return kind === PLACE_KINDS[0];
+}
+
+/** 所在の種類から、続けて選ぶ相手の名前（ローダーか装置）。 */
+export function placeTargetName(kind: string): string {
+  return isLoaderPlace(kind) ? say({ ja: 'ローダー', en: 'Loader' }) : say({ ja: '装置', en: 'Device' });
 }
 
 /** 所在の種類と相手を選んだか。まだなら、そのわけ。 */
 function placeProblem(kind: string, target: string): string | null {
   if (kind === '') {
-    return '所在の種類を選んでください。';
+    return say({ ja: '所在の種類を選んでください。', en: 'Choose the location type.' });
   }
-  return target === '' ? `${placeTargetName(kind)}を選んでください。` : null;
+  return target === '' ? say({ ja: `${placeTargetName(kind)}を選んでください。`, en: `Choose the location (${placeTargetName(kind)}).` }) : null;
 }
 
 /** 直した所在と、終わった工程の数。 */
@@ -66,10 +72,10 @@ export function readLocation(kind: string, target: string, stepsText: string, to
     return problem(unchosen);
   }
   if (!isWholeNumber(stepsText) || Number(stepsText) > totalSteps) {
-    return problem(`終わった工程の数は、0 から ${totalSteps} までの整数で入れてください。`);
+    return problem(say({ ja: `終わった工程の数は、0 から ${totalSteps} までの整数で入れてください。`, en: `Enter a whole number from 0 to ${totalSteps} for the finished steps.` }));
   }
   const place: CorrectedPlace =
-    placeTargetName(kind) === 'ローダー'
+    isLoaderPlace(kind)
       ? { kind: 'loader', loader: target }
       : { kind: 'device', device: target, phase: kind === PLACE_KINDS[1] ? 'processing' : 'finished' };
   return ready({ place, completedSteps: Number(stepsText) });
@@ -78,14 +84,14 @@ export function readLocation(kind: string, target: string, stepsText: string, to
 /** 所在だけを直す入力を読む（ワークの搬送が上位と連携しているとき）。 */
 export function readPlaceOnly(kind: string, target: string): WorkInput<CorrectedPlaceOnly> {
   const unchosen = placeProblem(kind, target);
-  return unchosen === null ? ready({ kind: placeTargetName(kind) === 'ローダー' ? 'loader' : 'device', serialNumber: target }) : problem(unchosen);
+  return unchosen === null ? ready({ kind: isLoaderPlace(kind) ? 'loader' : 'device', serialNumber: target }) : problem(unchosen);
 }
 
 /** 本当の ID の入力を読む（前後の空白は除く）。existing は、今あるワークの ID。 */
 export function readWorkId(text: string, existing: readonly string[]): WorkInput<string> {
   const id = text.trim();
   if (id === '') {
-    return problem('本当の ID を入れてください。');
+    return problem(say({ ja: '本当の ID を入れてください。', en: 'Enter the real ID.' }));
   }
-  return existing.includes(id) ? problem(`${id} のワークが、もうあります。`) : ready(id);
+  return existing.includes(id) ? problem(say({ ja: `${id} のワークが、もうあります。`, en: `Workpiece ${id} already exists.` })) : ready(id);
 }
