@@ -71,7 +71,7 @@ describe('編集中に権限が変わったとき', () => {
   /** マップの編集で、下書きを変えておく。change で本人情報を変え、つなぎ直して読み直させる。 */
   async function editing() {
     window.location.hash = '#/mapEdit';
-    let current = { userId: 'night', roleName: '夜勤', permissions: ['viewMapEdit', 'mapEdit'] };
+    let current: { userId: string; roleName: string; permissions: string[]; language?: string } = { userId: 'night', roleName: '夜勤', permissions: ['viewMapEdit', 'mapEdit'] };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(current)));
     const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' } });
     const { container } = render(<App link={link} />);
@@ -120,5 +120,63 @@ describe('編集中に権限が変わったとき', () => {
 
     expect(unsaved(container)).toBe(false);
     expect(container.querySelector('header')?.textContent).toContain('day');
+  });
+
+  it('言語を変えたときも、編集中のものがあれば、確かめるまで画面を作り直さない', async () => {
+    const { container, change } = await editing();
+
+    await change({ language: 'en' });
+    expect(unsaved(container)).toBe(true);
+    expect(notice(container)).toContain('画面の言語を変えました');
+
+    await act(async () => click(buttonOf(container, '編集を捨てて切り替える')));
+    expect(document.documentElement.lang).toBe('en');
+    expect(container.querySelector('h1')?.textContent).toBe('Map editing');
+  });
+});
+
+describe('画面の言語', () => {
+  /** 本人情報の言語を覚えて返すサーバー。変えるのを断らせることもできる。 */
+  function serve(accepts: boolean) {
+    let language = 'notChosen';
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/identity/user/session') return Response.json({ requestToken: 't' });
+      if (path === '/identity/user/language') {
+        if (!accepts) return new Response(null, { status: 503 });
+        language = JSON.parse(String(init?.body)).language;
+        return Response.json({ result: 'chosen' });
+      }
+      return Response.json({ userId: 'night', roleName: '夜勤', permissions: ['viewStation'], language });
+    }));
+  }
+  const menu = (container: HTMLElement) => container.querySelector('[aria-controls="main-menu"]')!;
+
+  async function chooseEnglish() {
+    window.location.hash = '';
+    const { container } = render(<App link={createFakeLink({ connection: 'connected' })} />);
+    await act(async () => {});
+    expect(menu(container).textContent).toBe('メニュー'); // 選んでいない人には、日本語で出す
+    click(menu(container));
+    await act(async () => click(container.querySelector('#main-menu button[lang="en"]')!));
+    await act(async () => {});
+    return container;
+  }
+
+  it('メニューで選ぶと、サーバーに残し、画面をその言語で作り直す', async () => {
+    serve(true);
+    const container = await chooseEnglish();
+
+    expect(menu(container).textContent).toBe('Menu');
+    expect(document.documentElement.lang).toBe('en');
+    click(menu(container));
+    expect(container.querySelector('#main-menu button[lang="en"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('サーバーに残せなければ、言語を変えずに知らせる', async () => {
+    serve(false);
+    const container = await chooseEnglish();
+
+    expect(menu(container).textContent).toBe('メニュー');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('画面の言語を変えられませんでした');
   });
 });

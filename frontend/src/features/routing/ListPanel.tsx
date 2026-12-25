@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { useId, useState } from 'react';
 import type { Permissions } from '../auth/permissions';
 import { LIGHT_BACKGROUND, indicatorLight, lightLabel, type AgvId } from '../fleet/agv';
@@ -94,7 +95,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
             key: e.id,
             ref: { kind: 'equipment', id: e.id },
             title: e.id,
-            sub: e.attentions.length > 0 ? e.attentions.map(attentionTag).join('、') : '気をつけることはありません',
+            sub: e.attentions.length > 0 ? e.attentions.map(attentionTag).join(listSeparator()) : '気をつけることはありません',
             right: `パネル ${e.panel}`,
             dot: e.attentions.length > 0 ? 'bg-attention' : 'ring-1 ring-control-border ring-inset',
           }));

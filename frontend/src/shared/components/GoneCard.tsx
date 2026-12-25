@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 import { CardHeader } from './CardHeader';
 
 export interface GoneCardProps {
@@ -13,7 +14,7 @@ export function GoneCard({ id, onClose, onBack }: GoneCardProps) {
     <section aria-labelledby={`gone-${id}`} className="flex flex-col bg-paper text-graphite">
       <CardHeader titleId={`gone-${id}`} title={id} onClose={onClose} onBack={onBack} />
       <p role="status" className="m-0 px-5 py-4 text-[15px]">
-        {id} は、もう登録されていません。
+        {say({ ja: `${id} は、もう登録されていません。`, en: `${id} is no longer registered.` })}
       </p>
     </section>
   );

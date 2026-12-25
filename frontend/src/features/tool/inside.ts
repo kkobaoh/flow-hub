@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import type { CheckReason } from './checkReasons';
 import { panelId } from '../routing/model';
 import type {
@@ -184,7 +185,7 @@ export function stationInventoryOf(s: StationStatus): StationInventory {
 
 /** ステーションに頼んでいるプレートを、画面に出す形にする。応答がないものは、段階より先に知らせる。 */
 function plateRowOf(r: StationPlateRequest): StationPlateRow {
-  const base = { request: r.request, requestedAt: r.requestedAt, to: `${r.device} の置き場所${r.place}`, contents: r.contents.map((c) => `${c.variety} ${c.count}個`).join('、') };
+  const base = { request: r.request, requestedAt: r.requestedAt, to: `${r.device} の置き場所${r.place}`, contents: r.contents.map((c) => `${c.variety} ${c.count}個`).join(listSeparator()) };
   if (r.unanswered) {
     return { ...base, state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' };
   }

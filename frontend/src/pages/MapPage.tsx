@@ -1,3 +1,5 @@
+import { say } from '../shared/i18n/language';
+import { type Language } from '../shared/i18n/language';
 import { useEffect, useState } from 'react';
 import type { RunIndicator } from '../features/system/systemStatus';
 import type { AgvId } from '../features/fleet/agv';
@@ -46,6 +48,7 @@ export interface MapPageProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  readonly onChooseLanguage: (language: Language) => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類。 */
   readonly unreadable?: readonly SnapshotKind[];
   /** 上位システムとの連携（今のモードと、上位との通信の様子）。届くまでは、わからない。 */
@@ -158,11 +161,12 @@ export function MapPage(props: MapPageProps) {
         onNavigate={props.onNavigate}
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
+        onChooseLanguage={props.onChooseLanguage}
         unreadable={props.unreadable ?? []}
         {...(props.hostLink === undefined ? {} : { hostLink: props.hostLink })}
       />
       <main className="flex min-h-0 flex-1">
-        <section aria-label="マップ" className="relative min-h-[420px] min-w-0 flex-1 bg-floor">
+        <section aria-label={say({ ja: 'マップ', en: 'Map' })} className="relative min-h-[420px] min-w-0 flex-1 bg-floor">
           <div className="absolute inset-0">
             <MapViewport
               layout={layout}
@@ -189,8 +193,8 @@ export function MapPage(props: MapPageProps) {
               controls={
                 <button
                   type="button"
-                  aria-label="一覧"
-                  title="一覧"
+                  aria-label={say({ ja: '一覧', en: 'List' })}
+                  title={say({ ja: '一覧', en: 'List' })}
                   aria-pressed={listOpen}
                   onClick={() => (listOpen ? close() : setDrawer({ kind: 'list' }))}
                   className={`flex size-11 items-center justify-center rounded-lg border border-control-border focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus ${listOpen ? 'bg-graphite text-white' : 'bg-white text-graphite'}`}

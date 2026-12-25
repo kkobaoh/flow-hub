@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { processKindDeleteBlockedReason, processKindProblem } from '../config';
 import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
@@ -24,7 +25,7 @@ export function ProcessTab({ data, context }: TabProps) {
         {data.processKinds.map((k) => (
           <tr key={k.name} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{k.name}</td>
-            <td className={td}>{data.kinds.filter((c) => c.setup?.processKind === k.name).map((c) => c.name).join('、') || 'なし'}</td>
+            <td className={td}>{data.kinds.filter((c) => c.setup?.processKind === k.name).map((c) => c.name).join(listSeparator()) || 'なし'}</td>
             <td className="px-3 py-1.5">
               <RowButtons
                 context={context}

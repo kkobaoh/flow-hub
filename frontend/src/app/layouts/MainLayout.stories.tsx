@@ -19,6 +19,7 @@ const meta = {
     onNavigate: () => {},
     onChangePassword: () => {},
     onLogout: () => {},
+    onChooseLanguage: () => {},
     children: <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px]">画面の中身</p>,
   },
 } satisfies Meta<typeof MainLayout>;

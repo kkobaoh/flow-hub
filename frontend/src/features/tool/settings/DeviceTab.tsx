@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { slotName } from '../placeNames';
 import { useState } from 'react';
 import {
@@ -45,7 +46,7 @@ export function DeviceTab({ data, context }: TabProps) {
               <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
               <td className={td}>{d.kind === '' ? '－' : d.kind}</td>
               <td className={td}>{d.panel}</td>
-              <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、') || '－'}</td>
+              <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join(listSeparator()) || '－'}</td>
               <td className={td}>{d.platePlaces === 0 ? '－' : `${d.platePlaces}枚`}</td>
               <td className={td}>{ranksText(d)}</td>
               <td className="px-3 py-1.5">
@@ -86,7 +87,7 @@ function ranksText(device: DeviceConfig): string {
   return [...device.ranks]
     .sort((a, b) => a.rank - b.rank || a.stocker - b.stocker || a.slot - b.slot)
     .map((r) => `${r.rank}：${slotName(r.stocker, r.slot)}`)
-    .join('、');
+    .join(listSeparator());
 }
 
 function DeviceDialog({

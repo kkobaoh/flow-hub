@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
@@ -54,10 +55,10 @@ const SERVER_RESULTS: readonly Exclude<AgvCommandResult, 'refused' | 'failed' | 
 ];
 
 /** 知らない AGV（200 と notFound）で断られたときの知らせ。 */
-export const UNKNOWN_AGV = notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
+export const UNKNOWN_AGV = () => notFoundText(say({ ja: 'その AGV ', en: 'That AGV' }), say({ ja: '登録が変わったかもしれません。', en: 'Its registration may have changed. ' }), say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
 
 /** 送った内容の誤り（400）で断られたときの知らせ。 */
-export const INVALID_AGV_COMMAND = invalidText('AGV の様子を確かめてください。');
+export const INVALID_AGV_COMMAND = () => invalidText(say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
 
 /** 操作を、サーバーの HTTP の窓口（/agvs/{id}/…）へ送る形にする。 */
 export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly path: string; readonly body: Record<string, unknown> } {
@@ -101,23 +102,23 @@ export async function sendAgvCommand(baseUrl: ServerTarget, id: AgvId, command: 
 export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']): string | null {
   switch (result) {
     case 'forbidden':
-      if (kind === 'emergencyStop') return forbiddenText('緊急停止する');
-      if (kind === 'alarmClear') return forbiddenText('アラームクリアする');
-      if (kind === 'positionReset') return forbiddenText('位置リセットする');
-      if (kind === 'control') return forbiddenText('コントロールステータスを切り替える');
-      return forbiddenText('この操作を行う');
+      if (kind === 'emergencyStop') return forbiddenText(say({ ja: '緊急停止する', en: 'use emergency stop' }));
+      if (kind === 'alarmClear') return forbiddenText(say({ ja: 'アラームクリアする', en: 'clear alarms' }));
+      if (kind === 'positionReset') return forbiddenText(say({ ja: '位置リセットする', en: 'reset positions' }));
+      if (kind === 'control') return forbiddenText(say({ ja: 'コントロールステータスを切り替える', en: 'change the control status' }));
+      return forbiddenText(say({ ja: 'この操作を行う', en: 'do this operation' }));
     case 'accepted':
       return null;
     case 'reserved':
-      return 'そのパネルは、ほかの AGV が予約しています（何も変えていません）。別のパネルを選ぶか、空くのを待ってください。';
+      return say({ ja: 'そのパネルは、ほかの AGV が予約しています（何も変えていません）。別のパネルを選ぶか、空くのを待ってください。', en: 'That panel is reserved by another AGV (nothing was changed). Choose another panel or wait until it is free.' });
     case 'refused':
-      return '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。';
+      return say({ ja: '今の AGV の状態では、受け付けられませんでした（何も変えていません）。AGV の様子を確かめてください。', en: 'The command was not accepted in the current AGV state (nothing was changed). Check the AGV.' });
     case 'notFound':
-      return UNKNOWN_AGV;
+      return UNKNOWN_AGV();
     case 'invalid':
-      return INVALID_AGV_COMMAND;
+      return INVALID_AGV_COMMAND();
     case 'failed':
-      return noReplyText('AGV の様子を確かめてください。');
+      return noReplyText(say({ ja: 'AGV の様子を確かめてください。', en: 'Check the AGV.' }));
     case 'alreadyThere':
     case 'noRoute':
     case 'blocked':

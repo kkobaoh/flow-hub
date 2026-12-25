@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { useState } from 'react';
 import { darkButton, section, th } from '../../shared/components/forms';
 import { useEditing } from '../../shared/utils/editing';
@@ -67,7 +68,7 @@ export function PermissionMatrix({
             </tr>
           </thead>
           <tbody>
-            {permissionLabels.map(([p, label]) => (
+            {permissionLabels.map(([p, names]) => [p, say(names)] as const).map(([p, label]) => (
               <tr key={p} className="border-b border-disabled-border">
                 <th scope="row" className="px-3 py-2 text-left font-normal">
                   {label}

@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { slotName } from './placeNames';
 import { isPositiveWholeNumber, isWholeNumber } from '../../shared/utils/numberInput';
 
@@ -132,7 +133,7 @@ export function plateTypeProblem(draft: { readonly id: string; readonly capacity
 
 /** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
 export function plateTypeDeleteBlockedReason(plate: PlateTypeConfig, kinds: readonly ConsumableKindConfig[]): string | null {
-  return plate.usedBy.length === 0 ? null : `${plate.usedBy.map((k) => kindName(k, kinds)).join('、')} が使っているので、消せません。`;
+  return plate.usedBy.length === 0 ? null : `${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} が使っているので、消せません。`;
 }
 
 /** 届ける元のステーションの選び方（nearest：装置から近い順、oldest：古いものから）。 */
@@ -215,7 +216,7 @@ export function processKindProblem(name: string, existing: readonly string[]): s
 /** 加工の種類を消すのを押せない理由。その加工の種類に入れた消耗品の種類がなければ消せる（品種がなくても、入れていれば消せない）。 */
 export function processKindDeleteBlockedReason(name: string, kinds: readonly ConsumableKindConfig[]): string | null {
   const users = kinds.filter((k) => k.setup?.processKind === name).map((k) => k.name);
-  return users.length === 0 ? null : `${users.join('、')} を入れているので、消せません。`;
+  return users.length === 0 ? null : `${users.join(listSeparator())} を入れているので、消せません。`;
 }
 
 /** 品種を加えられる消耗品の種類（設定を決めたもの）。 */

@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Permissions } from '../features/auth/permissions';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
@@ -53,15 +54,15 @@ export function MapEditScreen({
   if (draftView.kind === 'failed') {
     return (
       <div className="flex flex-col items-start gap-3 rounded-[10px] border border-line bg-paper p-5 text-[15px]">
-        <p className="m-0">マップの下書きを読めませんでした。サーバーから応答がありません。</p>
+        <p className="m-0">{say({ ja: 'マップの下書きを読めませんでした。サーバーから応答がありません。', en: 'The map draft could not be read. The server did not respond.' })}</p>
         <button type="button" onClick={() => void reload()} className="min-h-11 rounded-md border-2 border-graphite px-4 font-bold">
-          読み直す
+          {say({ ja: '読み直す', en: 'Reload' })}
         </button>
       </div>
     );
   }
   if (draftView.kind === 'loading') {
-    return <Loading what="マップの下書き" />;
+    return <Loading what={say({ ja: 'マップの下書き', en: 'the map draft' })} />;
   }
   if (draftView.load.draft === null) {
     return (

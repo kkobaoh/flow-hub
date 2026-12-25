@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { oneOf } from '../../shared/api/wire';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
 import { kindMissingProblem, nameProblem, type DeviceConfig } from '../tool/config';
@@ -140,7 +141,7 @@ export function recipeProblems(
           );
     return [
       ...ids.filter((d) => settingOf(d) === undefined).map((d) => `工程${n}：${d} は、ワークを扱う装置ではありません（装置のワークのタブで決めてください）。`),
-      ...(kinds.length > 1 ? [`工程${n}：装置の種類がそろっていません（${kinds.join('、')}）。`] : []),
+      ...(kinds.length > 1 ? [`工程${n}：装置の種類がそろっていません（${kinds.join(listSeparator())}）。`] : []),
       ...disconnected,
     ];
   });

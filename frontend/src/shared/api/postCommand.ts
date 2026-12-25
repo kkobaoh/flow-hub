@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 import { screenFetch } from './screenSession';
 import type { ServerTarget } from './serverTarget';
 
@@ -12,40 +13,40 @@ export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 export const COMMAND_TIMEOUT_MS = 10_000;
 
 /** 断りの文の、ふつうの次にすること。 */
-const CHECK_DISPLAY = '表示を確かめてください。';
+const checkDisplay = (): string => say({ ja: '表示を確かめてください。', en: 'Check the display.' });
 
 /**
  * 操作を断ったときの文（docs/screens.md「断りの文の形」）：わけ ＋（何も変えていません）＋ 次にすること。
  * reason は、句点を付けずに渡す。next は、ふつうは「表示を確かめてください。」。わけだけで次にすることが明らかなもの
  * （入力の形の誤りなど）は、直し方を渡す。
  */
-export function refusalNotice(reason: string, next = CHECK_DISPLAY): string {
-  return `${reason}（何も変えていません）。${next}`;
+export function refusalNotice(reason: string, next = checkDisplay()): string {
+  return say({ ja: `${reason}（何も変えていません）。${next}`, en: `${reason} (nothing was changed). ${next}` });
 }
 
 /** 入力の誤り（400）で断られたときの知らせ。サーバーは何も変えていない。 */
-export function invalidText(check = CHECK_DISPLAY): string {
-  return refusalNotice('送った内容が正しくないので、サーバーが受け付けませんでした', check);
+export function invalidText(check = checkDisplay()): string {
+  return refusalNotice(say({ ja: '送った内容が正しくないので、サーバーが受け付けませんでした', en: 'The server did not accept the request because its contents were not valid' }), check);
 }
 
 /** 知らない相手（404）で断られたときの知らせ。what は「その搬送」などの相手。guess は、なぜ見つからないかの見当。 */
-export function notFoundText(what: string, guess = 'ほかの画面で変えられたかもしれません。', check = CHECK_DISPLAY): string {
-  return refusalNotice(`${what}が見つかりませんでした`, `${guess}${check}`);
+export function notFoundText(what: string, guess = say({ ja: 'ほかの画面で変えられたかもしれません。', en: 'It may have been changed on another screen. ' }), check = checkDisplay()): string {
+  return refusalNotice(say({ ja: `${what}が見つかりませんでした`, en: `${what} was not found` }), `${guess}${check}`);
 }
 
 /** 権限がない（403）で断られたときの知らせ。action は「搬送を取りやめる」などの操作。 */
 export function forbiddenText(action: string): string {
-  return refusalNotice(`${action}権限がありません`);
+  return refusalNotice(say({ ja: `${action}権限がありません`, en: `You do not have permission to ${action}` }));
 }
 
 /** 応答がなく、届いたかわからない（failed）ときの知らせ。何も変えていないとは言えないので、断りの文（refusalNotice）にはしない。 */
-export function noReplyText(check = CHECK_DISPLAY): string {
-  return `サーバーから応答がなく、届いたかわかりません。${check}`;
+export function noReplyText(check = checkDisplay()): string {
+  return say({ ja: `サーバーから応答がなく、届いたかわかりません。${check}`, en: `The server did not respond, so it is unknown whether the request arrived. ${check}` });
 }
 
 /** 読んだあとに、ほかの人が同じ設定を保存していた（stale）ときの知らせ（docs/screens.md「設定の保存」）。what は「ストッカーの設定」など。 */
 export function staleText(what: string): string {
-  return refusalNotice(`読んだあとに、ほかの人が${what}を変えたので、保存しませんでした`, '表示は新しくなっています。確かめてから、もう一度直してください。');
+  return refusalNotice(say({ ja: `読んだあとに、ほかの人が${what}を変えたので、保存しませんでした`, en: `It was not saved because someone else changed ${what} after you opened it` }), say({ ja: '表示は新しくなっています。確かめてから、もう一度直してください。', en: 'The display is up to date now. Check it and make your change again.' }));
 }
 
 /** HTTP の状態から、サーバーが断ったわけを引く（断りでなければ null）。 */
@@ -79,7 +80,7 @@ export async function postWithSession(
   }
   const signal = AbortSignal.timeout(timeoutMs);
   const session = await screenFetch(`${baseUrl}/identity/user/session`, { cache: 'no-store', signal });
-  if (!session.ok) throw new Error(`ログイン状態を確認できませんでした（${session.status}）。`);
+  if (!session.ok) throw new Error(say({ ja: `ログイン状態を確認できませんでした（${session.status}）。`, en: `Your login status could not be confirmed (${session.status}).` }));
   const { requestToken } = await session.json();
   const headers: Record<string, string> = { ...extraHeaders, 'X-FlowHub-CSRF': requestToken };
   if (body !== undefined) headers['Content-Type'] = 'application/json';

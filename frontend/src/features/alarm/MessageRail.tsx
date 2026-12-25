@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { segment } from '../../shared/components/forms';
 import { useState } from 'react';
 
@@ -31,11 +32,11 @@ export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailPro
     <section aria-labelledby="message-title" className="flex flex-col gap-1 bg-paper p-5 text-graphite">
       <div className="flex items-center justify-between gap-2 pb-2">
         <h2 id="message-title" className="m-0 text-lg font-bold">
-          メッセージ
+          {say({ ja: 'メッセージ', en: 'Messages' })}
         </h2>
         <button
           type="button"
-          aria-label="メッセージをたたむ"
+          aria-label={say({ ja: 'メッセージをたたむ', en: 'Collapse messages' })}
           onClick={onClose}
           className="flex size-11 items-center justify-center rounded-lg border border-control-border bg-white text-graphite focus-visible:outline-3 focus-visible:outline-focus sm:hidden"
         >
@@ -45,11 +46,11 @@ export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailPro
         </button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-        <div role="group" aria-label="表示するメッセージ" className="flex overflow-hidden rounded-lg border border-control-border bg-white">
+        <div role="group" aria-label={say({ ja: '表示するメッセージ', en: 'Messages to show' })} className="flex overflow-hidden rounded-lg border border-control-border bg-white">
           {(
             [
-              ['unread', 'まだ見ていない'],
-              ['all', 'すべて'],
+              ['unread', say({ ja: 'まだ見ていない', en: 'Unseen' })],
+              ['all', say({ ja: 'すべて', en: 'All' })],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -69,7 +70,7 @@ export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailPro
           onClick={onMarkAllSeen}
           className="min-h-11 px-1 text-[13px] font-bold text-focus underline disabled:cursor-not-allowed disabled:text-disabled-text disabled:no-underline"
         >
-          すべて見たことにする
+          {say({ ja: 'すべて見たことにする', en: 'Mark all as seen' })}
         </button>
       </div>
       {shown.map((m) => (
@@ -77,7 +78,7 @@ export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailPro
           <div className="font-number text-sm font-semibold text-ink-muted">{m.time}</div>
           <div className="flex items-center gap-1.5 text-[15px] font-bold">
             <span
-              aria-label={m.unread ? 'まだ見ていない' : '見た'}
+              aria-label={m.unread ? say({ ja: 'まだ見ていない', en: 'Unseen' }) : say({ ja: '見た', en: 'Seen' })}
               className={`size-2 shrink-0 rounded-full ${m.unread ? 'bg-attention' : 'ring-1 ring-control-border ring-inset'}`}
             />
             {m.title}
@@ -90,7 +91,7 @@ export function MessageRail({ messages, onMarkAllSeen, onClose }: MessageRailPro
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m5 12 5 5 9-10" />
           </svg>
-          {filter === 'all' ? 'メッセージはありません' : 'まだ見ていないメッセージはありません'}
+          {filter === 'all' ? say({ ja: 'メッセージはありません', en: 'No messages' }) : say({ ja: 'まだ見ていないメッセージはありません', en: 'No unseen messages' })}
         </div>
       )}
     </section>
@@ -105,7 +106,7 @@ export interface MessageTabProps {
 
 /** メッセージの列を開け閉めするタブ（列との境目に置く）。たたんでいるときは、まだ見ていない件数を出す。 */
 export function MessageTab({ open, unreadCount, onToggle }: MessageTabProps) {
-  const label = open ? 'メッセージの列をたたむ' : `メッセージの列を開く（まだ見ていないもの ${unreadCount}件）`;
+  const label = open ? say({ ja: 'メッセージの列をたたむ', en: 'Collapse the message list' }) : say({ ja: `メッセージの列を開く（まだ見ていないもの ${unreadCount}件）`, en: `Open the message list (${unreadCount} unseen)` });
   return (
     <button
       type="button"

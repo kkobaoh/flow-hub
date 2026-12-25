@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { needsPermission } from '../../shared/utils/sendBlocked';
 import { crossPoint, type Rect } from './drawing';
 import { heading, panelId, type Connection, type Heading, type MapLayout, type Panel, type PanelId, type PanelType } from './model';
@@ -207,7 +208,7 @@ export function publishBlockedReason(input: PublishInput): string | null {
     return 'AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。';
   }
   if (input.travelingAgvs.length > 0) {
-    return `${input.travelingAgvs.join('、')} が走っているので、止まるまで公開できません。`;
+    return `${input.travelingAgvs.join(listSeparator())} が走っているので、止まるまで公開できません。`;
   }
   return null;
 }

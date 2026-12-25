@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import {
   kindName,
@@ -49,7 +50,7 @@ export function StationTab({ data, context }: TabProps) {
             <tr key={s.id} className="border-b border-disabled-border">
               <td className={`${td} font-number text-[17px] font-bold`}>{s.id}</td>
               <td className={td}>{s.panel}</td>
-              <td className={td}>{s.kinds.map((k) => kindName(k, data.kinds)).join('、')}</td>
+              <td className={td}>{s.kinds.map((k) => kindName(k, data.kinds)).join(listSeparator())}</td>
               <td className="px-3 py-1.5">
                 <RowButtons
                   context={context}

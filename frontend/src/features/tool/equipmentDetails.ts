@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { slotName } from './placeNames';
 import type { DeviceStatus, EquipmentStatusSnapshot, StationStatus } from './api/equipmentStatus';
 import type { Attention, AttentionKind, EquipmentOnMap } from './equipment';
@@ -20,11 +21,11 @@ function deviceDetails(s: DeviceStatus): Details {
     details.collectWaiting = `${s.collectWaiting}個の回収を待っています。`;
   }
   if (s.mismatchedSlots.length > 0) {
-    const slots = s.mismatchedSlots.map((p) => slotName(p.stocker, p.slot)).join('、');
+    const slots = s.mismatchedSlots.map((p) => slotName(p.stocker, p.slot)).join(listSeparator());
     details.idMismatch = `${slots} の ID が記録と合いませんでした。AGV で回収して、ステーションで現物を確かめます。`;
   }
   if (s.setupErrors.length > 0) {
-    details.setupError = `${s.setupErrors.join('、')} がストッカーの設定にありません。設定を変えるか、装置の段取りを確かめてください。`;
+    details.setupError = `${s.setupErrors.join(listSeparator())} がストッカーの設定にありません。設定を変えるか、装置の段取りを確かめてください。`;
   }
   return details;
 }

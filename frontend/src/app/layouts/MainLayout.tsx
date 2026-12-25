@@ -1,3 +1,4 @@
+import { type Language } from '../../shared/i18n/language';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
 import { AppHeader, type SignedInUser } from './AppHeader';
@@ -21,6 +22,7 @@ export interface MainLayoutProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  readonly onChooseLanguage: (language: Language) => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類。 */
   readonly unreadable?: readonly SnapshotKind[];
   /** 上位システムとの連携（今のモードと、上位との通信の様子）。届くまでは、わからない。 */
@@ -61,6 +63,7 @@ export function MainLayout(props: MainLayoutProps) {
         onNavigate={props.onNavigate}
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
+        onChooseLanguage={props.onChooseLanguage}
         unreadable={props.unreadable ?? []}
         {...(props.hostLink === undefined ? {} : { hostLink: props.hostLink })}
       />

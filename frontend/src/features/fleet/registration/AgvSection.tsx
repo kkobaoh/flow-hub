@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { DataTable } from '../../../shared/components/DataTable';
@@ -34,10 +35,10 @@ export interface AgvSectionProps {
 }
 
 /** この一覧の操作（パーミッションと名前）。 */
-const OPERATIONS = [['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる']] as const;
+const OPERATIONS = sayEach([['agvAdd', { ja: '追加', en: 'add' }], ['agvEdit', { ja: '変更', en: 'change' }], ['agvDelete', { ja: '削除', en: 'delete' }], ['agvAlign', { ja: '登録をそろえる', en: 'fix registration' }]]);
 
 /** 登録がなくなって送らなかったときに、知らせの最後に添える文。 */
-const NOT_SENT = { changeAgv: '変えませんでした。', alignAgv: '登録をそろえませんでした。', deleteAgv: '消しませんでした。' } as const;
+const NOT_SENT = sayEach({ changeAgv: { ja: '変えませんでした。', en: 'It was not changed.' }, alignAgv: { ja: '登録をそろえませんでした。', en: 'The registration was not fixed.' }, deleteAgv: { ja: '消しませんでした。', en: 'It was not deleted.' } });
 
 /** 開いている画面。revision は、開いたときの版（送るときに添える）。 */
 type Dialog = { readonly kind: keyof typeof NOT_SENT; readonly id: string; readonly revision: string };
@@ -47,12 +48,12 @@ const registeredBoth = (e: AgvEntry) => e.registration !== 'trafficOnly' && e.re
 
 /** AGV の一覧と、加える・変える・そろえる・消す。 */
 export function AgvSection({ entries, types, carriers, permissions, offline, revision, command, onAddAgv, onChangeAgv, onAlignAgv, onDeleteAgv }: AgvSectionProps) {
-  const offlineNote = offline ? offlineText('AGV を加えたり変えたりできません') : null;
+  const offlineNote = offline ? offlineText(say({ ja: 'AGV を加えたり変えたりできません', en: 'AGVs cannot be added or changed' })) : null;
   // 加える画面（開いたときの版。閉じていれば null）
   const [adding, setAdding] = useState<string | null>(null);
   const [opened, setOpened] = useOpenTarget(
     (d: Dialog) => entries.find((e) => e.id === d.id),
-    (d) => command.setNotice(`${d.id} は、もう登録にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[d.kind]}`),
+    (d) => command.setNotice(say({ ja: `${d.id} は、もう登録にありません（ほかの画面で消されたかもしれません）。${NOT_SENT[d.kind]}`, en: `${d.id} is no longer registered (it may have been deleted on another screen). ${NOT_SENT[d.kind]}` })),
   );
   const open = (kind: Dialog['kind'], id: string) => setOpened({ kind, id, revision });
   const close = () => {
@@ -71,13 +72,13 @@ export function AgvSection({ entries, types, carriers, permissions, offline, rev
     deleting === null
       ? null
       : sendBlockedReason(
-          (permissions.has('agvDelete') ? null : needsPermission('AGV を消す')) ?? offlineNote ?? (registeredBoth(deleting.target) ? agvChangeBlockedReason(deleting.target) : null),
+          (permissions.has('agvDelete') ? null : needsPermission(say({ ja: 'AGV を消す', en: 'Deleting AGVs' }))) ?? offlineNote ?? (registeredBoth(deleting.target) ? agvChangeBlockedReason(deleting.target) : null),
           null,
           command.sending,
         );
   // 入力の画面を開いたあとに送れなくなったら、保存を押せなくして、わけを出す（入れた値は残す）
   const saving = form?.kind === 'addAgv' ? 'agvAdd' : form?.kind === 'alignAgv' ? 'agvAlign' : 'agvEdit';
-  const saveBlocked = sendBlockedReason(permissions.has(saving) ? null : needsPermission('保存'), offlineNote, command.sending);
+  const saveBlocked = sendBlockedReason(permissions.has(saving) ? null : needsPermission(say({ ja: '保存', en: 'Saving' })), offlineNote, command.sending);
 
   return (
     <>
@@ -87,14 +88,14 @@ export function AgvSection({ entries, types, carriers, permissions, offline, rev
             AGV
           </h2>
           <button type="button" disabled={!permissions.has('agvAdd') || offlineNote !== null || command.sending} onClick={() => setAdding(revision)} className={plainButton}>
-            AGV を加える
+            {say({ ja: 'AGV を加える', en: 'Add AGV' })}
           </button>
         </div>
         <BlockedNote text={offlineNote} />
-        <MissingPermissions what="この一覧の操作" operations={OPERATIONS} permissions={permissions} />
+        <MissingPermissions what={say({ ja: 'この一覧の操作', en: 'Using this list' })} operations={OPERATIONS} permissions={permissions} />
         <Notice text={command.notice} />
-        <p className="m-0 text-sm text-ink-muted">新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。</p>
-        <DataTable columns={['AGV', 'AGV の種類', 'キャリアの種類', 'コントロールステータス', '登録']} buttons="操作" minWidth="min-w-[820px]">
+        <p className="m-0 text-sm text-ink-muted">{say({ ja: '新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。', en: 'AGVs you add, and AGVs registered automatically when they first connect, start as detached (automatically registered AGVs are not moved until you enter their type and carrier type). Place the AGV on the map, reset its position, then switch its control status.' })}</p>
+        <DataTable columns={['AGV', say({ ja: 'AGV の種類', en: 'AGV type' }), say({ ja: 'キャリアの種類', en: 'Carrier type' }), say({ ja: 'コントロールステータス', en: 'Control status' }), say({ ja: '登録', en: 'Registration' })]} buttons={say({ ja: '操作', en: 'Actions' })} minWidth="min-w-[820px]">
           {sortAgvEntries(entries).map((e) => {
             const odd = !registeredBoth(e);
             const unconfigured = e.registration === 'unconfigured';
@@ -110,19 +111,19 @@ export function AgvSection({ entries, types, carriers, permissions, offline, rev
                   <RowActions reason={offlineNote === null ? reason : null}>
                     {odd ? (
                       <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || command.sending} onClick={() => open('alignAgv', e.id)} className={darkButton}>
-                        登録をそろえる
+                        {say({ ja: '登録をそろえる', en: 'Fix registration' })}
                       </button>
                     ) : unconfigured ? (
                       <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || command.sending} onClick={() => open('changeAgv', e.id)} className={darkButton}>
-                        種類を入れる
+                        {say({ ja: '種類を入れる', en: 'Set type' })}
                       </button>
                     ) : (
                       <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || command.sending} onClick={() => open('changeAgv', e.id)} className={plainButton}>
-                        変える
+                        {say({ ja: '変える', en: 'Change' })}
                       </button>
                     )}
                     <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || command.sending} onClick={() => open('deleteAgv', e.id)} className={plainButton}>
-                      消す
+                      {say({ ja: '消す', en: 'Delete' })}
                     </button>
                   </RowActions>
                 </td>
@@ -152,9 +153,9 @@ export function AgvSection({ entries, types, carriers, permissions, offline, rev
       )}
       {deleting !== null && (
         <ConfirmDialog
-          title={`${deleting.key.id} を消しますか？`}
-          body="交通整理と配車の両方から、この AGV の登録を消します。消した登録は、元に戻せません。"
-          confirmLabel="AGV を消す"
+          title={say({ ja: `${deleting.key.id} を消しますか？`, en: `Delete ${deleting.key.id}?` })}
+          body={say({ ja: '交通整理と配車の両方から、この AGV の登録を消します。消した登録は、元に戻せません。', en: 'The registration of this AGV is deleted from both traffic control and dispatching. This cannot be undone.' })}
+          confirmLabel={say({ ja: 'AGV を消す', en: 'Delete AGV' })}
           tone="danger"
           blocked={deleteBlocked}
           onConfirm={() => {
@@ -197,26 +198,26 @@ function AgvDialog({
   const showCarrier = form.kind !== 'alignAgv' || entry?.carrier === null;
   const title =
     entry === null
-      ? 'AGV を加える'
+      ? say({ ja: 'AGV を加える', en: 'Add AGV' })
       : form.kind === 'alignAgv'
-        ? `${entry.id} の登録をそろえる`
+        ? say({ ja: `${entry.id} の登録をそろえる`, en: `Fix the registration of ${entry.id}` })
         : entry.registration === 'unconfigured'
-          ? `${entry.id} の種類とキャリアの種類を入れる`
-          : `${entry.id} を変える`;
+          ? say({ ja: `${entry.id} の種類とキャリアの種類を入れる`, en: `Set the type and carrier type of ${entry.id}` })
+          : say({ ja: `${entry.id} を変える`, en: `Change ${entry.id}` });
 
   return (
     <FormDialog title={title} onCancel={onCancel}>
       <p className={note}>
         {form.kind === 'alignAgv'
-          ? `${entry?.registration === 'trafficOnly' ? '配車' : '走行'}の側に足りない項目を入れて、両方に登録します。そろえた AGV は、切り離しから始めます。`
-          : '保存した AGV は、切り離しのまま、両方（走行と配車）に登録します。'}
+          ? say({ ja: `${entry?.registration === 'trafficOnly' ? say({ ja: '配車', en: 'dispatching' }) : say({ ja: '走行', en: 'traffic control' })}の側に足りない項目を入れて、両方に登録します。そろえた AGV は、切り離しから始めます。`, en: `Enter what is missing in ${entry?.registration === 'trafficOnly' ? say({ ja: '配車', en: 'dispatching' }) : say({ ja: '走行', en: 'traffic control' })} to register the AGV in both. It will start as detached.` })
+          : say({ ja: '保存した AGV は、切り離しのまま、両方（走行と配車）に登録します。', en: 'The AGV is saved as detached and registered in both traffic control and dispatching.' })}
       </p>
       {entry === null && (
-        <TextField label="AGV の番号" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />
+        <TextField label={say({ ja: 'AGV の番号', en: 'AGV number' })} value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />
       )}
-      {showType && <Choice label="AGV の種類" value={draft.type} options={types} onChange={(type) => setDraft((d) => ({ ...d, type }))} />}
-      {showCarrier && <Choice label="キャリアの種類" value={draft.carrier} options={carriers} onChange={(carrier) => setDraft((d) => ({ ...d, carrier }))} />}
-      <FormFooter blocked={blocked} problem={problem} saveLabel="AGV を保存する" onCancel={onCancel} onSave={() => onSave({ ...draft, id: draft.id.trim() })} />
+      {showType && <Choice label={say({ ja: 'AGV の種類', en: 'AGV type' })} value={draft.type} options={types} onChange={(type) => setDraft((d) => ({ ...d, type }))} />}
+      {showCarrier && <Choice label={say({ ja: 'キャリアの種類', en: 'Carrier type' })} value={draft.carrier} options={carriers} onChange={(carrier) => setDraft((d) => ({ ...d, carrier }))} />}
+      <FormFooter blocked={blocked} problem={problem} saveLabel={say({ ja: 'AGV を保存する', en: 'Save AGV' })} onCancel={onCancel} onSave={() => onSave({ ...draft, id: draft.id.trim() })} />
     </FormDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, postSessionOperation, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
 import { parseRevisions, type Revisions } from '../../../shared/realtime/revisions';
@@ -66,7 +67,7 @@ export function parseFleet(value: unknown): FleetSnapshot {
     }),
     defaults: { chargeAt: number(value.defaults.chargeAt, '充電に向かう残量の既定値'), resumeAt: number(value.defaults.resumeAt, '割り当てに戻す残量の既定値') },
     carriers: value.carriers.map((c: unknown) => text(c, 'キャリアの種類')),
-    revisions: parseRevisions(value.revisions, FLEET_TABS, 'AGV と AGV の種類の登録'),
+    revisions: parseRevisions(value.revisions, FLEET_TABS, say({ ja: 'AGV と AGV の種類の登録', en: 'AGV registration' })),
   };
 }
 
@@ -116,24 +117,24 @@ export async function sendAgvRegistrationCommand(baseUrl: ServerTarget, command:
 export function agvRegistrationNotice(result: AgvRegistrationResult): string | null {
   switch (result) {
     case 'forbidden':
-      return forbiddenText('AGV の登録を変更する');
+      return forbiddenText(say({ ja: 'AGV の登録を変更する', en: 'change AGV registrations' }));
     case 'saved':
     case 'deleted':
       return null;
     case 'idTaken':
-      return 'その番号の AGV は、もう登録してあります（何も変えていません）。ほかの番号を入れてください。';
+      return say({ ja: 'その番号の AGV は、もう登録してあります（何も変えていません）。ほかの番号を入れてください。', en: 'An AGV with that number is already registered (nothing was changed). Enter another number.' });
     case 'notFound':
-      return 'その AGV は、もう登録が変わっています（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'その AGV は、もう登録が変わっています（何も変えていません）。表示を確かめてください。', en: 'That AGV\'s registration has already changed (nothing was changed). Check the display.' });
     case 'notDetached':
-      return '切り離しでないので、変えたり消したりできませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: '切り離しでないので、変えたり消したりできませんでした（何も変えていません）。表示を確かめてください。', en: 'The AGV is not detached, so it could not be changed or deleted (nothing was changed). Check the display.' });
     case 'invalid':
       return invalidText();
     case 'loaded':
-      return 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。';
+      return say({ ja: 'ものを積んだまま止まっているので、消せませんでした（何も変えていません）。積んでいるものを届けるか返してから消してください。', en: 'The AGV is stopped with a load on board, so it could not be deleted (nothing was changed). Deliver or return the load first.' });
     case 'stale':
-      return staleText(' AGV の登録');
+      return staleText(say({ ja: ' AGV の登録', en: 'the AGV registration' }));
     case 'failed':
-      return '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。';
+      return say({ ja: '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。', en: 'It is unknown whether the change was saved. The server did not respond, or only one of traffic control and dispatching could be updated and it was undone. Check the display.' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -176,24 +177,24 @@ export async function sendAgvTypeCommand(baseUrl: ServerTarget, command: AgvType
 export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
   switch (result) {
     case 'forbidden':
-      return forbiddenText('AGV の種類を変更する');
+      return forbiddenText(say({ ja: 'AGV の種類を変更する', en: 'change AGV types' }));
     case 'saved':
     case 'deleted':
       return null;
     case 'idTaken':
-      return 'その ID の種類は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。';
+      return say({ ja: 'その ID の種類は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。', en: 'A type with that ID is already registered (nothing was changed). Enter another ID.' });
     case 'nameTaken':
-      return 'その名前の種類は、もう登録してあります（何も変えていません）。ほかの名前を入れてください。';
+      return say({ ja: 'その名前の種類は、もう登録してあります（何も変えていません）。ほかの名前を入れてください。', en: 'A type with that name is already registered (nothing was changed). Enter another name.' });
     case 'notFound':
-      return 'その種類は、もうありません（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'その種類は、もうありません（何も変えていません）。表示を確かめてください。', en: 'That type no longer exists (nothing was changed). Check the display.' });
     case 'inUse':
-      return 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'その種類を使う AGV があるので、消せませんでした（何も変えていません）。表示を確かめてください。', en: 'Some AGVs use that type, so it could not be deleted (nothing was changed). Check the display.' });
     case 'stale':
-      return staleText(' AGV の種類');
+      return staleText(say({ ja: ' AGV の種類', en: 'the AGV types' }));
     case 'invalid':
       return invalidText();
     case 'failed':
-      return '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。';
+      return say({ ja: '保存できたかわかりません。サーバーから応答がないか、走行と配車の片方に書けずに元に戻しました。表示を確かめてください。', en: 'It is unknown whether the change was saved. The server did not respond, or only one of traffic control and dispatching could be updated and it was undone. Check the display.' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }

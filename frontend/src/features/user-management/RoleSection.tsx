@@ -1,3 +1,4 @@
+import { listSeparator, say } from '../../shared/i18n/language';
 import { useState } from 'react';
 import { noReplyText } from '../../shared/api/postCommand';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
@@ -5,7 +6,7 @@ import { DataTable } from '../../shared/components/DataTable';
 import { Choice, FormDialog, FormFooter, plainButton, RowActions, section, td, TextField } from '../../shared/components/forms';
 import { Notice } from '../../shared/components/Notice';
 import { errorText } from '../../shared/utils/errorText';
-import { WAITING_TEXT } from '../../shared/utils/sendBlocked';
+import { waitingText } from '../../shared/utils/sendBlocked';
 import { useOpenTarget } from '../../shared/utils/useOpenTarget';
 import { permissionLabels, type Permission } from '../auth/permissions';
 import { durationLabel, durationUnitLabel, NO_ADMIN, roleDeleteBlockedReason, roleProblem, type Duration, type DurationUnit, type Role, type RoleDraft, type UserAccount } from './users';
@@ -57,7 +58,7 @@ export function RoleSection({ roles, users, onSaveRole, onDeleteRole, onMakeDefa
                 <td className={`${td} font-bold`}>{r.name}</td>
                 <td className={`${td} font-number text-[17px] font-semibold`}>{users.filter((u) => u.role === r.id).length}</td>
                 <td className={td}>{durationLabel(r.timeout)}</td>
-                <td className={td}>{[r.isDefault ? 'デフォルト' : '', r.fixed ? '固定' : ''].filter((m) => m !== '').join('、')}</td>
+                <td className={td}>{[r.isDefault ? 'デフォルト' : '', r.fixed ? '固定' : ''].filter((m) => m !== '').join(listSeparator())}</td>
                 <td className="px-3 py-1.5">
                   <RowActions reason={onDeleteRole && !r.fixed && !r.isDefault ? reason : null}>
                     {!r.isDefault && !r.fixed && (
@@ -160,7 +161,7 @@ function RoleDialog({
       </div>
       {target === null && <fieldset disabled={busy} className="grid gap-2">
         <legend>付与するパーミッション</legend>
-        {permissionLabels.filter(([key]) => key !== 'userAdmin').map(([key, label]) => (
+        {permissionLabels.filter(([key]) => key !== 'userAdmin').map(([key, names]) => [key, say(names)] as const).map(([key, label]) => (
           <label key={key} className="flex gap-2">
             <input type="checkbox" aria-label={label} checked={selected.includes(key)} onChange={event => {
               const checked = event.currentTarget.checked;
@@ -170,7 +171,7 @@ function RoleDialog({
         ))}
       </fieldset>}
       <Notice text={error} />
-      <FormFooter blocked={blocked ?? (busy ? WAITING_TEXT : null)} problem={problem} saveLabel="ロールを保存する" onCancel={cancel} onSave={submit} />
+      <FormFooter blocked={blocked ?? (busy ? waitingText() : null)} problem={problem} saveLabel="ロールを保存する" onCancel={cancel} onSave={submit} />
     </FormDialog>
   );
 }

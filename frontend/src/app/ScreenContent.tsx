@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { useCallback, useMemo } from 'react';
 import type { Permissions } from '../features/auth/permissions';
 import { cancelNotice, heldCancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
@@ -22,7 +23,7 @@ import type { ScreenKey } from './screens';
 
 /** 消耗品のスタンダードのときに、装置とストッカー、ステーションの在庫の画面に出す文（上位の役割の画面なので、中身は出さない）。 */
 const CONSUMABLE_STANDARD_NOTE =
-  'この現場では、装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます（消耗品のスタンダード）。入れ物の所在は「消耗品の検索と手入力」の画面で見られます。';
+  { ja: 'この現場では、装置のストッカーの設定とステーションの在庫は、上位システムが受け持ちます（消耗品のスタンダード）。入れ物の所在は「消耗品の検索と手入力」の画面で見られます。', en: 'At this site, the host system manages the devices\' stocker settings and the station stock (consumables: Standard). Container locations are shown on the "Consumable search and manual entry" screen.' };
 
 /** ブラウザーの置き場（使えないときは null）。 */
 function browserStorage(): Storage | null {
@@ -79,7 +80,7 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
   switch (screen) {
     case 'transports':
       return transports === null ? (
-        <Loading what="搬送の一覧" />
+        <Loading what={say({ ja: '搬送の一覧', en: 'the transport list' })} />
       ) : (
         <DispatchPage
           transports={transportList}
@@ -95,10 +96,10 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
       );
     case 'devices':
       if (consumableStandard === true) {
-        return <p className={emptyBox}>{CONSUMABLE_STANDARD_NOTE}</p>;
+        return <p className={emptyBox}>{say(CONSUMABLE_STANDARD_NOTE)}</p>;
       }
       return equipmentStatus === null ? (
-        <Loading what="装置とステーションの様子" />
+        <Loading what={say({ ja: '装置とステーションの様子', en: 'devices and stations' })} />
       ) : (
         <DevicesPage
           devices={deviceInsides}
@@ -119,10 +120,10 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
       );
     case 'station':
       if (consumableStandard === true) {
-        return <p className={emptyBox}>{CONSUMABLE_STANDARD_NOTE}</p>;
+        return <p className={emptyBox}>{say(CONSUMABLE_STANDARD_NOTE)}</p>;
       }
       return equipmentStatus === null ? (
-        <Loading what="装置とステーションの様子" />
+        <Loading what={say({ ja: '装置とステーションの様子', en: 'devices and stations' })} />
       ) : (
         <StationPage
           stations={stationInventories}
@@ -144,11 +145,11 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
     case 'consumables':
       // 今のモードが届くまでは、消耗品の記録を出すか、入れ物の一覧を出すかが決まらないので、出さない
       if (consumableStandard === null) {
-        return <Loading what="消耗品の記録" />;
+        return <Loading what={say({ ja: '消耗品の記録', en: 'consumable records' })} />;
       }
       if (consumableStandard) {
         return containers === null || configuration === null ? (
-          <Loading what="入れ物の一覧" />
+          <Loading what={say({ ja: '入れ物の一覧', en: 'the container list' })} />
         ) : (
           <ContainersPage
             containers={containers.containers}
@@ -161,7 +162,7 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
         );
       }
       return consumables === null || equipmentStatus === null ? (
-        <Loading what="消耗品の記録" />
+        <Loading what={say({ ja: '消耗品の記録', en: 'consumable records' })} />
       ) : (
         <ConsumablesPage
           key={target ?? ''}
@@ -191,7 +192,7 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
       );
     case 'agvs':
       return fleet === null ? (
-        <Loading what="AGV と AGV の種類の登録" />
+        <Loading what={say({ ja: 'AGV と AGV の種類の登録', en: 'AGV registration' })} />
       ) : (
         <FleetPage
           entries={fleet.entries}
@@ -214,7 +215,7 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
     case 'consumableConfig':
       // 今のモードが届くまでは、出すタブ（レシピを出すか）が決まらないので、出さない
       return configuration === null || hostRole === null ? (
-        <Loading what="消耗品の構成" />
+        <Loading what={say({ ja: '消耗品の構成', en: 'the consumable configuration' })} />
       ) : (
         <ToolSettingsPage
           {...configuration}
@@ -231,7 +232,7 @@ export function ScreenContent({ screen, target, link, server, data, permissions,
     case 'works':
       // 今のモードが届くまでは、出す操作（上位の役割の操作を出すか）が決まらないので、出さない
       return works === null || hostRole === null ? (
-        <Loading what="ワークの一覧" />
+        <Loading what={say({ ja: 'ワークの一覧', en: 'the workpiece list' })} />
       ) : (
         <WorksPage
           works={works.works}

@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { errorText } from '../shared/utils/errorText';
@@ -21,7 +22,7 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
       setState((before) => ({ entries: request.before === undefined ? page.entries : [...before.entries, ...page.entries], hasMore: page.hasMore, loading: false, error: '' }));
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
-      setState((before) => ({ ...before, loading: false, error: errorText(error, '操作の記録を読み込めませんでした。') }));
+      setState((before) => ({ ...before, loading: false, error: errorText(error, say({ ja: '操作の記録を読み込めませんでした。', en: 'The operation log could not be loaded.' })) }));
     });
     return () => controller.abort();
   }, [load, request]);
@@ -37,8 +38,8 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
   );
   const last = state.entries.at(-1);
   return (
-    <section aria-label="操作の記録" className={section}>
-      <p className="m-0 max-w-[70ch] text-sm text-ink-muted">画面から行った操作を、新しい順に出します。断られた操作と、ログインの失敗も残ります。パスワードは残しません。</p>
+    <section aria-label={say({ ja: '操作の記録', en: 'Operation log' })} className={section}>
+      <p className="m-0 max-w-[70ch] text-sm text-ink-muted">{say({ ja: '画面から行った操作を、新しい順に出します。断られた操作と、ログインの失敗も残ります。パスワードは残しません。', en: 'Operations made from the screens, newest first. Refused operations and failed logins are also kept. Passwords are never recorded.' })}</p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -46,16 +47,16 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
           read({ filter: draft });
         }}
       >
-        {input('ユーザー ID', 'user', 'text')}
-        {input('操作か相手に含む文字', 'text', 'text')}
-        {input('この日から', 'fromDay', 'date')}
-        {input('この日まで', 'untilDay', 'date')}
+        {input(say({ ja: 'ユーザー ID', en: 'User ID' }), 'user', 'text')}
+        {input(say({ ja: '操作か相手に含む文字', en: 'Text in the operation or target' }), 'text', 'text')}
+        {input(say({ ja: 'この日から', en: 'From date' }), 'fromDay', 'date')}
+        {input(say({ ja: 'この日まで', en: 'To date' }), 'untilDay', 'date')}
         <button type="submit" disabled={state.loading} className={plainButton}>
-          絞り込む
+          {say({ ja: '絞り込む', en: 'Filter' })}
         </button>
       </form>
       <Notice text={state.error} />
-      <DataTable columns={['日時', 'ユーザー ID', '操作', '相手', '結果', '中身']} minWidth="min-w-[860px]">
+      <DataTable columns={[say({ ja: '日時', en: 'Time' }), say({ ja: 'ユーザー ID', en: 'User ID' }), say({ ja: '操作', en: 'Operation' }), say({ ja: '相手', en: 'Target' }), say({ ja: '結果', en: 'Result' }), say({ ja: '中身', en: 'Contents' })]} minWidth="min-w-[860px]">
         {state.entries.map((entry) => (
           <tr key={entry.id} className="border-b border-disabled-border">
             <td className={`${td} whitespace-nowrap`}>{fullDateTimeOf(entry.at)}</td>
@@ -66,7 +67,7 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
             <td className={td}>
               {entry.detail === '' ? '－' : (
                 <details>
-                  <summary className="cursor-pointer">見る</summary>
+                  <summary className="cursor-pointer">{say({ ja: '見る', en: 'Show' })}</summary>
                   <pre className="m-0 max-w-[48ch] text-[13px] break-all whitespace-pre-wrap">{entry.detail}</pre>
                 </details>
               )}
@@ -74,12 +75,12 @@ export function OperationLogPanel({ load }: { readonly load: (filter: OperationF
           </tr>
         ))}
       </DataTable>
-      {state.loading ? <p role="status" className={note}>読み込んでいます。</p>
-        : state.entries.length === 0 && state.error === '' ? <p className={note}>当てはまる記録はありません。</p>
+      {state.loading ? <p role="status" className={note}>{say({ ja: '読み込んでいます。', en: 'Loading.' })}</p>
+        : state.entries.length === 0 && state.error === '' ? <p className={note}>{say({ ja: '当てはまる記録はありません。', en: 'No matching records.' })}</p>
         : null}
       {state.hasMore && last && (
         <button type="button" disabled={state.loading} onClick={() => read({ filter: request.filter, before: last.id })} className={`${plainButton} self-start`}>
-          続きを見る
+          {say({ ja: '続きを見る', en: 'Show more' })}
         </button>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useEditing } from '../utils/editing';
 import { DialogBlocked, DialogFrame } from './DialogFrame';
@@ -67,7 +68,7 @@ export function FormFooter({
       {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onCancel} className={plainButton}>
-          やめる
+          {say({ ja: 'やめる', en: 'Cancel' })}
         </button>
         <button type="button" disabled={problem !== null || blocked !== null} onClick={onSave} className={darkButton}>
           {saveLabel}
@@ -102,7 +103,7 @@ export function Choice({
     <label className="flex flex-col gap-1.5 text-sm font-bold">
       {label}
       <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={field}>
-        {unselected && <option value="">選ぶ</option>}
+        {unselected && <option value="">{say({ ja: '選ぶ', en: 'Choose' })}</option>}
         {options.map((o) => {
           const [v, text] = typeof o === 'string' ? [o, o] : o;
           return (

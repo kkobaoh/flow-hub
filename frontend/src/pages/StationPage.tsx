@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import type { Permissions } from '../features/auth/permissions';
 import type { EquipmentId } from '../features/tool/equipment';
 import { EquipmentSelect } from '../features/tool/EquipmentSelect';
@@ -25,15 +26,15 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   const commands = useAreaCommands<'summary' | 'items'>();
   const station = chooseById(stations, selected);
   if (station === null) {
-    return <p className={emptyBox}>登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。</p>;
+    return <p className={emptyBox}>{say({ ja: '登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。', en: 'No stations are registered. Add them on the consumable configuration screen.' })}</p>;
   }
   return (
     <>
       {stations.length > 1 ? (
-        <EquipmentSelect label="ステーション" value={station.id} items={stations} onSelect={onSelect} />
+        <EquipmentSelect label={say({ ja: 'ステーション', en: 'Stations' })} value={station.id} items={stations} onSelect={onSelect} />
       ) : (
         <p className="m-0 text-[15px] text-ink-muted">
-          {station.id}（受け渡しパネル {station.panel}）
+          {say({ ja: `${station.id}（受け渡しパネル ${station.panel}）`, en: `${station.id} (transfer panel ${station.panel})` })}
         </p>
       )}
 

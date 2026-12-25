@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { DataTable } from '../../../shared/components/DataTable';
 import { widePlainButton as plainButton } from '../../../shared/components/forms';
 import type { Permissions } from '../../auth/permissions';
@@ -50,7 +51,7 @@ export function PlaceSettingSection({
                   place.counts.length === 0 ? (
                     '－'
                   ) : (
-                    place.counts.map((c) => `${c.variety} ${c.count}個`).join('、')
+                    place.counts.map((c) => `${c.variety} ${c.count}個`).join(listSeparator())
                   )
                 ) : (
                   <PlaceLinesEditor

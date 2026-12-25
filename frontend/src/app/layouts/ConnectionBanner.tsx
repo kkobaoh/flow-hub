@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import type { ConnectionState } from '../realtime/link';
 
 const place = 'fixed inset-x-0 bottom-0 z-40 m-0 px-3 py-2.5 text-center text-sm font-bold text-white shadow-[0_-4px_14px_rgba(35,38,43,0.25)]';
@@ -18,13 +19,13 @@ export function ConnectionBanner({ connection }: ConnectionBannerProps) {
     case 'connecting':
       return (
         <p role="status" className={`${place} bg-graphite`}>
-          サーバーとつないでいます。つながるまで、操作はできません。
+          {say({ ja: 'サーバーとつないでいます。つながるまで、操作はできません。', en: 'Connecting to the server. Operations are not available until connected.' })}
         </p>
       );
     case 'reconnecting':
       return (
         <p role="alert" className={`${place} bg-estop`}>
-          サーバーとつながっていません（つなぎ直しています）。表示は、切れる前の様子です。つながるまで、操作はできません。
+          {say({ ja: 'サーバーとつながっていません（つなぎ直しています）。表示は、切れる前の様子です。つながるまで、操作はできません。', en: 'Disconnected from the server (reconnecting). What you see is from before the disconnection. Operations are not available until connected.' })}
         </p>
       );
     default:

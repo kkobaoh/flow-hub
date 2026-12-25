@@ -17,6 +17,7 @@ function props(overrides: Partial<MainLayoutProps> = {}): MainLayoutProps {
     onNavigate: () => {},
     onChangePassword: () => {},
     onLogout: () => {},
+    onChooseLanguage: () => {},
     children: <p id="content">中身</p>,
     ...overrides,
   };

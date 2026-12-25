@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
@@ -262,7 +263,7 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
     case 'running':
       return '運転中なので、公開しませんでした（何も変えていません）。運転状態を停止にしてから、公開してください。';
     case 'agvMoving':
-      return `${outcome.agvs.join('、')} が走っているか、途中で止まって指示が残っているので、公開しませんでした（何も変えていません）。走り終えるか、位置リセットしてから、公開してください。`;
+      return `${outcome.agvs.join(listSeparator())} が走っているか、途中で止まって指示が残っているので、公開しませんでした（何も変えていません）。走り終えるか、位置リセットしてから、公開してください。`;
     case 'problems':
       return `公開しませんでした。${outcome.problems.join(' ')}`;
     case 'invalid':

@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { Notice } from '../shared/components/Notice';
 import { offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useEffect, useState } from 'react';
@@ -45,7 +46,7 @@ export interface MapEditPageProps {
   readonly onDirtyChange: (dirty: boolean) => void;
 }
 
-const OFFLINE = offlineText('下書きを保存したり公開したりできません');
+const OFFLINE = () => offlineText(say({ ja: '下書きを保存したり公開したりできません', en: 'the draft cannot be saved or published' }));
 /** マップの編集（docs/screens.md の「6 マップの編集」）。パネルとつながりを置いて直し、下書きを保存し、検証してから公開する。 */
 export function MapEditPage(props: MapEditPageProps) {
   const { saved, permissions } = props;
@@ -92,8 +93,8 @@ export function MapEditPage(props: MapEditPageProps) {
     validateAtPublish: !allowed || !permissions.has('mapValidate'),
   });
   const publishReason = !allowed && canPublish && props.savedAt === null
-    ? '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。'
-    : props.offline && canPublish ? OFFLINE : publishBlocked;
+    ? say({ ja: '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。', en: 'There is no saved shared draft. The map can be published after someone with editing permission saves one.' })
+    : props.offline && canPublish ? OFFLINE() : publishBlocked;
 
   const pickTool = (t: Tool) => {
     setTool(t);
@@ -128,12 +129,11 @@ export function MapEditPage(props: MapEditPageProps) {
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="m-0 text-sm text-ink-muted">
-          下書き：版{props.draftVersion}（{props.savedAt === null ? 'まだ保存していません' : `${dateTimeOf(props.savedAt)} に保存`}
-          {dirty ? '。保存していない変更があります' : ''}）　公開中：版{props.publishedVersion}
+          {say({ ja: `下書き：版${props.draftVersion}（${props.savedAt === null ? say({ ja: 'まだ保存していません', en: 'not saved yet' }) : say({ ja: `${dateTimeOf(props.savedAt)} に保存`, en: `saved ${dateTimeOf(props.savedAt)}` })}${dirty ? say({ ja: '。保存していない変更があります', en: '; there are unsaved changes' }) : ''}）　公開中：版${props.publishedVersion}`, en: `Draft: version ${props.draftVersion} (${props.savedAt === null ? say({ ja: 'まだ保存していません', en: 'not saved yet' }) : say({ ja: `${dateTimeOf(props.savedAt)} に保存`, en: `saved ${dateTimeOf(props.savedAt)}` })}${dirty ? say({ ja: '。保存していない変更があります', en: '; there are unsaved changes' }) : ''})  Published: version ${props.publishedVersion}` })}
         </p>
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" disabled={sending} onClick={() => (dirty ? setConfirmingReload(true) : props.onReload())} className={plainButton}>
-            サーバーから読み直す
+            {say({ ja: 'サーバーから読み直す', en: 'Reload from server' })}
           </button>
           <button
             type="button"
@@ -144,7 +144,7 @@ export function MapEditPage(props: MapEditPageProps) {
             }}
             className={plainButton}
           >
-            下書きを保存する
+            {say({ ja: '下書きを保存する', en: 'Save draft' })}
           </button>
           <button
             type="button"
@@ -155,20 +155,20 @@ export function MapEditPage(props: MapEditPageProps) {
             }}
             className={plainButton}
           >
-            確かめる（検証）
+            {say({ ja: '確かめる（検証）', en: 'Validate' })}
           </button>
           <button type="button" disabled={publishReason !== null || sending} onClick={() => setConfirming(true)} className={darkButton}>
-            版{props.draftVersion}を公開する
+            {say({ ja: `版${props.draftVersion}を公開する`, en: `Publish version ${props.draftVersion}` })}
           </button>
         </div>
       </div>
       <Notice text={notice} />
-      {allowed && props.offline && publishReason !== OFFLINE && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
+      {allowed && props.offline && publishReason !== OFFLINE() && <p className="m-0 text-sm font-bold">{OFFLINE()}</p>}
       {publishReason !== null && <p className={note}>{publishReason}</p>}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[180px_minmax(0,1fr)_320px]">
-        <nav aria-label="置くもの" className={`${section} gap-2`}>
-          <h2 className="m-0 text-sm font-bold text-ink-muted">置くもの</h2>
+        <nav aria-label={say({ ja: '置くもの', en: 'Items to place' })} className={`${section} gap-2`}>
+          <h2 className="m-0 text-sm font-bold text-ink-muted">{say({ ja: '置くもの', en: 'Items to place' })}</h2>
           {TOOLS.map(([key, label]) => (
             <button
               key={key}
@@ -184,9 +184,9 @@ export function MapEditPage(props: MapEditPageProps) {
           ))}
         </nav>
 
-        <section aria-label="マップ" className={`${section} gap-2`}>
+        <section aria-label={say({ ja: 'マップ', en: 'Map' })} className={`${section} gap-2`}>
           <p className={note}>
-            {pending !== null ? `${pending} とつなぐパネルを押してください。` : TOOL_HINT[tool]}
+            {pending !== null ? say({ ja: `${pending} とつなぐパネルを押してください。`, en: `Press the panel to connect with ${pending}.` }) : TOOL_HINT[tool]}
           </p>
           <Notice text={message} role="status" />
           <MapGrid draft={draft} equipment={props.equipment} marked={[selected, pending]} erasing={tool === 'erase'} onCell={pressCellAt} onPanel={pressPanelAt} onConnection={eraseConnection} />
@@ -212,10 +212,10 @@ export function MapEditPage(props: MapEditPageProps) {
           {validation !== null && validation.draft === draft && (
             <div role={validation.problems.length > 0 ? 'alert' : 'status'} className={`rounded-lg border p-3 ${validation.problems.length > 0 ? 'border-attention bg-white' : 'border-running bg-white'}`}>
               {validation.problems.length === 0 ? (
-                <p className="m-0 text-sm font-bold text-running">検証で見つかった問題はありません。</p>
+                <p className="m-0 text-sm font-bold text-running">{say({ ja: '検証で見つかった問題はありません。', en: 'Validation found no problems.' })}</p>
               ) : (
                 <>
-                  <p className="m-0 text-sm font-bold text-attention">検証で見つかった問題 {validation.problems.length}件</p>
+                  <p className="m-0 text-sm font-bold text-attention">{say({ ja: `検証で見つかった問題 ${validation.problems.length}件`, en: `Validation found ${validation.problems.length} problems` })}</p>
                   <ul className="m-0 mt-1 flex flex-col gap-1 pl-5 text-[13px]">
                     {validation.problems.map((p) => (
                       <li key={p}>{p}</li>
@@ -230,9 +230,9 @@ export function MapEditPage(props: MapEditPageProps) {
 
       {confirming && (
         <ConfirmDialog
-          title={`版${props.draftVersion}を公開しますか？`}
-          body="公開すると、すぐにこの版で AGV を動かします。公開した版は、元に戻せません（前の版に戻すときは、前の版を写して直し、もう一度公開します）。"
-          confirmLabel={`版${props.draftVersion}を公開する`}
+          title={say({ ja: `版${props.draftVersion}を公開しますか？`, en: `Publish version ${props.draftVersion}?` })}
+          body={say({ ja: '公開すると、すぐにこの版で AGV を動かします。公開した版は、元に戻せません（前の版に戻すときは、前の版を写して直し、もう一度公開します）。', en: 'The AGVs run on this version as soon as it is published. This cannot be undone (to go back, copy the earlier version, correct it and publish it again).' })}
+          confirmLabel={say({ ja: `版${props.draftVersion}を公開する`, en: `Publish version ${props.draftVersion}` })}
           tone="primary"
           // 開いたあとに、つながりが切れた・運転を始めた・AGV が走り出したなどで公開できなくなったら、押せなくして理由を出す
           blocked={sendBlockedReason(publishReason, null, sending)}
@@ -246,9 +246,9 @@ export function MapEditPage(props: MapEditPageProps) {
       )}
       {confirmingReload && (
         <ConfirmDialog
-          title="保存していない変更を捨てて読み直しますか？"
-          body="サーバーに保存してある下書き（なければ公開中の版）を読み直します。保存していない変更は、元に戻せません。"
-          confirmLabel="変更を捨てて読み直す"
+          title={say({ ja: '保存していない変更を捨てて読み直しますか？', en: 'Discard unsaved changes and reload?' })}
+          body={say({ ja: 'サーバーに保存してある下書き（なければ公開中の版）を読み直します。保存していない変更は、元に戻せません。', en: 'The draft saved on the server (or the published version if there is none) is loaded again. Unsaved changes cannot be recovered.' })}
+          confirmLabel={say({ ja: '変更を捨てて読み直す', en: 'Discard and reload' })}
           tone="danger"
           onConfirm={() => {
             setConfirmingReload(false);

@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 import { Choice } from './forms';
 
 /** 所在を直すときに選ぶ欄：所在の種類と、その場所のシリアルナンバー（ローダー、装置、ステーション）。種類を選び直したら、場所も選び直す。 */
@@ -23,7 +24,7 @@ export function PlaceFields({
 }) {
   return (
     <>
-      <Choice label="所在の種類" value={kind} options={kinds} onChange={(k) => onChange(k, '')} />
+      <Choice label={say({ ja: '所在の種類', en: 'Location type' })} value={kind} options={kinds} onChange={(k) => onChange(k, '')} />
       {kind !== '' && <Choice label={targetName} value={target} options={targets} onChange={(t) => onChange(kind, t)} />}
     </>
   );

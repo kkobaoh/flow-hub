@@ -1,3 +1,4 @@
+import { listSeparator } from '../../shared/i18n/language';
 import { useNow } from '../../shared/utils/clock';
 import {
   conditionText,
@@ -75,7 +76,7 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
         {device.processing.length > 0 && (
           <>
             <dt className={term}>加工中</dt>
-            <dd className={`${value} font-number font-semibold`}>{device.processing.join('、')}</dd>
+            <dd className={`${value} font-number font-semibold`}>{device.processing.join(listSeparator())}</dd>
           </>
         )}
         {device.expectedFinishAt !== null && (
@@ -89,7 +90,7 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
         {device.finished.length > 0 && (
           <>
             <dt className={term}>取り待ち</dt>
-            <dd className={`${value} font-number font-semibold`}>{device.finished.join('、')}</dd>
+            <dd className={`${value} font-number font-semibold`}>{device.finished.join(listSeparator())}</dd>
           </>
         )}
         {preposition !== null && (
@@ -135,7 +136,7 @@ export function LoaderWatchSummary({ loader }: { readonly loader: WatchedLoader 
         <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1.5 text-sm">
           <dt className={term}>入庫待ち</dt>
           <dd data-entered="" className={`${value} font-number font-semibold`}>
-            {loader.entered.join('、')}
+            {loader.entered.join(listSeparator())}
           </dd>
         </dl>
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIdentity } from './identity';
+import type { Language } from '../../shared/i18n/language';
 import type { Permissions } from './permissions';
 import { showTimesIn } from '../../shared/utils/dateTime';
 
@@ -7,6 +8,8 @@ export interface Account {
   readonly userId: string;
   readonly roleName: string;
   readonly permissions: Permissions;
+  /** 本人が選んだ、画面の言語。まだ選んでいなければ undefined。 */
+  readonly language?: Language | undefined;
 }
 
 type State = { kind: 'loading' | 'failed' } | { kind: 'ready'; account: Account };

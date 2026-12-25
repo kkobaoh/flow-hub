@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import type { Permissions } from '../features/auth/permissions';
 import type { SavedPlace } from '../features/tool/api/consumableCommands';
 import { draftOf, slotCapacity, toSaved, type DeviceInside, type SavedRow } from '../features/tool/devices';
@@ -34,12 +35,12 @@ export interface DevicesPageProps {
 export function DevicesPage({ devices, selected, varieties, permissions, offline, stockerRevision, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
   const device = chooseById(devices, selected);
   if (device === null) {
-    return <p className={emptyBox}>登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
+    return <p className={emptyBox}>{say({ ja: '登録してある装置はありません。装置は、消耗品の構成の画面で加えます。', en: 'No devices are registered. Add them on the consumable configuration screen.' })}</p>;
   }
 
   return (
     <>
-      <EquipmentSelect label="装置" value={device.id} items={devices} onSelect={onSelect} />
+      <EquipmentSelect label={say({ ja: '装置', en: 'Devices' })} value={device.id} items={devices} onSelect={onSelect} />
       <DeviceInsideSection key={`${device.id}-inside`} device={device} permissions={permissions} offline={offline} onResolveCheck={(place) => onResolvePlaceCheck(device.id, place)} />
       {(slotCapacity(device) > 0 || device.setting.length > 0) && (
         <VarietySettingSection

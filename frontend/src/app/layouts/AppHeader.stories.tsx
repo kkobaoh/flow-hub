@@ -12,6 +12,7 @@ const meta = {
     onNavigate: () => {},
     onChangePassword: () => {},
     onLogout: () => {},
+    onChooseLanguage: () => {},
   },
   decorators: [
     (Story) => (

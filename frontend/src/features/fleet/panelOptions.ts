@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { heading, type Heading, type MapLayout, type Panel } from '../routing/model';
 import type { DestinationOption } from './ManualPanel';
 
@@ -6,11 +7,11 @@ function labelOf(panel: Panel): string {
     case 'Normal':
       return panel.id;
     case 'Transfer':
-      return `${panel.id}（受け渡しパネル）`;
+      return say({ ja: `${panel.id}（受け渡しパネル）`, en: `${panel.id} (transfer panel)` });
     case 'Standby':
-      return panel.hasChargingPin ? `${panel.id}（待機パネル・充電ピンあり）` : `${panel.id}（待機パネル）`;
+      return panel.hasChargingPin ? say({ ja: `${panel.id}（待機パネル・充電ピンあり）`, en: `${panel.id} (standby panel with charging pin)` }) : say({ ja: `${panel.id}（待機パネル）`, en: `${panel.id} (standby panel)` });
     case 'SpecialTransfer':
-      return `${panel.id}（特殊消耗品受け渡しパネル）`;
+      return say({ ja: `${panel.id}（特殊消耗品受け渡しパネル）`, en: `${panel.id} (special consumable transfer panel)` });
     default:
       throw new Error(`知らないパネルの種類です: ${JSON.stringify(panel.type satisfies never)}`);
   }

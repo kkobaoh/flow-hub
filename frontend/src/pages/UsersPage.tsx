@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { useState, type ReactNode } from 'react';
 import { useIssuedPassword } from '../features/user-management/IssuedPassword';
 import { PermissionMatrix } from '../features/user-management/PermissionMatrix';
@@ -25,16 +26,16 @@ export function UsersPage({ operationLog, blocked, onIssuedClosed, onSavePermiss
   const [notice, setNotice] = useState<string | null>(null);
   const issued = useIssuedPassword(onIssuedClosed);
   // つながっていない・送っている途中・仮のパスワードを作っている途中は、どの操作も押せない
-  const sendBlocked = blocked ?? (issued.issuing ? '仮のパスワードを作っています。' : null);
+  const sendBlocked = blocked ?? (issued.issuing ? say({ ja: '仮のパスワードを作っています。', en: 'Creating a temporary password.' }) : null);
 
   return (
     <>
-      <p className="m-0 text-sm font-bold">{props.onAddUser ? 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。' : NO_ADMIN}</p>
+      <p className="m-0 text-sm font-bold">{props.onAddUser ? say({ ja: 'ユーザーの追加、ロールの付け替え、ロックの解除ができます。', en: 'You can add users, change their roles and unlock them.' }) : NO_ADMIN}</p>
       <BlockedNote text={blocked} />
       <Notice text={notice} role="status" />
       <Tabs
-        label="管理するもの"
-        tabs={[['users', 'ユーザー'], ['roles', 'ロール'], ...(operationLog ? [['operations', '操作の記録'] as const] : [])] as const}
+        label={say({ ja: '管理するもの', en: 'What to manage' })}
+        tabs={[['users', say({ ja: 'ユーザー', en: 'Users' })], ['roles', say({ ja: 'ロール', en: 'Roles' })], ...(operationLog ? [['operations', say({ ja: '操作の記録', en: 'Operation log' })] as const] : [])] as const}
         current={tab}
         onSelect={setTab}
       />

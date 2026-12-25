@@ -10,6 +10,7 @@ const base: AppHeaderProps = {
   onNavigate: () => {},
   onChangePassword: () => {},
   onLogout: () => {},
+  onChooseLanguage: () => {},
 };
 
 function q<T extends Element = HTMLElement>(root: ParentNode, selector: string): T {

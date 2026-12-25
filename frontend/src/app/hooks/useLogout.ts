@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { useRef, useState } from 'react';
 import { useIdentity } from '../../features/auth/identity';
 import { errorText } from '../../shared/utils/errorText';
@@ -15,7 +16,7 @@ export function useLogout() {
       await identity.logout();
       session.end();
     } catch (reason) {
-      setError(errorText(reason, 'サーバーに接続できませんでした。'));
+      setError(errorText(reason, say({ ja: 'サーバーに接続できませんでした。', en: 'Could not connect to the server.' })));
     } finally {
       loggingOut.current = false;
     }

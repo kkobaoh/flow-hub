@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from '../../testing/render';
-import { currentLanguage, parseLocalizedText, say, setLanguage, useLanguage } from './language';
+import { currentLanguage, parseLocalizedText, say, sayEach, setLanguage, useLanguage } from './language';
 
 describe('画面の言語', () => {
   afterEach(() => setLanguage('ja'));
@@ -30,6 +30,29 @@ describe('画面の言語', () => {
     expect(host.container.textContent).toBe('ja');
     act(() => setLanguage('en'));
     expect(host.container.textContent).toBe('en');
+  });
+});
+
+describe('sayEach', () => {
+  afterEach(() => setLanguage('ja'));
+
+  it('ほかの表の行を組み込んでも、読むたびに、そのときの言語の文になる', () => {
+    const base = sayEach([['a', { ja: 'あ', en: 'A' }]]);
+    const all = sayEach([...base, ['b', { ja: 'い', en: 'B' }]]);
+
+    setLanguage('en');
+
+    expect(all.map(([, label]) => label)).toEqual(['A', 'B']);
+  });
+
+  it('読むたびに、そのときの言語の文になる（表の中の表と並びも。文でないものは、そのまま）', () => {
+    const table = sayEach({ stopped: { ja: '停止中', en: 'Stopped' }, speed: 3, tabs: [['a', { ja: 'あ', en: 'A' }]] });
+    expect(table.stopped).toBe('停止中');
+
+    setLanguage('en');
+
+    expect([table.stopped, table.speed, table.tabs.map(([key, label]) => `${key}:${label}`)]).toEqual(['Stopped', 3, ['a:A']]);
+    expect(Object.entries(table)[0]).toEqual(['stopped', 'Stopped']);
   });
 });
 

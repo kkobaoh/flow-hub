@@ -1,3 +1,4 @@
+import { listSeparator } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { kindName, plateTypeDeleteBlockedReason, plateTypeProblem, type PlateTypeConfig } from '../config';
 import { FormDialog, FormFooter, td, TextField } from '../../../shared/components/forms';
@@ -33,9 +34,9 @@ export function PlateTab({ data, context }: TabProps) {
         {data.plateTypes.map((p) => (
           <tr key={p.id} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{p.id}</td>
-            <td className={td}>{p.usedBy.map((k) => kindName(k, data.kinds)).join('、') || 'なし'}</td>
+            <td className={td}>{p.usedBy.map((k) => kindName(k, data.kinds)).join(listSeparator()) || 'なし'}</td>
             <td className={`${td} ${num}`}>{p.capacity}</td>
-            <td className={td}>{p.emptyPlates.map((e) => `${e.station}：${e.count}枚`).join('、') || '－'}</td>
+            <td className={td}>{p.emptyPlates.map((e) => `${e.station}：${e.count}枚`).join(listSeparator()) || '－'}</td>
             <td className="px-3 py-1.5">
               <RowButtons
                 context={context}

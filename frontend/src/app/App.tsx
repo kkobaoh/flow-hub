@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { say, setLanguage, useLanguage, type Language, type LocalizedText } from '../shared/i18n/language';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useCurrentAccount, type Account } from '../features/auth/useCurrentAccount';
 import type { Permissions } from '../features/auth/permissions';
 import { toManualOutcome } from '../features/fleet/api/agvCommands';
@@ -12,6 +13,7 @@ import { snapshotOf } from '../shared/realtime/versioned';
 import { EditingContext, useEditingRegistry } from '../shared/utils/editing';
 import { matchesQuery } from '../shared/utils/listing';
 import { useAgvCommands } from './hooks/useAgvCommands';
+import { useChooseLanguage } from './hooks/useChooseLanguage';
 import { useLogout } from './hooks/useLogout';
 import { useMessages } from './hooks/useMessages';
 import { useRunSwitch } from './hooks/useRunSwitch';
@@ -27,12 +29,25 @@ import { pagePermission, screens, type ScreenKey } from './screens';
 
 const noPermissions: Permissions = new Set();
 
+/** まだ言語を選んでいない人に出す言語。 */
+const DEFAULT_LANGUAGE: Language = 'ja';
+
+const PERMISSIONS_HELD: LocalizedText = {
+  ja: 'あなたの権限が変わりました。編集中のものがあるので、画面をまだ切り替えていません。編集を終えるか、やめると、切り替わります。',
+  en: 'Your permissions changed. You are editing something, so the screen has not been updated yet. It will update when you finish or cancel editing.',
+};
+
+const LANGUAGE_HELD: LocalizedText = {
+  ja: '画面の言語を変えました。編集中のものがあるので、画面をまだ切り替えていません。編集を終えるか、やめると、切り替わります。',
+  en: 'The language was changed. You are editing something, so the screen has not been updated yet. It will update when you finish or cancel editing.',
+};
+
 /** メニューに出す、公開中のマップの版。 */
 function mapVersionLabel(map: MapSnapshot | null): string {
   if (map === null) {
-    return 'マップ（読み込んでいます）';
+    return say({ ja: 'マップ（読み込んでいます）', en: 'Map (loading)' });
   }
-  return map.mapVersion > 0 ? `マップ 版${map.mapVersion}（公開済み）` : 'マップ（まだ公開していません）';
+  return map.mapVersion > 0 ? say({ ja: `マップ 版${map.mapVersion}（公開済み）`, en: `Map version ${map.mapVersion} (published)` }) : say({ ja: 'マップ（まだ公開していません）', en: 'Map (not published yet)' });
 }
 
 export interface AppProps {
@@ -57,14 +72,19 @@ export function App({ link, fixtureAccount }: AppProps) {
   if (!holding && used !== latest) {
     setUsed(latest);
   }
-  if (!latest && !access.failed) return <Loading what="本人情報" />;
+  const wanted = (holding ? used : latest)?.language ?? DEFAULT_LANGUAGE;
+  const language = useLanguage();
+  useLayoutEffect(() => setLanguage(wanted), [wanted]);
+  // 言語を切り替える間は、何も描かない（描く前に切り替わる）。画面をはじめから作り直すので、届いた様子から作った文も、新しい言語になる
+  if (language !== wanted) return null;
+  if (!latest && !access.failed) return <Loading what={say({ ja: '本人情報', en: 'your account' })} />;
   return (
     <EditingContext.Provider value={editingRegistry}>
       {holding && (
         <div role="alert" className="fixed inset-x-0 top-0 z-60 flex flex-wrap items-center justify-center gap-3 bg-attention px-4 py-3 text-sm font-bold text-white">
-          <span>あなたの権限が変わりました。編集中のものがあるので、画面をまだ切り替えていません。編集を終えるか、やめると、切り替わります。</span>
+          <span>{say(used.language !== latest.language ? LANGUAGE_HELD : PERMISSIONS_HELD)}</span>
           <button type="button" onClick={() => setUsed(latest)} className="min-h-11 rounded-lg bg-white px-4 font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
-            編集を捨てて切り替える
+            {say({ ja: '編集を捨てて切り替える', en: 'Discard edits and update' })}
           </button>
         </div>
       )}
@@ -80,9 +100,9 @@ export function App({ link, fixtureAccount }: AppProps) {
   );
 }
 
-/** 本人情報が変わったかを比べる文字（変わったら、前の人・前の権限で受け取ったものを残さないように、画面を作り直す）。 */
+/** 本人情報が変わったかを比べる文字（変わったら、前の人・前の権限・前の言語で受け取ったものを残さないように、画面を作り直す）。 */
 function accessKeyOf(account: Account | null): string {
-  return JSON.stringify([account?.userId, ...[...(account?.permissions ?? [])].sort()]);
+  return JSON.stringify([account?.userId, account?.language, ...[...(account?.permissions ?? [])].sort()]);
 }
 
 /** 1人ぶんの画面。サーバーとつないで、届いた様子を開いている画面へ渡す（状態ごとの扱いは hooks/ に分けてある）。 */
@@ -103,6 +123,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const runSwitch = useRunSwitch(link, tell);
   const agvCommands = useAgvCommands(link);
   const logout = useLogout();
+  const languageChoice = useChooseLanguage(refresh);
   const [mapDirty, setMapDirty] = useState(false);
   const [leaving, setLeaving] = useState<{ readonly screen: ScreenKey; readonly target: string | undefined } | null>(null);
   const go = (screen: ScreenKey, target?: string) => {
@@ -124,6 +145,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     onNavigate: go,
     onChangePassword: () => window.location.assign('/login?change-password'),
     onLogout: logout.logout,
+    onChooseLanguage: (language: Language) => void languageChoice.choose(language),
     unreadable: server.unreadable,
     hostLink: data.hostLink,
   };
@@ -131,17 +153,18 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   return (
     <>
       <ConnectionBanner connection={server.connection} />
+      {languageChoice.error && <p role="alert">{languageChoice.error}</p>}
       {logout.error && <p role="alert">{logout.error}</p>}
-      {failed && <div role="alert">操作権限を取得できませんでした。 <button type="button" className="underline" onClick={refresh}>再取得</button></div>}
+      {failed && <div role="alert">{say({ ja: '操作権限を取得できませんでした。 ', en: 'Your permissions could not be read. ' })} <button type="button" className="underline" onClick={refresh}>{say({ ja: '再取得', en: 'Retry' })}</button></div>}
       {!canRead ? (
-        <MainLayout {...frame} current={route.screen} title={!lastAccount ? '本人情報の確認' : window.location.hash ? 'この画面を閲覧する権限がありません' : '画面を選択'}>
+        <MainLayout {...frame} current={route.screen} title={!lastAccount ? say({ ja: '本人情報の確認', en: 'Checking your account' }) : window.location.hash ? say({ ja: 'この画面を閲覧する権限がありません', en: 'You do not have permission to view this screen' }) : say({ ja: '画面を選択', en: 'Choose a screen' })}>
           {screens.filter(s => visible.has(pagePermission[s.key])).map(s =>
-            <button key={s.key} type="button" className="rounded border p-3 text-left" onClick={() => navigate(s.key)}>{s.title}</button>)}
+            <button key={s.key} type="button" className="rounded border p-3 text-left" onClick={() => navigate(s.key)}>{say(s.title)}</button>)}
         </MainLayout>
       ) : route.screen === 'map' && data.layout.panels.length === 0 ? (
-        <MainLayout {...frame} current="map" title="全体の様子（マップ）">
+        <MainLayout {...frame} current="map" title={say({ ja: '全体の様子（マップ）', en: 'Overview (map)' })}>
           <p className={emptyBox}>
-            {data.map === null ? 'マップを読み込んでいます。' : 'マップがまだ公開されていません。マップの編集の画面で公開してください。'}
+            {data.map === null ? say({ ja: 'マップを読み込んでいます。', en: 'Loading the map.' }) : say({ ja: 'マップがまだ公開されていません。マップの編集の画面で公開してください。', en: 'No map has been published yet. Publish one on the map editing screen.' })}
           </p>
         </MainLayout>
       ) : route.screen === 'map' ? (
@@ -171,8 +194,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           onManualCarrier={(id, action) => agvCommands.operate(id, { kind: 'manualCarrier', action }).then(toManualOutcome)}
         />
       ) : (
-        <MainLayout {...frame} current={route.screen} title={screens.find((s) => s.key === route.screen)?.title ?? ''}>
-          <Suspense fallback={<Loading what="画面" />}>
+        <MainLayout {...frame} current={route.screen} title={say(screens.find((s) => s.key === route.screen)!.title)}>
+          <Suspense fallback={<Loading what={say({ ja: '画面', en: 'the screen' })} />}>
             <ScreenContent
               screen={route.screen}
               target={route.target}
@@ -189,9 +212,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
       )}
       {leaving !== null && (
         <ConfirmDialog
-          title="保存していない変更を捨てて移りますか？"
-          body="マップの編集で、下書きに保存していない変更があります。移ると、その変更は消えます。"
-          confirmLabel="変更を捨てて移る"
+          title={say({ ja: '保存していない変更を捨てて移りますか？', en: 'Discard unsaved changes and leave?' })}
+          body={say({ ja: 'マップの編集で、下書きに保存していない変更があります。移ると、その変更は消えます。', en: 'You have changes in map editing that are not saved to the draft. They will be lost if you leave.' })}
+          confirmLabel={say({ ja: '変更を捨てて移る', en: 'Discard and leave' })}
           tone="danger"
           onConfirm={() => {
             setMapDirty(false);

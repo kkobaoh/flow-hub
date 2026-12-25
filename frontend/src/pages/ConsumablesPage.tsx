@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { useState } from 'react';
 import type { Permissions } from '../features/auth/permissions';
 import type { HistoryPage } from '../features/tool/api/consumableHistory';
@@ -49,14 +50,14 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [registering, setRegistering] = useState(false);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission('在庫の登録');
+  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission(say({ ja: '在庫の登録', en: 'Stock registration' }));
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
   // 直す・消す画面を開いているあいだに記録から消えたら（ほかの人が消した、出庫した）、送らずに閉じて知らせる
-  const gone = (id: string, notDone: string) => setNotice(`${id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${notDone}`);
+  const gone = (id: string, notDone: string) => setNotice(say({ ja: `${id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${notDone}`, en: `${id} is no longer in the records (someone may have deleted or shipped it). ${notDone}` }));
   const recordOf = (id: string) => records.find((r) => r.id === id);
-  const [editing, setEditing] = useOpenTarget(recordOf, (id) => gone(id, '直しませんでした。'));
-  const [deleting, setDeleting] = useOpenTarget(recordOf, (id) => gone(id, '消しませんでした。'));
+  const [editing, setEditing] = useOpenTarget(recordOf, (id) => gone(id, say({ ja: '直しませんでした。', en: 'It was not corrected.' })));
+  const [deleting, setDeleting] = useOpenTarget(recordOf, (id) => gone(id, say({ ja: '消しませんでした。', en: 'It was not deleted.' })));
   const closeRecord = () => {
     setRegistering(false);
     setEditing(null);
@@ -87,16 +88,16 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           className="flex flex-wrap items-end gap-2"
         >
           <label className="flex flex-col gap-1.5 text-sm font-bold">
-            消耗品の ID
-            <input type="search" value={query} placeholder="消耗品の ID を入れる" onChange={(e) => setQuery(e.target.value)} className={`${field} w-64`} />
+            {say({ ja: '消耗品の ID', en: 'Consumable ID' })}
+            <input type="search" value={query} placeholder={say({ ja: '消耗品の ID を入れる', en: 'Enter a consumable ID' })} onChange={(e) => setQuery(e.target.value)} className={`${field} w-64`} />
           </label>
           <button type="submit" className={darkButton}>
-            探す
+            {say({ ja: '探す', en: 'Search' })}
           </button>
         </form>
         <div className="flex flex-col items-end gap-1">
           <button type="button" disabled={registerBlocked !== null || sending} onClick={() => setRegistering(true)} className={plainButton}>
-            手入力で登録する
+            {say({ ja: '手入力で登録する', en: 'Register manually' })}
           </button>
           {registerBlocked !== null && <p className={note}>{registerBlocked}</p>}
         </div>
@@ -110,7 +111,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
 
       {results !== null &&
         (results.hits.length > 0 && (
-          <ul aria-label="見つかった消耗品" className="m-0 flex list-none flex-col gap-1.5 p-0">
+          <ul aria-label={say({ ja: '見つかった消耗品', en: 'Consumables found' })} className="m-0 flex list-none flex-col gap-1.5 p-0">
             {results.hits.map((r) => (
               <li key={r.id}>
                 <button
@@ -124,7 +125,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
                 >
                   <span className="font-number text-[17px] font-bold">{r.id}</span>
                   <span className="text-[13px] text-ink-muted">
-                    {r.variety ?? '品種不明'}（{locationLabel(r.location)}）
+                    {r.variety ?? say({ ja: '品種不明', en: 'Variety unknown' })}（{locationLabel(r.location)}）
                   </span>
                 </button>
               </li>
@@ -139,7 +140,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           onLoadHistory={props.onLoadHistory}
           storage={props.historyStorage}
           otherwise={
-            results.hits.length === 0 && <p className="m-0 text-[15px] text-ink-muted">「{results.query}」に合う消耗品はありません。ID を確かめてください。</p>
+            results.hits.length === 0 && <p className="m-0 text-[15px] text-ink-muted">{say({ ja: `「${results.query}」に合う消耗品はありません。ID を確かめてください。`, en: `No consumables match "${results.query}". Check the ID.` })}</p>
           }
         />
       )}
@@ -147,7 +148,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       {opened === null ? (
         results === null &&
         (selected === null ? (
-          <p className={emptyBox}>消耗品の ID を入れて探すと、所在とこれまでの動きを出します。</p>
+          <p className={emptyBox}>{say({ ja: '消耗品の ID を入れて探すと、所在とこれまでの動きを出します。', en: 'Search for a consumable ID to see its location and history.' })}</p>
         ) : (
           <DiscardedRecord
             key={selected}
@@ -155,7 +156,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             onLoad={props.onLoadDiscarded}
             onLoadHistory={props.onLoadHistory}
             storage={props.historyStorage}
-            otherwise={<p className={emptyBox}>{selected} は、記録にありません。</p>}
+            otherwise={<p className={emptyBox}>{say({ ja: `${selected} は、記録にありません。`, en: `${selected} is not in the records.` })}</p>}
           />
         ))
       ) : (
@@ -178,9 +179,9 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
 
       {deleting !== null && (
         <ConfirmDialog
-          title={`${deleting.key} の記録を消しますか？`}
-          body="記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。"
-          confirmLabel="記録を消す"
+          title={say({ ja: `${deleting.key} の記録を消しますか？`, en: `Delete the record of ${deleting.key}?` })}
+          body={say({ ja: '記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。', en: 'It is deleted from the records, and its reservations and designations are released. This cannot be undone.' })}
+          confirmLabel={say({ ja: '記録を消す', en: 'Delete record' })}
           tone="danger"
           blocked={sendBlockedReason(deleteBlocked, null, sending)}
           onConfirm={() => {
