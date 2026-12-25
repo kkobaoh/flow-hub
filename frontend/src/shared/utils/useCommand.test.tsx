@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '../../testing/render';
-import { useCommand } from './useCommand';
+import { useAreaCommands, useCommand } from './useCommand';
 
 /** フックを描いて、今の中身を読めるようにする。 */
 function use() {
@@ -53,5 +53,27 @@ describe('useCommand（送って、断られたら理由を出す）', () => {
     });
 
     expect(current().sending).toBe(false);
+  });
+});
+
+describe('useAreaCommands（欄が複数ある画面）', () => {
+  it('どこかの欄で送っているあいだは、どの欄も sending。断られた理由は、送った欄にだけ出し、ほかの欄で送ったら消す', async () => {
+    let commands: ReturnType<typeof useAreaCommands<'a' | 'b'>> = () => {
+      throw new Error('まだ描いていません。');
+    };
+    function Probe() {
+      commands = useAreaCommands();
+      return null;
+    }
+    render(<Probe />);
+    let answer: (refused: string | null) => void = () => undefined;
+    act(() => commands('a').send(() => new Promise((resolve) => (answer = resolve))));
+    expect([commands('a').sending, commands('b').sending]).toEqual([true, true]);
+
+    await act(async () => answer('使用中です。'));
+    expect([commands('a').notice, commands('b').notice, commands('b').sending]).toEqual(['使用中です。', null, false]);
+
+    await act(async () => commands('b').send(async () => null));
+    expect(commands('a').notice).toBeNull();
   });
 });
