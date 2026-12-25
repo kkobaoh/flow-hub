@@ -146,6 +146,7 @@ flowchart LR
 
 - **形**：`mapGeometry.ts` が、床の形（`drawing.ts`）と描く範囲（`unplaced.ts`）を求めます。画面いっぱいのマップでは `MapViewport` が求めて `MapLayers` へ渡し、マップの編集では `MapCanvas` が求めます。装置の札の置き方は `equipmentShape.ts`、大きさの割合は `mapScale.ts` にあります。
 - **層**：`MapLayers` が、`layers/` の部品を下から順に重ねます（パネル → 予約 → ライン → 経路 → 充電ピン・穴・番号 → 装置 → AGV → 位置がわからない AGV）。床の3つは、マップが変わるまで描き直しません（`memo`）。
+- **見え方**：拡大と位置の状態は `useMapView.ts`、指とホイールの操作は `useMapGestures.ts`、その計算は `viewport.ts` にあります。
 - **押せるもの**（AGV、装置、ステーション）：押す・キーで選ぶ・マウスを乗せるの扱いは、`layers/pressable.ts` 1つです。
 
 #### 大きい画面の分け方
@@ -161,6 +162,7 @@ flowchart LR
 | ワーク | `features/work/WorkDialogs.tsx`（指定、優先度、ID、所在） |
 | マップの編集 | `features/routing/edit/`（格子、パネルの欄。押したときの判断は `mapTool.ts`） |
 | AGV と AGV の種類の登録 | `features/fleet/registration/`（AGV、AGV の種類） |
+| ユーザーとロールの管理 | `features/user-management/`（ユーザー、ロール、パーミッションの表、仮のパスワード） |
 | 消耗品の構成 | `features/tool/settings/` と `features/work/settings/`（タブごと） |
 
 #### 様子の受け方

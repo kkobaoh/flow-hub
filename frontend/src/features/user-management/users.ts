@@ -1,6 +1,7 @@
 import type { Permission, Permissions } from '../auth/permissions';
 import { dateTimeOf } from '../../shared/utils/dateTime';
 import { isPositiveWholeNumber } from '../../shared/utils/numberInput';
+import { needsPermission } from '../../shared/utils/sendBlocked';
 
 export type DurationUnit = 'minutes' | 'hours' | 'days';
 
@@ -105,3 +106,6 @@ export function stateLabel(state: UserState): string {
       return '仮のパスワード（次のログインで変更を求める）';
   }
 }
+
+/** 管理者のロールがなくて、変えられないわけ。 */
+export const NO_ADMIN = needsPermission('ユーザーとロールの変更');
