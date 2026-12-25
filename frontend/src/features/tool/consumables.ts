@@ -1,5 +1,5 @@
 import { slotName } from './placeNames';
-import { needsPermission } from '../../shared/utils/sendBlocked';
+import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { DeviceInside } from './devices';
 import { byIdNumber, matchesQuery, sortById } from '../../shared/utils/listing';
 import type { Permissions } from '../auth/permissions';
@@ -167,3 +167,6 @@ export function recordProblem(draft: RecordDraft, mode: RecordMode): string | nu
   }
   return null;
 }
+
+/** 在庫の手入力（登録する、直す、消す）を、つながっていなくて送れないわけ。 */
+export const MANUAL_OFFLINE = offlineText('在庫の手入力はできません');

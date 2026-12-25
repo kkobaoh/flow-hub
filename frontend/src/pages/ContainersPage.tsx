@@ -2,7 +2,8 @@ import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
 import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td } from '../shared/components/forms';
+import { PlaceFields } from '../shared/components/PlaceFields';
+import { FormDialog, FormFooter, note, plainButton, RowActions, section, td } from '../shared/components/forms';
 import type { Permissions } from '../features/auth/permissions';
 import { containerPlaceText, correctable, type ContainerCommand, type ContainerData } from '../features/tool/api/containers';
 import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
@@ -134,16 +135,17 @@ function PlaceDialog({
   return (
     <FormDialog title={`${container.id} の所在を直す`} onCancel={onCancel}>
       <p className={note}>現物を確かめて、今ある場所を選んでください。直した所在は、上位システムへ報告します。</p>
-      <Choice
-        label="所在の種類"
-        value={kind}
-        options={PLACE_KINDS}
-        onChange={(k) => {
+      <PlaceFields
+        kinds={PLACE_KINDS}
+        kind={kind}
+        target={target}
+        targetName={label}
+        targets={atStation ? stations : devices}
+        onChange={(k, t) => {
           setKind(k);
-          setTarget('');
+          setTarget(t);
         }}
       />
-      {kind !== '' && <Choice label={label} value={target} options={atStation ? stations : devices} onChange={setTarget} />}
       <FormFooter
         blocked={blocked}
         problem={problem}

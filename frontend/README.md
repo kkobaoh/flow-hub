@@ -148,6 +148,21 @@ flowchart LR
 - **層**：`MapLayers` が、`layers/` の部品を下から順に重ねます（パネル → 予約 → ライン → 経路 → 充電ピン・穴・番号 → 装置 → AGV → 位置がわからない AGV）。床の3つは、マップが変わるまで描き直しません（`memo`）。
 - **押せるもの**（AGV、装置、ステーション）：押す・キーで選ぶ・マウスを乗せるの扱いは、`layers/pressable.ts` 1つです。
 
+#### 大きい画面の分け方
+
+`pages/` の部品は、欄とダイアログを並べて、操作を渡すだけにします。欄とダイアログの中身は、業務の `features/` に置きます。
+
+| 画面 | 中身を置くところ |
+| --- | --- |
+| 搬送の一覧 | `features/dispatch/`（`HostWaitingList`） |
+| 装置とストッカー | `features/tool/stocker/`（装置の中、品種ごとの設定、置き場所ごとの設定。変え始める・やめる・保存するは `useSettingDraft`） |
+| ステーションの在庫 | `features/tool/inventory/`（品種ごとの数、プレート、消耗品の一覧） |
+| 消耗品の検索と手入力 | `features/tool/consumable/`（所在と指名、これまでの動き、廃棄した記録、手入力） |
+| ワーク | `features/work/WorkDialogs.tsx`（指定、優先度、ID、所在） |
+| マップの編集 | `features/routing/edit/`（格子、パネルの欄。押したときの判断は `mapTool.ts`） |
+| AGV と AGV の種類の登録 | `features/fleet/registration/`（AGV、AGV の種類） |
+| 消耗品の構成 | `features/tool/settings/` と `features/work/settings/`（タブごと） |
+
 #### 様子の受け方
 
 サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 13 個です（`SnapshotKind`）。
@@ -187,7 +202,7 @@ flowchart LR
 
 1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
 2. `ScreenContent.tsx`（マップの画面は `App.tsx`）が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
-3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。確かめる画面・入力の画面の相手は、`shared/utils/useOpenTarget.ts` で ID だけを覚え、描くたびに今の様子から引き直します（なくなったら、送らずに閉じて知らせます）。送れないときに実行を止めるのは `ConfirmDialog` の `blocked` が受け持つので、画面で二重に確かめません。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。確かめる画面・入力の画面の相手は、`shared/utils/useOpenTarget.ts` で ID だけを覚え、描くたびに今の様子から引き直します（なくなったら、送らずに閉じて知らせます）。送れないときに実行を止めるのは `ConfirmDialog` の `blocked` が受け持つので、画面で二重に確かめません。欄が複数ある画面（AGV の登録、ステーションの在庫）は、`useAreaCommands` で、どこかの欄で送っているあいだはどの欄も押せなくし、断られた理由を操作した欄に出します。
    - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
    - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
 4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。

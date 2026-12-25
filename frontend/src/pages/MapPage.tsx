@@ -91,9 +91,9 @@ function cardCovers(): Obstruction {
   return isNarrow() ? { left: 0, bottom: window.innerHeight * 0.55 } : { left: Math.min(380, window.innerWidth - 32), bottom: 0 };
 }
 
-/** AGV がいる、描いているマップの上のパネル（マップの上にいなければ null）。 */
-function panelOnMap(agv: AgvDetail): PanelId | null {
-  return agv.position.kind === 'onMap' ? agv.position.panel : null;
+/** AGV がいる、描いているマップの上のパネル（AGV がないか、マップの上にいなければ null）。 */
+function panelOnMap(agv: AgvDetail | undefined): PanelId | null {
+  return agv?.position.kind === 'onMap' ? agv.position.panel : null;
 }
 
 /**
@@ -122,18 +122,10 @@ export function MapPage(props: MapPageProps) {
   // 所在不明や、積んでいる AGV がわからない消耗品は、マップで示さない
   const place = chosenConsumable?.at ?? null;
   const emphasis = located(hovered) ?? place;
-  const focusPanel =
-    (agv ? panelOnMap(agv) : null) ??
-    chosenEquipment?.panel ??
-    (place === null
-      ? null
-      : place.kind === 'agv'
-        ? (() => {
-            const carrier = agvs.find((a) => a.id === place.id);
-            return carrier ? panelOnMap(carrier) : null;
-          })()
-        : equipment.find((e) => e.id === place.id)?.panel) ??
-    null;
+  const carrier = place?.kind === 'agv' ? agvs.find((a) => a.id === place.id) : undefined;
+  const standing = place?.kind === 'equipment' ? equipment.find((e) => e.id === place.id) : undefined;
+  // カードに隠れないように見せるパネル：選んだ AGV・装置・ステーションか、選んだ消耗品のある場所
+  const focusPanel = panelOnMap(agv ?? carrier) ?? (chosenEquipment ?? standing)?.panel ?? null;
 
   const close = () => {
     setDrawer(null);

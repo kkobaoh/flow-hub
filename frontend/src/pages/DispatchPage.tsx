@@ -15,7 +15,10 @@ import {
   type Transport,
   type TransportStage,
 } from '../features/dispatch/transports';
-import { placeText, waitingReasonText, type WaitingRequest } from '../features/work/api/workWatch';
+import type { WaitingRequest } from '../features/work/api/workWatch';
+import { darkAction, plainAction } from '../features/dispatch/actionButtons';
+import { HostWaitingList } from '../features/dispatch/HostWaitingList';
+import { Tabs } from '../shared/components/Tabs';
 import { useCommand } from '../shared/utils/useCommand';
 import { useOpenTarget } from '../shared/utils/useOpenTarget';
 
@@ -68,16 +71,28 @@ const CANCEL_BODY: Record<TransportStage, string> = {
   suspended: '中断した搬送を終わりにします。AGV がものを積んでいれば、載せたまま待ちます。受け渡しの途中で中断していたら、その消耗品を所在不明にします。',
 };
 
-const RETRY_PERMISSION_BODY =
-  'ストッカーを直したあとに押します。消耗品の管理が、許可を出せるかを判断し直します。許可できれば、装置へ許可を出して受け渡しを進めます。';
-
-const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
-
 /** 中断した上位の頼みの搬送の行に出す文（「やり直す」の代わり。docs/domain/dispatching.md「中断した搬送のやり直しと取りやめ」）。 */
 const HOST_REQUESTED_NOTE =
   'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
 
 type PendingAction = 'cancel' | 'retry' | 'retryPermission';
+
+/** 確かめる画面の文。 */
+const CONFIRM: Readonly<Record<PendingAction, { readonly ask: string; readonly label: string; readonly tone: 'primary' | 'danger'; readonly body: (transport: Transport) => string }>> = {
+  cancel: { ask: 'を取りやめますか？', label: '取りやめる', tone: 'danger', body: (t) => CANCEL_BODY[t.status.stage] },
+  retry: {
+    ask: 'をやり直しますか？',
+    label: 'やり直す',
+    tone: 'primary',
+    body: () => '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。',
+  },
+  retryPermission: {
+    ask: 'の受け渡しの許可を頼み直しますか？',
+    label: '許可を頼み直す',
+    tone: 'primary',
+    body: () => 'ストッカーを直したあとに押します。消耗品の管理が、許可を出せるかを判断し直します。許可できれば、装置へ許可を出して受け渡しを進めます。',
+  },
+};
 
 /** 確かめる画面で、今の様子では実行を押せない理由（押せるなら null）。一覧のボタンと同じ決まりで、今の搬送から引き直す。 */
 function pendingBlockedReason(transport: Transport, action: PendingAction, permissions: Permissions, offline: boolean): string | null {
@@ -93,98 +108,7 @@ function pendingBlockedReason(transport: Transport, action: PendingAction, permi
   }
 }
 
-const actionButton =
-  'min-h-11 rounded-lg px-3.5 text-sm font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
 const cell = 'px-3 py-3.5 align-top';
-
-const heldHead = 'border-b border-line px-3 py-2.5 text-left font-bold text-ink-muted max-sm:px-1.5';
-
-/**
- * 上位の頼み（待っている）：上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ配車へ頼んでいないもの。
- * 搬送の番号がまだないので、ふつうの搬送の表とは分け、点線の枠と「上位の頼み」の札で見分けられるようにする。
- * 行の「取りやめ」で、コマンド ID で取りやめる（確かめる画面は、呼び出した側が出す。パーミッションは、搬送の取りやめと同じ）。
- */
-function HostWaitingList({
-  waiting,
-  blocked,
-  showBlocked,
-  sending,
-  onCancel,
-}: {
-  readonly waiting: readonly WaitingRequest[];
-  /** 「取りやめ」を押せない理由（押せるなら null）。 */
-  readonly blocked: string | null;
-  /** 押せない理由を、行に出すか（権限がないことは、一覧の上に1つだけ出すので、行には出さない）。 */
-  readonly showBlocked: boolean;
-  /** 送って、結果を待っている。 */
-  readonly sending: boolean;
-  readonly onCancel: (commandId: string) => void;
-}) {
-  return (
-    <section data-host-waiting="" aria-labelledby="host-waiting-title" className="flex flex-col gap-2.5 rounded-[10px] border-2 border-dashed border-control-border bg-paper p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id="host-waiting-title" className="m-0 text-base font-bold">
-          上位の頼み（待っている）
-        </h2>
-        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-track px-1.5 font-number text-[15px] font-bold text-graphite">{waiting.length}</span>
-      </div>
-      <p className="m-0 text-[13px] text-ink-muted">
-        上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。取りやめるときは、行の「取りやめ」を使います（取りやめたことは、上位システムへ報告します）。待たせる期限（既定 30分）を過ぎても装置の知らせが来なければ、知らせを待たずに運び始めます。
-      </p>
-      {/* 列が少ないので、狭い幅でも横へ送らず、折り返して、待っているわけまで見えるようにする */}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm max-sm:text-[13px]">
-          <thead>
-            <tr>
-              <th scope="col" className={heldHead}>
-                コマンド ID
-              </th>
-              <th scope="col" className={heldHead}>
-                ワーク
-              </th>
-              <th scope="col" className={heldHead}>
-                搬送元から搬送先
-              </th>
-              <th scope="col" className={heldHead}>
-                待っているわけ
-              </th>
-              <th scope="col" className={heldHead}>
-                <span className="sr-only">操作</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {waiting.map((w) => (
-              <tr key={w.commandId} className="border-b border-disabled-border last:border-b-0">
-                <td className="px-3 py-3 align-top font-number font-bold max-sm:px-1.5">{w.commandId}</td>
-                <td className="px-3 py-3 align-top font-number font-semibold max-sm:px-1.5">{w.workId}</td>
-                <td className="px-3 py-3 align-top font-bold max-sm:px-1.5">
-                  {placeText(w.source)} から {placeText(w.destination)}
-                </td>
-                <td data-waiting-reason={w.reason} className="px-3 py-3 align-top font-bold text-attention max-sm:px-1.5">
-                  {waitingReasonText(w.reason)}
-                </td>
-                <td className="px-3 py-2 align-top max-sm:px-1.5">
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={blocked !== null || sending}
-                      onClick={() => onCancel(w.commandId)}
-                      className={`${actionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`}
-                    >
-                      取りやめ
-                    </button>
-                  </div>
-                  {showBlocked && blocked !== null && <p className="m-0 mt-1.5 ml-auto max-w-60 text-right text-[13px] text-ink-muted">{blocked}</p>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
 
 /** 搬送の一覧（docs/screens.md の「2 搬送の一覧」）。待ち行列、走っている搬送、中断した搬送をタブで分けて見る。 */
 export function DispatchPage({ transports, waiting = [], permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission, onCancelHeld }: DispatchPageProps) {
@@ -205,6 +129,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
   const rows = transportsOf(transports, stage);
   const noPermission = permissionNote(permissions);
   const blocked = pending === null ? null : pendingBlockedReason(pending.target, pending.key.action, permissions, offline);
+  const confirming = pending === null ? null : CONFIRM[pending.key.action];
   const heldBlocked = heldCancelBlockedReason(permissions, offline);
 
   const confirm = (action: PendingAction, transport: Transport) => {
@@ -216,31 +141,16 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
 
   return (
     <>
-      <div role="tablist" aria-label="搬送の段階" className="flex flex-wrap gap-1 border-b-2 border-line">
-        {TABS.map((t) => {
+      <Tabs
+        label="搬送の段階"
+        tabs={TABS.map((t) => {
           // 待たせている上位の頼みは、待ち行列のタブに出すので、その件数に数える
           const count = transportsOf(transports, t.stage).length + (t.stage === 'queued' ? waiting.length : 0);
-          const selected = t.stage === stage;
-          const alert = t.stage === 'suspended' && count > 0;
-          return (
-            <button
-              key={t.stage}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setStage(t.stage)}
-              className={`-mb-0.5 flex min-h-12 items-center gap-2 border-b-3 px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-focus ${selected ? 'border-graphite text-graphite' : 'border-transparent text-ink-muted'}`}
-            >
-              {t.label}
-              <span
-                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 font-number text-[15px] ${alert ? 'bg-attention text-white' : 'bg-track text-graphite'}`}
-              >
-                {count}
-              </span>
-            </button>
-          );
+          return [t.stage, <TabName key={t.stage} label={t.label} count={count} alert={t.stage === 'suspended' && count > 0} />] as const;
         })}
-      </div>
+        current={stage}
+        onSelect={setStage}
+      />
       <p className="m-0 text-sm text-ink-muted">{current.note}</p>
       {noPermission !== null && <p className="m-0 text-sm font-bold text-graphite">{noPermission}</p>}
       <Notice text={notice} role="status" />
@@ -256,24 +166,11 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-ink-muted">
-                <th scope="col" className="border-b border-line px-4 py-2.5 font-bold">
-                  搬送
-                </th>
-                <th scope="col" className="border-b border-line px-3 py-2.5 font-bold">
-                  種類
-                </th>
-                <th scope="col" className="border-b border-line px-3 py-2.5 font-bold">
-                  搬送元から搬送先
-                </th>
-                <th scope="col" className="border-b border-line px-3 py-2.5 font-bold">
-                  必要時刻
-                </th>
-                <th scope="col" className="border-b border-line px-3 py-2.5 font-bold">
-                  AGV
-                </th>
-                <th scope="col" className="border-b border-line px-3 py-2.5 font-bold">
-                  いまの段階
-                </th>
+                {['搬送', '種類', '搬送元から搬送先', '必要時刻', 'AGV', 'いまの段階'].map((name, i) => (
+                  <th key={name} scope="col" className={`border-b border-line py-2.5 font-bold ${i === 0 ? 'px-4' : 'px-3'}`}>
+                    {name}
+                  </th>
+                ))}
                 <th scope="col" className="border-b border-line px-4 py-2.5">
                   <span className="sr-only">操作</span>
                 </th>
@@ -328,7 +225,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                             type="button"
                             disabled={cancelBlocked !== null || t.refusalBlocked != null || sending}
                             onClick={() => setPending({ number: t.number, action: 'retryPermission' })}
-                            className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
+                            className={darkAction}
                           >
                             許可を頼み直す
                           </button>
@@ -338,7 +235,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                             type="button"
                             disabled={retryBlocked !== null || sending}
                             onClick={() => setPending({ number: t.number, action: 'retry' })}
-                            className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
+                            className={darkAction}
                           >
                             やり直す
                           </button>
@@ -347,7 +244,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                           type="button"
                           disabled={cancelBlocked !== null || sending}
                           onClick={() => setPending({ number: t.number, action: 'cancel' })}
-                          className={`${actionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`}
+                          className={plainAction}
                         >
                           取りやめる
                         </button>
@@ -377,38 +274,27 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
         />
       )}
 
-      {pending !== null &&
-        (pending.key.action === 'retryPermission' ? (
-          <ConfirmDialog
-            title={`搬送 #${pending.target.number} の受け渡しの許可を頼み直しますか？`}
-            body={RETRY_PERMISSION_BODY}
-            confirmLabel="許可を頼み直す"
-            tone="primary"
-            blocked={blocked}
-            onConfirm={() => confirm(pending.key.action, pending.target)}
-            onCancel={() => setPending(null)}
-          />
-        ) : pending.key.action === 'retry' ? (
-          <ConfirmDialog
-            title={`搬送 #${pending.target.number} をやり直しますか？`}
-            body={RETRY_BODY}
-            confirmLabel="やり直す"
-            tone="primary"
-            blocked={blocked}
-            onConfirm={() => confirm(pending.key.action, pending.target)}
-            onCancel={() => setPending(null)}
-          />
-        ) : (
-          <ConfirmDialog
-            title={`搬送 #${pending.target.number} を取りやめますか？`}
-            body={CANCEL_BODY[pending.target.status.stage]}
-            confirmLabel="取りやめる"
-            tone="danger"
-            blocked={blocked}
-            onConfirm={() => confirm(pending.key.action, pending.target)}
-            onCancel={() => setPending(null)}
-          />
-        ))}
+      {pending !== null && confirming !== null && (
+        <ConfirmDialog
+          title={`搬送 #${pending.target.number} ${confirming.ask}`}
+          body={confirming.body(pending.target)}
+          confirmLabel={confirming.label}
+          tone={confirming.tone}
+          blocked={blocked}
+          onConfirm={() => confirm(pending.key.action, pending.target)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** タブの名前と件数（中断した搬送があれば、目立たせる）。 */
+function TabName({ label, count, alert }: { readonly label: string; readonly count: number; readonly alert: boolean }) {
+  return (
+    <>
+      {label}
+      <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 font-number text-[15px] ${alert ? 'bg-attention text-white' : 'bg-track text-graphite'}`}>{count}</span>
     </>
   );
 }
