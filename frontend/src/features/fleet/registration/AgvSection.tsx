@@ -209,7 +209,7 @@ function AgvDialog({
     <FormDialog title={title} onCancel={onCancel}>
       <p className={note}>
         {form.kind === 'alignAgv'
-          ? say({ ja: `${entry?.registration === 'trafficOnly' ? say({ ja: '配車', en: 'dispatching' }) : say({ ja: '走行', en: 'traffic control' })}の側に足りない項目を入れて、両方に登録します。そろえた AGV は、切り離しから始めます。`, en: `Enter what is missing in ${entry?.registration === 'trafficOnly' ? say({ ja: '配車', en: 'dispatching' }) : say({ ja: '走行', en: 'traffic control' })} to register the AGV in both. It will start as detached.` })
+          ? say({ ja: `${entry?.registration === 'trafficOnly' ? '配車' : '走行'}の側に足りない項目を入れて、両方に登録します。そろえた AGV は、切り離しから始めます。`, en: `Enter what is missing in ${entry?.registration === 'trafficOnly' ? 'dispatching' : 'traffic control'} to register the AGV in both. It will start as detached.` })
           : say({ ja: '保存した AGV は、切り離しのまま、両方（走行と配車）に登録します。', en: 'The AGV is saved as detached and registered in both traffic control and dispatching.' })}
       </p>
       {entry === null && (

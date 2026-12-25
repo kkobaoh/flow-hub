@@ -107,12 +107,14 @@ public sealed class FlowHubSystemOperationLogTests : FlowHubSystemTestBase
 
         var all = JsonNode.Parse(await client.GetStringAsync(new Uri("/identity/user/operations", UriKind.Relative), Token))!;
         var latest = all["operations"]![0]!;
-        Assert.Equal("運転を停止する", latest["operation"]!.GetValue<string>());
+        Assert.Equal("運転を停止する", latest["operation"]!["ja"]!.GetValue<string>());
         Assert.True(latest["succeeded"]!.GetValue<bool>());
         Assert.False(all["hasMore"]!.GetValue<bool>());
 
         var found = JsonNode.Parse(await client.GetStringAsync(new Uri("/identity/user/operations?user=screen&text=" + Uri.EscapeDataString("停止"), UriKind.Relative), Token))!;
         Assert.Single(found["operations"]!.AsArray());
+        var foundInEnglish = JsonNode.Parse(await client.GetStringAsync(new Uri("/identity/user/operations?user=screen&text=stop%20the", UriKind.Relative), Token))!;
+        Assert.Equal("Stop the system", Assert.Single(foundInEnglish["operations"]!.AsArray())!["operation"]!["en"]!.GetValue<string>()); // 英語の名前でも探せる
         var future = JsonNode.Parse(await client.GetStringAsync(new Uri("/identity/user/operations?from=2999-01-01T00:00:00Z", UriKind.Relative), Token))!;
         Assert.Empty(future["operations"]!.AsArray());
         using var unreadable = await client.GetAsync(new Uri("/identity/user/operations?from=x", UriKind.Relative), Token);

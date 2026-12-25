@@ -67,6 +67,7 @@ public class MapDraftValidationTests
 
         Assert.False(result.IsValid);
         Assert.All(result.Errors, e => Assert.Equal(MapValidationErrorCode.InvalidValue, e.Code));
+        Assert.All(result.Errors, e => Assert.DoesNotMatch("[ぁ-んァ-ヶ一-龠「」（）、。]", e.EnglishMessage)); // 英語の文に、日本語が混ざらない
         Assert.Equal(
             [
                 "パネルの一辺の長さは、1 以上にしてください（0）。",

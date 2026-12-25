@@ -65,7 +65,7 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
         <CardHeader
           titleId={`equipment-${e.id}`}
           title={e.id}
-          subtitle={say({ ja: `${device ? say({ ja: '装置', en: 'Device' }) : say({ ja: 'ステーション', en: 'Station' })}（受け渡しパネル ${e.panel}）`, en: `${device ? say({ ja: '装置', en: 'Device' }) : say({ ja: 'ステーション', en: 'Station' })} (transfer panel ${e.panel})` })}
+          subtitle={say({ ja: `${device ? '装置' : 'ステーション'}（受け渡しパネル ${e.panel}）`, en: `${device ? 'Device' : 'Station'} (transfer panel ${e.panel})` })}
           onClose={onClose}
           onBack={onBack}
         />

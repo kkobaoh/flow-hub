@@ -1,3 +1,4 @@
+import { type LocalizedText } from '../../shared/i18n/language';
 import { deviceClock } from '../../shared/utils/clock';
 import { agvId } from '../../features/fleet/agv';
 import { heading, panelId } from '../../features/routing/model';
@@ -404,15 +405,15 @@ export const demoHeights: Readonly<Record<string, CarrierHeight | null>> = {
  * 見本の画面で、下書きを確かめる（本物は、サーバーのマップのコンテキストが検証する）。
  * 見本では、特殊消耗品受け渡しパネルの下ろす角度と、行き止まりのパネルのつながりの数だけ確かめる。
  */
-export function demoValidate(draft: MapDraft): readonly string[] {
-  const problems: string[] = [];
+export function demoValidate(draft: MapDraft): readonly LocalizedText[] {
+  const problems: LocalizedText[] = [];
   for (const p of draft.layout.panels) {
     if (p.type === 'SpecialTransfer' && p.carrierLoweringHeading === undefined) {
-      problems.push(`${p.id} に、キャリアを下ろす角度が入っていません。`);
+      problems.push({ ja: `${p.id} に、キャリアを下ろす角度が入っていません。`, en: `${p.id} has no carrier lowering angle.` });
     }
     const links = draft.layout.connections.filter((c) => c.from === p.id || c.to === p.id).length;
     if ((p.type === 'Transfer' || p.type === 'Standby') && links !== 1) {
-      problems.push(`${p.id} は行き止まりのパネルなので、つながりを1本だけにしてください（いまは ${links}本）。`);
+      problems.push({ ja: `${p.id} は行き止まりのパネルなので、つながりを1本だけにしてください（いまは ${links}本）。`, en: `${p.id} is a dead-end panel, so it must have exactly one connection (it has ${links} now).` });
     }
   }
   return problems;

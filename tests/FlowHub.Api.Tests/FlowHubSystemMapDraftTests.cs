@@ -117,12 +117,12 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
         var broken = await PostJsonAsync(client, "/map/draft/validate", $$"""{ "draft": {{Broken}} }""");
 
         Assert.Empty(ok["problems"]!.AsArray());
-        Assert.Contains(broken["problems"]!.AsArray(), p => ((string)p!).Contains("NOWHERE", StringComparison.Ordinal));
+        Assert.Contains(broken["problems"]!.AsArray(), p => ((string)p!["ja"]!).Contains("NOWHERE", StringComparison.Ordinal));
         Assert.Equal(0, (int)(await GetJsonAsync(client, "/map/draft"))["revision"]!); // 検証では保存しない
         var saved = await PostJsonAsync(client, "/map/draft", $$"""{ "revision": 0, "draft": {{Broken}} }""");
         var refused = await PostJsonAsync(client, "/map/draft/publish", new JsonObject { ["revision"] = (int)saved["revision"]! }.ToJsonString());
         Assert.Equal("problems", (string?)refused["result"]);
-        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("NOWHERE", StringComparison.Ordinal));
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!["ja"]!).Contains("NOWHERE", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
 
         Assert.Equal("stale", (string)stale["result"]!);
         Assert.Equal("problems", (string)refused["result"]!);
-        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("AGV AG0001 がいるパネル A", StringComparison.Ordinal));
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!["ja"]!).Contains("AGV AG0001 がいるパネル A", StringComparison.Ordinal));
         var agv = system.Traffic.GetAgv(Agv1);
         Assert.Equal((ControlStatus.AssignmentPaused, AgvPosition.At(new PanelId("A"), new Heading(0))), (agv.Control, agv.Position)); // 何も変えていない
 
@@ -219,7 +219,7 @@ public sealed class FlowHubSystemMapDraftTests : FlowHubSystemTestBase
 
         var running = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{published}} }""");
 
-        Assert.Contains(validated["problems"]!.AsArray(), p => ((string)p!).StartsWith("装置 AA0001 の受け渡しパネル D が", StringComparison.Ordinal));
+        Assert.Contains(validated["problems"]!.AsArray(), p => ((string)p!["ja"]!).StartsWith("装置 AA0001 の受け渡しパネル D が", StringComparison.Ordinal));
         Assert.Equal("problems", (string)refused["result"]!);
         Assert.Equal("running", (string)running["result"]!);
         Assert.Equal(1, (int)(await GetJsonAsync(client, "/map/draft"))["publishedVersion"]!);

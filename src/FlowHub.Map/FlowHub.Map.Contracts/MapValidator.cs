@@ -46,10 +46,9 @@ internal static class MapValidator
             return;
         }
 
-        var description = string.Join(" / ", islands.Select(island => $"{{{string.Join("、", island)}}}"));
         errors.Add(new(
             MapValidationErrorCode.NotConnected,
-            $"マップが {islands.Count} つの離れ島に分かれています：{description}"));
+            $"マップが {islands.Count} つの離れ島に分かれています：{GroupsText(islands, "、")}", $"The map is split into {islands.Count} separate islands: {GroupsText(islands, ", ")}"));
     }
 
     /// <summary>
@@ -84,10 +83,9 @@ internal static class MapValidator
             }
 
             var groups = MutuallyReachableGroups(island, forward, backward);
-            var description = string.Join(" / ", groups.Select(group => $"{{{string.Join("、", group)}}}"));
             errors.Add(new(
                 MapValidationErrorCode.NotStronglyConnected,
-                $"一方通行のせいで、行き来できないパネルがあります。互いに行き来できるまとまり：{description}"));
+                $"一方通行のせいで、行き来できないパネルがあります。互いに行き来できるまとまり：{GroupsText(groups, "、")}", $"Because of one-way connections, some panels cannot be reached from each other. Groups that can reach each other: {GroupsText(groups, ", ")}"));
         }
     }
 
@@ -177,29 +175,29 @@ internal static class MapValidator
         {
             if (!panelsById.TryAdd(panel.Id, panel))
             {
-                errors.Add(new(MapValidationErrorCode.DuplicatePanelId, $"パネル {panel.Id} の ID が重複しています。"));
+                errors.Add(new(MapValidationErrorCode.DuplicatePanelId, $"パネル {panel.Id} の ID が重複しています。", $"Panel ID {panel.Id} is used more than once."));
             }
 
             if (panel.HasChargingPin && panel.Type == PanelType.Normal)
             {
-                errors.Add(new(MapValidationErrorCode.ChargingPinOnNormalPanel, $"通常パネル {panel.Id} には充電ピンを設置できません。"));
+                errors.Add(new(MapValidationErrorCode.ChargingPinOnNormalPanel, $"通常パネル {panel.Id} には充電ピンを設置できません。", $"Normal panel {panel.Id} cannot have a charging pin."));
             }
 
             if (panel.Type == PanelType.SpecialTransfer)
             {
                 if (panel.CarrierLoweringHeading is NoLoweringHeading)
                 {
-                    errors.Add(new(MapValidationErrorCode.MissingCarrierLoweringHeading, $"特殊消耗品受け渡しパネル {panel.Id} に、キャリアを下ろす角度を設定してください。"));
+                    errors.Add(new(MapValidationErrorCode.MissingCarrierLoweringHeading, $"特殊消耗品受け渡しパネル {panel.Id} に、キャリアを下ろす角度を設定してください。", $"Set the carrier lowering angle for special consumable transfer panel {panel.Id}."));
                 }
 
                 if (panel.HasChargingPin)
                 {
-                    errors.Add(new(MapValidationErrorCode.ChargingPinOnSpecialTransferPanel, $"特殊消耗品受け渡しパネル {panel.Id} には充電ピンを設置できません。"));
+                    errors.Add(new(MapValidationErrorCode.ChargingPinOnSpecialTransferPanel, $"特殊消耗品受け渡しパネル {panel.Id} には充電ピンを設置できません。", $"Special consumable transfer panel {panel.Id} cannot have a charging pin."));
                 }
             }
             else if (panel.CarrierLoweringHeading is LoweringHeadingAt)
             {
-                errors.Add(new(MapValidationErrorCode.CarrierLoweringHeadingOnOtherPanel, $"パネル {panel.Id} は特殊消耗品受け渡しパネルでないので、キャリアを下ろす角度は設定できません。"));
+                errors.Add(new(MapValidationErrorCode.CarrierLoweringHeadingOnOtherPanel, $"パネル {panel.Id} は特殊消耗品受け渡しパネルでないので、キャリアを下ろす角度は設定できません。", $"Panel {panel.Id} is not a special consumable transfer panel, so it cannot have a carrier lowering angle."));
             }
         }
 
@@ -221,25 +219,25 @@ internal static class MapValidator
         {
             if (connection.DistanceMm <= 0)
             {
-                errors.Add(new(MapValidationErrorCode.NonPositiveDistance, $"{Describe(connection)} の距離は正の値にしてください。"));
+                errors.Add(new(MapValidationErrorCode.NonPositiveDistance, $"{Describe(connection)} の距離は正の値にしてください。", $"The distance of the {DescribeInEnglish(connection)} must be positive."));
             }
 
             var unknown = new[] { connection.From, connection.To }.Where(id => !panelsById.ContainsKey(id)).Distinct().ToArray();
             if (unknown.Length > 0)
             {
-                errors.Add(new(MapValidationErrorCode.UnknownPanel, $"{Describe(connection)} のパネル {string.Join("、", unknown)} が存在しません。"));
+                errors.Add(new(MapValidationErrorCode.UnknownPanel, $"{Describe(connection)} のパネル {string.Join("、", unknown)} が存在しません。", $"The {DescribeInEnglish(connection)} refers to panels that do not exist: {string.Join(", ", unknown)}."));
                 continue;
             }
 
             if (connection.From == connection.To)
             {
-                errors.Add(new(MapValidationErrorCode.SelfConnection, $"パネル {connection.From} を自分自身につなげることはできません。"));
+                errors.Add(new(MapValidationErrorCode.SelfConnection, $"パネル {connection.From} を自分自身につなげることはできません。", $"Panel {connection.From} cannot be connected to itself."));
                 continue;
             }
 
             if (!connectedPairs.Add(UnorderedPair(connection.From, connection.To)))
             {
-                errors.Add(new(MapValidationErrorCode.DuplicateConnection, $"{Describe(connection)} が二重につながっています。"));
+                errors.Add(new(MapValidationErrorCode.DuplicateConnection, $"{Describe(connection)} が二重につながっています。", $"There is more than one {DescribeInEnglish(connection)}."));
                 continue;
             }
 
@@ -262,7 +260,7 @@ internal static class MapValidator
             {
                 errors.Add(new(
                     MapValidationErrorCode.DeadEndMustHaveSingleConnection,
-                    $"行き止まりのパネル {deadEnd.Id} のつながりは1つにしてください（今は {own.Length} つです）。"));
+                    $"行き止まりのパネル {deadEnd.Id} のつながりは1つにしてください（今は {own.Length} つです）。", $"Dead-end panel {deadEnd.Id} must have exactly one connection (it has {own.Length} now)."));
             }
 
             foreach (var connection in own)
@@ -272,14 +270,14 @@ internal static class MapValidator
                 {
                     errors.Add(new(
                         MapValidationErrorCode.DeadEndMustConnectToNormalPanel,
-                        $"行き止まりのパネル {deadEnd.Id} の隣（{neighbor.Id}）は通常パネルにしてください。"));
+                        $"行き止まりのパネル {deadEnd.Id} の隣（{neighbor.Id}）は通常パネルにしてください。", $"The neighbor of dead-end panel {deadEnd.Id} ({neighbor.Id}) must be a normal panel."));
                 }
 
                 if (connection.OneWay)
                 {
                     errors.Add(new(
                         MapValidationErrorCode.OneWayToDeadEnd,
-                        $"行き止まりのパネル {deadEnd.Id} へのつながりは、一方通行にできません（前進で入り、後退で出るため）。"));
+                        $"行き止まりのパネル {deadEnd.Id} へのつながりは、一方通行にできません（前進で入り、後退で出るため）。", $"The connection to dead-end panel {deadEnd.Id} cannot be one-way (AGVs enter forward and leave backward)."));
                 }
             }
         }
@@ -289,4 +287,9 @@ internal static class MapValidator
         string.CompareOrdinal(a.Value, b.Value) <= 0 ? (a, b) : (b, a);
 
     private static string Describe(Connection connection) => $"パネル {connection.From} と {connection.To} のつながり";
+
+    private static string DescribeInEnglish(Connection connection) => $"connection between panels {connection.From} and {connection.To}";
+
+    /// <summary>パネルのまとまりを並べて書く（<c>{A、B} / {C}</c>）。</summary>
+    private static string GroupsText<T>(IEnumerable<IEnumerable<T>> groups, string separator) => string.Join(" / ", groups.Select(group => $"{{{string.Join(separator, group)}}}"));
 }

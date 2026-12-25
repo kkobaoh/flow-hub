@@ -19,7 +19,7 @@
 | `IFirstAdministrator` | 同上 | 初期設定の窓口（初期設定のログインの数え方、済んだか、最初の管理者を作る）。 |
 | `UserSession` | 同上 | ログインの Cookie に入れる中身（利用者の ID、資格の印、仮パスワードか）。 |
 | `LoginSessionId` | 同上 | サーバーに残したセッションの番号（32桁の16進数。作るときに確かめます）。 |
-| `CurrentAccount` | 同上 | 今のアカウント（利用者の ID、ロールの名前、パーミッションの名前の一覧）。 |
+| `CurrentAccount`、`DisplayLanguage` | 同上 | 今のアカウント（利用者の ID、ロールの名前、パーミッションの名前の一覧、本人が選んだ画面の言語）。言語は、まだ選んでいない `NotChosen`、`Japanese`、`English`。 |
 | `UserDetails`、`UserLock`、`LastLogin` | 同上 | 利用者の一覧の1行。ロック（`NotLocked` か `LockedUntil`）と、最後のログイン（`NeverLoggedIn` か `LoggedInAt`）は、型で表します。 |
 | `RoleDetails` | 同上 | ロールの一覧の1行（管理者のロールは `Fixed` が true）。 |
 | `RoleSaveTarget`、`PermissionSelection`、`PermissionChange` | 同上 | ロールを保存する先（新しいか、今あるか）、新しいロールに付けるパーミッション、パーミッションの付け外し。 |
@@ -150,6 +150,7 @@ classDiagram
         int 続けて失敗した回数
         ロックが解ける時刻
         long ロックの世代（ロックのたびに進む）
+        画面の言語（まだ選んでいない、日本語、英語）
         long 版（書き換えるたびに進む）
     }
     class Role {
@@ -275,7 +276,7 @@ classDiagram
 
 | テーブル | 主な列 | 中身 |
 |---|---|---|
-| `users` | `Id`（主キー）、`RoleId`、`PasswordHash`、`MustChangePassword`、`LastLoginTicks`、`Failures`、`LockedUntilTicks`、`LockGeneration`、`Version` | 利用者。`Version` は、同時の書き換えを見つけるための版です。 |
+| `users` | `Id`（主キー）、`RoleId`、`PasswordHash`、`MustChangePassword`、`LastLoginTicks`、`Failures`、`LockedUntilTicks`、`LockGeneration`、`Language`（画面の言語。0 はまだ選んでいない、1 は日本語、2 は英語）、`Version` | 利用者。`Version` は、同時の書き換えを見つけるための版です。 |
 | `roles` | `Id`（主キー）、`Name`（重ならない）、`IsDefault`、`IdleTimeoutTicks`、`IdleTimeoutInitialized` | ロール。`IdleTimeoutInitialized` は、管理者のロールに最初の時間を入れたかの印です（入れるのは1回だけ）。 |
 | `role_permissions` | `RoleId` と `Permission`（2つで主キー） | ロールが持つパーミッションの名前（1行に1つ）。ロールを消すと、いっしょに消えます。 |
 | `sessions` | `Id`（主キー。32文字）、`UserId`（索引あり）、`LastSeenTicks` | サーバーに残したログイン。 |

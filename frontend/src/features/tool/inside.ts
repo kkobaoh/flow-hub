@@ -39,7 +39,7 @@ function heldOf(h: HeldStatus, where: string | null = null): HeldConsumable {
     case 'needed':
       return { id: h.id, variety, note: say({ ja: `${condition}・回収する（${recoveryLabel[h.recovery.reason]}）`, en: `${condition}, to be collected (${recoveryLabel[h.recovery.reason]})` }), tone: 'collect' };
     case 'requested':
-      return { id: h.id, variety, note: say({ ja: `${condition}・回収を頼んだ${h.discardRequested ? say({ ja: '（廃棄）', en: ' (discard)' }) : ''}`, en: `${condition}, collection requested${h.discardRequested ? say({ ja: '（廃棄）', en: ' (discard)' }) : ''}` }), tone: 'collect' };
+      return { id: h.id, variety, note: say({ ja: `${condition}・回収を頼んだ${h.discardRequested ? '（廃棄）' : ''}`, en: `${condition}, collection requested${h.discardRequested ? ' (discard)' : ''}` }), tone: 'collect' };
     default:
       throw new Error(`知らない回収の様子です: ${JSON.stringify(h.recovery satisfies never)}`);
   }

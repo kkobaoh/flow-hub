@@ -134,7 +134,8 @@ export function plateTypeProblem(draft: { readonly id: string; readonly capacity
 
 /** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
 export function plateTypeDeleteBlockedReason(plate: PlateTypeConfig, kinds: readonly ConsumableKindConfig[]): string | null {
-  return plate.usedBy.length === 0 ? null : say({ ja: `${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} が使っているので、消せません。`, en: `It cannot be deleted because ${plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator())} use it.` });
+  const users = plate.usedBy.map((k) => kindName(k, kinds)).join(listSeparator());
+  return users === '' ? null : say({ ja: `${users} が使っているので、消せません。`, en: `It cannot be deleted because ${users} use it.` });
 }
 
 /** 届ける元のステーションの選び方（nearest：装置から近い順、oldest：古いものから）。 */

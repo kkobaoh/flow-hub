@@ -258,9 +258,9 @@ internal static class UserLoginEndpoints
             {
                 SaveRoleResult.Saved => Results.Json(new { result = "saved" }),
                 SaveRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                SaveRoleResult.InvalidPermissions => Results.BadRequest("選択したパーミッションを確認してください。"),
-                SaveRoleResult.InvalidName => Results.BadRequest("ロールの名前を確認してください。"),
-                SaveRoleResult.InvalidTimeout => Results.BadRequest("無操作期限を認証で扱える範囲の正の整数で入力してください。"),
+                SaveRoleResult.InvalidPermissions => Results.BadRequest(new { reason = "invalidPermissions" }),
+                SaveRoleResult.InvalidName => Results.BadRequest(new { reason = "invalidName" }),
+                SaveRoleResult.InvalidTimeout => Results.BadRequest(new { reason = "invalidTimeout" }),
                 SaveRoleResult.NotFound => Results.Json(new { result = "notFound" }),
                 SaveRoleResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 _ => throw new InvalidOperationException("未対応のロール保存結果です。"),

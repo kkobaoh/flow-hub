@@ -281,13 +281,13 @@ function cargoText(t: TransportData): string {
     const total = t.cargo.reduce((sum, c) => sum + c.count, 0);
     return say({ ja: `${total}個`, en: `${total} items` });
   }
-  const items = t.cargo.map((c) => say({ ja: `${c.variety ?? say({ ja: '不明な消耗品', en: 'Unknown consumable' })} ${c.count}個`, en: `${c.variety ?? say({ ja: '不明な消耗品', en: 'Unknown consumable' })} x${c.count}` })).join(listSeparator());
+  const items = t.cargo.map((c) => say({ ja: `${c.variety ?? '不明な消耗品'} ${c.count}個`, en: `${c.variety ?? 'Unknown consumable'} x${c.count}` })).join(listSeparator());
   if (t.plate === null) {
     return items;
   }
   // 届けるなら届ける先、回収するなら回収する元の置き場所
-  const where = say({ ja: `置き場所${t.plate.place} ${t.purpose === 'recovery' ? say({ ja: 'から', en: 'from' }) : say({ ja: 'へ', en: 'to' })}`, en: `${t.purpose === 'recovery' ? say({ ja: 'から', en: 'from' }) : say({ ja: 'へ', en: 'to' })} place ${t.plate.place}` });
-  return say({ ja: `${t.plate.plateType} 1枚（${items === '' ? where : `${items}。${where}`}）`, en: `${t.plate.plateType} x1 (${items === '' ? where : `${items}。${where}`})` });
+  const where = say({ ja: `置き場所${t.plate.place} ${t.purpose === 'recovery' ? 'から' : 'へ'}`, en: `${t.purpose === 'recovery' ? 'from' : 'to'} place ${t.plate.place}` });
+  return say({ ja: `${t.plate.plateType} 1枚（${items === '' ? where : `${items}。${where}`}）`, en: `${t.plate.plateType} x1 (${items === '' ? where : `${items}; ${where}`})` });
 }
 
 /** サーバーから届いた搬送を、搬送の一覧の画面に出す形にする。 */

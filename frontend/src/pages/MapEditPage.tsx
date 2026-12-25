@@ -129,7 +129,7 @@ export function MapEditPage(props: MapEditPageProps) {
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="m-0 text-sm text-ink-muted">
-          {say({ ja: `下書き：版${props.draftVersion}（${props.savedAt === null ? say({ ja: 'まだ保存していません', en: 'not saved yet' }) : say({ ja: `${dateTimeOf(props.savedAt)} に保存`, en: `saved ${dateTimeOf(props.savedAt)}` })}${dirty ? say({ ja: '。保存していない変更があります', en: '; there are unsaved changes' }) : ''}）　公開中：版${props.publishedVersion}`, en: `Draft: version ${props.draftVersion} (${props.savedAt === null ? say({ ja: 'まだ保存していません', en: 'not saved yet' }) : say({ ja: `${dateTimeOf(props.savedAt)} に保存`, en: `saved ${dateTimeOf(props.savedAt)}` })}${dirty ? say({ ja: '。保存していない変更があります', en: '; there are unsaved changes' }) : ''})  Published: version ${props.publishedVersion}` })}
+          {say({ ja: `下書き：版${props.draftVersion}（${props.savedAt === null ? 'まだ保存していません' : `${dateTimeOf(props.savedAt)} に保存`}${dirty ? '。保存していない変更があります' : ''}）　公開中：版${props.publishedVersion}`, en: `Draft: version ${props.draftVersion} (${props.savedAt === null ? 'not saved yet' : `saved ${dateTimeOf(props.savedAt)}`}${dirty ? '; there are unsaved changes' : ''})  Published: version ${props.publishedVersion}` })}
         </p>
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" disabled={sending} onClick={() => (dirty ? setConfirmingReload(true) : props.onReload())} className={plainButton}>

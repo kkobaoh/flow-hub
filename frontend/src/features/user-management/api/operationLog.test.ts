@@ -15,7 +15,7 @@ it('絞り込みをサーバーの形にする。終わりの日はその日を�
 
 it('記録を読み、時刻を日時にする', async () => {
   const fetched = vi.fn(async () => Response.json({
-    operations: [{ id: 3, at: '2026-12-22T00:00:00+00:00', user: 'sato', operation: '運転を停止する', target: '', detail: '', succeeded: true, result: '204' }], hasMore: true,
+    operations: [{ id: 3, at: '2026-12-22T00:00:00+00:00', user: 'sato', operation: { ja: '運転を停止する', en: 'Stop the system' }, target: '', detail: '', succeeded: true, result: '204' }], hasMore: true,
   }));
   vi.stubGlobal('fetch', fetched);
   const page = await fetchOperations(noFilter, new AbortController().signal);

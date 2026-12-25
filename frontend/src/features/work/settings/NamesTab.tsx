@@ -9,6 +9,7 @@ import { RowButtons, Table, useDeleteConfirm, saveBlocked, type TabProps, type T
 const NAMES = sayEach({
   workSize: {
     what: { ja: 'ワークのサイズ', en: 'workpiece size' },
+    heading: { ja: 'ワークのサイズ', en: 'Workpiece size' },
     note: { ja: 'ワークのサイズは、名前だけを登録します。入庫のときに選びます。サイズで、使える装置やローダーは変わりません。', en: 'Workpiece sizes are registered by name only. They are chosen at receiving. The size does not affect which devices or loaders can be used.' },
     names: (data: ToolSettingsData) => data.workSizes,
     add: (name: string): ConfigurationCommand => ({ kind: 'addWorkSize', name }),
@@ -16,6 +17,7 @@ const NAMES = sayEach({
   },
   frameType: {
     what: { ja: 'フレームの種類', en: 'frame type' },
+    heading: { ja: 'フレームの種類', en: 'Frame type' },
     note: { ja: 'フレームの種類は、名前だけを登録します。', en: 'Frame types are registered by name only.' },
     names: (data: ToolSettingsData) => data.frameTypes,
     add: (name: string): ConfigurationCommand => ({ kind: 'addFrameType', name }),
@@ -25,7 +27,7 @@ const NAMES = sayEach({
 
 /** 名前だけを登録するもののタブ（ワークのサイズ、フレームの種類）。 */
 export function NamesTab({ data, context, which }: TabProps & { readonly which: keyof typeof NAMES }) {
-  const { what, note, names: namesOf, add, remove: removeCommand } = NAMES[which];
+  const { what, heading, note, names: namesOf, add, remove: removeCommand } = NAMES[which];
   const names = namesOf(data);
   // 加える画面（開いたときのタブの版を覚え、保存するときに添える。null なら閉じている）
   const [adding, setAdding] = useState<{ readonly revision: string } | null>(null);
@@ -33,7 +35,7 @@ export function NamesTab({ data, context, which }: TabProps & { readonly which: 
   const { canAdd } = context.actions;
   return (
     <>
-      <Table note={note} addLabel={say({ ja: `${what}を加える`, en: `Add ${what}` })} allowed={canAdd && context.sendBlocked === null} onAdd={() => setAdding({ revision: context.revision })} columns={[what]} notice={context.notice}>
+      <Table note={note} addLabel={say({ ja: `${what}を加える`, en: `Add ${what}` })} allowed={canAdd && context.sendBlocked === null} onAdd={() => setAdding({ revision: context.revision })} columns={[heading]} notice={context.notice}>
         {names.map((name) => (
           <tr key={name} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{name}</td>

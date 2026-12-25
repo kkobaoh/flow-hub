@@ -32,16 +32,16 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
     {
         ArgumentNullException.ThrowIfNull(options);
         var invalid = new List<MapValidationError>();
-        void Invalid(string message) => invalid.Add(new MapValidationError(MapValidationErrorCode.InvalidValue, message));
+        void Invalid(string message, string englishMessage) => invalid.Add(new MapValidationError(MapValidationErrorCode.InvalidValue, message, englishMessage));
 
         if (PanelSizeMm <= 0)
         {
-            Invalid($"パネルの一辺の長さは、1 以上にしてください（{PanelSizeMm}）。");
+            Invalid($"パネルの一辺の長さは、1 以上にしてください（{PanelSizeMm}）。", $"The panel side must be 1 or more ({PanelSizeMm}).");
         }
 
         if (Panels.Count == 0)
         {
-            Invalid("パネルが1枚もありません。1枚以上置いてください。");
+            Invalid("パネルが1枚もありません。1枚以上置いてください。", "There are no panels. Place at least one.");
         }
 
         var panels = new List<Panel>();
@@ -49,24 +49,25 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
         foreach (var (index, draft) in Panels.Index())
         {
             var name = $"パネル「{draft.Id}」";
+            var englishName = $"panel \"{draft.Id}\"";
             if (string.IsNullOrWhiteSpace(draft.Id))
             {
-                Invalid($"{index + 1} 枚目のパネルの ID がありません。");
+                Invalid($"{index + 1} 枚目のパネルの ID がありません。", $"Panel number {index + 1} has no ID.");
             }
 
             if (!Enum.GetNames<PanelType>().Contains(draft.Type, StringComparer.Ordinal))
             {
-                Invalid($"{name}の種類がわかりません（{draft.Type}）。");
+                Invalid($"{name}の種類がわかりません（{draft.Type}）。", $"The type of {englishName} is unknown ({draft.Type}).");
             }
 
             if (draft.CarrierLoweringHeading is DraftLoweringHeadingOf { Degrees: var lowering } && !IsHeading(lowering))
             {
-                Invalid($"{name}のキャリアを下ろす角度は、0 以上 360 未満にしてください（{lowering}）。");
+                Invalid($"{name}のキャリアを下ろす角度は、0 以上 360 未満にしてください（{lowering}）。", $"The carrier lowering angle of {englishName} must be at least 0 and less than 360 ({lowering}).");
             }
 
             if (draft.Outline is DraftOutline { WidthMm: <= 0 } or DraftOutline { HeightMm: <= 0 })
             {
-                Invalid($"{name}の外形の幅と奥行きは、1 以上にしてください。");
+                Invalid($"{name}の外形の幅と奥行きは、1 以上にしてください。", $"The width and depth of the outline of {englishName} must be 1 or more.");
             }
 
             if (invalid.Count > 0)
@@ -86,13 +87,13 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
         {
             if (string.IsNullOrWhiteSpace(draft.From) || string.IsNullOrWhiteSpace(draft.To))
             {
-                Invalid("つながりの元か先のパネルがありません。");
+                Invalid("つながりの元か先のパネルがありません。", "A connection has no start or end panel.");
                 continue;
             }
 
             if (!IsHeading(draft.Heading))
             {
-                Invalid($"{draft.From} から {draft.To} へのつながりの向きは、0 以上 360 未満にしてください（{draft.Heading}）。");
+                Invalid($"{draft.From} から {draft.To} へのつながりの向きは、0 以上 360 未満にしてください（{draft.Heading}）。", $"The direction of the connection from {draft.From} to {draft.To} must be at least 0 and less than 360 ({draft.Heading}).");
                 continue;
             }
 

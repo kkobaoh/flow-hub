@@ -1,4 +1,4 @@
-import { say } from '../../../shared/i18n/language';
+import { say, sayEach } from '../../../shared/i18n/language';
 import { parseAccount } from '../../auth/account';
 import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { screenFetch } from '../../../shared/api/screenSession';
@@ -107,10 +107,17 @@ async function accepted(response: Response, action: string, success: string, ref
   return body;
 }
 
+/** ロールの中身が正しくなくて断られた（400）ときの、わけごとの文。 */
+const ROLE_PROBLEMS = sayEach({
+  invalidPermissions: { ja: '選択したパーミッションを確認してください。', en: 'Check the permissions you selected.' },
+  invalidName: { ja: 'ロールの名前を確認してください。', en: 'Check the role name.' },
+  invalidTimeout: { ja: '無操作期限を認証で扱える範囲の正の整数で入力してください。', en: 'Enter a positive whole number within the supported range for the time until logout.' },
+});
+
 export async function saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void> {
   const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
   const response = await postDirectory('roles/save', { ...(id === null ? { permissions: role.permissions ?? [] } : { roleId: id }), name: role.name, minutes: String(minutes) });
-  if (response.status === 400) throw new Error(await response.json().catch(() => invalidText()));
+  if (response.status === 400) throw new Error(ROLE_PROBLEMS[(await response.json().catch(() => ({}))).reason as keyof typeof ROLE_PROBLEMS] ?? invalidText());
   await accepted(response, say({ ja: 'ロールを保存する', en: 'save roles' }), 'saved', { duplicate: DIRECTORY_REFUSALS.duplicateRole, notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 

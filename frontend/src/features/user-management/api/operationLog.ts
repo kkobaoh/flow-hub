@@ -1,4 +1,4 @@
-import { say, sayEach } from '../../../shared/i18n/language';
+import { say, sayEach, parseLocalizedText } from '../../../shared/i18n/language';
 import { needsPermission } from '../../../shared/utils/sendBlocked';
 import { screenFetch } from '../../../shared/api/screenSession';
 import { startOfDay } from '../../../shared/utils/dateTime';
@@ -46,8 +46,8 @@ export async function fetchOperations(filter: OperationFilter, signal: AbortSign
   const response = await screenFetch('/identity/user/operations' + (query === '' ? '' : '?' + query), { signal, cache: 'no-store' });
   if (response.status === 403) throw new Error(needsPermission(say({ ja: '操作の記録の閲覧', en: 'Viewing the operation log' })));
   if (!response.ok) throw new Error(say({ ja: '操作の記録を読み込めませんでした。', en: 'The operation log could not be loaded.' }));
-  const body = (await response.json()) as { operations: (Omit<OperationEntry, 'at'> & { at: string })[]; hasMore: boolean };
-  return { entries: body.operations.map((entry) => ({ ...entry, at: new Date(entry.at) })), hasMore: body.hasMore };
+  const body = (await response.json()) as { operations: (Omit<OperationEntry, 'at' | 'operation'> & { at: string; operation: unknown })[]; hasMore: boolean };
+  return { entries: body.operations.map((entry) => ({ ...entry, at: new Date(entry.at), operation: say(parseLocalizedText(entry.operation, '操作の名前')) })), hasMore: body.hasMore };
 }
 
 /** よく出る結果の符号の言葉。ここにないものは、符号のまま出す（調べるときの手がかりになるため）。 */

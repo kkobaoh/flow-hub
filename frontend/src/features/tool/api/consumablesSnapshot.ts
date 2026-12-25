@@ -99,7 +99,7 @@ export function parseConsumables(value: unknown): ConsumablesSnapshot {
 }
 
 /** 予約の目的の文（届ける先か、回収すること）。 */
-const purposeOf = (r: ReservationData): string => (r.kind === 'delivery' ? say({ ja: `${r.device ?? say({ ja: '装置', en: 'the device' })} へ届ける`, en: `Deliver to ${r.device ?? say({ ja: '装置', en: 'the device' })}` }) : say({ ja: '装置から回収する', en: 'Collect from the device' }));
+const purposeOf = (r: ReservationData): string => (r.kind === 'delivery' ? say({ ja: `${r.device ?? '装置'} へ届ける`, en: `Deliver to ${r.device ?? 'the device'}` }) : say({ ja: '装置から回収する', en: 'Collect from the device' }));
 
 /** サーバーから届いた記録を、消耗品の検索の画面に出す形にする。 */
 export function toRecord(d: ConsumableData): ConsumableRecord {

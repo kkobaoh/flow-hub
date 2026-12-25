@@ -203,7 +203,7 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
       return say({ ja: 'その ID は、もう登録してあります（何も変えていません）。ほかの ID を入れてください。', en: 'That ID is already registered (nothing was changed). Enter another ID.' });
     case 'notFound':
       if (kind === 'stockerSetting' || kind === 'resolvePlaceCheck') return notFoundText(say({ ja: 'その装置', en: 'That device' }));
-      return refusalNotice(say({ ja: `記録にないので、${kind === 'delete' ? say({ ja: '消せませんでした', en: 'it could not be deleted' }) : say({ ja: '直せませんでした', en: 'it could not be corrected' })}`, en: `It is not in the records, so ${kind === 'delete' ? say({ ja: '消せませんでした', en: 'it could not be deleted' }) : say({ ja: '直せませんでした', en: 'it could not be corrected' })}` }), say({ ja: 'ほかの人が消したか、出庫したかもしれません。表示を確かめてください。', en: 'Someone may have deleted or shipped it. Check the display.' }));
+      return refusalNotice(say({ ja: `記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}`, en: `It is not in the records, so ${kind === 'delete' ? 'it could not be deleted' : 'it could not be corrected'}` }), say({ ja: 'ほかの人が消したか、出庫したかもしれません。表示を確かめてください。', en: 'Someone may have deleted or shipped it. Check the display.' }));
     case 'notEditable':
       return say({ ja: 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。', en: 'Items on an AGV, in a processing or transfer section, or requested for shipment cannot be corrected or deleted (nothing was changed). Check the display.' });
     case 'slotTaken':

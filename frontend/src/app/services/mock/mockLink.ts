@@ -275,8 +275,11 @@ function heightView(panel: string, height: CarrierHeight): Record<string, unknow
   return { panel, heightMm: height.heightMm, source: height.source, setAt: height.at.toISOString() };
 }
 
+/** 見本のマップを公開した結果（検証の問題は、サーバーと同じに、言語ごとの文で返す）。 */
+type MockPublishOutcome = Exclude<MapPublishOutcome, { readonly result: 'problems' }> | { readonly result: 'problems'; readonly problems: readonly LocalizedText[] };
+
 /** サーバーと同じ形の、公開の答え（problems と agvs は、いつも並び）。 */
-function publishedResponse(outcome: MapPublishOutcome): Response {
+function publishedResponse(outcome: MockPublishOutcome): Response {
   switch (outcome.result) {
     case 'published':
       return jsonResponse({ result: 'published', version: outcome.version, problems: [], agvs: outcome.agvs });
@@ -973,15 +976,15 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
 }
 
 /** 下書きの検証（見本の検証と、装置・ステーションの受け渡しパネルがあるか）。 */
-function validate(world: MockWorld, draft: MapDraft): readonly string[] {
+function validate(world: MockWorld, draft: MapDraft): readonly LocalizedText[] {
   const transfer = new Set(draft.layout.panels.filter((p) => p.type === 'Transfer' || p.type === 'SpecialTransfer').map((p) => p.id as string));
   const missing = [...world.devices, ...world.stations]
     .filter((e) => !transfer.has(e.panel))
-    .map((e) => `${e.id} の受け渡しパネル ${e.panel} が、この版にないか、受け渡しパネルではありません。`);
+    .map((e) => ({ ja: `${e.id} の受け渡しパネル ${e.panel} が、この版にないか、受け渡しパネルではありません。`, en: `The transfer panel ${e.panel} of ${e.id} is not in this version or is not a transfer panel.` }));
   return [...demoValidate(draft), ...missing];
 }
 
-function publishMap(world: MockWorld, revision: number, draft: MapDraft | null): MapPublishOutcome {
+function publishMap(world: MockWorld, revision: number, draft: MapDraft | null): MockPublishOutcome {
   if (revision !== world.draft.revision) {
     return { result: 'stale' };
   }
@@ -994,7 +997,7 @@ function publishMap(world: MockWorld, revision: number, draft: MapDraft | null):
   }
   const published = draft ?? world.draft.draft;
   if (published === null) {
-    return { result: 'problems', problems: ['公開する下書きがありません。'] };
+    return { result: 'problems', problems: [{ ja: '公開する下書きがありません。', en: 'There is no draft to publish.' }] };
   }
   const problems = validate(world, published);
   if (problems.length > 0) {

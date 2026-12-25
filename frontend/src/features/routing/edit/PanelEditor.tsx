@@ -159,7 +159,7 @@ export function PanelEditor({
           ))}
         </select>
       </label>
-      {(panel.type === 'Transfer' || panel.type === 'SpecialTransfer') && <p className="m-0 text-sm">{say({ ja: `受け渡しの相手：${partner?.id ?? say({ ja: 'なし（消耗品の構成で決めます）', en: 'none (set in consumable configuration)' })}`, en: `Transfer partner: ${partner?.id ?? say({ ja: 'なし（消耗品の構成で決めます）', en: 'none (set in consumable configuration)' })}` })}</p>}
+      {(panel.type === 'Transfer' || panel.type === 'SpecialTransfer') && <p className="m-0 text-sm">{say({ ja: `受け渡しの相手：${partner?.id ?? 'なし（消耗品の構成で決めます）'}`, en: `Transfer partner: ${partner?.id ?? 'none (set in consumable configuration)'}` })}</p>}
       <label className="flex min-h-11 items-center gap-2 text-[15px]">
         <input
           type="checkbox"
@@ -168,7 +168,7 @@ export function PanelEditor({
           onChange={(e) => onChange(updatePanel(draft, id, (p) => ({ ...p, hasChargingPin: e.target.checked })))}
           className="size-5 accent-graphite"
         />
-        {say({ ja: `充電ピンあり${pinAllowed ? '' : say({ ja: '（このパネルには付けられません）', en: ' (not allowed on this panel)' })}`, en: `Has charging pin${pinAllowed ? '' : say({ ja: '（このパネルには付けられません）', en: ' (not allowed on this panel)' })}` })}
+        {say({ ja: `充電ピンあり${pinAllowed ? '' : '（このパネルには付けられません）'}`, en: `Has charging pin${pinAllowed ? '' : ' (not allowed on this panel)'}` })}
       </label>
       {panel.type === 'SpecialTransfer' && (
         <IntInput
@@ -227,7 +227,7 @@ export function PanelEditor({
                   onChange={(e) => onChange(setConnection(draft, c, id, { oneWay: e.target.checked }))}
                   className="size-5 accent-graphite"
                 />
-                {say({ ja: `一方通行（${c.from} から ${c.to} へだけ）${fixedTwoWay ? say({ ja: '：受け渡し・待機パネルへのつながりは、一方通行にできません', en: ': connections to transfer and standby panels cannot be one-way' }) : ''}`, en: `One way (only ${c.from} to ${c.to})${fixedTwoWay ? say({ ja: '：受け渡し・待機パネルへのつながりは、一方通行にできません', en: ': connections to transfer and standby panels cannot be one-way' }) : ''}` })}
+                {say({ ja: `一方通行（${c.from} から ${c.to} へだけ）${fixedTwoWay ? '：受け渡し・待機パネルへのつながりは、一方通行にできません' : ''}`, en: `One way (only ${c.from} to ${c.to})${fixedTwoWay ? ': connections to transfer and standby panels cannot be one-way' : ''}` })}
               </label>
             </div>
           );

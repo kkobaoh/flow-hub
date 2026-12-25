@@ -97,7 +97,7 @@ describe('loadMapDraft と saveMapDraft', () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ problems: ['P1 がつながっていません。'] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ problems: [{ ja: 'P1 がつながっていません。', en: 'P1 is not connected.' }] }), { status: 200 }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockRejectedValueOnce(new Error('切れた'));
@@ -143,7 +143,7 @@ describe('loadMapDraft と saveMapDraft', () => {
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(reply({ result: 'agvMoving', agvs: ['AG0001'] }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
-      .mockResolvedValueOnce(reply({ result: 'problems', problems: ['P1 がつながっていません。'] }))
+      .mockResolvedValueOnce(reply({ result: 'problems', problems: [{ ja: 'P1 がつながっていません。', en: 'P1 is not connected.' }] }))
       .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockRejectedValueOnce(new Error('切れた'));

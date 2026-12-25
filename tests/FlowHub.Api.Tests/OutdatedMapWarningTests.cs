@@ -22,7 +22,7 @@ public class OutdatedMapWarningTests
         var notices = InMemoryNotices.Create(Time);
         var logs = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        MapValidationError[] problems = [new(default, "待機パネル B に、つながりが2本あります。"), new(default, "パネル X が、どこにもつながっていません。")];
+        MapValidationError[] problems = [new(default, "待機パネル B に、つながりが2本あります。", "Standby panel B has two connections."), new(default, "パネル X が、どこにもつながっていません。", "Panel X is not connected.")];
 
         await OutdatedMapWarning.WarnAsync(version: 3, problems, notices, factory.CreateLogger("test"), Token);
 

@@ -88,7 +88,7 @@ export function editBlockedReason(record: ConsumableRecord, permissions: Permiss
       break;
   }
   if (record.reservation?.assigned) {
-    return say({ ja: `${record.reservation.transport === null ? say({ ja: '届ける・回収する搬送', en: 'deliver or collect it' }) : say({ ja: `搬送 #${record.reservation.transport}`, en: `transport #${record.reservation.transport}` })} に AGV を割り当て済みなので、直したり消したりできません。`, en: `An AGV is already assigned to ${record.reservation.transport === null ? say({ ja: '届ける・回収する搬送', en: 'deliver or collect it' }) : say({ ja: `搬送 #${record.reservation.transport}`, en: `transport #${record.reservation.transport}` })}, so it cannot be corrected or deleted.` });
+    return say({ ja: `${record.reservation.transport === null ? '届ける・回収する搬送' : `搬送 #${record.reservation.transport}`} に AGV を割り当て済みなので、直したり消したりできません。`, en: `An AGV is already assigned to ${record.reservation.transport === null ? 'deliver or collect it' : `transport #${record.reservation.transport}`}, so it cannot be corrected or deleted.` });
   }
   if (record.shipping) {
     return say({ ja: '出庫を頼んでいる消耗品は、直したり消したりできません。', en: 'Consumables requested for shipment cannot be corrected or deleted.' });

@@ -26,7 +26,7 @@ internal static partial class OutdatedMapWarning
         LogOutdated(logger, version, joined);
         await notices.PostAsync(
             new("公開中のマップが、今の決まりに合いません", "The published map does not meet the current rules"),
-            new($"マップの版 {version} に、今の検証の決まりに合わないところがあります（{joined}）。運転はスタートできません。マップの編集で直して、公開し直してください。", $"Map version {version} does not meet the current validation rules in {problems.Count} places. Operation cannot be started. Correct it in map editing (the problems are shown there) and publish it again."),
+            new($"マップの版 {version} に、今の検証の決まりに合わないところがあります（{joined}）。運転はスタートできません。マップの編集で直して、公開し直してください。", $"Map version {version} does not meet the current validation rules ({string.Join(" / ", problems.Select(p => p.EnglishMessage))}). Operation cannot be started. Correct it in map editing and publish it again."),
             NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken).ConfigureAwait(false);
     }
 

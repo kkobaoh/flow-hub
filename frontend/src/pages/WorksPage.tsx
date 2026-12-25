@@ -118,7 +118,7 @@ export function WorksPage(props: WorksPageProps) {
           <p className={note}>{say(HOST_ROLE_NOTE)}</p>
         ) : (
           <p className={note}>
-            {say({ ja: `ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。${props.screenDesignation === 'byHost' && say({ ja: ' この現場では、入庫したワークへの指定は上位システムが行います。', en: ' At this site, the host system makes designations for received workpieces.' })}`, en: `Workpieces received at a loader appear as "Waiting for designation". They start moving once you designate a recipe, size and priority. A priority change applies to transports requested from then on.${props.screenDesignation === 'byHost' && say({ ja: ' この現場では、入庫したワークへの指定は上位システムが行います。', en: ' At this site, the host system makes designations for received workpieces.' })}` })}
+            {say({ ja: `ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。${props.screenDesignation === 'byHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}`, en: `Workpieces received at a loader appear as "Waiting for designation". They start moving once you designate a recipe, size and priority. A priority change applies to transports requested from then on.${props.screenDesignation === 'byHost' && ' At this site, the host system makes designations for received workpieces.'}` })}
           </p>
         )}
         {standingIn && (

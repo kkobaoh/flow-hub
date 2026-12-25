@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { demoDeviceConfigs, demoHeights, demoMapDraft, demoStationConfigs, demoValidate } from '../app/demo/demo';
 import { MapEditPage } from './MapEditPage';
@@ -19,7 +20,7 @@ const meta = {
     offline: false,
     onSaveDraft: () => Promise.resolve(null),
     onReload: () => {},
-    onValidate: (d) => Promise.resolve(demoValidate(d)),
+    onValidate: (d) => Promise.resolve(demoValidate(d).map(say)),
     onPublish: () => Promise.resolve(null),
     onSaveHeight: () => Promise.resolve(null),
     onDirtyChange: () => {},

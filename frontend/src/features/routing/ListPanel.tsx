@@ -117,7 +117,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
   const emptyText =
     tab === 'consumable' && query.trim() === ''
       ? say({ ja: '消耗品の ID を入れると、ある場所をマップで示します。', en: 'Enter a consumable ID to show where it is on the map.' })
-      : say({ ja: `「${query}」に合うものはありません。${tab === 'consumable' ? 'ID' : tab === 'agv' ? say({ ja: '番号', en: 'number' }) : say({ ja: '名前', en: 'name' })}を確かめてください。`, en: `Nothing matches "${query}". Check the ${tab === 'consumable' ? 'ID' : tab === 'agv' ? say({ ja: '番号', en: 'number' }) : say({ ja: '名前', en: 'name' })}.` });
+      : say({ ja: `「${query}」に合うものはありません。${tab === 'consumable' ? 'ID' : tab === 'agv' ? '番号' : '名前'}を確かめてください。`, en: `Nothing matches "${query}". Check the ${tab === 'consumable' ? 'ID' : tab === 'agv' ? 'number' : 'name'}.` });
 
   return (
     <section aria-labelledby="list-title" className="flex flex-col bg-paper text-graphite">

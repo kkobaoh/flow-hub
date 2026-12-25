@@ -143,7 +143,7 @@ function DeviceWorkDialog({
   );
   const problem = deviceWorkProblem(draft);
   return (
-    <FormDialog title={say({ ja: `${device} のワークの設定を${target === null ? say({ ja: '決める', en: 'Set up' }) : say({ ja: '変える', en: 'Change' })}`, en: `${target === null ? say({ ja: '決める', en: 'Set up' }) : say({ ja: '変える', en: 'Change' })} the workpiece settings of ${device}` })} onCancel={onCancel}>
+    <FormDialog title={say({ ja: `${device} のワークの設定を${target === null ? '決める' : '変える'}`, en: `${target === null ? 'Set up' : 'Change'} the workpiece settings of ${device}` })} onCancel={onCancel}>
       <Choice label={say({ ja: '受け取る形', en: 'Input shape' })} value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
       <Choice label={say({ ja: '出す形', en: 'Output shape' })} value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
       <TextField label={say({ ja: '持てる数', en: 'Capacity' })} value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />

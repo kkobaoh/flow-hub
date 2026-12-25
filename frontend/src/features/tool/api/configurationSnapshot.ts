@@ -67,6 +67,9 @@ export interface WorkCarriers {
   readonly bare: string | null;
 }
 
+/** 消耗品の種類の英語の名前。消耗品の種類は、サーバーのコードで決まっている（人が付けた名前ではない）ので、画面で訳す。 */
+const ENGLISH_KIND_NAMES: Readonly<Record<string, string>> = { dicingBlade: 'Dicing blade', precutBoard: 'Precut board', grinderWheel: 'Grinder wheel' };
+
 /** 消耗品の種類の設定を読む。決めていなければ（加工の種類が null）、null。 */
 function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | 'carrier'): KindSetup | null {
   if (k.processType === null) {
@@ -101,7 +104,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       }
       return {
         id,
-        name: text(k.name, `消耗品の種類 ${id} の名前`),
+        name: say({ ja: text(k.name, `消耗品の種類 ${id} の名前`), en: ENGLISH_KIND_NAMES[id] ?? String(k.name) }),
         carriage,
         setup: kindSetup(k, id, carriage),
         hasVarieties: flag(k.hasVarieties, `消耗品の種類 ${id} の、品種があるか`),
@@ -518,7 +521,7 @@ function inUseReason(command: ConfigurationCommand, what: string): string {
       return say({ ja: 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした', en: 'That station holds consumables or has related transports, so its transfer panel or consumable types could not be changed' });
     case 'editDevice':
     case 'deleteStation':
-      return say({ ja: `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind === 'deleteStation' ? say({ ja: '消せません', en: 'it could not be deleted' }) : say({ ja: '受け渡しパネルを変えられません', en: 'its transfer panel could not be changed' })}でした`, en: `It holds consumables or has related transports, so ${command.kind === 'deleteStation' ? say({ ja: '消せません', en: 'it could not be deleted' }) : say({ ja: '受け渡しパネルを変えられません', en: 'its transfer panel could not be changed' })} (${what})` });
+      return say({ ja: `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind === 'deleteStation' ? '消せません' : '受け渡しパネルを変えられません'}でした`, en: `It holds consumables or has related transports, so ${command.kind === 'deleteStation' ? 'it could not be deleted' : 'its transfer panel could not be changed'} (${what})` });
     default:
       return say({ ja: 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした', en: 'That variety is used in the consumable records or stocker settings, so its consumable type could not be changed' });
   }

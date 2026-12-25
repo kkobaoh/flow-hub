@@ -1,4 +1,4 @@
-import { say } from '../../../shared/i18n/language';
+import { say, parseLocalizedText } from '../../../shared/i18n/language';
 import { listSeparator } from '../../../shared/i18n/language';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
@@ -40,6 +40,9 @@ export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly
 const unknownDraft = () => notFoundText(say({ ja: 'マップの下書き', en: 'the map draft' }));
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** 検証で見つかった問題（サーバーは、言語ごとの文で返す）を、今の画面の言語の文にする。 */
+const problemTexts = (problems: readonly unknown[]): readonly string[] => problems.map((problem) => say(parseLocalizedText(problem, '検証で見つかった問題')));
 
 /** サーバーから届いた下書きを検証して、画面の下書きにする（下書きは検証しないので、形だけを確かめる）。外形は、受け渡しパネルの ID をキーにする。 */
 export function parseMapDraft(value: unknown): MapDraftLoad {
@@ -188,8 +191,8 @@ export const VALIDATION_FAILED = { ja: '検証できませんでした。サー�
 export async function validateMapDraft(baseUrl: ServerTarget, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
   const outcome = await sendPost<readonly string[]>(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
-    if (isRecord(body) && strings(body.problems)) {
-      return body.problems;
+    if (isRecord(body) && Array.isArray(body.problems)) {
+      return problemTexts(body.problems);
     }
     console.warn(`マップの下書きを検証できませんでした（${response.status}）。`);
     return 'failed';
@@ -230,7 +233,7 @@ export async function publishMapDraft(baseUrl: ServerTarget, revision: number, d
 /** 公開の応答を読む（思わない応答なら failed）。 */
 async function readPublished(response: Response): Promise<MapPublishOutcome | 'failed'> {
   const body: unknown = response.ok ? await response.json() : null;
-  if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
+  if (isRecord(body) && Array.isArray(body.problems) && strings(body.agvs)) {
     switch (body.result) {
       case 'published':
         return { result: 'published', version: int(body.version, '公開した版の番号'), agvs: body.agvs };
@@ -241,7 +244,7 @@ async function readPublished(response: Response): Promise<MapPublishOutcome | 'f
       case 'agvMoving':
         return { result: 'agvMoving', agvs: body.agvs };
       case 'problems':
-        return { result: 'problems', problems: body.problems };
+        return { result: 'problems', problems: problemTexts(body.problems) };
       default:
         break;
     }
