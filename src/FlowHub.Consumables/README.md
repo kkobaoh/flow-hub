@@ -128,7 +128,7 @@ flowchart LR
     Timer --> U21
 ```
 
-- 出庫、手入力で直す・消す、指名は、画面からは搬送計画（`ToolPlanningService`）を通ります。割り当て前の搬送を取りやめてから、ここを呼ぶためです。
+- 出庫、手入力（登録・直す・消す）、指名は、画面からは搬送計画（`ToolPlanningService`）を通ります。割り当て前の搬送（プレートの回収も）を取りやめてから、ここを呼ぶためです。
 - 受け渡しの流れは、次の順です。
   1. 配車が `TransferPermissionRequested` を公開する。
   2. ロックの中で許可の中身を決める（`SlotPlanner`）。出せなければ `TransferPermissionRefused` を公開し、断ったことを覚える（画面から頼み直せる）。
@@ -465,6 +465,7 @@ classDiagram
 | `ReplenishmentBook` | 補充を頼んでまだ入庫されていない数、入庫の予定、未登録で入庫したもの |
 | `PlateRequestBook`、`PlateRequestChange` | ステーションに頼んだプレートの段階。変わり方（`Saved`・`Removed`・`Unchanged`）を返し、`Commit` で反映する |
 | `PlatePlaceBook`、`StationPlateStock`、`PlateMaking`、`PlateNeedFinder`（`PlateStock.cs`） | 置き場所のプレート、空のプレートの枚数、作れるかの判断、プレートの要る置き場所と届け先 |
+| `PlateEntry` | 手入力で、プレートの置き場所に入れられるかの判断（プレートがあるか、確認待ちか、種類、混ざり、個数） |
 | `CompletedTransfers` | 完了を受けた搬送の覚え（新しいほうから 1,000 件。重なった知らせを見分ける） |
 | `HandledPermissionRequests` | 許可の頼みを受けた、搬送と積むか降ろすかの組の覚え（新しいほうから 1,000 件。同じ頼みが2回届いたら、2回目は何もしない。基本の原則3） |
 | `HistoryChanges` | 前と後の様子から、これまでの動きに残す変わり方を作る |

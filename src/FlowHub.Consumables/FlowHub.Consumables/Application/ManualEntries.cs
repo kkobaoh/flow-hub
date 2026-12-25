@@ -20,10 +20,10 @@ namespace FlowHub.Consumables.Application;
 internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound outbound)
 {
     /// <summary>
-    /// 消耗品を手入力で登録する。所在は、ステーションか、装置のストッカーの空いているスロット。
+    /// 消耗品を手入力で登録する。所在は、ステーションか、装置のストッカーの空いているスロットか、プレートがある置き場所。
     /// ステーションに登録したら、入庫した日時は登録した日時にする。入庫の予定にあった ID なら、予定から外す。
     /// </summary>
-    /// <exception cref="ArgumentException">所在がステーションでもストッカーのスロットでもないとき（頼みの誤り）。</exception>
+    /// <exception cref="ArgumentException">所在がステーションでも、ストッカーのスロットでも、置き場所でもないとき（頼みの誤り）。</exception>
     /// <exception cref="InvalidOperationException">知らない品種、装置、ステーションのとき（頼みの誤り）。</exception>
     public async Task<ManualEntryResult> RegisterManuallyAsync(
         ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken)
@@ -39,9 +39,9 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
                 return ManualEntryResult.AlreadyRegistered;
             }
 
-            if (IsSlotTaken(location, except: null))
+            if (PlaceRefusal(location, kind, except: null) is { } refusal)
             {
-                return ManualEntryResult.SlotTaken;
+                return refusal;
             }
 
             if (state.Replenishment.CancelExpectation(id))
@@ -79,9 +79,9 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
                 return refusal;
             }
 
-            if (IsSlotTaken(location, except: id))
+            if (PlaceRefusal(location, kind, except: id) is { } notHere)
             {
-                return ManualEntryResult.SlotTaken;
+                return notHere;
             }
 
             var before = state.Ledger[id];
@@ -145,7 +145,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
             : null;
     }
 
-    /// <summary>手入力で選べる所在（ステーションか、装置のストッカーのスロット）か確かめる。</summary>
+    /// <summary>手入力で選べる所在（ステーションか、装置のストッカーのスロットか、プレートの置き場所）か確かめる。</summary>
     private void EnsureManualLocation(ConsumableLocation location)
     {
         switch (location)
@@ -156,14 +156,38 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
             case InStocker stocker:
                 state.EnsureSlot(stocker.Device, stocker.Slot);
                 break;
+            case OnPlate plate:
+                state.EnsurePlace(plate.Device, plate.Place);
+                break;
             default:
-                throw new ArgumentException($"手入力で選べる所在は、ステーションか、装置のストッカーのスロットです（{location}）。", nameof(location));
+                throw new ArgumentException($"手入力で選べる所在は、ステーションか、装置のストッカーのスロットか、プレートの置き場所です（{location}）。", nameof(location));
         }
     }
 
-    /// <summary>手入力で選んだ所在がスロットで、そのスロットがほかの消耗品でふさがっているか。</summary>
-    private bool IsSlotTaken(ConsumableLocation location, ConsumableId? except) =>
-        location is InStocker target && SlotPlanner.IsTaken(target, except, state.Ledger.Items, state.Pending.Values);
+    /// <summary>手入力で選んだ所在に、その種類の消耗品を入れられない理由（スロットがふさがっている、プレートに載せられない）。入れられるなら null。</summary>
+    /// <param name="except">直す消耗品（登録なら null）。</param>
+    private ManualEntryResult? PlaceRefusal(ConsumableLocation location, ConsumableKind kind, ConsumableId? except)
+    {
+        switch (location)
+        {
+            case InStocker slot:
+                return SlotPlanner.IsTaken(slot, except, state.Ledger.Items, state.Pending.Values) ? ManualEntryResult.SlotTaken : null;
+            case OnPlate plate:
+                var others = state.Ledger.Items
+                    .Where(c => c.Id != except && (c.Location == plate || ConsumablesState.IsTakenFrom(c, plate)))
+                    .Select(c => c.Kind)
+                    .ToArray();
+                return PlateEntry.Refusal(
+                    state.PlatePlaces.PlacedType(plate.Device, plate.Place),
+                    state.PlatePlaces.NeedsCheck(plate.Device, plate.Place),
+                    state.KindSettings(kind),
+                    others,
+                    type => state.Catalog.PlateTypes[type].Capacity,
+                    staying: except is not null && state.Ledger[except].Location == plate);
+            default:
+                return null;
+        }
+    }
 
     private Task PublishIfSavedAsync(ManualEntryResult result, ConsumableId id, CancellationToken cancellationToken) =>
         result == ManualEntryResult.Saved ? outbound.PublishStockChangedAsync(CorrelationIds.Of("manual", id), cancellationToken) : Task.CompletedTask;

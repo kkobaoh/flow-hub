@@ -151,26 +151,43 @@ public sealed class ToolPlanningService : IDisposable
         }, cancellationToken);
 
     /// <summary>
-    /// ユーザーが、消耗品の記録を手入力で直した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから直し、判断をやり直す。
+    /// ユーザーが、消耗品を手入力で登録した。プレートの置き場所に登録するとき、そのプレートを回収する搬送があれば、割り当て前なら取りやめてから登録し、判断をやり直す。
+    /// </summary>
+    /// <returns>登録したか。そのプレートの回収に AGV を割り当て済みなら、登録せずに断る。</returns>
+    public Task<ManualEntryResult> RegisterManuallyAsync(
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken) =>
+        ChangeRecordAsync(id, location, () => _records.RegisterManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// ユーザーが、消耗品の記録を手入力で直した。届ける・回収する要求（載っているプレートの回収と、直した先のプレートの回収も）に入っていれば、
+    /// 割り当て前ならその要求を取りやめてから直し、判断をやり直す。
     /// </summary>
     /// <returns>直したか。割り当て済みの要求に入っていれば、直さずに断る。</returns>
     public Task<ManualEntryResult> EditManuallyAsync(
         ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => _records.EditManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
+        ChangeRecordAsync(id, location, () => _records.EditManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
 
     /// <summary>
     /// ユーザーが、消耗品の記録を手入力で消した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから消し、判断をやり直す。
     /// </summary>
     /// <returns>消したか。割り当て済みの要求に入っていれば、消さずに断る。</returns>
     public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => _records.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
+        ChangeRecordAsync(id, destination: null, () => _records.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
 
-    private Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken) =>
+    /// <param name="destination">入れる所在（消すときは null）。</param>
+    private Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, ConsumableLocation? destination, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken) =>
         LockedAsync(async work =>
         {
-            if (!await _cleanup.CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
+            if (!await _cleanup.CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false)
+                || !await _plateTransports.CancelRecoveryAsync(_trips.PlateRecoveryContaining(id), cancellationToken).ConfigureAwait(false))
             {
                 return ManualEntryResult.InAssignedTransport;
+            }
+
+            if (destination is OnPlate { Device: var device, Place: var place }
+                && !await _plateTransports.CancelRecoveryAsync(_trips.PlateRecoveryAt(device, place), cancellationToken).ConfigureAwait(false))
+            {
+                return ManualEntryResult.PlateInTransport;
             }
 
             // 断られても、取りやめた要求は判断のやり直しで出し直す

@@ -352,6 +352,12 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         var unknownPlace = await OperateAsync(client, "/consumables", """{ "id": "T-2", "variety": "DR-5", "condition": "new", "location": { "kind": "moon" } }""");
         Assert.Equal(new AtStation(new StationSerialNumber("ST0001")), Record().Location);
 
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/configuration/devices/AA0001/edit", """{ "panel": "D", "slots": [2], "platePlaces": 1 }"""));
+        var noPlate = await OperateAsync(client, "/consumables", """{ "id": "T-2", "variety": "DR-5", "condition": "new", "location": { "kind": "plate", "deviceSerialNumber": "AA0001", "place": 1 } }""");
+        var noSuchPlace = await OperateAsync(client, "/consumables", """{ "id": "T-2", "variety": "DR-5", "condition": "new", "location": { "kind": "plate", "deviceSerialNumber": "AA0001", "place": 9 } }""");
+        Assert.Equal((HttpStatusCode.OK, "noPlateAtPlace"), noPlate);
+        Assert.Equal(HttpStatusCode.BadRequest, noSuchPlace.Status);
+
         var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "deviceSerialNumber": "AA0001", "stocker": 1, "slot": 2 } }""");
         Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
         var deleted = await OperateAsync(client, "/consumables/T-1/delete", "{}");

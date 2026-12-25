@@ -40,7 +40,7 @@ export function RecordDialog({
 
   return (
     <FormDialog title={record === null ? '手入力で登録する' : `${record.id} の記録を直す`} onCancel={onCancel}>
-      <p className={note}>現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところから選びます。</p>
+      <p className={note}>現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところか、プレートがある置き場所から選びます。</p>
       <div className="flex flex-col gap-3">
         {record === null && <TextField label="ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
         <Choice label="品種" value={draft.variety} options={varieties} onChange={(variety) => setDraft((d) => ({ ...d, variety }))} />

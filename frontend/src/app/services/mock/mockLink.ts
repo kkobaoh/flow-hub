@@ -105,7 +105,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     stopSystem: () => sendRunCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
-      const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
+      const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'noPlateAtPlace', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
       const server = command.kind === 'stockerSetting'
         ? saveSetting('stocker', command.revision, () => operateConsumables(world, command), (r) => r === 'saved', accepted)
         : serve(() => operateConsumables(world, command), accepted);
@@ -401,6 +401,9 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       if (slotTaken(command.record.location, null)) {
         return 'slotTaken';
       }
+      if (command.record.location.kind === 'plate') {
+        return 'noPlateAtPlace'; // 見本の現場には、プレートを置いた置き場所がない
+      }
       world.consumables = [
         ...world.consumables,
         {
@@ -426,6 +429,9 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       }
       if (slotTaken(command.record.location, command.record.id)) {
         return 'slotTaken';
+      }
+      if (command.record.location.kind === 'plate') {
+        return 'noPlateAtPlace';
       }
       replace(command.record.id, {
         variety: command.record.variety,

@@ -40,6 +40,7 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
       path: '/consumables/T-1/edit',
       body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', stationSerialNumber: 'ST0001' } },
     });
+    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, location: { kind: 'plate', device: 'CC0001', place: 2 } } }).body.location).toEqual({ kind: 'plate', deviceSerialNumber: 'CC0001', place: 2 });
     expect(consumableCommandRequest({ kind: 'delete', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/delete', body: {} });
   });
 
@@ -172,6 +173,12 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['edit', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
     ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした（何も変えていません）。表示を確かめてください。'],
     ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。'],
+    ['register', 'noPlateAtPlace', '選んだ置き場所には、プレートがありません（何も変えていません）。別の所在を選んでください。'],
+    ['register', 'placeNeedsCheck', '選んだ置き場所は、プレートがあるかの確認を待っています（何も変えていません）。「装置とストッカー」で確かめたことにしてから、入れてください。'],
+    ['edit', 'plateTypeMismatch', '選んだ置き場所のプレートには、その品種を載せられません（何も変えていません）。品種か所在を選び直してください。'],
+    ['edit', 'plateMixedKinds', '選んだ置き場所のプレートには、違う消耗品の種類のものが載っています（何も変えていません）。別の所在を選んでください。'],
+    ['edit', 'plateFull', '選んだ置き場所のプレートには、もう1枚に載る個数まで載っています（何も変えていません）。別の所在を選んでください。'],
+    ['register', 'plateInTransport', '選んだ置き場所のプレートは、回収する搬送に AGV を割り当て済みです（何も変えていません）。別の所在を選んでください。'],
     ['ship', 'failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
     ['cancelShipment', 'canceled', null],
     ['cancelShipment', 'notRequested', '出庫を頼んでいないので、取り消しませんでした（何も変えていません）。もう出たか、ほかの人が取り消したかもしれません。表示を確かめてください。'],

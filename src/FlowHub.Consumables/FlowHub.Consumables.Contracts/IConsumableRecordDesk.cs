@@ -12,6 +12,9 @@ public interface IConsumableRecordDesk
 
     void CancelDesignation(ConsumableId id, OperatorName by);
 
+    Task<ManualEntryResult> RegisterManuallyAsync(
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken);
+
     Task<ManualEntryResult> EditManuallyAsync(
         ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken);
 

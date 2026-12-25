@@ -52,7 +52,8 @@ export type ConsumableCommand =
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
  *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。alreadyRequested：もう出庫を頼んである（2回は頼まない）。notNeedingCheck：もう要確認ではない。
- *   notDesignatable：指名できるものではない。alreadyRegistered・notFound・notEditable・slotTaken：在庫の手入力を断った。どれも、何も変えていない。
+ *   notDesignatable：指名できるものではない。alreadyRegistered・notFound・notEditable・slotTaken：在庫の手入力を断った。
+ *   noPlateAtPlace・placeNeedsCheck・plateTypeMismatch・plateMixedKinds・plateFull・plateInTransport：手入力で選んだプレートの置き場所に入れられない。どれも、何も変えていない。
  * - stale：ストッカーの設定を読んだあとに、ほかの人が保存していた（何も変えていない）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
@@ -77,6 +78,12 @@ export type ConsumableCommandResult =
   | 'notFound'
   | 'notEditable'
   | 'slotTaken'
+  | 'noPlateAtPlace'
+  | 'placeNeedsCheck'
+  | 'plateTypeMismatch'
+  | 'plateMixedKinds'
+  | 'plateFull'
+  | 'plateInTransport'
   | 'reset'
   | 'notWaiting'
   | 'notRequested'
@@ -87,15 +94,17 @@ export type ConsumableCommandResult =
 /** 新品・中古品を、サーバーへ送る文字にする。 */
 const conditionCode = (condition: Condition): 'new' | 'used' => (condition === '新品' ? 'new' : 'used');
 
-/** 手入力の所在を、サーバーへ送る形にする。ステーションとストッカーのスロットのほかは、送れない（呼ぶ側の誤り）。 */
+/** 手入力の所在を、サーバーへ送る形にする。ステーション、ストッカーのスロット、プレートの置き場所のほかは、送れない（呼ぶ側の誤り）。 */
 function locationBody(location: ConsumableLocation): Record<string, unknown> {
   switch (location.kind) {
     case 'station':
       return { kind: 'station', stationSerialNumber: location.station };
     case 'slot':
       return { kind: 'slot', deviceSerialNumber: location.device, stocker: location.stocker, slot: location.slot };
+    case 'plate':
+      return { kind: 'plate', deviceSerialNumber: location.device, place: location.place };
     default:
-      throw new Error(`手入力で選べる所在は、ステーションか、ストッカーのスロットです: ${JSON.stringify(location)}`);
+      throw new Error(`手入力で選べる所在は、ステーションか、ストッカーのスロットか、プレートの置き場所です: ${JSON.stringify(location)}`);
   }
 }
 
@@ -162,7 +171,7 @@ export async function sendConsumableCommand(baseUrl: ServerTarget, command: Cons
     case 'register':
     case 'edit':
     case 'delete':
-      return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'alreadyRegistered', 'notFound', 'notEditable', 'inAssignedTransport', 'slotTaken']);
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'alreadyRegistered', 'notFound', 'notEditable', 'inAssignedTransport', 'slotTaken', 'noPlateAtPlace', 'placeNeedsCheck', 'plateTypeMismatch', 'plateMixedKinds', 'plateFull', 'plateInTransport']);
     case 'resetReplenishment':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['reset', 'notWaiting']);
     case 'resolvePlaceCheck':
@@ -199,6 +208,18 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
       return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません（何も変えていません）。表示を確かめてください。';
     case 'slotTaken':
       return '選んだスロットには、ほかの消耗品があります（何も変えていません）。別の所在を選んでください。';
+    case 'noPlateAtPlace':
+      return '選んだ置き場所には、プレートがありません（何も変えていません）。別の所在を選んでください。';
+    case 'placeNeedsCheck':
+      return '選んだ置き場所は、プレートがあるかの確認を待っています（何も変えていません）。「装置とストッカー」で確かめたことにしてから、入れてください。';
+    case 'plateTypeMismatch':
+      return '選んだ置き場所のプレートには、その品種を載せられません（何も変えていません）。品種か所在を選び直してください。';
+    case 'plateMixedKinds':
+      return '選んだ置き場所のプレートには、違う消耗品の種類のものが載っています（何も変えていません）。別の所在を選んでください。';
+    case 'plateFull':
+      return '選んだ置き場所のプレートには、もう1枚に載る個数まで載っています（何も変えていません）。別の所在を選んでください。';
+    case 'plateInTransport':
+      return '選んだ置き場所のプレートは、回収する搬送に AGV を割り当て済みです（何も変えていません）。別の所在を選んでください。';
     case 'exceedsSlots':
       return '個数の合計がスロットの数を超えているので、保存できませんでした（何も変えていません）。スロットの数までで入れてください。';
     case 'noSuchPlace':

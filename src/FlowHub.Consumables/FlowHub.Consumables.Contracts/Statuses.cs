@@ -334,4 +334,22 @@ public enum ManualEntryResult
 
     /// <summary>選んだスロットが、ほかの消耗品でふさがっている。</summary>
     SlotTaken,
+
+    /// <summary>選んだ置き場所に、記録上プレートがない。</summary>
+    NoPlateAtPlace,
+
+    /// <summary>選んだ置き場所は「確かめてください」（プレートがあるか、人の確認を待っている）。</summary>
+    PlaceNeedsCheck,
+
+    /// <summary>品種の消耗品の種類が、選んだ置き場所のプレートの種類で運ぶものではない。</summary>
+    PlateTypeMismatch,
+
+    /// <summary>選んだ置き場所のプレートに、違う消耗品の種類のものが載っている（1枚に混ぜない）。</summary>
+    PlateMixedKinds,
+
+    /// <summary>選んだ置き場所のプレートに、1枚に載る個数まで載っている（加工部に取り込んでいるものも数える）。</summary>
+    PlateFull,
+
+    /// <summary>選んだ置き場所のプレートを回収する搬送に、AGV を割り当て済み（搬送計画が確かめる）。</summary>
+    PlateInTransport,
 }

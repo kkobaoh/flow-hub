@@ -730,4 +730,54 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal("S2 へ（載っている 1個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。700mm）", recovery.Reason);
         Assert.StartsWith("transport:", recovery.Metadata.CorrelationId, StringComparison.Ordinal);
     }
+
+    // ---- 在庫の手入力（docs/domain/consumables.md「消耗品の在庫管理」） ----
+
+    private static Task<ManualEntryResult> RegisterOnPlateAsync(ToolPlanningFixture f, string id) =>
+        f.Planning.RegisterManuallyAsync(new ConsumableId(id), DicingBladeA, ConsumableCondition.New, new OnPlate(Device, 1), new OperatorName("tester"), None);
+
+    [Fact]
+    public async Task 回収にAGVを割り当て済みのプレートには手入力で入れられず載っているものも直したり消したりできない()
+    {
+        var f = await PlacedAsync();
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+        var a1 = new ConsumableId("A-1");
+        Stock(f, S1, "B-1");
+
+        Assert.Equal(ManualEntryResult.PlateInTransport, await RegisterOnPlateAsync(f, "M-1"));
+        Assert.Equal(ManualEntryResult.PlateInTransport, await f.Planning.EditManuallyAsync(new ConsumableId("B-1"), DicingBladeA, ConsumableCondition.New, new OnPlate(Device, 1), new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.EditManuallyAsync(a1, DicingBladeA, ConsumableCondition.Used, new AtStation(S1), new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.DeleteManuallyAsync(a1, new OperatorName("tester"), None));
+
+        Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(a1).Location);
+        Assert.Equal(2, f.Dispatching.Orders.Count); // 届けた搬送と、回収の搬送（取りやめも、出し直しもしない）
+    }
+
+    [Fact]
+    public async Task 割り当て前の回収は取りやめてから手入力で入れ入れたものも載せて回収を頼み直す()
+    {
+        var f = await PlacedAsync();
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        await f.Planning.ReplanAsync(None);
+        var first = f.Dispatching.Orders[1].Id;
+
+        Assert.Equal(ManualEntryResult.Saved, await RegisterOnPlateAsync(f, "M-1"));
+
+        Assert.Contains(first, f.Dispatching.Cancelled);
+        Assert.Equal(3, f.Dispatching.Orders.Count);
+        Assert.Equal([new ConsumableId("A-1"), new ConsumableId("M-1")], f.Planning.DescribeTransports()[f.Dispatching.Orders[2].Id].CargoIds);
+    }
+
+    [Fact]
+    public async Task 回収していないプレートなら搬送に触らずに手入力で入れられる()
+    {
+        var f = await PlacedAsync();
+
+        Assert.Equal(ManualEntryResult.Saved, await RegisterOnPlateAsync(f, "M-1"));
+
+        Assert.Single(f.Dispatching.Orders); // 届けた搬送だけ
+        Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("M-1")).Location);
+    }
 }
