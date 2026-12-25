@@ -104,22 +104,25 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
       >
         FlowHub
       </button>
-      <div
-        role="status"
-        className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${run === 'running' ? 'bg-running text-white' : 'bg-paper text-graphite'}`}
-      >
-        {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
-        {runLabels[run]}
+      {/* 狭い画面では、名前・運転状態・メニューを1行目に収め、ほかは2行目に出す。文の長さが変わっても、メニューのボタンが動かないようにするため（動くと、押したときに空振りする） */}
+      <div className="flex max-sm:min-w-0 max-sm:flex-1">
+        <div
+          role="status"
+          className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${run === 'running' ? 'bg-running text-white' : 'bg-paper text-graphite'}`}
+        >
+          {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
+          {runLabels[run]}
+        </div>
       </div>
       {/* だれが運転を止めたか（上位とつなぐインテグレーテッドで、停止中のときだけ） */}
       {stopped !== null && (
-        <span data-stopped-by="" className="text-[13px] font-bold text-white">
+        <span data-stopped-by="" className="max-sm:order-1 text-[13px] font-bold text-white">
           {stopped}
         </span>
       )}
       {/* 今のモード（ワークと消耗品それぞれ）。どちらも、上位とつながないインテグレーテッドのときは、何も出さない */}
       {hostLink.kind === 'known' && showsHostLink(hostLink) && (
-        <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
+        <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex max-sm:order-1 flex-wrap items-center gap-1.5 text-[13px] font-bold">
           {(
             [
               ['ワーク', hostLinkWorkText(hostLink), hostLink.workLinked || hostLink.workCellLinked],
@@ -132,7 +135,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
           ))}
         </div>
       )}
-      <div className="flex-1" />
+      <div className="flex-1 max-sm:hidden" />
       <span className="hidden text-sm text-header-muted sm:inline">
         {user.name}（{user.role}）
       </span>
