@@ -78,7 +78,7 @@ describe('AppHeader（上位との連携）', () => {
     const { container, rerender } = render(<AppHeader {...base} run="stopped" hostLink={{ ...linked, stoppedBy: 'screen' }} />);
     expect(q(container, '[role="status"]').textContent).toBe('停止中');
     expect(stoppedBy(container)?.textContent).toBe('画面で停止（上位システムからは、スタートできません）');
-    expect(q(container, '[role="status"]').nextElementSibling).toBe(stoppedBy(container)); // 運転状態のすぐとなり
+    expect(q(container, '[role="status"]').parentElement!.nextElementSibling).toBe(stoppedBy(container)); // 運転状態（の囲み）のすぐとなり
 
     rerender(<AppHeader {...base} run="stopped" hostLink={{ ...linked, stoppedBy: 'host' }} />);
     expect(stoppedBy(container)?.textContent).toBe('上位システムが停止');

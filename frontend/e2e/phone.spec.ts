@@ -52,6 +52,30 @@ test('メニューは画面の中に収まり、画面を選べる', async ({ pa
   expect(errors).toEqual([]);
 });
 
+for (const width of [360, 412]) {
+  test(`幅 ${width}：運転状態が届いても、メニューのボタンは動かない（動くと、押したときに空振りする）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // サーバーとつなぐのを止めておき、運転状態が届く前と後を比べる
+    let connect: () => void = () => {};
+    const held = new Promise<void>((resolve) => (connect = resolve));
+    await page.route('**/hubs/**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/#/transports');
+    const menu = page.getByRole('button', { name: 'メニュー' });
+    const status = page.locator('header [role="status"]');
+    await expect(status).toHaveText('運転状態を確かめています');
+    const before = (await menu.boundingBox())!;
+
+    connect();
+    await expect(status).toHaveText(/^(運転中|停止中)$/);
+    const after = (await menu.boundingBox())!;
+    expect(after.x).toBe(before.x);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(8); // 狭い幅で文が折り返すと、帯の高さの分だけずれる（ボタンの高さは 44）
+  });
+}
+
 test('マップ以外の画面：メッセージの列は、画面の下から出す', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/transports');
