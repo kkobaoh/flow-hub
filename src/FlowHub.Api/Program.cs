@@ -1,5 +1,6 @@
 using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
+using FlowHub.Api.Diagnostics;
 using FlowHub.Api.Hosting;
 using FlowHub.Api.Observability;
 using FlowHub.Api.Redundancy;
@@ -19,6 +20,17 @@ var place = SiteSettings.PlaceOf(
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FlowHub")
         : null);
 SiteSettings.AddTo(builder.Configuration, place);
+if (DiagnosticsBundle.FolderOf(args) is { } diagnosticsFolder)
+{
+    // 診断の材料をまとめるだけをして終える。設定が誤っていて起動できないときや、FlowHub が動いているときにも使えるよう、
+    // 設定を確かめる前に、ログのファイルも開かずに行う
+    var bundle = await DiagnosticsBundle.WriteAsync(
+        diagnosticsFolder, builder.Configuration, place, builder.Environment.ContentRootPath, TimeProvider.System, CancellationToken.None);
+    Console.WriteLine($"診断の材料をまとめました：{bundle}");
+    Console.WriteLine("ログには、利用者の ID と物の ID が入っています。社外に出してよいかは、現場の決まりに従ってください。");
+    return 0;
+}
+
 FlowHubLogging.Configure(
     builder.Logging,
     FileLogSettings.Read(builder.Configuration.GetSection("Logging:File"), builder.Environment.ContentRootPath),

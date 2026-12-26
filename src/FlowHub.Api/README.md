@@ -38,6 +38,7 @@ flowchart TB
     Host <-->|"HTTP（頼み・指定・問い合わせはキーつき。<br/>報告と確かめは、上位の URL へ）"| Gateway
     Program -->|"主になるまで待つ（PostgreSQL のとき）"| Primary
     Primary --> DB
+    Program -->|"--diagnostics のとき"| Diagnostics["Diagnostics/<br/>DiagnosticsBundle（ZIP にまとめて終わる）"]
     Program --> System
     System --> Contexts
     System --> Gateway
@@ -381,6 +382,7 @@ classDiagram
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
 | `Database/` | `Databases`・`DatabaseOptions`・`DatabaseMigrations`・`SchemaState` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）。PostgreSQL の作り替えを `--migrate` でまとめて当て、起動のときは、当ててあるか・DB のほうが新しくないかを確かめて、合わなければ断る（docs/domain/system.md「版の更新と、DB の作り替え」） |
 | `Redundancy/` | `PrimaryHosting`・`PrimaryServer`・`IPrimaryServerStore`・`DbPrimaryServerStore`・`PrimaryServerDbContext`・`PrimaryFence`・`ServingGate`・`StandbyServer` | 同じ DB を使うサーバーのうち、1台だけを主にする（PostgreSQL のときだけ）。主になるまで待って印を進める判断（`PrimaryServer`）、主だけが DB につなげる囲い（`PrimaryFence`）、確かめられないあいだと控えのあいだの断り（`ServingGate`）、控えの口（`StandbyServer`）、起動の組み立て（`PrimaryHosting`）（docs/domain/system.md「2台が同時に主にならない守り」） |
+| `Diagnostics/` | `DiagnosticsBundle`・`PublicSettings`・`DatabaseDescription` | `--diagnostics フォルダー` で、版と機械の様子、設定（秘密は隠す）、DB の様子、7日ぶんのログを1つの ZIP にまとめて終わる（docs/domain/system.md「診断の材料の持ち出し」）。設定の節を足したら、`PublicSettings` の一覧にも足す |
 | `Hosting/` | `SiteSettings`・`SiteSettingsPlace`・`WindowsServiceHosting`・`StartOnceLifetime`・`ScreenFiles`・`ServerCertificates`・`StartupLog` | 現場ごとの設定と秘密を別のフォルダーから読む（場所は `--settings`、環境変数、既定の順）。Windows サービスとして動かし、時間のかかる起動の前に「始めた」と伝える。ビルドした画面（`wwwroot`）を配る。画面の HTTPS の証明書を1時間ごとに読み直し、期限を知らせる（docs/domain/system.md「Windows サービスと、設定の置き場所」） |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
@@ -726,6 +728,7 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `FlowHubSystemWorkStandardTests.cs` | ワークのスタンダードの組み立て（搬送計画を組み込まず上位との連携を組み込む、上位の頼みを配車へ頼む、上位の役割の操作を断る、装置とローダーの知らせを受けない、画面の取りやめと停止を上位へ報告する、AGV の一覧の問い合わせと AGV の警報、報告を捨てたことを画面で知らせる、仮の上位から頼んで運び終えるまでの報告が順に届く、HTTP の窓口からキーを付けて頼む・問い合わせる・取りやめる、所在だけの手直しと上位への報告）と、インテグレーテッドのときに、割り当て前のワークの搬送を画面で取りやめたら、ワークの搬送計画が記録を消して予約を解くこと |
 | `FlowHubSystemWorkConnectedTests.cs` | ワークのコネクテッドの組み立て（装置とローダーの知らせを上位との連携が受けて覚える、搬送先の装置が受け入れできない頼みと加工が終わっていない頼みを待たせて、仮の装置の知らせが来たら運ぶ、報告が順に仮の上位へ届く、画面へ送る `workWatch` の中身、消耗品のコネクテッドは起動を止める） |
 | `FlowHubSystemWorkPrepositionTests.cs` | ワークのコネクテッドの先回りの組み立て（配車と交通整理は本物、上位と装置は仮。実績が 3回たまると、4回めの加工の終わる見込みの前に配車が AGV を寄せ、上位の頼みが来たらその AGV で運ぶ。見込みを決まった時間過ぎたらやめる。実績が足りない装置は寄せない。寄せた AGV に、ほかの搬送を割り当てる） |
+| `DiagnosticsBundleTests.cs` | 診断の材料：秘密を出さない、7日ぶんのログ、集められないものがあっても残りを集める |
 | `PrimaryServerTests.cs`・`ServingGateTests.cs` | 主になるまでの待ち方、確かめられないとき、替わられたとき、断り方（DB での守りは `tests/FlowHub.IntegrationTests` の `PrimaryServerDatabaseTests`） |
 | `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
 | `AfterWorkFailuresTests.cs`・`BackgroundWorkTests.cs`・`StartupWarningsTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、裏で動く処理へのつなぎ、起動のときの知らせ、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |

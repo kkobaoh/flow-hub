@@ -261,7 +261,14 @@ Get-Content $log -Encoding UTF8 | Select-String 'AG0001' | Select-Object -Last 5
 ### 開発元に渡すもの
 
 1. 起きた時刻と、見えたこと（画面の写し、AGV・搬送・ものの ID）
-2. その日のログのファイル（1日に2つ以上あれば、すべて）
-3. FlowHub の版（`(Get-Item C:\FlowHub\FlowHub.Api.dll).VersionInfo.ProductVersion`）と、設定のフォルダーの `appsettings.json`
+2. 診断の材料の ZIP。**新しく開いた** 管理者の PowerShell で流します。FlowHub は止めなくてかまいません。
 
-**`secrets.json` は渡しません。** ログには、利用者の ID と、物の ID が入っています。社外に出してよいかは、現場の決まりに従います。
+   ```powershell
+   cd C:\FlowHub
+   .\FlowHub.Api.exe --diagnostics C:\Temp
+   ```
+
+   版、設定、DB の様子、7日ぶんのログが入ります（中身は [domain/system.md](domain/system.md#診断の材料の持ち出し2026-12-26推奨で決定覆せます)）。設定の場所を引数で決めているなら、`--settings` も同じに付けます。
+3. 起きたのが7日以上前なら、その日のログのファイル（1日に2つ以上あれば、すべて）
+
+ZIP には、パスワードとキーは入りません。**`secrets.json` は渡しません。** ログには、利用者の ID と、物の ID が入っています。社外に出してよいかは、現場の決まりに従います。

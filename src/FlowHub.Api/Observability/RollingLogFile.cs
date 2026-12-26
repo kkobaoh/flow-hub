@@ -54,6 +54,11 @@ internal sealed class RollingLogFile(FileLogSettings settings, TimeZoneInfo time
         _stream = null;
     }
 
+    /// <summary>この日からあとの、このシステムのログのファイル。</summary>
+    /// <exception cref="DirectoryNotFoundException">フォルダーがないとき。</exception>
+    public static IEnumerable<string> FilesSince(string directory, DateOnly day) =>
+        LogFiles(directory).Where(file => file.Day >= day).Select(file => file.Path);
+
     private void OpenDay(DateOnly day)
     {
         _day = day;
@@ -83,21 +88,21 @@ internal sealed class RollingLogFile(FileLogSettings settings, TimeZoneInfo time
             + Extension);
 
     private IEnumerable<int> ExistingSequences(DateOnly day) =>
-        LogFiles().Where(file => file.Day == day).Select(file => file.Sequence);
+        LogFiles(settings.Directory).Where(file => file.Day == day).Select(file => file.Sequence);
 
     private void DeleteExpired(DateOnly today)
     {
         var oldest = today.AddDays(-settings.RetentionDays);
-        foreach (var file in LogFiles().Where(file => file.Day < oldest))
+        foreach (var file in LogFiles(settings.Directory).Where(file => file.Day < oldest))
         {
             File.Delete(file.Path);
         }
     }
 
     /// <summary>フォルダーにある、このシステムのログのファイル。名前の形が違うものは含めない。</summary>
-    private IEnumerable<(string Path, DateOnly Day, int Sequence)> LogFiles()
+    private static IEnumerable<(string Path, DateOnly Day, int Sequence)> LogFiles(string directory)
     {
-        foreach (var path in System.IO.Directory.EnumerateFiles(settings.Directory, Prefix + "*" + Extension))
+        foreach (var path in System.IO.Directory.EnumerateFiles(directory, Prefix + "*" + Extension))
         {
             if (TryParse(Path.GetFileNameWithoutExtension(path), out var day, out var sequence))
             {

@@ -110,7 +110,8 @@ internal static partial class DatabaseMigrations
         return true;
     }
 
-    private static async Task<IReadOnlyList<SchemaState>> ReadAsync(DatabaseOptions options, CancellationToken cancellationToken)
+    /// <summary>コンテキストごとの、マイグレーションの当たり具合を読む。DB は変えない。</summary>
+    public static async Task<IReadOnlyList<SchemaState>> ReadAsync(DatabaseOptions options, CancellationToken cancellationToken)
     {
         var states = new List<SchemaState>();
         foreach (var (schema, open) in Contexts)
