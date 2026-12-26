@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace FlowHub.Api.Database;
 
 /// <summary>
@@ -22,6 +24,9 @@ public sealed class DatabaseOptions
 
     /// <summary>PostgreSQL の接続文字列。</summary>
     public string? ConnectionString { get; set; }
+
+    /// <summary>主だけがつなげる、PostgreSQL のつなぎの元（<see cref="Redundancy.PrimaryFence"/> が入れる）。なければ、接続文字列でそのままつなぐ。</summary>
+    internal DbDataSource? Source { get; set; }
 
     /// <summary>SQLite のファイルを置くフォルダー。コンテキストごとに「スキーマ名.db」のファイルを作る。</summary>
     public string SqliteDirectory { get; set; } = "data";

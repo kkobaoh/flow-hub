@@ -32,7 +32,15 @@ internal static class Databases
                     throw new InvalidOperationException("PostgreSQL の接続文字列（Database:ConnectionString）が設定されていません。");
                 }
 
-                builder.UseNpgsql(options.ConnectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema));
+                if (options.Source is { } source)
+                {
+                    builder.UseNpgsql(source, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema));
+                }
+                else
+                {
+                    builder.UseNpgsql(options.ConnectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema));
+                }
+
                 break;
 
             case DatabaseProvider.Sqlite:

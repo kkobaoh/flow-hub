@@ -14,7 +14,7 @@ FlowHub を新しい版に入れ替えるときの手順です（製品化の P5
 
 ## 更新するとき
 
-1. **画面で運転を止め**、AGV が止まるのを待ってから、**FlowHub を止めます**（`Stop-Service FlowHub`）。pgAdmin などの DB の道具も閉じます。
+1. **画面で運転を止め**、AGV が止まるのを待ってから、**FlowHub を止めます**（`Stop-Service FlowHub`。控えのサーバーがあれば、それも）。pgAdmin などの DB の道具も閉じます。
 2. **バックアップを取ります**。イベントログ（発生元 `FlowHub Backup`）に ID 1 が出たことを確かめます。
 
    ```powershell

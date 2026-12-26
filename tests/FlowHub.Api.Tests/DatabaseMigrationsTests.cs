@@ -1,5 +1,6 @@
 using System.Reflection;
 using FlowHub.Api.Database;
+using FlowHub.Api.Redundancy;
 
 namespace FlowHub.Api.Tests;
 
@@ -47,6 +48,7 @@ public sealed class DatabaseMigrationsTests
             .Where(type => type.Name.EndsWith("Database", StringComparison.Ordinal))
             .Select(type => type.GetField("Schema")?.GetRawConstantValue())
             .OfType<string>()
+            .Append(PrimaryServerDbContext.Schema) // どのサーバーが主か（組み立てが持つ）
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(schemas, DatabaseMigrations.Schemas.Order(StringComparer.Ordinal));

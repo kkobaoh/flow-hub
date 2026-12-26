@@ -1,4 +1,5 @@
 using System.Reflection;
+using FlowHub.Api.Redundancy;
 using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Equipment.Infrastructure;
@@ -33,6 +34,7 @@ public class MigrationsUpToDateTests
         ["Consumables"] = typeof(ConsumablesDatabase).Assembly,
         ["Works"] = typeof(WorksDatabase).Assembly,
         ["HostLink"] = typeof(HostLinkDatabase).Assembly,
+        ["Api"] = typeof(PrimaryServerDbContext).Assembly,
     };
 
     [Theory]
