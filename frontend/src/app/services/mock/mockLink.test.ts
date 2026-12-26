@@ -192,6 +192,8 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(mockHostOf('connected')).toBe('connected');
     expect(mockHostOf('standard')).toBe('standard');
     expect(mockHostOf('standardDisconnected')).toBe('standardDisconnected');
+    expect(mockHostOf('cell')).toBe('cell');
+    expect(mockHostOf('cellDisconnected')).toBe('cellDisconnected');
     expect(mockHostOf('standard9')).toBe('integrated');
     expect(mockHostOf(null)).toBe('integrated');
   });

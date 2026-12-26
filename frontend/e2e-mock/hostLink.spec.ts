@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { collectErrors } from './page';
+import { collectErrors, startRun } from './page';
 
 const hostLink = (page: Page) => page.getByRole('group', { name: '上位システムとの連携' });
 const disconnected = (page: Page) => page.getByRole('alert').filter({ hasText: '上位システムとの通信が切れています。' });
@@ -110,5 +110,55 @@ test('上位との通信が切れているあいだは、頭にそのことを�
   await expect(page.getByRole('tab', { name: 'レシピ' })).toBeVisible();
   await expect(hostLink(page)).toHaveCount(0);
   await expect(disconnected(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('上位とつなぐインテグレーテッドのとき、だれが運転を止めたかを出し、入庫の指定は上位に任せて、覚えている指定を出す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?host=cell');
+
+  await expect(hostLink(page)).toContainText('ワーク：インテグレーテッド（上位とつないでいる）');
+  await expect(hostLink(page)).toContainText('消耗品：インテグレーテッド');
+  await expect(disconnected(page)).toHaveCount(0);
+
+  // 画面で止めてある。スタートすると消え、画面で止め直すと、また出る
+  const stoppedOnScreen = page.getByText('画面で停止（上位システムからは、スタートできません）');
+  await expect(stoppedOnScreen).toBeVisible();
+  await startRun(page);
+  await expect(stoppedOnScreen).toHaveCount(0);
+  await page.getByRole('group', { name: '運転状態' }).getByRole('button', { name: '停止', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '停止する' }).click();
+  await expect(stoppedOnScreen).toBeVisible();
+
+  // ワークの画面：入庫したワークへの指定は出さず、上位が入庫の前に指定したものを出す
+  await page.goto('/?host=cell#/works');
+  await expect(page.getByRole('row', { name: /W-0301/ })).toContainText('指定を待っている');
+  await expect(page.getByRole('button', { name: '指定する' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '入庫を待っている指定' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /W-0302/ })).toContainText('R-STD');
+
+  // レシピは、このシステムが持つ。入庫の指定をするもとも、上位を選べる
+  await page.goto('/?host=cell#/consumableConfig');
+  await page.getByRole('tab', { name: 'レシピ' }).click();
+  await expect(page.getByRole('cell', { name: 'R-STD' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('上位とつなぐインテグレーテッドで、上位との通信が切れているあいだは、画面で入庫の指定ができる', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?host=cellDisconnected#/works');
+
+  await expect(disconnected(page)).toContainText('つながるまで、画面で指定できます。');
+  await expect(page.getByText('上位システムとの通信が切れているので、画面で指定できます。')).toBeVisible();
+
+  const entered = page.getByRole('row', { name: /W-0301/ });
+  await entered.getByRole('button', { name: '指定する' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'レシピ' }).selectOption('R-STD');
+  await dialog.getByRole('combobox', { name: 'サイズ' }).selectOption('12インチ');
+  await dialog.getByRole('button', { name: '指定する' }).click();
+
+  await expect(entered).toContainText('R-STD');
+  await expect(entered.getByRole('button', { name: '指定する' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

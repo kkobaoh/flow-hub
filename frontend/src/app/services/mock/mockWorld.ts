@@ -2,7 +2,7 @@ import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { panelId, type MapLayout } from '../../../features/routing/model';
 import type { KindSetup } from '../../../features/tool/config';
 import type { DeviceWorkSetting, LoaderConfig, RecipeConfig } from '../../../features/work/workConfig';
-import type { WorkView } from '../../../features/work/api/worksSnapshot';
+import type { PendingDesignation, WorkView } from '../../../features/work/api/worksSnapshot';
 import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
 import type { HostConnection, HostLinkMode, StoppedBy, WorkHost } from '../../../features/system/api/hostLinkSnapshot';
 import type { Rect } from '../../../features/routing/drawing';
@@ -26,7 +26,7 @@ export interface MockWorld {
   running: boolean;
   /**
    * 上位システムとの連携（今のモードと、上位との通信の様子）。
-   * 見本は、どれも、ワークのインテグレーテッドで上位とつないでいない（workHost は none、stoppedBy も none。今までの見た目のまま）。
+   * 上位とつなぐインテグレーテッドの見本（cell）だけ、workHost を linked にし、運転を止めたのはだれか（stoppedBy）も持つ。ほかは、どちらも none。
    */
   hostLink: { workMode: HostLinkMode; consumableMode: HostLinkMode; hostConnection: HostConnection; workHost: WorkHost; stoppedBy: StoppedBy };
   /** 公開中のマップ。outlines は受け渡しパネルごとの外形。 */
@@ -70,6 +70,8 @@ export interface MockWorld {
   nextMessage: number;
   /** 消耗品の入れ物（消耗品のスタンダード）。スタンダードでなければ、空。 */
   containers: ContainerData[];
+  /** 上位が入庫の前に指定して、覚えている指定。上位とつなぐインテグレーテッドのほかでは、空。 */
+  pendingDesignations: PendingDesignation[];
   /** 設定のタブごとの版の数（変えるたびに進む。ないタブは 0。サーバーの SettingsRevisions と同じ決まり）。 */
   revisions: Partial<Record<SettingsTab, number>>;
   /** 世界の時計（操作した日時に使う）。 */
@@ -95,12 +97,16 @@ const minutesAgoFrom = (clock: Clock) => (minutes: number) => new Date(clock().g
  * - standardDisconnected：スタンダードで、上位との通信が切れている。
  * - connected：ワークの搬送がコネクテッド。スタンダードに、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を加える。
  * - consumableStandard：消耗品の搬送がスタンダード（ワークはインテグレーテッド）。入れ物（プレート）の ID と種類と所在だけを持つ。
+ * - cell：ワークも消耗品もインテグレーテッドで、上位とつないでいる（1台の装置として、上位と通信する）。入庫の指定は上位がする。
+ * - cellDisconnected：cell で、上位との通信が切れている（切れているあいだだけ、画面で指定できる）。
  */
-export type MockHost = 'integrated' | 'standard' | 'standardDisconnected' | 'connected' | 'consumableStandard';
+export type MockHost = 'integrated' | 'standard' | 'standardDisconnected' | 'connected' | 'consumableStandard' | 'cell' | 'cellDisconnected';
+
+const MOCK_HOSTS: readonly string[] = ['integrated', 'standard', 'standardDisconnected', 'connected', 'consumableStandard', 'cell', 'cellDisconnected'] satisfies readonly MockHost[];
 
 /** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、インテグレーテッド。 */
 export function mockHostOf(value: string | null): MockHost {
-  return value === 'standard' || value === 'standardDisconnected' || value === 'connected' || value === 'consumableStandard' ? value : 'integrated';
+  return value !== null && MOCK_HOSTS.includes(value) ? (value as MockHost) : 'integrated';
 }
 
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
@@ -114,6 +120,9 @@ export function createMockWorld(host: MockHost = 'integrated', clock: Clock = de
   }
   if (host === 'consumableStandard') {
     return createConsumableStandardWorld(world);
+  }
+  if (host === 'cell' || host === 'cellDisconnected') {
+    return createCellWorld(world, host === 'cell' ? 'connected' : 'disconnected');
   }
   const at = minutesAgoFrom(clock);
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
@@ -193,6 +202,27 @@ function createConsumableStandardWorld(world: MockWorld): MockWorld {
       { id: 'P-0002', kind: plate, place: { kind: 'agv', transportId: 31 } },
       { id: 'P-0003', kind: plate, place: { kind: 'lost', lostReason: 'idMismatch' } },
     ],
+  };
+}
+
+/**
+ * 上位とつなぐインテグレーテッドの現場：セルの中はこのシステムが回し、上位には1台の装置に見える。入庫の指定は上位がする。
+ * - 運転は、画面で止めてある（起動したときの停止も、これに当たる）。
+ * - W-0301：ローダー LD0001 に入庫して、指定を待っている。W-0302：上位が、入庫の前に指定した（まだ入庫していない）。
+ */
+function createCellWorld(world: MockWorld, hostConnection: HostConnection): MockWorld {
+  const at = minutesAgoFrom(world.clock);
+  return {
+    ...world,
+    hostLink: { workMode: 'integrated', consumableMode: 'integrated', hostConnection, workHost: 'linked', stoppedBy: 'screen' },
+    devices: world.devices.filter((d) => d.id !== 'CC0001'),
+    loaders: [{ id: 'LD0001', panel: 'SP', kind: 'LD', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
+    workDesignationSource: 'upstream',
+    works: [
+      ...world.works,
+      { id: 'W-0301', temporary: false, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: at(5), waitingSince: at(5) },
+    ],
+    pendingDesignations: [{ work: 'W-0302', recipe: 'R-STD', size: '12インチ', priority: 1, receivedAt: at(15) }],
   };
 }
 
@@ -377,6 +407,7 @@ function createIntegratedWorld(clock: Clock): MockWorld {
     ],
     nextMessage: 2,
     containers: [],
+    pendingDesignations: [],
     revisions: {},
   };
 

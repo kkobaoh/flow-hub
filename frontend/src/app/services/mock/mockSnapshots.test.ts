@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT_KINDS, snapshotKinds } from '../../realtime/snapshotKinds';
 import { snapshotsOf } from './mockSnapshots';
-import { createMockWorld } from './mockWorld';
+import { createMockWorld, type MockWorld } from './mockWorld';
 
 /** 項目を取り出す（JSON の形のまま確かめるため）。 */
 const at = (value: unknown, ...path: (string | number)[]): unknown => path.reduce<unknown>((v, key) => (v as Record<string | number, unknown>)[key], value);
@@ -64,10 +64,22 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
     expect(transports.find((t) => t.id === 21)).toMatchObject({ hostRequested: true, work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsHeldByHost: true } });
   });
 
-  it('見本で、入庫の指定をするもとを「上位」にしたら、画面からは指定しない（今までの見本の見た目のまま。上位の代わりに指定できる、とはしない）', () => {
-    const wire = snapshotsOf({ ...createMockWorld(), workDesignationSource: 'upstream' }, 1);
+  it('画面からの入庫の指定の扱いは、サーバーと同じ決まり：もとが「上位」なら、上位とつながっているあいだだけ上位に任せ、つながないか切れていれば、画面で指定できる', () => {
+    const cell = createMockWorld('cell');
+    const sent = (world: MockWorld) => at(snapshotsOf(world, 1).works, 'screenDesignation');
 
-    expect([at(wire.works, 'designationSource'), at(wire.works, 'screenDesignation')]).toEqual(['upstream', 'byHost']);
+    expect(sent(cell)).toBe('byHost');
+    expect(sent(createMockWorld('cellDisconnected'))).toBe('standingIn');
+    expect(sent({ ...createMockWorld(), workDesignationSource: 'upstream' })).toBe('standingIn');
+    expect(sent({ ...cell, workDesignationSource: 'screen' })).toBe('onScreen');
+  });
+
+  it('上位とつなぐインテグレーテッドの見本は、つないでいること、だれが運転を止めたか、入庫の前の指定を送る', () => {
+    const wire = snapshotsOf(createMockWorld('cell'), 1);
+
+    expect(wire.hostLink).toMatchObject({ workHost: 'linked', stoppedBy: 'screen', workLinked: false, workCellLinked: true, sendsReports: true });
+    expect(at(wire.works, 'pendingDesignations')).toMatchObject([{ work: 'W-0302', recipe: 'R-STD' }]);
+    expect(at(wire.works, 'contentsHeldByHost')).toBe(false);
   });
 
   it('インテグレーテッドの見本は、今までどおり、ワークの中身を送る（印は false）', () => {

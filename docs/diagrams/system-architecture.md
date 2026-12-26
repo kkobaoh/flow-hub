@@ -30,6 +30,7 @@ flowchart LR
 
     subgraph db["PostgreSQL（本番）／SQLite（開発・テスト）"]
         Schemas[("コンテキストごとのスキーマ<br/>（SQLite はコンテキストごとのファイル）")]
+        Primary[("server：どのサーバーが主か<br/>（PostgreSQL だけ）")]
     end
 
     Client["clients/FlowHub.Client<br/>（配る DLL。netstandard2.0。DTO を持つ）"]
@@ -50,6 +51,7 @@ flowchart LR
     Gateway --> Contexts
     Simulator --> Contexts
     Contexts --> Schemas
+    Compose -->|"主になってから動く"| Primary
 ```
 
 - 画面への様子は、運転状態、AGV、メッセージ、マップ、装置とステーション、搬送の一覧、消耗品の記録、AGV と種類の登録、消耗品の構成（ワークの設定を含む）、ワーク、上位システムとの連携（今のモードと、上位との通信が切れているか）ごとに番号を付け、変わったときだけ送ります。

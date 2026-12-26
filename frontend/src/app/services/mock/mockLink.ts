@@ -26,7 +26,7 @@ import type { ConsumableData } from '../../../features/tool/api/consumablesSnaps
 import type { ConsumableLocation } from '../../../features/tool/consumables';
 import { demoValidate } from '../../demo/demo';
 import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
-import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf } from './mockSnapshots';
+import { deviceBusy, snapshotsOf, stationBusy, asAgvId, upstreamDesignationOf, screenDesignationOf } from './mockSnapshots';
 import { createMockWorld, hasPanel, revisionOf, type MockWorld, type SettingsTab } from './mockWorld';
 import {
   type ConfigurationCommand,
@@ -103,8 +103,8 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       publish();
       return () => listeners.delete(handlers);
     },
-    startSystem: () => sendRunCommand(serve(() => { world.running = true; return 'started'; }, () => true), 'start', TIMEOUT_MS),
-    stopSystem: () => sendRunCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
+    startSystem: () => sendRunCommand(serve(() => { switchRun(world, true); return 'started'; }, () => true), 'start', TIMEOUT_MS),
+    stopSystem: () => sendRunCommand(serve(() => { switchRun(world, false); return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
       const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'noPlateAtPlace', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
@@ -568,6 +568,14 @@ function operateContainers(world: MockWorld, command: ContainerCommand): Contain
   }
 }
 
+/** 画面から運転を切り替える。上位とつなぐインテグレーテッドでは、画面で止めたことも残す（上位からは、スタートできなくなる）。 */
+function switchRun(world: MockWorld, running: boolean): void {
+  world.running = running;
+  if (world.hostLink.workHost === 'linked') {
+    world.hostLink = { ...world.hostLink, stoppedBy: running ? 'none' : 'screen' };
+  }
+}
+
 function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
   const work = world.works.find((w) => w.id === command.work);
   if (work === undefined) {
@@ -583,7 +591,7 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
       if (work.designation !== null) {
         return 'alreadyDesignated';
       }
-      if (world.workDesignationSource === 'upstream') {
+      if (screenDesignationOf(world) === 'byHost') {
         return 'hostRole';
       }
       world.works = [...others, { ...work, designation: { recipe: command.recipe, size: command.size, priority: command.priority, completedSteps: 0, totalSteps: world.recipes.find((r) => r.id === command.recipe)?.steps.length ?? 0 } }];

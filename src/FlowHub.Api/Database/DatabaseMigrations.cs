@@ -1,3 +1,4 @@
+using FlowHub.Api.Redundancy;
 using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Equipment.Infrastructure;
@@ -34,6 +35,7 @@ internal static partial class DatabaseMigrations
         (WorksDatabase.Schema, WorksDatabase.OpenSchema),
         (NotificationsDatabase.Schema, NotificationsDatabase.OpenSchema),
         (HostLinkDatabase.Schema, HostLinkDatabase.OpenSchema),
+        (PrimaryServerDbContext.Schema, PrimaryServerDbContext.OpenSchema),
     ];
 
     public static IEnumerable<string> Schemas => Contexts.Select(context => context.Schema);

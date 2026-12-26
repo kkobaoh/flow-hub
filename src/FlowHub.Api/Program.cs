@@ -2,6 +2,7 @@ using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
 using FlowHub.Api.Hosting;
 using FlowHub.Api.Observability;
+using FlowHub.Api.Redundancy;
 using FlowHub.Notifications.Contracts;
 
 var migrateOnly = args.Contains(DatabaseMigrations.Argument);
@@ -42,6 +43,19 @@ if (migrateOnly)
 }
 
 await WindowsServiceHosting.ReportStartedAsync(app.Services, app.Lifetime.ApplicationStopping);
+PrimaryHosting primary;
+try
+{
+    // 同じ DB を使うサーバーが2台あっても、主は1台だけ。主になるまで、控えとして待つ
+    primary = await PrimaryHosting.WaitForTurnAsync(app, settings.Database, certificates, TimeProvider.System, app.Lifetime.ApplicationStopping);
+}
+catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCancellationRequested)
+{
+    await WindowsServiceHosting.ReportStoppedAsync(app.Services);
+    return 0;
+}
+
+await using var turn = primary; // 下の system を片付けたあとに、主をやめる
 FlowHubSystem started;
 try
 {
@@ -56,6 +70,7 @@ catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCanc
 }
 
 using var system = started;
+primary.Guard(app);
 ScreenFiles.Use(app);
 system.MapEndpoints(app);
 
@@ -65,5 +80,11 @@ certificates?.Watch(app.Services.GetRequiredService<ILogger<ServerCertificates>>
     await system.AfterWorkAsync(CancellationToken.None);
 });
 
+if (await primary.NoticeTakeoverAsync(system.Notices, CancellationToken.None))
+{
+    await system.AfterWorkAsync(CancellationToken.None);
+}
+
+await primary.CloseStandbyAsync();
 await app.RunAsync();
 return 0;
