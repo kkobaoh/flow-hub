@@ -109,6 +109,17 @@ internal sealed class TripBook
     public (TransportId Transport, Trip Trip)? RequestContaining(ConsumableId id) =>
         _requests.FirstOrDefault(pair => pair.Value.Cargo.Contains(id)) is { Value: not null } found ? (found.Key, found.Value) : null;
 
+    /// <summary>その置き場所のプレートを回収する搬送。なければ null。</summary>
+    public (TransportId Transport, PlateRecoveryTrip Trip)? PlateRecoveryAt(DeviceSerialNumber device, int place) =>
+        FindPlateRecovery(trip => trip.Device == device && trip.Place == place);
+
+    /// <summary>その消耗品の載ったプレートを回収する搬送。なければ null。</summary>
+    public (TransportId Transport, PlateRecoveryTrip Trip)? PlateRecoveryContaining(ConsumableId id) =>
+        FindPlateRecovery(trip => trip.Cargo.Contains(id));
+
+    private (TransportId Transport, PlateRecoveryTrip Trip)? FindPlateRecovery(Func<PlateRecoveryTrip, bool> matches) =>
+        _plateRecoveries.FirstOrDefault(pair => matches(pair.Value)) is { Value: not null } found ? (found.Key, found.Value) : null;
+
     /// <summary>
     /// 出した要求の中身（画面の搬送の一覧に出す）。届ける・回収する要求と、AGV 自身を搬送元にした要求（1回きりのカンバン）。
     /// </summary>
@@ -140,6 +151,9 @@ internal sealed class TripBook
 
     /// <summary>割り当て前の、プレートを届ける搬送を取りやめた。</summary>
     public void ForgetPlateTrip(TransportId transport) => _plateTrips.Remove(transport);
+
+    /// <summary>割り当て前の、プレートを回収する搬送を取りやめた。</summary>
+    public void ForgetPlateRecovery(TransportId transport) => _plateRecoveries.Remove(transport);
 
     /// <summary>積んだまま止まっていた搬送のものが、もうない（届けたか、返したか、記録から消えた）。</summary>
     public void ReleaseHeld(TransportId loadedBy) => _held.Remove(loadedBy);

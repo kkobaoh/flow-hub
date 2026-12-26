@@ -1,3 +1,5 @@
+import { say, labeled } from '../../../shared/i18n/language';
+import { listSeparator } from '../../../shared/i18n/language';
 import { slotName } from '../placeNames';
 import { useState } from 'react';
 import {
@@ -33,11 +35,11 @@ export function DeviceTab({ data, context }: TabProps) {
   return (
     <>
       <Table
-        note="装置ごとに、受け渡しパネルと、スロットのストッカー（グラインダーホイール）か、プレートの置き場所の枚数（ダイシングブレード・プリカットボード）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。"
-        addLabel="装置を加える"
+        note={say({ ja: '装置ごとに、受け渡しパネルと、スロットのストッカー（グラインダーホイール）か、プレートの置き場所の枚数（ダイシングブレード・プリカットボード）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。', en: 'For each device, set the transfer panel and either slot stockers (grinder wheels) or the number of plate places (dicing blades and precut boards). A device that handles only workpieces can have neither, and one device can have both.' })}
+        addLabel={say({ ja: '装置を加える', en: 'Add device' })}
         allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
-        columns={['装置', '装置の種類', '受け渡しパネル', 'スロットのストッカー', 'プレートの置き場所', '入れるスロットの優先順位']}
+        columns={[say({ ja: '装置', en: 'Device' }), say({ ja: '装置の種類', en: 'Device type' }), say({ ja: '受け渡しパネル', en: 'Transfer panel' }), say({ ja: 'スロットのストッカー', en: 'Slot stockers' }), say({ ja: 'プレートの置き場所', en: 'Plate places' }), say({ ja: '入れるスロットの優先順位', en: 'Slot priority' })]}
         notice={context.notice}
       >
         {sortById(data.devices).map((d) => (
@@ -45,15 +47,15 @@ export function DeviceTab({ data, context }: TabProps) {
               <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
               <td className={td}>{d.kind === '' ? '－' : d.kind}</td>
               <td className={td}>{d.panel}</td>
-              <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、') || '－'}</td>
-              <td className={td}>{d.platePlaces === 0 ? '－' : `${d.platePlaces}枚`}</td>
+              <td className={td}>{d.slots.map((n, i) => say({ ja: `ストッカー${i + 1}：スロット ${n}`, en: `Stocker ${i + 1}: ${n} slots` })).join(listSeparator()) || '－'}</td>
+              <td className={td}>{d.platePlaces === 0 ? '－' : say({ ja: `${d.platePlaces}枚`, en: `${d.platePlaces}` })}</td>
               <td className={td}>{ranksText(d)}</td>
               <td className="px-3 py-1.5">
                 <RowButtons
                   context={context}
                   reason={deviceDeleteBlockedReason(d, data.deviceWorkSettings.some((w) => w.device === d.id))}
                   onChange={() => setEditing({ target: d })}
-                  onDelete={() => remove.ask('装置', d.id, { kind: 'deleteDevice', id: d.id })}
+                  onDelete={() => remove.ask(say({ ja: '装置', en: 'device' }), d.id, { kind: 'deleteDevice', id: d.id })}
                 />
               </td>
             </tr>
@@ -85,8 +87,8 @@ function ranksText(device: DeviceConfig): string {
   }
   return [...device.ranks]
     .sort((a, b) => a.rank - b.rank || a.stocker - b.stocker || a.slot - b.slot)
-    .map((r) => `${r.rank}：${slotName(r.stocker, r.slot)}`)
-    .join('、');
+    .map((r) => labeled(String(r.rank), slotName(r.stocker, r.slot)))
+    .join(listSeparator());
 }
 
 function DeviceDialog({
@@ -110,38 +112,38 @@ function DeviceDialog({
   const setSlot = (i: number, v: string) => setDraft((d) => ({ ...d, slots: d.slots.map((s, j) => (j === i ? v : s)) }));
 
   return (
-    <FormDialog title={target === null ? '装置を加える' : `${target.id} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="装置のシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
-      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
-      <TextField label="装置の種類（空なら、シリアルナンバーの先頭の2文字）" value={draft.kind} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
+    <FormDialog title={target === null ? say({ ja: '装置を加える', en: 'Add device' }) : say({ ja: `${target.id} を変える`, en: `Change ${target.id}` })} onCancel={onCancel}>
+      {target === null && <TextField label={say({ ja: '装置のシリアルナンバー', en: 'Device serial number' })} value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label={say({ ja: '受け渡しパネル', en: 'Transfer panel' })} value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <TextField label={say({ ja: '装置の種類（空なら、シリアルナンバーの先頭の2文字）', en: 'Device type (if empty, the first two letters of the serial number)' })} value={draft.kind} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
       <div className="flex flex-col gap-2">
         {draft.slots.map((s, i) => (
           <div key={i} className="flex items-end gap-2">
             <div className="flex-1">
-              <TextField label={`ストッカー${i + 1} のスロットの数`} numeric value={s} onChange={(v) => setSlot(i, v)} />
+              <TextField label={say({ ja: `ストッカー${i + 1} のスロットの数`, en: `Number of slots in stocker ${i + 1}` })} numeric value={s} onChange={(v) => setSlot(i, v)} />
             </div>
             <button
               type="button"
-              aria-label={`ストッカー${i + 1} を外す`}
+              aria-label={say({ ja: `ストッカー${i + 1} を外す`, en: `Remove stocker ${i + 1}` })}
               disabled={false}
               onClick={() => setDraft((d) => withoutStocker(d, i))}
               className={plainButton}
             >
-              外す
+              {say({ ja: '外す', en: 'Remove' })}
             </button>
           </div>
         ))}
       </div>
-      <TextField label="プレートの置き場所の枚数" numeric value={draft.places} onChange={(places) => setDraft((d) => ({ ...d, places }))} />
+      <TextField label={say({ ja: 'プレートの置き場所の枚数', en: 'Number of plate places' })} numeric value={draft.places} onChange={(places) => setDraft((d) => ({ ...d, places }))} />
       <SlotRankFields draft={draft} onChange={(key, rank) => setDraft((d) => ({ ...d, ranks: { ...d.ranks, [key]: rank } }))} />
       <div className="flex flex-col gap-2">
         <div>
           <button type="button" onClick={() => setDraft((d) => ({ ...d, slots: [...d.slots, ''] }))} className={plainButton}>
-            ストッカーを加える
+            {say({ ja: 'ストッカーを加える', en: 'Add stocker' })}
           </button>
         </div>
       </div>
-      <FormFooter blocked={blocked} problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places), kind: draft.kind.trim() })} />
+      <FormFooter blocked={blocked} problem={problem} saveLabel={say({ ja: '装置を保存する', en: 'Save device' })} onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places), kind: draft.kind.trim() })} />
     </FormDialog>
   );
 }
@@ -154,18 +156,18 @@ function SlotRankFields({ draft, onChange }: { readonly draft: DeviceDraft; read
   }
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-bold">入れるスロットの優先順位</legend>
-      <p className={note}>届けた消耗品は、順位の小さいスロットから入れます。空のスロットは、順位を入れたスロットのあとに、番号の順で使います。</p>
+      <legend className="text-sm font-bold">{say({ ja: '入れるスロットの優先順位', en: 'Slot priority' })}</legend>
+      <p className={note}>{say({ ja: '届けた消耗品は、順位の小さいスロットから入れます。空のスロットは、順位を入れたスロットのあとに、番号の順で使います。', en: 'Delivered consumables go into the slots with the smallest rank first. Slots without a rank are used after ranked ones, in number order.' })}</p>
       {stockers.map(({ stocker, count }) => (
         <div key={stocker} className="flex flex-wrap items-center gap-2">
-          <span className="w-24 text-sm">ストッカー{stocker}</span>
+          <span className="w-24 text-sm">{say({ ja: `ストッカー${stocker}`, en: `Stocker ${stocker}` })}</span>
           {Array.from({ length: count }, (_, j) => {
             const key = slotRankKey(stocker, j + 1);
             return (
               <label key={key} className="flex items-center gap-1 text-sm">
                 {j + 1}
                 <input
-                  aria-label={`${slotName(stocker, j + 1)} の順位`}
+                  aria-label={say({ ja: `${slotName(stocker, j + 1)} の順位`, en: `Rank of ${slotName(stocker, j + 1)}` })}
                   type="number"
                   inputMode="numeric"
                   step={1}

@@ -1,3 +1,5 @@
+import { say } from '../shared/i18n/language';
+import { type Language } from '../shared/i18n/language';
 import { useEffect, useState } from 'react';
 import type { RunIndicator } from '../features/system/systemStatus';
 import type { AgvId } from '../features/fleet/agv';
@@ -46,6 +48,7 @@ export interface MapPageProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  readonly onChooseLanguage: (language: Language) => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類。 */
   readonly unreadable?: readonly SnapshotKind[];
   /** 上位システムとの連携（今のモードと、上位との通信の様子）。届くまでは、わからない。 */
@@ -91,9 +94,9 @@ function cardCovers(): Obstruction {
   return isNarrow() ? { left: 0, bottom: window.innerHeight * 0.55 } : { left: Math.min(380, window.innerWidth - 32), bottom: 0 };
 }
 
-/** AGV がいる、描いているマップの上のパネル（マップの上にいなければ null）。 */
-function panelOnMap(agv: AgvDetail): PanelId | null {
-  return agv.position.kind === 'onMap' ? agv.position.panel : null;
+/** AGV がいる、描いているマップの上のパネル（AGV がないか、マップの上にいなければ null）。 */
+function panelOnMap(agv: AgvDetail | undefined): PanelId | null {
+  return agv?.position.kind === 'onMap' ? agv.position.panel : null;
 }
 
 /**
@@ -122,18 +125,10 @@ export function MapPage(props: MapPageProps) {
   // 所在不明や、積んでいる AGV がわからない消耗品は、マップで示さない
   const place = chosenConsumable?.at ?? null;
   const emphasis = located(hovered) ?? place;
-  const focusPanel =
-    (agv ? panelOnMap(agv) : null) ??
-    chosenEquipment?.panel ??
-    (place === null
-      ? null
-      : place.kind === 'agv'
-        ? (() => {
-            const carrier = agvs.find((a) => a.id === place.id);
-            return carrier ? panelOnMap(carrier) : null;
-          })()
-        : equipment.find((e) => e.id === place.id)?.panel) ??
-    null;
+  const carrier = place?.kind === 'agv' ? agvs.find((a) => a.id === place.id) : undefined;
+  const standing = place?.kind === 'equipment' ? equipment.find((e) => e.id === place.id) : undefined;
+  // カードに隠れないように見せるパネル：選んだ AGV・装置・ステーションか、選んだ消耗品のある場所
+  const focusPanel = panelOnMap(agv ?? carrier) ?? (chosenEquipment ?? standing)?.panel ?? null;
 
   const close = () => {
     setDrawer(null);
@@ -166,11 +161,12 @@ export function MapPage(props: MapPageProps) {
         onNavigate={props.onNavigate}
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
+        onChooseLanguage={props.onChooseLanguage}
         unreadable={props.unreadable ?? []}
         {...(props.hostLink === undefined ? {} : { hostLink: props.hostLink })}
       />
       <main className="flex min-h-0 flex-1">
-        <section aria-label="マップ" className="relative min-h-[420px] min-w-0 flex-1 bg-floor">
+        <section aria-label={say({ ja: 'マップ', en: 'Map' })} className="relative min-h-[420px] min-w-0 flex-1 bg-floor">
           <div className="absolute inset-0">
             <MapViewport
               layout={layout}
@@ -197,8 +193,8 @@ export function MapPage(props: MapPageProps) {
               controls={
                 <button
                   type="button"
-                  aria-label="一覧"
-                  title="一覧"
+                  aria-label={say({ ja: '一覧', en: 'List' })}
+                  title={say({ ja: '一覧', en: 'List' })}
                   aria-pressed={listOpen}
                   onClick={() => (listOpen ? close() : setDrawer({ kind: 'list' }))}
                   className={`flex size-11 items-center justify-center rounded-lg border border-control-border focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus ${listOpen ? 'bg-graphite text-white' : 'bg-white text-graphite'}`}

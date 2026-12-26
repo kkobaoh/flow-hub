@@ -322,12 +322,13 @@ internal sealed class DbIdentityRepository(DbContextOptions<IdentityDbContext> o
                 .SetProperty(u => u.Failures, next.Failures)
                 .SetProperty(u => u.LockedUntilTicks, next.LockedUntilTicks)
                 .SetProperty(u => u.LockGeneration, next.LockGeneration)
+                .SetProperty(u => u.Language, next.Language)
                 .SetProperty(u => u.Version, next.Version + 1), token).ConfigureAwait(false);
         return updated == 1;
     }
 
     internal static StoredUser ToStored(UserRow row) =>
-        new(row.Id, row.RoleId, row.PasswordHash, row.MustChangePassword, row.LastLoginTicks, row.Failures, row.LockedUntilTicks, row.LockGeneration, row.Version);
+        new(row.Id, row.RoleId, row.PasswordHash, row.MustChangePassword, row.LastLoginTicks, row.Failures, row.LockedUntilTicks, row.LockGeneration, row.Version) { Language = row.Language };
 
     internal static UserRow ToRow(StoredUser user) =>
         new()
@@ -340,6 +341,7 @@ internal sealed class DbIdentityRepository(DbContextOptions<IdentityDbContext> o
             Failures = user.Failures,
             LockedUntilTicks = user.LockedUntilTicks,
             LockGeneration = user.LockGeneration,
+            Language = user.Language,
             Version = user.Version,
         };
 

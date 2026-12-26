@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import type { Heading, PanelId } from '../routing/model';
 
 declare const agvIdBrand: unique symbol;
@@ -93,23 +94,23 @@ export const LIGHT_BACKGROUND: Readonly<Record<LightColor, string>> = {
 };
 
 /** 東西南北の角度と名前。 */
-export const CARDINALS = [
-  [0, '北'],
-  [90, '東'],
-  [180, '南'],
-  [270, '西'],
-] as const;
+export const CARDINALS = sayEach([
+  [0, { ja: '北', en: 'N' }],
+  [90, { ja: '東', en: 'E' }],
+  [180, { ja: '南', en: 'S' }],
+  [270, { ja: '西', en: 'W' }],
+]);
 
 /** 標示灯の状態を、読み上げる言葉にする。 */
 export function lightLabel(color: LightColor): string {
   switch (color) {
     case 'moving':
-      return '走行動作中';
+      return say({ ja: '走行動作中', en: 'Running' });
     case 'waiting':
-      return '待機中';
+      return say({ ja: '待機中', en: 'Idle' });
     case 'charging':
-      return '充電中';
+      return say({ ja: '充電中', en: 'Charging' });
     case 'chargeFailed':
-      return '充電できていない';
+      return say({ ja: '充電できていない', en: 'Not charging' });
   }
 }

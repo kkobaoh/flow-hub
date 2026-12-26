@@ -181,10 +181,10 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2, attempts: 200), "期限を過ぎても、配車へ頼んでいません。");
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Waiting.Count == 0), "待たせている頼みが、残っています。"); // 頼みの覚えは、配車へ頼んだあとに入れ替わる
         const string title = "待たせる期限を過ぎたので、装置の知らせを待たずに運びます";
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == title)), "画面のメッセージが出ていません。");
-        var notice = system.Notices.Recent.Single(n => n.Title == title);
-        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("HostLink:HoldLimit", notice.Detail, StringComparison.Ordinal);
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese == title)), "画面のメッセージが出ていません。");
+        var notice = system.Notices.Recent.Single(n => n.Title.Japanese == title);
+        Assert.Contains("C-2", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("HostLink:HoldLimit", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.True(
             await TestWait.EventuallyAsync(() => host.Received.Any(r => r.Content is HostAlarmReport { Alarm: HostAlarm.HoldLimitPassed } alarm && alarm.Detail.Contains("C-2", StringComparison.Ordinal))),
             "上位へ、警報が届いていません。");
@@ -282,7 +282,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
 
         var system = await StartAsync(holdLimit: "00:00:00");
 
-        Assert.Contains(system.Notices.Recent, n => n.Title == "設定の誤り" && n.Detail.Contains("HostLink:HoldLimit", StringComparison.Ordinal) && n.Detail.Contains("1800 秒", StringComparison.Ordinal));
+        Assert.Contains(system.Notices.Recent, n => n.Title.Japanese == "設定の誤り" && n.Detail.Japanese.Contains("HostLink:HoldLimit", StringComparison.Ordinal) && n.Detail.Japanese.Contains("1800 秒", StringComparison.Ordinal));
         Assert.Contains(_logs.Entries, entry => entry.Message.Contains("HostLink:HoldLimit", StringComparison.Ordinal));
     }
 

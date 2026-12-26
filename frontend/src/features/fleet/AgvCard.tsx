@@ -1,3 +1,4 @@
+import { say, sayEach, noted, labeled } from '../../shared/i18n/language';
 import { needsPermission } from '../../shared/utils/sendBlocked';
 import { useState, type ReactNode } from 'react';
 import { LIGHT_BACKGROUND, CARDINALS, indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatus } from './agv';
@@ -72,17 +73,17 @@ export interface AgvCardProps {
   readonly onBack?: (() => void) | undefined;
 }
 
-const OPERATION_LABEL: Record<Exclude<AgvOperation, 'idle'>, string> = {
-  traveling: '走行動作中',
-  emergencyStopped: '緊急停止中',
-  fault: '異常',
-  awaitingPositionReset: '位置リセット待ち',
-  positionUnknown: '位置がわからない',
-};
+const OPERATION_LABEL: Record<Exclude<AgvOperation, 'idle'>, string> = sayEach({
+  traveling: { ja: '走行動作中', en: 'Running' },
+  emergencyStopped: { ja: '緊急停止中', en: 'Emergency stop' },
+  fault: { ja: '異常', en: 'Fault' },
+  awaitingPositionReset: { ja: '位置リセット待ち', en: 'Waiting for position reset' },
+  positionUnknown: { ja: '位置がわからない', en: 'Position unknown' },
+});
 
 function headingText(h: Heading): string {
   const cardinal = CARDINALS.find(([degrees]) => degrees === h)?.[1];
-  return cardinal ? `${h}°（${cardinal}）` : `${h}°`;
+  return cardinal ? noted(`${h}°`, cardinal) : `${h}°`;
 }
 
 function positionText(position: AgvPosition): string {
@@ -90,24 +91,24 @@ function positionText(position: AgvPosition): string {
     case 'onMap':
       return `${position.panel}　${headingText(position.heading)}`;
     case 'offMap':
-      return `${position.panel}（マップにない）　${headingText(position.heading)}`;
+      return say({ ja: `${position.panel}（マップにない）　${headingText(position.heading)}`, en: `${position.panel} (not on the map)  ${headingText(position.heading)}` });
     case 'unknown':
-      return 'わからない';
+      return say({ ja: 'わからない', en: 'Unknown' });
     default:
       throw new Error(`知らない位置です: ${JSON.stringify(position satisfies never)}`);
   }
 }
 
-const NO_COMMAND = '切り離し中の AGV には、コマンドを送りません。';
+const NO_COMMAND = { ja: '切り離し中の AGV には、コマンドを送りません。', en: 'No commands are sent to a detached AGV.' };
 
 /** 保守の操作になる切り替えで、確かめる画面に出す説明（切り替えた先ごと）。 */
-const CONTROL_CONFIRM: Record<ControlStatus, string> = {
-  auto: 'システムの判断で動かし、搬送を割り当てるようになります。',
-  assignmentPaused: 'システムの判断で動かしますが、新しい搬送は割り当てません。',
-  manual: 'システムの判断では動かさなくなり、行き先と残りの経路を捨てます。このカードから、マニュアル操作を送れるようになります。',
-  locked: '緊急停止と位置リセットのほかは、コマンドを受け付けなくなります。行き先と残りの経路を捨てます。',
-  detached: 'どのコマンドも送らず、全台の計画からも外して、予約を外します。戻すときは、位置を指定します。',
-};
+const CONTROL_CONFIRM: Record<ControlStatus, string> = sayEach({
+  auto: { ja: 'システムの判断で動かし、搬送を割り当てるようになります。', en: 'The system will move this AGV and assign transports to it.' },
+  assignmentPaused: { ja: 'システムの判断で動かしますが、新しい搬送は割り当てません。', en: 'The system will move this AGV but will not assign new transports to it.' },
+  manual: { ja: 'システムの判断では動かさなくなり、行き先と残りの経路を捨てます。このカードから、マニュアル操作を送れるようになります。', en: 'The system will stop moving this AGV and discard its destination and remaining route. You can then send manual operations from this card.' },
+  locked: { ja: '緊急停止と位置リセットのほかは、コマンドを受け付けなくなります。行き先と残りの経路を捨てます。', en: 'The AGV will accept only emergency stop and position reset. Its destination and remaining route are discarded.' },
+  detached: { ja: 'どのコマンドも送らず、全台の計画からも外して、予約を外します。戻すときは、位置を指定します。', en: 'No commands will be sent. The AGV is removed from the plan and its reservations are released. To return it, you will specify its position.' },
+});
 
 /** 確かめている操作。 */
 type Asking =
@@ -170,7 +171,7 @@ export function AgvCard({
     manualActivity: agv.manualActivity ?? 'none',
     permissions,
   });
-  const reasons = [...new Set(options.flatMap((o) => (o.reason ? [`${o.label}：${o.reason}`] : [])))];
+  const reasons = [...new Set(options.flatMap((o) => (o.reason ? [labeled(o.label, o.reason)] : [])))];
   const detached = agv.control === 'detached';
   const canStop = permissions.has('emergencyStop') && !detached && !offline;
   // 緊急停止のほかの操作は、つながっていないときと、送って結果を待っているあいだは押せない
@@ -191,7 +192,7 @@ export function AgvCard({
       onChangeControl(agv.id, status, null);
     }
   };
-  const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : needsPermission('緊急停止');
+  const stopNote = detached ? say(NO_COMMAND) : permissions.has('emergencyStop') ? null : needsPermission(say({ ja: '緊急停止', en: 'Emergency stop' }));
   const canRecover = canClearAlarm || canResetPosition;
 
   return (
@@ -206,7 +207,7 @@ export function AgvCard({
             className="flex min-h-16 w-full items-center gap-3.5 rounded-[10px] border-2 border-graphite bg-estop-plate px-3.5 text-lg font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span aria-hidden="true" className="size-12 shrink-0 rounded-full bg-estop shadow-[inset_0_-4px_0_rgba(0,0,0,0.3),0_0_0_3px_var(--color-graphite)]" />
-            緊急停止
+            {say({ ja: '緊急停止', en: 'Emergency stop' })}
           </button>
           {stopNote && <p className="m-0 mt-2 text-xs text-ink-muted">{stopNote}</p>}
           {notice && (
@@ -223,18 +224,18 @@ export function AgvCard({
           {stateText}
         </div>
         <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
-          <dt className="text-ink-muted">コントロール</dt>
+          <dt className="text-ink-muted">{say({ ja: 'コントロール', en: 'Control' })}</dt>
           <dd className="m-0 font-bold">{controlStatusLabel[agv.control]}</dd>
-          <dt className="text-ink-muted">位置</dt>
+          <dt className="text-ink-muted">{say({ ja: '位置', en: 'Position' })}</dt>
           <dd className="m-0">
             {positionText(agv.position)}
           </dd>
-          <dt className="text-ink-muted">搬送</dt>
+          <dt className="text-ink-muted">{say({ ja: '搬送', en: 'Transport' })}</dt>
           <dd className="m-0">
             {agv.transportHidden ? (
-              <span className="text-ink-muted">（閲覧の権限がありません）</span>
+              <span className="text-ink-muted">{say({ ja: '（閲覧の権限がありません）', en: '(no permission to view)' })}</span>
             ) : agv.transport === null ? (
-              'なし'
+              say({ ja: 'なし', en: 'None' })
             ) : (
               <>
                 <span className="block">{agv.transport.label}</span>
@@ -244,9 +245,9 @@ export function AgvCard({
           </dd>
           {agv.preposition ? (
             <>
-              <dt className="text-ink-muted">先回り</dt>
+              <dt className="text-ink-muted">{say({ ja: '先回り', en: 'Pre-positioning' })}</dt>
               <dd data-agv-preposition="" className="m-0">
-                <span className="block font-bold">装置 {agv.preposition.deviceSerialNumber} の近くへ寄せています</span>
+                <span className="block font-bold">{say({ ja: `装置 ${agv.preposition.deviceSerialNumber} の近くへ寄せています`, en: `Moving close to device ${agv.preposition.deviceSerialNumber}` })}</span>
                 <span className="block text-xs text-ink-muted">{prepositionNote(agv.preposition)}</span>
                 {agv.preposition.basis.kind === 'forecast' && (
                   <span className="block text-xs">
@@ -258,24 +259,24 @@ export function AgvCard({
           ) : null}
           {agv.waiting ? (
             <>
-              <dt className="text-ink-muted">待ち</dt>
+              <dt className="text-ink-muted">{say({ ja: '待ち', en: 'Waiting' })}</dt>
               <dd className="m-0">{agv.waiting}</dd>
             </>
           ) : null}
           {agv.contactMaybeLost ? (
             <>
-              <dt className="text-ink-muted">通信</dt>
+              <dt className="text-ink-muted">{say({ ja: '通信', en: 'Connection' })}</dt>
               <dd data-contact-lost="" className="m-0 font-bold text-attention">
-                通信が切れているおそれ（新しい搬送を割り当てません）
+                {say({ ja: '通信が切れているおそれ（新しい搬送を割り当てません）', en: 'May be offline (no new transports are assigned)' })}
               </dd>
             </>
           ) : null}
-          <dt className="text-ink-muted">充電残量</dt>
+          <dt className="text-ink-muted">{say({ ja: '充電残量', en: 'Battery' })}</dt>
           <dd className="m-0 flex items-center gap-2">
             {agv.batteryPercent === null ? (
               // 充電残量が届くまで、配車は搬送を割り当てない（基本の原則2）。そのわけも出す
               <span>
-                不明<span className="text-xs text-ink-muted">（届くまで搬送を割り当てません）</span>
+                {say({ ja: '不明', en: 'Unknown' })}<span className="text-xs text-ink-muted">{say({ ja: '（届くまで搬送を割り当てません）', en: '(no transports are assigned until it is reported)' })}</span>
               </span>
             ) : (
               <>
@@ -290,7 +291,7 @@ export function AgvCard({
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line px-5 py-4">
-        <h3 className="m-0 text-sm font-bold">コントロールステータス</h3>
+        <h3 className="m-0 text-sm font-bold">{say({ ja: 'コントロールステータス', en: 'Control status' })}</h3>
         <div className="grid grid-cols-2 gap-2">
           {options.map((o) => (
             <button
@@ -317,42 +318,42 @@ export function AgvCard({
 
       {canRecover ? (
         <div className="flex flex-col gap-2 border-t border-line px-5 pt-4 pb-6">
-          <h3 className="m-0 text-sm font-bold">復旧</h3>
+          <h3 className="m-0 text-sm font-bold">{say({ ja: '復旧', en: 'Recovery' })}</h3>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={!canClearAlarm || detached || agv.control === 'locked' || locked}
-              title={agv.control === 'locked' ? 'ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。' : undefined}
+              title={agv.control === 'locked' ? say({ ja: 'ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。', en: 'The alarm cannot be cleared while the AGV is locked (it would resume moving).' }) : undefined}
               onClick={() => setAsking({ kind: 'alarmClear' })}
               className={plainButton}
             >
-              アラームクリア
+              {say({ ja: 'アラームクリア', en: 'Clear alarm' })}
             </button>
             <button type="button" disabled={!canResetPosition || detached || locked} onClick={() => setAsking({ kind: 'positionReset' })} className={plainButton}>
-              位置リセット
+              {say({ ja: '位置リセット', en: 'Reset position' })}
             </button>
           </div>
-          {!canClearAlarm && <p className="m-0 text-xs text-ink-muted">{needsPermission('アラームクリア')}</p>}
-          {!canResetPosition && <p className="m-0 text-xs text-ink-muted">{needsPermission('位置リセット')}</p>}
-          {canClearAlarm && agv.control === 'locked' && <p className="m-0 text-xs text-ink-muted">ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。</p>}
-          {detached && <p className="m-0 text-xs text-ink-muted">{NO_COMMAND}</p>}
+          {!canClearAlarm && <p className="m-0 text-xs text-ink-muted">{needsPermission(say({ ja: 'アラームクリア', en: 'Clear alarm' }))}</p>}
+          {!canResetPosition && <p className="m-0 text-xs text-ink-muted">{needsPermission(say({ ja: '位置リセット', en: 'Reset position' }))}</p>}
+          {canClearAlarm && agv.control === 'locked' && <p className="m-0 text-xs text-ink-muted">{say({ ja: 'ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。', en: 'The alarm cannot be cleared while the AGV is locked (it would resume moving).' })}</p>}
+          {detached && <p className="m-0 text-xs text-ink-muted">{say(NO_COMMAND)}</p>}
         </div>
       ) : null}
       {permissions.has('manualMove') || permissions.has('manualStep') || permissions.has('manualCarrier') ? (
         agv.control === 'manual' ? (
           manual
         ) : (
-          <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">マニュアルに切り替えると、ここから行き先や1つずつの動作を送れます。</p>
+          <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">{say({ ja: 'マニュアルに切り替えると、ここから行き先や1つずつの動作を送れます。', en: 'Switch to Manual to send destinations or single steps from here.' })}</p>
         )
       ) : null}
       {canRecover ? null : (
-        <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">{needsPermission('アラームクリアと位置リセット')}</p>
+        <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">{needsPermission(say({ ja: 'アラームクリアと位置リセット', en: 'Clearing alarms and resetting positions' }))}</p>
       )}
       {asking?.kind === 'control' && (
         <ConfirmDialog
-          title={`${agv.id} を「${controlStatusLabel[asking.status]}」に切り替えますか`}
+          title={say({ ja: `${agv.id} を「${controlStatusLabel[asking.status]}」に切り替えますか`, en: `Switch ${agv.id} to "${controlStatusLabel[asking.status]}"?` })}
           body={CONTROL_CONFIRM[asking.status]}
-          confirmLabel={`${controlStatusLabel[asking.status]}に切り替える`}
+          confirmLabel={say({ ja: `${controlStatusLabel[asking.status]}に切り替える`, en: `Switch to ${controlStatusLabel[asking.status]}` })}
           tone="neutral"
           onCancel={() => setAsking(null)}
           onConfirm={() => {
@@ -363,8 +364,8 @@ export function AgvCard({
       )}
       {asking?.kind === 'leaveDetached' && (
         <PositionDialog
-          title={`${agv.id} を「${controlStatusLabel[asking.status]}」に戻しますか`}
-          confirmLabel={`${controlStatusLabel[asking.status]}に戻す`}
+          title={say({ ja: `${agv.id} を「${controlStatusLabel[asking.status]}」に戻しますか`, en: `Return ${agv.id} to "${controlStatusLabel[asking.status]}"?` })}
+          confirmLabel={say({ ja: `${controlStatusLabel[asking.status]}に戻す`, en: `Return to ${controlStatusLabel[asking.status]}` })}
           panels={panels}
           initial={knownPose(agv.position)}
           onCancel={() => setAsking(null)}
@@ -376,9 +377,9 @@ export function AgvCard({
       )}
       {asking?.kind === 'alarmClear' && (
         <ConfirmDialog
-          title={`${agv.id} にアラームクリアを送りますか`}
-          body="AGV は、止まる前の続きを走り出します。周りに人や物がないことを確かめてから送ってください。"
-          confirmLabel="アラームクリアする"
+          title={say({ ja: `${agv.id} にアラームクリアを送りますか`, en: `Send an alarm clear to ${agv.id}?` })}
+          body={say({ ja: 'AGV は、止まる前の続きを走り出します。周りに人や物がないことを確かめてから送ってください。', en: 'The AGV will resume what it was doing before it stopped. Make sure no people or objects are nearby before sending.' })}
+          confirmLabel={say({ ja: 'アラームクリアする', en: 'Clear alarm' })}
           tone="neutral"
           onCancel={() => setAsking(null)}
           onConfirm={() => {
@@ -389,8 +390,8 @@ export function AgvCard({
       )}
       {asking?.kind === 'positionReset' && (
         <PositionDialog
-          title={`${agv.id} を位置リセットしますか`}
-          confirmLabel="位置リセットする"
+          title={say({ ja: `${agv.id} を位置リセットしますか`, en: `Reset the position of ${agv.id}?` })}
+          confirmLabel={say({ ja: '位置リセットする', en: 'Reset position' })}
           panels={panels}
           initial={knownPose(agv.position)}
           onCancel={() => setAsking(null)}

@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 let onExpired: (() => void) | undefined;
 let expired = false;
 const deniedOperations = new EventTarget();
@@ -23,7 +24,7 @@ export function endScreenSession(): void {
 }
 
 export async function screenFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (expired) throw new Error('もう一度ログインしてください。');
+  if (expired) throw new Error(say({ ja: 'もう一度ログインしてください。', en: 'Please log in again.' }));
   const response = await fetch(input, init);
   observeScreenStatus(response.status);
   if (response.status === 403 && init?.method === 'POST') deniedOperations.dispatchEvent(new Event('denied'));

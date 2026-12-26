@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { Notice } from '../shared/components/Notice';
 import { useEffect, useState } from 'react';
 import { DirectoryAccessError, PermissionChangesCanceledError, type UserDirectory } from '../features/user-management/api/userDirectory';
@@ -57,12 +58,12 @@ export function UserDirectoryPage({
   }, [load, attempt, canManage]);
   const editable = canManage && view.kind === 'ready' && view.data.canAddUser;
   switch (view.kind) {
-    case 'loading': return <p>ユーザーとロールを読み込んでいます。</p>;
-    case 'login': return <p>一覧を見るには通常ログインが必要です。<a className="underline" href="/login">ログイン画面へ</a></p>;
-    case 'failed': return <div role="alert"><p>ユーザーとロールを読み込めませんでした。</p>
-      <button className={plainButton} onClick={() => { setView({ kind: 'loading' }); setAttempt(n => n + 1); }}>読み直す</button></div>;
+    case 'loading': return <p>{say({ ja: 'ユーザーとロールを読み込んでいます。', en: 'Loading users and roles.' })}</p>;
+    case 'login': return <p>{say({ ja: '一覧を見るには通常ログインが必要です。', en: 'Log in with a normal account to see the list.' })}<a className="underline" href="/login">{say({ ja: 'ログイン画面へ', en: 'Go to the login screen' })}</a></p>;
+    case 'failed': return <div role="alert"><p>{say({ ja: 'ユーザーとロールを読み込めませんでした。', en: 'Users and roles could not be loaded.' })}</p>
+      <button className={plainButton} onClick={() => { setView({ kind: 'loading' }); setAttempt(n => n + 1); }}>{say({ ja: '読み直す', en: 'Reload' })}</button></div>;
     case 'ready': return <><Notice text={notice} /><UsersPage {...view.data}
-      blocked={sendBlockedReason(null, offline ? offlineText('ユーザーとロールを変えられません') : null, sending)}
+      blocked={sendBlockedReason(null, offline ? offlineText(say({ ja: 'ユーザーとロールを変えられません', en: 'users and roles cannot be changed' })) : null, sending)}
       operationLog={canManage && view.data.canAddUser ? <OperationLogPanel load={directory.loadOperations} /> : undefined}
       onSaveRole={editable ? async (id, role) => {
         await saveRole(id, role);

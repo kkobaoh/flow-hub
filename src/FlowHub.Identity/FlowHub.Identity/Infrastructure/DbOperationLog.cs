@@ -37,7 +37,7 @@ internal sealed class DbOperationLog(DbContextOptions<IdentityDbContext> options
 
         if (query.Text.Length > 0)
         {
-            rows = rows.Where(o => o.Operation.Contains(query.Text) || o.Target.Contains(query.Text));
+            rows = rows.Where(o => o.Operation.Contains(query.Text) || o.Target.Contains(query.Text) || query.Operations.Contains(o.Operation));
         }
 
         // 1件多く読んで、まだ続きがあるかを確かめる

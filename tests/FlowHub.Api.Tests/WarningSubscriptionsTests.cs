@@ -37,6 +37,7 @@ public class WarningSubscriptionsTests
         await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
 
+        AssertEnglish(board.Recent);
         return (Assert.Single(provider.Entries), Assert.Single(board.Recent));
     }
 
@@ -100,8 +101,8 @@ public class WarningSubscriptionsTests
         Assert.Contains("consumables", log.Message, StringComparison.Ordinal);
         Assert.Contains("transport:7", log.Message, StringComparison.Ordinal);
         Assert.Contains(metadata.EventId.ToString(), log.Message, StringComparison.Ordinal);
-        Assert.Equal("搬送を中断しました", notice.Title);
-        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("搬送を中断しました", notice.Title.Japanese);
+        Assert.Contains("#7", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,9 +112,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
-        Assert.Equal("予約が取れずに止まっています", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("パネル T", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("予約が取れずに止まっています", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("パネル T", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,8 +123,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new NoChargingPortAvailable(EventMetadata.CreateRoot("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("行ける充電ポートがありません", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("行ける充電ポートがありません", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,8 +134,8 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
-        Assert.Equal("積んだまま充電を待っています", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("積んだまま充電を待っています", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,8 +144,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new ManualStepsDropped(EventMetadata.CreateRoot("manual:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("マニュアルの動作を途中で止めました", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("マニュアルの動作を途中で止めました", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -155,8 +156,8 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Contains("57", log.Message, StringComparison.Ordinal);
-        Assert.Equal("コマンドの番号を数え直しました", notice.Title);
-        Assert.Equal("AG0001 から、まだ渡していない番号 57 まで受け取ったと届きました（今の番号は 1）。番号を 58 から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。", notice.Detail);
+        Assert.Equal("コマンドの番号を数え直しました", notice.Title.Japanese);
+        Assert.Equal("AG0001 から、まだ渡していない番号 57 まで受け取ったと届きました（今の番号は 1）。番号を 58 から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。", notice.Detail.Japanese);
     }
 
     [Fact]
@@ -165,8 +166,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new TransportReassigned(EventMetadata.CreateRoot("15", Time), new AgvSerialNumber("AG0001"), new TransportId(12), new TransportId(15)));
 
         Assert.Equal(LogLevel.Information, log.Level);
-        Assert.Equal("AGV を急ぎの搬送へ付け替えました", notice.Title);
-        Assert.Equal("AG0001 を、搬送 #12 から優先度の高い搬送 #15 へ付け替えました。#12 は割り当て待ちに戻しました。", notice.Detail);
+        Assert.Equal("AGV を急ぎの搬送へ付け替えました", notice.Title.Japanese);
+        Assert.Equal("AG0001 を、搬送 #12 から優先度の高い搬送 #15 へ付け替えました。#12 は割り当て待ちに戻しました。", notice.Detail.Japanese);
     }
 
     [Fact]
@@ -175,8 +176,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new AgvChargingFailed(EventMetadata.CreateRoot("agv:AG0001", Time), new AgvSerialNumber("AG0001"), new PanelId("SB2")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("充電できていません", notice.Title);
-        Assert.Equal("AG0001 は、充電ピンのあるパネル SB2 に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。", notice.Detail);
+        Assert.Equal("充電できていません", notice.Title.Japanese);
+        Assert.Equal("AG0001 は、充電ピンのあるパネル SB2 に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。", notice.Detail.Japanese);
     }
 
     [Fact]
@@ -186,9 +187,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
-        Assert.Equal("AGV との通信が切れているおそれがあります", notice.Title);
+        Assert.Equal("AGV との通信が切れているおそれがあります", notice.Title.Japanese);
         Assert.Contains("2026-12-11T00:30:15", log.Message, StringComparison.Ordinal);
-        Assert.Equal("AG0001 から GET も通知も来なくなりました。通信が切れているおそれがあるので、新しい搬送は割り当てません（予約と今の搬送はそのままです）。AGV の電源と通信を確かめてください。", notice.Detail);
+        Assert.Equal("AG0001 から GET も通知も来なくなりました。通信が切れているおそれがあるので、新しい搬送は割り当てません（予約と今の搬送はそのままです）。AGV の電源と通信を確かめてください。", notice.Detail.Japanese);
     }
 
     [Fact]
@@ -197,8 +198,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new NoParkingSpace(EventMetadata.CreateRoot("park:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("止める場所がなく、その場で止めました", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("止める場所がなく、その場で止めました", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -209,10 +210,10 @@ public class WarningSubscriptionsTests
         var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.CreateRoot("replenishment:DA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("外部との通信に失敗しました", device.Title);
-        Assert.Contains("装置 DD0001 への「受け渡しの許可」", device.Detail, StringComparison.Ordinal);
-        Assert.Contains("ステーション ST0002 への「プレートの頼み」", station.Detail, StringComparison.Ordinal);
-        Assert.Contains("上位システム への「補充の頼み」", upstream.Detail, StringComparison.Ordinal);
+        Assert.Equal("外部との通信に失敗しました", device.Title.Japanese);
+        Assert.Contains("装置 DD0001 への「受け渡しの許可」", device.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("ステーション ST0002 への「プレートの頼み」", station.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("上位システム への「補充の頼み」", upstream.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,10 +225,10 @@ public class WarningSubscriptionsTests
         var (_, removed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.CreateRoot("device:DR0001", Time), device, RegistrationDivergence.RemovedSettingsOnly));
 
         Assert.Equal(LogLevel.Error, log.Level);
-        Assert.Equal("装置の登録と消耗品の設定がずれています", added.Title);
-        Assert.Contains("消耗品の設定（ストッカー、置き場所）のない装置として残っています", added.Detail, StringComparison.Ordinal);
-        Assert.Contains("登録だけが変わり、消耗品の設定は前のまま", changed.Detail, StringComparison.Ordinal);
-        Assert.Contains("もう一度消してください", removed.Detail, StringComparison.Ordinal);
+        Assert.Equal("装置の登録と消耗品の設定がずれています", added.Title.Japanese);
+        Assert.Contains("消耗品の設定（ストッカー、置き場所）のない装置として残っています", added.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("登録だけが変わり、消耗品の設定は前のまま", changed.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("もう一度消してください", removed.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -236,8 +237,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new StationRegistrationDiverged(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), RegistrationDivergence.RemovedSettingsOnly));
 
         Assert.Equal(LogLevel.Error, log.Level);
-        Assert.Equal("ステーションの登録と消耗品の設定がずれています", notice.Title);
-        Assert.Contains("ステーション ST0001 を消すとき", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("ステーションの登録と消耗品の設定がずれています", notice.Title.Japanese);
+        Assert.Contains("ステーション ST0001 を消すとき", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -246,8 +247,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new LoaderRegistrationDiverged(EventMetadata.CreateRoot("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), LoaderDivergence.AddedWithoutSettings));
 
         Assert.Equal(LogLevel.Error, log.Level);
-        Assert.Equal("ローダーの登録とワークの設定がずれています", notice.Title);
-        Assert.Contains("ローダー LD0001 は、設定のないローダーとして残っています", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("ローダーの登録とワークの設定がずれています", notice.Title.Japanese);
+        Assert.Contains("ローダー LD0001 は、設定のないローダーとして残っています", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewWorks), notice.Audience); // 起きた物（ワークの設定）の閲覧の人へ（2026-12-16）
     }
 
@@ -260,9 +261,9 @@ public class WarningSubscriptionsTests
         var (_, over) = await PublishAsync(new LoaderOverfilled(EventMetadata.CreateRoot("work-entry:LD0001", Time), loader, 3, 2));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("ID を読めなかったので、仮の ID TMP-000001", unreadable.Detail, StringComparison.Ordinal);
-        Assert.Contains("読んだ ID W-1 のワークが、すでにある", duplicated.Detail, StringComparison.Ordinal);
-        Assert.Contains("置ける数（2）より多い 3 個", over.Detail, StringComparison.Ordinal);
+        Assert.Contains("ID を読めなかったので、仮の ID TMP-000001", unreadable.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("読んだ ID W-1 のワークが、すでにある", duplicated.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("置ける数（2）より多い 3 個", over.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -273,10 +274,10 @@ public class WarningSubscriptionsTests
         var (_, designated) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:C-1", Time), ids, TransportWaitReason.DesignatedStationUnreachable));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("消耗品の搬送を頼めずに待っています", unreachable.Title);
-        Assert.Contains("C-1、C-2", unreachable.Detail, StringComparison.Ordinal);
-        Assert.Contains("どこも行けません", unreachable.Detail, StringComparison.Ordinal);
-        Assert.Contains("指名した消耗品", designated.Detail, StringComparison.Ordinal);
+        Assert.Equal("消耗品の搬送を頼めずに待っています", unreachable.Title.Japanese);
+        Assert.Contains("C-1、C-2", unreachable.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("どこも行けません", unreachable.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("指名した消耗品", designated.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -286,8 +287,8 @@ public class WarningSubscriptionsTests
 
         var (_, notice) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:C-1", Time), ids, TransportWaitReason.NoStationForKind));
 
-        Assert.Contains("回収する消耗品の種類を扱うステーションがなく", notice.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("積んだまま", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("回収する消耗品の種類を扱うステーションがなく", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.DoesNotContain("積んだまま", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -296,9 +297,9 @@ public class WarningSubscriptionsTests
         ConsumableId[] ids = [new("DB-1"), new("PB-1")];
         var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:DB-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
 
-        Assert.Equal("消耗品の搬送を頼めずに待っています", mixed.Title);
-        Assert.Contains("DB-1、PB-1", mixed.Detail, StringComparison.Ordinal);
-        Assert.Contains("種類をすべて扱うステーションがなく", mixed.Detail, StringComparison.Ordinal);
+        Assert.Equal("消耗品の搬送を頼めずに待っています", mixed.Title.Japanese);
+        Assert.Contains("DB-1、PB-1", mixed.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("種類をすべて扱うステーションがなく", mixed.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -307,9 +308,9 @@ public class WarningSubscriptionsTests
         // 1種類だけでも同じわけで知らせるので（FX-8）、「種類の違うものが混ざっていて」とは書かない
         var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.CreateRoot("waiting:DB-1", Time), [new ConsumableId("DB-1")], TransportWaitReason.NoStationForAllKinds));
 
-        Assert.Contains("DB-1", single.Detail, StringComparison.Ordinal);
-        Assert.Contains("種類をすべて扱うステーションがなく", single.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("混ざって", single.Detail, StringComparison.Ordinal);
+        Assert.Contains("DB-1", single.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("種類をすべて扱うステーションがなく", single.Detail.Japanese, StringComparison.Ordinal);
+        Assert.DoesNotContain("混ざって", single.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -321,11 +322,11 @@ public class WarningSubscriptionsTests
         var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.NoStationForKind));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title);
-        Assert.Contains("キャリアの種類", carrier.Detail, StringComparison.Ordinal);
-        Assert.Contains("積んだまま待ちます", held.Detail, StringComparison.Ordinal);
-        Assert.Contains("どこも行けません", unreachable.Detail, StringComparison.Ordinal);
-        Assert.Contains("種類を扱うステーションがなく", unknown.Detail, StringComparison.Ordinal);
+        Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title.Japanese);
+        Assert.Contains("キャリアの種類", carrier.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("積んだまま待ちます", held.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("どこも行けません", unreachable.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("種類を扱うステーションがなく", unknown.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -334,9 +335,9 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new PlateTransportWaiting(EventMetadata.CreateRoot("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.PlaceNeedsCheck));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("プレートの搬送を頼めずに待っています", notice.Title);
-        Assert.Contains("所在不明", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("装置とストッカーの画面", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("プレートの搬送を頼めずに待っています", notice.Title.Japanese);
+        Assert.Contains("所在不明", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("装置とストッカーの画面", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -346,11 +347,11 @@ public class WarningSubscriptionsTests
         var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.CreateRoot("plate:DD0001:3", Time), new DeviceSerialNumber("DD0001"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title);
-        Assert.Contains("記録を直し、回収します", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("記録は変えていません", unknown.Detail, StringComparison.Ordinal);
-        Assert.Contains("DD0001", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("置き場所2", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title.Japanese);
+        Assert.Contains("記録を直し、回収します", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("記録は変えていません", unknown.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("DD0001", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("置き場所2", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -361,10 +362,10 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("戻しました", log.Message, StringComparison.Ordinal);
-        Assert.Equal("記録にないプレートの置き場所に戻しました", notice.Title);
-        Assert.Contains("記録を直し、戻した消耗品をそのプレートに載せました", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("所在不明にしました", unknown.Detail, StringComparison.Ordinal);
-        Assert.Contains("置き場所2", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("記録にないプレートの置き場所に戻しました", notice.Title.Japanese);
+        Assert.Contains("記録を直し、戻した消耗品をそのプレートに載せました", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("所在不明にしました", unknown.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("置き場所2", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -376,12 +377,12 @@ public class WarningSubscriptionsTests
         var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.CreateRoot("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log1.Level);
-        Assert.Equal("ステーションからプレートの応答がありません", unanswered.Title);
-        Assert.Contains("DD0001 の置き場所2", unanswered.Detail, StringComparison.Ordinal);
-        Assert.Equal("プレートを作れません", shortage.Title);
-        Assert.Contains("DA が2個と、空のプレート（ST0002）", shortage.Detail, StringComparison.Ordinal);
-        Assert.Equal("プレートの中身が頼んだものと違います", mismatch.Title);
-        Assert.Contains("C-1", mismatch.Detail, StringComparison.Ordinal);
+        Assert.Equal("ステーションからプレートの応答がありません", unanswered.Title.Japanese);
+        Assert.Contains("DD0001 の置き場所2", unanswered.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Equal("プレートを作れません", shortage.Title.Japanese);
+        Assert.Contains("DA が2個と、空のプレート（ST0002）", shortage.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Equal("プレートの中身が頼んだものと違います", mismatch.Title.Japanese);
+        Assert.Contains("C-1", mismatch.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -391,10 +392,10 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("DR-5", log.Message, StringComparison.Ordinal);
-        Assert.Equal("補充が入庫されません", notice.Title);
-        Assert.Contains("DR-5", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("3個", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("0 に戻す", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("補充が入庫されません", notice.Title.Japanese);
+        Assert.Contains("DR-5", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("3個", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("0 に戻す", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -404,9 +405,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("T-1", log.Message, StringComparison.Ordinal);
-        Assert.Equal("頼んだ出庫が終わりません", notice.Title);
-        Assert.Contains("ST0001", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("取り消す", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("頼んだ出庫が終わりません", notice.Title.Japanese);
+        Assert.Contains("ST0001", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("取り消す", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Equal(NoticeAudience.WithPermission("viewStation"), notice.Audience);
     }
 
@@ -457,9 +458,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, Assert.Single(logs).Level);
         var notice = Assert.Single(notices);
-        Assert.Equal("ワークを運べません", notice.Title);
-        Assert.Contains("ワーク W-1", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("キャリアの種類を、まだ決めていません", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("ワークを運べません", notice.Title.Japanese);
+        Assert.Contains("ワーク W-1", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("キャリアの種類を、まだ決めていません", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -485,10 +486,10 @@ public class WarningSubscriptionsTests
         var (log, failed) = await PublishAsync(new WorkTransferGrantFailed(EventMetadata.CreateRoot("transport:3", Time), new TransportId(3), new WorkId("W-1"), "FR0001", "timeout"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("再起動", lost.Detail, StringComparison.Ordinal);
-        Assert.Contains("W-X", mismatch.Detail, StringComparison.Ordinal);
-        Assert.Contains("FR0001", notGranted.Detail, StringComparison.Ordinal);
-        Assert.Contains("送り直しません", failed.Detail, StringComparison.Ordinal);
+        Assert.Contains("再起動", lost.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("W-X", mismatch.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("FR0001", notGranted.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("送り直しません", failed.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -499,9 +500,9 @@ public class WarningSubscriptionsTests
         var (_, taken) = await PublishAsync(new TakenOutMismatched(EventMetadata.CreateRoot("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), new WorkId("W-1")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("要確認", processing.Detail, StringComparison.Ordinal);
-        Assert.Contains("装置の知らせを正", over.Detail, StringComparison.Ordinal);
-        Assert.Contains("記録は変えていません", taken.Detail, StringComparison.Ordinal);
+        Assert.Contains("要確認", processing.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("装置の知らせを正", over.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("記録は変えていません", taken.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -510,8 +511,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new ProcessingRequestFailed(EventMetadata.CreateRoot("work:W-1", Time), new DeviceSerialNumber("FR0001"), new WorkId("W-1"), ProcessingFailure.WorkMissing, "ワークの記録がありません"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("出せませんでした", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("ワークの記録と装置を確かめてください", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("出せませんでした", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("ワークの記録と装置を確かめてください", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -522,9 +523,9 @@ public class WarningSubscriptionsTests
         var (repeatedLog, repeated) = await PublishAsync(new WorkTransferPermissionRepeated(EventMetadata.CreateRoot("transport:1", Time), new TransportId(1), new WorkId("W-2"), "loader:LD0001"));
 
         Assert.All([finishedLog, enteredLog, repeatedLog], l => Assert.Equal(LogLevel.Warning, l.Level));
-        Assert.Contains("記録にありません", finished.Detail, StringComparison.Ordinal);
-        Assert.Contains("ID の読めなかったワーク", entered.Detail, StringComparison.Ordinal);
-        Assert.Contains("もう一度は出していません", repeated.Detail, StringComparison.Ordinal);
+        Assert.Contains("記録にありません", finished.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("ID の読めなかったワーク", entered.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("もう一度は出していません", repeated.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -533,7 +534,7 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new TransferCompletionNotRelayed(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "つながらない"));
 
         Assert.Equal(LogLevel.Error, log.Level);
-        Assert.Contains("届け直したら、伝え直します", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("届け直したら、伝え直します", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -560,8 +561,13 @@ public class WarningSubscriptionsTests
         await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
         await bus.FlushAsync(TestContext.Current.CancellationToken);
 
+        AssertEnglish(board.Recent);
         return ([.. provider.Entries], board.Recent);
     }
+
+    /// <summary>英語の文に、日本語が混ざっていないか（訳し忘れた部分の文、日本語だけの失敗のわけなど）。</summary>
+    private static void AssertEnglish(IReadOnlyList<Notice> notices) =>
+        Assert.All(notices, notice => Assert.DoesNotMatch("[ぁ-んァ-ヶ一-龠、。「」（）]", notice.Title.English + notice.Detail.English));
 
     [Theory]
     [InlineData(IgnoredReportReason.Meaningless, "意味のわからない通知を受け付けませんでした")]
@@ -573,10 +579,10 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Contains("12", log.Message, StringComparison.Ordinal);
-        Assert.Equal(title, notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("アラームクリアの完了", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("12", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal(title, notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("アラームクリアの完了", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("12", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -601,8 +607,8 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
-        Assert.Equal("AGV が異常になりました", notice.Title);
-        Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("AGV が異常になりました", notice.Title.Japanese);
+        Assert.Contains("位置リセット", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -612,8 +618,8 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("AG0001、AG0002", log.Message, StringComparison.Ordinal);
-        Assert.Equal("AGV が互いを待って動けません", notice.Title);
-        Assert.Contains("AG0001、AG0002", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("AGV が互いを待って動けません", notice.Title.Japanese);
+        Assert.Contains("AG0001、AG0002", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -623,9 +629,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("搬送のない AGV を選びました。", log.Message, StringComparison.Ordinal);
-        Assert.Equal("AGV を待機パネルへ逃がしました", notice.Title);
-        Assert.Contains("AG0002", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("S1", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("AGV を待機パネルへ逃がしました", notice.Title.Japanese);
+        Assert.Contains("AG0002", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("S1", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -634,9 +640,9 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.CreateRoot("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
 
         Assert.Equal(LogLevel.Error, log.Level);
-        Assert.Equal("待ちの輪を解けません", notice.Title);
-        Assert.Contains("人の操作", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("予約が取れない", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("待ちの輪を解けません", notice.Title.Japanese);
+        Assert.Contains("人の操作", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("予約が取れない", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -647,8 +653,8 @@ public class WarningSubscriptionsTests
             GaveUp = [new AgvSerialNumber("AG0002")],
         });
 
-        Assert.Contains("AG0002 は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません", notice.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("予約が取れない", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0002 は、待機パネルへ何度逃がしてもまた塞がるので、もう逃がしません", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.DoesNotContain("予約が取れない", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -660,9 +666,9 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("7", log.Message, StringComparison.Ordinal);
         Assert.Contains("consumables", log.Message, StringComparison.Ordinal);
-        Assert.Equal("搬送の段階と合わない知らせを無視しました", notice.Title);
-        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("キャリアが上がった", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("搬送の段階と合わない知らせを無視しました", notice.Title.Japanese);
+        Assert.Contains("#7", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("キャリアが上がった", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -675,11 +681,11 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
-        Assert.Equal("受け渡しの許可を出せません", notice.Title);
+        Assert.Equal("受け渡しの許可を出せません", notice.Title.Japanese);
         Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewConsumables), notice.Audience); // 物（消耗品）の閲覧の人へ。ワークと同じ（2026-12-16）
-        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains(because, notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("#7", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains(because, notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -690,11 +696,11 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("C-2", log.Message, StringComparison.Ordinal);
-        Assert.Equal("受け渡しの ID が食い違いました", notice.Title);
-        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-3", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-X", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("受け渡しの ID が食い違いました", notice.Title.Japanese);
+        Assert.Contains("#7", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-3", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-X", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -705,9 +711,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
-        Assert.Equal("装置の通知が記録と食い違いました", notice.Title);
-        Assert.Contains("ストッカーに戻した", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("装置の通知が記録と食い違いました", notice.Title.Japanese);
+        Assert.Contains("ストッカーに戻した", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -718,9 +724,9 @@ public class WarningSubscriptionsTests
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("S1", log.Message, StringComparison.Ordinal);
-        Assert.Equal("ステーションの知らせが記録と食い違いました", notice.Title);
-        Assert.Contains("出庫", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("ステーションの知らせが記録と食い違いました", notice.Title.Japanese);
+        Assert.Contains("出庫", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -750,9 +756,9 @@ public class WarningSubscriptionsTests
         var (_, undeliverable) = await PublishAsync(new StationPickFailed(EventMetadata.CreateRoot("station:ST0001", Time), new StationSerialNumber("ST0001"), [new VarietyId("DR-5")], StationPickProblem.Undeliverable, [new ConsumableId("T-9")], FirstTime: true));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("ステーションから、出す消耗品の返事がありません", noAnswer.Title);
-        Assert.Contains("ST0001 に DR-5 を出すよう頼みましたが", noAnswer.Detail, StringComparison.Ordinal);
-        Assert.Contains("T-9", undeliverable.Detail, StringComparison.Ordinal);
+        Assert.Equal("ステーションから、出す消耗品の返事がありません", noAnswer.Title.Japanese);
+        Assert.Contains("ST0001 に DR-5 を出すよう頼みましたが", noAnswer.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("T-9", undeliverable.Detail.Japanese, StringComparison.Ordinal);
 
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
@@ -772,8 +778,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new TransportUnassignable(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "consumables", UnassignableReason.NoRoute, new CarrierTypeId("X"), new PanelId("ST")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("搬送 #7 を運べる AGV がいません", notice.Title);
-        Assert.Contains("搬送元 ST へ行けません", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("搬送 #7 を運べる AGV がいません", notice.Title.Japanese);
+        Assert.Contains("搬送元 ST へ行けません", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -782,8 +788,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.CreateRoot("stocker:AA0001", Time), new DeviceSerialNumber("AA0001"), [new LackingVariety(new VarietyId("DA"), 2)]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("AA0001 のストッカーに空きがなく、届けられません", notice.Title);
-        Assert.Contains("DA が2個足りません", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("AA0001 のストッカーに空きがなく、届けられません", notice.Title.Japanese);
+        Assert.Contains("DA が2個足りません", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -792,8 +798,8 @@ public class WarningSubscriptionsTests
         var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.CreateRoot("transport:7", Time), new TransportId(7), "consumables", new AgvSerialNumber("AG0001"), "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("搬送 #7 の受け渡しが終わりません", notice.Title);
-        Assert.Contains("AA0001 での降ろしを始めてから5分たちましたが", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("AG0001 はそのまま待ちます", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("搬送 #7 の受け渡しが終わりません", notice.Title.Japanese);
+        Assert.Contains("AA0001 での降ろしを始めてから5分たちましたが", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("AG0001 はそのまま待ちます", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 }

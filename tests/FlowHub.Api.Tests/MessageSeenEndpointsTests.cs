@@ -20,8 +20,8 @@ public sealed class MessageSeenEndpointsTests : FlowHubSystemTestBase
         var client = await ServeSignedInScreenAsync(system);
         Assert.Equal(0, await SeenAsync(client)); // まだ残していなければ、すべて「まだ見ていない」
 
-        await system.Notices.PostAsync("知らせ1", string.Empty, NoticeAudience.Administrators, Token);
-        var latest = (await system.Notices.PostAsync("知らせ2", string.Empty, NoticeAudience.Administrators, Token)).Sequence;
+        await system.Notices.PostAsync(new("知らせ1", "知らせ1"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
+        var latest = (await system.Notices.PostAsync(new("知らせ2", "知らせ2"), LocalizedText.Empty, NoticeAudience.Administrators, Token)).Sequence;
         using var advanced = await Send(SeenPath, new JsonObject { ["seenUpTo"] = latest }.ToJsonString(), await FormToken("/identity/user/session"));
         Assert.Equal(HttpStatusCode.OK, advanced.StatusCode);
         Assert.Equal(latest, JsonNode.Parse(await advanced.Content.ReadAsStringAsync(Token))!["seenUpTo"]!.GetValue<long>());
@@ -45,7 +45,7 @@ public sealed class MessageSeenEndpointsTests : FlowHubSystemTestBase
         using var stranger = new HttpClient { BaseAddress = client.BaseAddress }; // ログインの Cookie がない
         using var anonymous = await stranger.GetAsync(new Uri(SeenPath, UriKind.Relative), Token);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        var latest = (await system.Notices.PostAsync("知らせ", string.Empty, NoticeAudience.Administrators, Token)).Sequence;
+        var latest = (await system.Notices.PostAsync(new("知らせ", "知らせ"), LocalizedText.Empty, NoticeAudience.Administrators, Token)).Sequence;
 
         using var beyond = await Send(SeenPath, new JsonObject { ["seenUpTo"] = latest + 1 }.ToJsonString(), await FormToken("/identity/user/session"));
         Assert.Equal(HttpStatusCode.OK, beyond.StatusCode); // 業務の断りは 200 と result（2026-12-21）

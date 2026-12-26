@@ -1,3 +1,4 @@
+import { say, noted } from '../../shared/i18n/language';
 import { field } from '../../shared/components/forms';
 import { useEffect, useId, useRef, useState } from 'react';
 import { heading as toHeading, type PanelId } from '../routing/model';
@@ -46,14 +47,14 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
   return (
     <DialogFrame role="alertdialog" titleId={titleId} title={title} describedBy={bodyId} width="narrow" onCancel={onCancel}>
       <p id={bodyId} className="m-0 text-[15px] leading-relaxed">
-        AGV を手で十字の上まで動かしてから、いるパネルと向きを選んでください。ほかの AGV が予約しているパネルは選べません。
+        {say({ ja: 'AGV を手で十字の上まで動かしてから、いるパネルと向きを選んでください。ほかの AGV が予約しているパネルは選べません。', en: 'Move the AGV by hand onto a cross mark, then choose the panel it is on and its heading. Panels reserved by other AGVs cannot be chosen.' })}
       </p>
       <div className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-2">
         <label className="text-[13px] font-bold" htmlFor={`${titleId}-panel`}>
-          パネル
+          {say({ ja: 'パネル', en: 'Panel' })}
         </label>
-        <select id={`${titleId}-panel`} aria-label="パネル" value={panel} onChange={(e) => setPanel(e.target.value)} className={field}>
-          <option value="">選んでください</option>
+        <select id={`${titleId}-panel`} aria-label={say({ ja: 'パネル', en: 'Panel' })} value={panel} onChange={(e) => setPanel(e.target.value)} className={field}>
+          <option value="">{say({ ja: '選んでください', en: 'Choose' })}</option>
           {panels.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
@@ -61,23 +62,23 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
           ))}
         </select>
         <label className="text-[13px] font-bold" htmlFor={`${titleId}-heading`}>
-          向き
+          {say({ ja: '向き', en: 'Heading' })}
         </label>
-        <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={field}>
-          {fixed === undefined && <option value="">選んでください</option>}
+        <select id={`${titleId}-heading`} aria-label={say({ ja: '向き', en: 'Heading' })} value={effective} onChange={(e) => setDirection(e.target.value)} className={field}>
+          {fixed === undefined && <option value="">{say({ ja: '選んでください', en: 'Choose' })}</option>}
           {choices.map(([deg, dir]) => (
             <option key={deg} value={deg}>
-              {deg}°（{dir}）
+              {noted(`${deg}°`, dir)}
             </option>
           ))}
         </select>
       </div>
       {fixed !== undefined && (
-        <p className="m-0 text-xs text-ink-muted">行き止まりのパネルなので、向きは入ってくる向き（{fixed}°）です。後退でだけ出て、回転できません。</p>
+        <p className="m-0 text-xs text-ink-muted">{say({ ja: `行き止まりのパネルなので、向きは入ってくる向き（${fixed}°）です。後退でだけ出て、回転できません。`, en: `This is a dead-end panel, so the heading is the entry heading (${fixed}°). The AGV can only leave backward and cannot rotate.` })}</p>
       )}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button ref={cancelRef} type="button" onClick={onCancel} className={dialogCancelButton}>
-          やめる
+          {say({ ja: 'やめる', en: 'Cancel' })}
         </button>
         <button
           type="button"

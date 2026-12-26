@@ -1,3 +1,4 @@
+import { say } from '../i18n/language';
 import { useEffect, useId, useRef } from 'react';
 import { DialogBlocked, dialogCancelButton, dialogConfirmButton, DialogFrame } from './DialogFrame';
 
@@ -41,7 +42,7 @@ export function ConfirmDialog({ title, body, confirmLabel, tone, blocked = null,
       <DialogBlocked reason={blocked} />
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button ref={cancelRef} type="button" onClick={onCancel} className={dialogCancelButton}>
-          やめる
+          {say({ ja: 'やめる', en: 'Cancel' })}
         </button>
         <button type="button" disabled={blocked !== null} onClick={() => blocked === null && onConfirm()} className={`${dialogConfirmButton} ${toneClass[tone]}`}>
           {confirmLabel}

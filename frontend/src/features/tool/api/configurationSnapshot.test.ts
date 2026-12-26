@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../../../shared/i18n/language';
 import { configurationNotice, configurationRequest, parseConfiguration, sendConfigurationCommand } from './configurationSnapshot';
 
 const wire = {
@@ -30,6 +31,11 @@ const wire = {
 };
 
 describe('parseConfiguration', () => {
+  it('消耗品の種類の名前は、サーバーのコードで決まっているので、英語の画面では英語にする', () => {
+    setLanguage('en');
+    expect(parseConfiguration(wire).kinds.map((k) => k.name)).toEqual(['Dicing blade', 'Precut board', 'Grinder wheel']);
+  });
+
   it('編集マップ用の設備一覧は、スロットの中身を受け取らずに表示できる', () => {
     const devices = [{ serialNumber: 'AA0001', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0, kind: '' }];
     expect(parseConfiguration({ ...wire, locationsOnly: true, devices }).devices[0]?.panel).toBe('D1');

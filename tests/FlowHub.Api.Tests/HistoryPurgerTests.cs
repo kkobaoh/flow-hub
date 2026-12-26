@@ -154,7 +154,7 @@ public class HistoryPurgerTests
         await purger.PurgeOnTimerAsync();
 
         var notice = Assert.Single(notices.Recent);
-        Assert.Equal("古い記録を消せませんでした", notice.Title);
+        Assert.Equal("古い記録を消せませんでした", notice.Title.Japanese);
         Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewConsumables), notice.Audience); // 消耗品のこれまでの動きなので、消耗品の閲覧の人へ（2026-12-16）
         Assert.Equal(1, afterWork); // 画面へ送る
     }

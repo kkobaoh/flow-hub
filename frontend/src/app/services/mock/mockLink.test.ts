@@ -169,7 +169,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.cancelHeldRequest('CMD-0031')).toBe('canceled');
     expect(last('onWorkWatch').waiting.map((w) => w.commandId)).toEqual(['CMD-0032']);
-    expect(last('onMessages').messages[0]?.title).toBe('上位の頼み CMD-0031 を取りやめました');
+    expect(last('onMessages').messages[0]?.title.ja).toBe('上位の頼み CMD-0031 を取りやめました');
     // もう待っていない頼みと、受けていない頼みは、見つからない（何も変えない）
     expect(await link.cancelHeldRequest('CMD-0031')).toBe('unknownCommand');
     expect(await link.cancelHeldRequest('CMD-9999')).toBe('unknownCommand');
@@ -207,7 +207,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('消耗品を手入力で登録すると、記録とステーションの在庫に出る。同じ ID は断る', async () => {
     const { link, last } = connect();
-    const record = { id: 'NEW-1', variety: 'DR-5', condition: '新品' as const, location: { kind: 'station' as const, station: 'ST0001' } };
+    const record = { id: 'NEW-1', variety: 'DR-5', condition: 'new' as const, location: { kind: 'station' as const, station: 'ST0001' } };
 
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('saved');
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('alreadyRegistered');
@@ -306,7 +306,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.cancelTransport(12)).toBe('canceled');
 
     expect(last('onTransports').transports.map((t) => t.id)).not.toContain(12);
-    expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
+    expect(last('onMessages').messages[0]!.title.ja).toBe('搬送 12 を取りやめました');
   });
 
   it('中断した搬送は、AGV が動かせればやり直すと走り出し、取りやめると一覧から消える', async () => {

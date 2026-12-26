@@ -58,6 +58,28 @@ internal sealed class PlateTransportPlanning(
     }
 
     /// <summary>
+    /// 人が記録を変える前に、プレートを回収する搬送を、割り当て前なら取りやめる（このあとの判断で、また頼む）。
+    /// </summary>
+    /// <param name="recovery">取りやめる搬送。なければ null。</param>
+    /// <returns>搬送がないか、取りやめたら true。割り当て済みなら false。</returns>
+    public async Task<bool> CancelRecoveryAsync((TransportId Transport, PlateRecoveryTrip Trip)? recovery, CancellationToken cancellationToken)
+    {
+        if (recovery is not { } found)
+        {
+            return true;
+        }
+
+        if (!await requests.CancelBeforeAssignmentAsync(found.Transport, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        trips.ForgetPlateRecovery(found.Transport);
+        plates.NotePlateRecoveryCanceled(found.Trip.Device, found.Trip.Place);
+        return true;
+    }
+
+    /// <summary>
     /// 頼んだあとで置き場所の設定が変わったプレートのうち、できたものの届け先を決め直す（新しいプレートを頼む前に行う）。
     /// 載っているものと同じ設定で空いている置き場所のうち、行けるところを、プレートを頼む順で選んで届け先にする。
     /// なければ、ステーションに置いたまま頼みを終える（もとの置き場所は、新しい設定でまた頼む）。ステーションへの頼みは、取り消さない。

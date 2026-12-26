@@ -1,3 +1,5 @@
+import { say, parseLocalizedText } from '../../../shared/i18n/language';
+import { listSeparator } from '../../../shared/i18n/language';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
@@ -35,9 +37,12 @@ export type CarrierHeightOutcome =
 export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly revision: number } | { readonly result: 'failed' | Rejection };
 
 /** 下書きの窓口（保存、検証、公開）が知らない相手（404）で断ったときの文。 */
-const UNKNOWN_DRAFT = notFoundText('マップの下書き');
+const unknownDraft = () => notFoundText(say({ ja: 'マップの下書き', en: 'the map draft' }));
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** 検証で見つかった問題（サーバーは、言語ごとの文で返す）を、今の画面の言語の文にする。 */
+const problemTexts = (problems: readonly unknown[]): readonly string[] => problems.map((problem) => say(parseLocalizedText(problem, '検証で見つかった問題')));
 
 /** サーバーから届いた下書きを検証して、画面の下書きにする（下書きは検証しないので、形だけを確かめる）。外形は、受け渡しパネルの ID をキーにする。 */
 export function parseMapDraft(value: unknown): MapDraftLoad {
@@ -81,19 +86,19 @@ export async function saveCarrierHeight(baseUrl: ServerTarget, panel: string, he
 export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return forbiddenText('キャリアの高さを変更する');
+      return forbiddenText(say({ ja: 'キャリアの高さを変更する', en: 'change carrier heights' }));
     case 'saved':
       return null;
     case 'notTransferPanel':
-      return `${panel} は、公開中の版の受け渡しパネルではないので、保存しませんでした（何も変えていません）。表示を確かめてください。`;
+      return say({ ja: `${panel} は、公開中の版の受け渡しパネルではないので、保存しませんでした（何も変えていません）。表示を確かめてください。`, en: `${panel} is not a transfer panel in the published version, so it was not saved (nothing was changed). Check the display.` });
     case 'noMap':
-      return 'まだマップを公開していないので、保存しませんでした（何も変えていません）。先にマップを公開してください。';
+      return say({ ja: 'まだマップを公開していないので、保存しませんでした（何も変えていません）。先にマップを公開してください。', en: 'No map has been published yet, so it was not saved (nothing was changed). Publish a map first.' });
     case 'invalid':
       return invalidText();
     case 'notFound':
-      return notFoundText(`パネル ${panel} `, '公開中の版が変わったかもしれません。');
+      return notFoundText(say({ ja: `パネル ${panel} `, en: `Panel ${panel}` }), say({ ja: '公開中の版が変わったかもしれません。', en: 'The published version may have changed. ' }));
     case 'failed':
-      return 'キャリアの高さを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（同じ高さで上書きします）。';
+      return say({ ja: 'キャリアの高さを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（同じ高さで上書きします）。', en: 'It is unknown whether the carrier height was saved. The server did not respond. Save it again (it will be overwritten with the same height).' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(outcome satisfies never)}`);
   }
@@ -158,7 +163,7 @@ export function toWireDraft(draft: MapDraft): Record<string, unknown> {
 
 /** 下書きを読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
 export function loadMapDraft(baseUrl: ServerTarget, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
-  return getParsed(baseUrl, '/map/draft', timeoutMs, parseMapDraft, 'マップの下書き');
+  return getParsed(baseUrl, '/map/draft', timeoutMs, parseMapDraft, say({ ja: 'マップの下書き', en: 'the map draft' }));
 }
 
 const SAVE_RESULTS: ReadonlySet<'saved' | 'stale'> = new Set(['saved', 'stale'] as const);
@@ -177,7 +182,7 @@ export async function saveMapDraft(baseUrl: ServerTarget, revision: number, draf
 }
 
 /** 検証できなかったとき（応答がない、思わない応答）に、問題の代わりに出す文。公開できないようにするため、問題として扱う。 */
-export const VALIDATION_FAILED = '検証できませんでした。サーバーから応答がありません。もう一度確かめてください。';
+export const VALIDATION_FAILED = { ja: '検証できませんでした。サーバーから応答がありません。もう一度確かめてください。', en: 'Validation failed. The server did not respond. Try again.' };
 
 /**
  * 下書きをサーバーで検証し、見つかった問題を返す（保存はしない）。検証できなければ、そのことを問題として返す（やり直さない）。
@@ -186,21 +191,21 @@ export const VALIDATION_FAILED = '検証できませんでした。サーバー�
 export async function validateMapDraft(baseUrl: ServerTarget, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
   const outcome = await sendPost<readonly string[]>(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
-    if (isRecord(body) && strings(body.problems)) {
-      return body.problems;
+    if (isRecord(body) && Array.isArray(body.problems)) {
+      return problemTexts(body.problems);
     }
     console.warn(`マップの下書きを検証できませんでした（${response.status}）。`);
     return 'failed';
   });
   switch (outcome) {
     case 'forbidden':
-      return ['マップを検証する権限がありません。'];
+      return [say({ ja: 'マップを検証する権限がありません。', en: 'You do not have permission to validate the map.' })];
     case 'invalid':
       return [invalidText()];
     case 'notFound':
-      return [UNKNOWN_DRAFT];
+      return [unknownDraft()];
     case 'failed':
-      return [VALIDATION_FAILED];
+      return [say(VALIDATION_FAILED)];
     default:
       return outcome;
   }
@@ -228,7 +233,7 @@ export async function publishMapDraft(baseUrl: ServerTarget, revision: number, d
 /** 公開の応答を読む（思わない応答なら failed）。 */
 async function readPublished(response: Response): Promise<MapPublishOutcome | 'failed'> {
   const body: unknown = response.ok ? await response.json() : null;
-  if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
+  if (isRecord(body) && Array.isArray(body.problems) && strings(body.agvs)) {
     switch (body.result) {
       case 'published':
         return { result: 'published', version: int(body.version, '公開した版の番号'), agvs: body.agvs };
@@ -239,7 +244,7 @@ async function readPublished(response: Response): Promise<MapPublishOutcome | 'f
       case 'agvMoving':
         return { result: 'agvMoving', agvs: body.agvs };
       case 'problems':
-        return { result: 'problems', problems: body.problems };
+        return { result: 'problems', problems: problemTexts(body.problems) };
       default:
         break;
     }
@@ -252,25 +257,25 @@ async function readPublished(response: Response): Promise<MapPublishOutcome | 'f
 export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return forbiddenText('マップを公開する');
+      return forbiddenText(say({ ja: 'マップを公開する', en: 'publish the map' }));
     case 'published':
       return null;
     case 'noSavedDraft':
-      return '保存済みの共有下書きがないので、公開しませんでした（何も変えていません）。編集担当者が保存すると公開できます。';
+      return say({ ja: '保存済みの共有下書きがないので、公開しませんでした（何も変えていません）。編集担当者が保存すると公開できます。', en: 'There is no saved shared draft, so the map was not published (nothing was changed). It can be published after someone with editing permission saves one.' });
     case 'stale':
-      return '読んだあとに、ほかの人が下書きを保存したか公開したので、公開しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。';
+      return say({ ja: '読んだあとに、ほかの人が下書きを保存したか公開したので、公開しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。', en: 'Someone else saved the draft or published it after you loaded it, so the map was not published (nothing was changed). Use "Reload from server".' });
     case 'running':
-      return '運転中なので、公開しませんでした（何も変えていません）。運転状態を停止にしてから、公開してください。';
+      return say({ ja: '運転中なので、公開しませんでした（何も変えていません）。運転状態を停止にしてから、公開してください。', en: 'The system is running, so the map was not published (nothing was changed). Stop the system, then publish.' });
     case 'agvMoving':
-      return `${outcome.agvs.join('、')} が走っているか、途中で止まって指示が残っているので、公開しませんでした（何も変えていません）。走り終えるか、位置リセットしてから、公開してください。`;
+      return say({ ja: `${outcome.agvs.join(listSeparator())} が走っているか、途中で止まって指示が残っているので、公開しませんでした（何も変えていません）。走り終えるか、位置リセットしてから、公開してください。`, en: `${outcome.agvs.join(listSeparator())} are moving, or stopped partway with instructions remaining, so the map was not published (nothing was changed). Publish after they finish or their positions are reset.` });
     case 'problems':
-      return `公開しませんでした。${outcome.problems.join(' ')}`;
+      return say({ ja: `公開しませんでした。${outcome.problems.join(' ')}`, en: `The map was not published. ${outcome.problems.join(' ')}` });
     case 'invalid':
       return invalidText();
     case 'notFound':
-      return UNKNOWN_DRAFT;
+      return unknownDraft();
     case 'failed':
-      return '公開できたかわかりません。サーバーから応答がありません。「サーバーから読み直す」で、公開中の版を確かめてください。';
+      return say({ ja: '公開できたかわかりません。サーバーから応答がありません。「サーバーから読み直す」で、公開中の版を確かめてください。', en: 'It is unknown whether the map was published. The server did not respond. Use "Reload from server" to check the published version.' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(outcome satisfies never)}`);
   }
@@ -280,17 +285,17 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
 export function mapDraftNotice(outcome: MapDraftSaveOutcome): string | null {
   switch (outcome.result) {
     case 'forbidden':
-      return forbiddenText('マップの下書きを保存する');
+      return forbiddenText(say({ ja: 'マップの下書きを保存する', en: 'save the map draft' }));
     case 'saved':
       return null;
     case 'stale':
-      return '読んだあとに、ほかの人が下書きを保存したか公開したので、保存しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。';
+      return say({ ja: '読んだあとに、ほかの人が下書きを保存したか公開したので、保存しませんでした（何も変えていません）。「サーバーから読み直す」で読み直してください。', en: 'Someone else saved the draft or published it after you loaded it, so it was not saved (nothing was changed). Use "Reload from server".' });
     case 'invalid':
       return invalidText();
     case 'notFound':
-      return UNKNOWN_DRAFT;
+      return unknownDraft();
     case 'failed':
-      return '下書きを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（保存できていたときは、読んだあとに変わったとして断られるので、「サーバーから読み直す」で確かめてください）。';
+      return say({ ja: '下書きを保存できたかわかりません。サーバーから応答がありません。もう一度保存してください（保存できていたときは、読んだあとに変わったとして断られるので、「サーバーから読み直す」で確かめてください）。', en: 'It is unknown whether the draft was saved. The server did not respond. Save it again (if it had been saved, you will be told it changed after loading; then check with "Reload from server").' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(outcome satisfies never)}`);
   }

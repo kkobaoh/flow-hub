@@ -17,7 +17,7 @@ describe('SNAPSHOT_KINDS（様子の種類の表）', () => {
   });
 
   it('種類ごとに、画面に出す名前を持つ', () => {
-    expect(snapshotKinds.map((kind) => SNAPSHOT_KINDS[kind].label)).toEqual([
+    expect(snapshotKinds.map((kind) => SNAPSHOT_KINDS[kind].label.ja)).toEqual([
       '運転状態',
       '上位との連携',
       'AGV',

@@ -1,9 +1,10 @@
+import { say } from '../../../shared/i18n/language';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, noReplyText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
 /** 知らない搬送（200 と notFound）で断られたときの知らせ。 */
-const UNKNOWN_TRANSPORT = notFoundText('その搬送', 'もう終わったか、ほかの画面で取りやめられたかもしれません。');
+const unknownTransport = () => notFoundText(say({ ja: 'その搬送', en: 'That transport' }), say({ ja: 'もう終わったか、ほかの画面で取りやめられたかもしれません。', en: 'It may have finished or been canceled on another screen. ' }));
 
 /**
  * 搬送を取りやめた結果（サーバーの TransportEndpoints の言葉。上位の窓口の取りやめと同じ言葉。docs/host-protocol.md）。
@@ -25,15 +26,15 @@ export function cancelNotice(result: TransportCancelResult): string | null {
     case 'canceled':
       return null;
     case 'stoppingAfterTransfer':
-      return '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。';
+      return say({ ja: '取りやめを受け付けました。受け渡しの途中なので、キャリアを上げたところで止まります。', en: 'The cancellation was accepted. A transfer is in progress, so the AGV will stop after raising the carrier.' });
     case 'completingTransport':
-      return '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。';
+      return say({ ja: '搬送先で受け渡しを始めていたので、取りやめずに最後まで終えて完了にします。', en: 'The transfer at the destination had started, so it will be finished instead of canceled.' });
     case 'notCancelable':
-      return '中断したか、もう終わった搬送なので、取りやめられませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: '中断したか、もう終わった搬送なので、取りやめられませんでした（何も変えていません）。表示を確かめてください。', en: 'The transport is interrupted or already finished, so it could not be canceled (nothing was changed). Check the display.' });
     case 'forbidden':
-      return forbiddenText('搬送を取りやめる');
+      return forbiddenText(say({ ja: '搬送を取りやめる', en: 'cancel transports' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT;
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -82,19 +83,19 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
     case 'canceled':
       return null;
     case 'completed':
-      return '搬送先で降ろし終えていたので、完了にしました。';
+      return say({ ja: '搬送先で降ろし終えていたので、完了にしました。', en: 'Unloading at the destination had finished, so the transport was marked as completed.' });
     case 'notInterrupted':
-      return '中断した搬送ではなくなっていました（何も変えていません）。ほかの人が先に選んだかもしれません。表示を確かめてください。';
+      return say({ ja: '中断した搬送ではなくなっていました（何も変えていません）。ほかの人が先に選んだかもしれません。表示を確かめてください。', en: 'The transport was no longer interrupted (nothing was changed). Someone else may have chosen first. Check the display.' });
     case 'cannotRetryDuringTransfer':
-      return '受け渡しの途中で中断したので、やり直せません（何も変えていません）。取りやめてください。';
+      return say({ ja: '受け渡しの途中で中断したので、やり直せません（何も変えていません）。取りやめてください。', en: 'The transport was interrupted during a transfer, so it cannot be retried (nothing was changed). Cancel it.' });
     case 'agvNotReady':
-      return 'AGV がまだ動かせないので、やり直せません（何も変えていません）。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
+      return say({ ja: 'AGV がまだ動かせないので、やり直せません（何も変えていません）。位置リセットのあと、コントロールステータスをオートにしてから選んでください。', en: 'The AGV cannot be moved yet, so the transport cannot be retried (nothing was changed). Reset the position, set the control status to Automatic, then choose.' });
     case 'hostRequested':
-      return 'この搬送は、上位システムの頼みなので、やり直せません（何も変えていません）。取りやめて、上位システムの次の頼みを待ってください。';
+      return say({ ja: 'この搬送は、上位システムの頼みなので、やり直せません（何も変えていません）。取りやめて、上位システムの次の頼みを待ってください。', en: 'This transport was requested by the host system, so it cannot be retried (nothing was changed). Cancel it and wait for the next host request.' });
     case 'forbidden':
-      return forbiddenText('中断した搬送をやり直す・取りやめる');
+      return forbiddenText(say({ ja: '中断した搬送をやり直す・取りやめる', en: 'retry or cancel interrupted transports' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT;
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -123,14 +124,14 @@ export async function sendCancelHeldRequest(baseUrl: ServerTarget, commandId: st
 export function heldCancelNotice(result: HeldCancelResult, commandId: string): string {
   switch (result) {
     case 'canceled':
-      return `上位の頼み ${commandId} を取りやめました。上位システムへ報告します。`;
+      return say({ ja: `上位の頼み ${commandId} を取りやめました。上位システムへ報告します。`, en: `Host request ${commandId} was canceled. This will be reported to the host system.` });
     case 'notHeld':
-      return `上位の頼み ${commandId} は、運び始めたか終わったので、もう待っていません（何も変えていません）。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。`;
+      return say({ ja: `上位の頼み ${commandId} は、運び始めたか終わったので、もう待っていません（何も変えていません）。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。`, en: `Host request ${commandId} has started or finished, so it is no longer waiting (nothing was changed). Check the display. To cancel a transport that has started, use its row in the transport list.` });
     case 'unknownCommand':
     case 'notFound':
-      return `上位の頼み ${commandId} が見つかりません（何も変えていません）。表示を確かめてください。`;
+      return say({ ja: `上位の頼み ${commandId} が見つかりません（何も変えていません）。表示を確かめてください。`, en: `Host request ${commandId} was not found (nothing was changed). Check the display.` });
     case 'forbidden':
-      return forbiddenText('搬送を取りやめる');
+      return forbiddenText(say({ ja: '搬送を取りやめる', en: 'cancel transports' }));
     case 'invalid':
       return invalidText();
     case 'failed':
@@ -193,17 +194,17 @@ export async function sendRetryTransferPermission(baseUrl: ServerTarget, number:
 export function permissionRetryNotice(result: PermissionRetryResult): string {
   switch (result.kind) {
     case 'granted':
-      return '許可を出しました。受け渡しを進めます。';
+      return say({ ja: '許可を出しました。受け渡しを進めます。', en: 'The transfer was permitted and will proceed.' });
     case 'notRefused':
-      return '許可を断った搬送ではなくなっていました（何も変えていません）。ほかの人が先に頼み直したか、取りやめたかもしれません。表示を確かめてください。';
+      return say({ ja: '許可を断った搬送ではなくなっていました（何も変えていません）。ほかの人が先に頼み直したか、取りやめたかもしれません。表示を確かめてください。', en: 'The transport was no longer waiting after a refused transfer (nothing was changed). Someone else may have requested it again or canceled it. Check the display.' });
     case 'notNow':
-      return `頼み直しませんでした（何も変えていません）。${retryBlockedText(result.reason) ?? ''}`;
+      return say({ ja: `頼み直しませんでした（何も変えていません）。${retryBlockedText(result.reason) ?? ''}`, en: `The transfer was not requested again (nothing was changed). ${retryBlockedText(result.reason) ?? ''}` });
     case 'refusedAgain':
-      return `また許可を断りました（${refusalText(result.reason, result.consumables)}）。ストッカーを確かめてください。`;
+      return say({ ja: `また許可を断りました（${refusalText(result.reason, result.consumables)}）。ストッカーを確かめてください。`, en: `The transfer was refused again (${refusalText(result.reason, result.consumables)}). Check the stocker.` });
     case 'forbidden':
-      return forbiddenText('許可を頼み直す');
+      return forbiddenText(say({ ja: '許可を頼み直す', en: 'request transfer permission again' }));
     case 'notFound':
-      return UNKNOWN_TRANSPORT;
+      return unknownTransport();
     case 'invalid':
       return invalidText();
     case 'failed':

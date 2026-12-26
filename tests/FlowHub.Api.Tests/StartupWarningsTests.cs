@@ -59,7 +59,7 @@ public sealed class StartupWarningsTests : IDisposable
 
         Assert.Equal(expected, _notices.Recent.Count);
         Assert.Equal(expected, _notices.Recent.Select(n => n.Detail).Distinct().Count());
-        Assert.All(_notices.Recent, n => Assert.Equal(("設定の誤り", NoticeAudience.Administrators), (n.Title, n.Audience)));
+        Assert.All(_notices.Recent, n => Assert.Equal(("設定の誤り", NoticeAudience.Administrators), (n.Title.Japanese, n.Audience)));
         Assert.Equal(expected, _logs.Entries.Count(e => e.Level == LogLevel.Warning));
     }
 
@@ -93,8 +93,8 @@ public sealed class StartupWarningsTests : IDisposable
         await _warnings.AgvOnlyInTrafficAsync(new AgvSerialNumber("AG0001"), Token);
         await _warnings.AgvOnlyInDispatchingAsync(new AgvSerialNumber("AG0002"), Token);
 
-        Assert.Contains(_notices.Recent, n => n.Detail.StartsWith("AG0001 は走行の側にだけ", StringComparison.Ordinal));
-        Assert.Contains(_notices.Recent, n => n.Detail.StartsWith("AG0002 は配車の側にだけ", StringComparison.Ordinal));
+        Assert.Contains(_notices.Recent, n => n.Detail.Japanese.StartsWith("AG0001 は走行の側にだけ", StringComparison.Ordinal));
+        Assert.Contains(_notices.Recent, n => n.Detail.Japanese.StartsWith("AG0002 は配車の側にだけ", StringComparison.Ordinal));
         Assert.Contains(_logs.Entries, e => e.Message.StartsWith("AG0001 は 配車 に登録されていない", StringComparison.Ordinal));
         Assert.Contains(_logs.Entries, e => e.Message.StartsWith("AG0002 は 交通整理 に登録されていない", StringComparison.Ordinal));
     }

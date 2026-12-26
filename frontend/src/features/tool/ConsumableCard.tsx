@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { CardHeader } from '../../shared/components/CardHeader';
 import type { ConsumableHit } from '../routing/ListPanel';
 
@@ -17,25 +18,25 @@ export function ConsumableCard({ id, consumable: c, onClose, onBack, onOpen }: C
   return (
     <section aria-labelledby={`consumable-${id}`} className="flex flex-col bg-paper text-graphite">
       <div className="sticky top-0 z-1">
-        <CardHeader titleId={`consumable-${id}`} title={id} subtitle="消耗品" onClose={onClose} onBack={onBack} />
+        <CardHeader titleId={`consumable-${id}`} title={id} subtitle={say({ ja: '消耗品', en: 'Consumable' })} onClose={onClose} onBack={onBack} />
       </div>
       {c === null ? (
         <p role="status" className="m-0 px-5 py-4 text-[15px]">
-          {id} は、記録にありません。
+          {say({ ja: `${id} は、記録にありません。`, en: `${id} is not in the records.` })}
         </p>
       ) : (
         <>
           <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 px-5 py-4 text-sm">
-            <dt className="text-ink-muted">所在</dt>
+            <dt className="text-ink-muted">{say({ ja: '所在', en: 'Location' })}</dt>
             <dd className="m-0 font-bold">{c.where}</dd>
-            <dt className="text-ink-muted">品種</dt>
+            <dt className="text-ink-muted">{say({ ja: '品種', en: 'Variety' })}</dt>
             <dd className="m-0">{c.variety}</dd>
-            <dt className="text-ink-muted">新品・中古品</dt>
+            <dt className="text-ink-muted">{say({ ja: '新品・中古品', en: 'New or used' })}</dt>
             <dd className="m-0">{c.condition}</dd>
-            <dt className="text-ink-muted">状態</dt>
+            <dt className="text-ink-muted">{say({ ja: '状態', en: 'Status' })}</dt>
             <dd className="m-0">{c.status}</dd>
           </dl>
-          <p className="m-0 px-5 pb-4 text-[13px] text-ink-muted">ある場所を、マップの上で水色の点線で示しています。</p>
+          <p className="m-0 px-5 pb-4 text-[13px] text-ink-muted">{say({ ja: 'ある場所を、マップの上で水色の点線で示しています。', en: 'Its place is shown on the map with a light blue dotted line.' })}</p>
         </>
       )}
       <div className="border-t border-line px-5 pt-4 pb-6">
@@ -44,7 +45,7 @@ export function ConsumableCard({ id, consumable: c, onClose, onBack, onOpen }: C
           onClick={() => onOpen(id)}
           className="flex min-h-11 w-full items-center justify-center rounded-lg bg-graphite px-3.5 text-sm font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          これまでの動きと手入力を開く
+          {say({ ja: 'これまでの動きと手入力を開く', en: 'Open history and manual entry' })}
         </button>
       </div>
     </section>

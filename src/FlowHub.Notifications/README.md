@@ -13,6 +13,7 @@
 |---|---|---|---|
 | `INoticeBoard` | `FlowHub.Notifications.Contracts/INoticeBoard.cs` | public | メッセージの置き場の窓口。`PostAsync`（起きたことを残す）、`PostWaitingAsync`（待ちを残す）、 `Recent`（新しい順に読む）。 |
 | `Notice`、`NoticeKind` | `FlowHub.Notifications.Contracts/Notice.cs` | public | 1つのメッセージ。種類（`Kind`。起きたこと `Occurrence` か、待ち `Waiting`）、番号（`Sequence`）、時刻（`At`）、見出し（`Title`）、くわしい中身（`Detail`）、見せる相手（`Audience`）。 |
+| `LocalizedText` | `FlowHub.Notifications.Contracts/LocalizedText.cs` | public | 日本語（`Japanese`）と英語（`English`）の組の文。見出しと中身は、知らせるときに両方の文を作って残します（画面が、選んでいる言語の文を出す。docs/screens.md「言語」）。 |
 | `NoticeAudience`、`AdministratorsAudience`、`PermissionAudience` | `FlowHub.Notifications.Contracts/NoticeAudience.cs` | public | だれに見せるか。管理者だけか、そのパーミッションを持つ人か。 |
 | `INoticeSeenMarks`、`SeenAdvanceResult`、`NoticeReader` | `FlowHub.Notifications.Contracts/INoticeSeenMarks.cs` | public | 見る人（利用者の ID）ごとに、どこまで見たか（メッセージの番号）の窓口。`SeenUpToAsync`（読む。まだなければ 0）と `AdvanceAsync`（進める。前より小さければ戻さない。まだ知らせていない番号は `NotYetPosted`）。 |
 | `NotificationsDatabase` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | public | DB に残す置き場を開く入り口（`OpenAsync`）、どこまで見たかを開く入り口（`OpenSeenMarks`）と、スキーマ名（`Schema`）。 |
@@ -24,7 +25,7 @@
 | `DbNoticeRepository`、`InMemoryNoticeRepository` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | internal | ポートの実装（DB と、何も残さないもの）。 |
 | `NotificationsDbContext`、`NoticeRow`、`SeenMarkRow` | `FlowHub.Notifications/Infrastructure/NotificationsDbContext.cs` | internal | EF Core の DbContext と、テーブルの行。 |
 
-- 値の検証：`Notice` は、番号が 1 以上で、見出しが空でないことを、作るときに確かめます。`PermissionAudience` は、パーミッションが空でないことを確かめます。残す件数は 1 以上です。
+- 値の検証：`Notice` は、番号が 1 以上で、見出しがどちらの言語でも空でないことを、作るときに確かめます。`PermissionAudience` は、パーミッションが空でないことを確かめます。残す件数は 1 以上です。
 - 時刻は、渡した `TimeProvider` から取ります。
 - 本体の `Domain` のフォルダーはありません（決まりごとは、番号と件数だけなので、`NoticeBoard` が持ちます）。
 
@@ -111,8 +112,8 @@ classDiagram
     class Notice {
         long Sequence 番号（1 から増えていく）
         DateTimeOffset At 知らせた時刻
-        string Title 見出し
-        string Detail くわしい中身
+        LocalizedText Title 見出し
+        LocalizedText Detail くわしい中身
         NoticeAudience Audience 見せる相手
         NoticeKind Kind 種類
     }
@@ -192,8 +193,8 @@ classDiagram
 |---|---|---|
 | `notices` | `Sequence`（主キー。DB では採番しない） | 知らせた順の番号 |
 | | `At` | 知らせた時刻（UTC に直して残す。PostgreSQL は UTC でない時差の時刻を受け付けないため。2026-12-19） |
-| | `Title`（200文字まで。長ければ切り詰めて最後を「…」にする） | 見出し |
-| | `Detail`（1000文字まで。長ければ切り詰めて最後を「…」にする） | くわしい中身 |
+| | `Title`・`TitleEnglish`（日本語と英語。どちらも200文字まで。長ければ切り詰めて最後を「…」にする） | 見出し |
+| | `Detail`・`DetailEnglish`（日本語と英語。どちらも1000文字まで。長ければ切り詰めて最後を「…」にする） | くわしい中身 |
 | | `RequiredPermission`（なくてもよい） | 見せるのに要るパーミッションの名前。ないときは、管理者だけ |
 | | `Waiting` | 待ちの知らせか（そうでなければ、起きたこと）。残す件数は、この種類ごとに数える |
 

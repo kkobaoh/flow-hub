@@ -1,3 +1,4 @@
+using FlowHub.Api.Composition.Screens;
 using FlowHub.Identity.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
@@ -19,7 +20,7 @@ namespace FlowHub.Api.Composition;
 ///   下書きとは別に、すぐ使う。null なら設定なし（AGV が測る）。高さが 1 未満：400。
 /// - 保存する（<c>POST /map/draft</c>、<c>{ "revision": 読んだときの番号, "draft": … }</c>）：<c>{ "result": "saved" | "stale", "revision" }</c>。
 ///   <c>stale</c> は、読んだあとにほかの人が保存したか、公開して消した（上書きしていない。読み直してもらう）。下書きの形が正しくない：400。
-/// - 検証する（<c>POST /map/draft/validate</c>、<c>{ "draft": … }</c>）：<c>{ "problems": [ "…" ] }</c>。公開するときと同じに検証し、見つかった問題を文で返す（保存はしない）。
+/// - 検証する（<c>POST /map/draft/validate</c>、<c>{ "draft": … }</c>）：<c>{ "problems": [ { "ja", "en" } ] }</c>。公開するときと同じに検証し、見つかった問題を文で返す（保存はしない）。
 /// - 公開する（<c>POST /map/draft/publish</c>、<c>{ "revision", "draft" }</c>）：<c>{ "result", "version", "problems", "agvs" }</c>。
 ///   <c>published</c>（<c>agvs</c> は切り離しにした AGV）、<c>stale</c>、<c>running</c>、<c>agvMoving</c>（<c>agvs</c> は走っている AGV）、<c>problems</c>。
 /// 公開権限だけのときは revision のみを指定して共有下書きを公開する。各操作には対応する作業権限と CSRF トークンが必要。
@@ -77,7 +78,7 @@ internal static partial class MapDraftEndpoints
 
             var problems = publisher.Validate(draft);
             LogValidated(logger, problems.Count);
-            return Results.Json(new ValidateResponse(problems));
+            return Results.Json(new ValidateResponse([.. problems.Select(LocalizedTextView.From)]));
         });
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.MapPublish).MapPost("/publish", async (HttpContext http, SaveBody body, CancellationToken cancellationToken) =>
@@ -101,7 +102,7 @@ internal static partial class MapDraftEndpoints
                 MapPublishResult.Invalid => "problems",
                 _ => throw new InvalidOperationException($"知らない公開の結果です（{outcome.Result}）。"),
             };
-            return Results.Json(new PublishResponse(result, outcome.Version, outcome.Problems, outcome.Agvs));
+            return Results.Json(new PublishResponse(result, outcome.Version, [.. outcome.Problems.Select(LocalizedTextView.From)], outcome.Agvs));
         });
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.MapEdit).MapPost("", async (SaveBody body, CancellationToken cancellationToken) =>
@@ -183,7 +184,7 @@ internal static partial class MapDraftEndpoints
 
     private sealed record ValidateBody(MapDraft? Draft);
 
-    private sealed record ValidateResponse(IReadOnlyList<string> Problems);
+    private sealed record ValidateResponse(IReadOnlyList<LocalizedTextView> Problems);
 
-    private sealed record PublishResponse(string Result, int Version, IReadOnlyList<string> Problems, IReadOnlyList<string> Agvs);
+    private sealed record PublishResponse(string Result, int Version, IReadOnlyList<LocalizedTextView> Problems, IReadOnlyList<string> Agvs);
 }

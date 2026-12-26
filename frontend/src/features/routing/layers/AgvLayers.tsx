@@ -1,3 +1,4 @@
+import { say, noted, together } from '../../../shared/i18n/language';
 import type { ReactNode, SVGProps } from 'react';
 import { indicatorLight, lightLabel, type AgvId, type AgvOnMap, type IndicatorLight, type LightColor, type UnplacedAgv } from '../../fleet/agv';
 import { textWidthMm } from '../../tool/equipment';
@@ -28,8 +29,8 @@ export function AgvLayer({ layout, agvs, selected, highlighted, onSelect, onHigh
     const panel = panelOf(layout, agv.panel);
     const light = indicatorLight(agv.status, panel.hasChargingPin);
     const emphasis = emphasisOf(agv.id, selected, highlighted);
-    const bound = agv.prepositionFor === undefined ? null : `${agv.prepositionFor} へ先回り`;
-    const name = `${agv.id}（${lightLabel(light.color)}${bound === null ? '' : `・${bound}`}）`;
+    const bound = agv.prepositionFor === undefined ? null : say({ ja: `${agv.prepositionFor} へ先回り`, en: `Pre-positioning to ${agv.prepositionFor}` });
+    const name = noted(agv.id, bound === null ? lightLabel(light.color) : together(lightLabel(light.color), bound));
     return (
       <AgvMarker key={agv.id} data-agv={agv.id} label={agv.label} center={crossPoint(panel, size)} heading={agv.heading} light={light} emphasis={emphasis} size={size} {...pressable(agv.id, name, emphasis, onSelect, onHighlight)}>
         {bound !== null && <PrepositionTag text={bound} heading={agv.heading} size={size} />}
@@ -43,12 +44,12 @@ export function UnplacedAgvLayer({ row, size, agvs, selected, highlighted, onSel
   return agvs.length === 0 ? null : (
     <>
       <text data-unplaced-title="" x={row.title.x} y={row.title.y} dominantBaseline="hanging" fontSize={row.titleFontMm} className="fill-graphite font-sans font-bold">
-        位置がわからない AGV
+        {say({ ja: '位置がわからない AGV', en: 'AGVs with unknown positions' })}
       </text>
       {agvs.map((agv, i) => {
         const light = indicatorLight(agv.status, false);
         const emphasis = emphasisOf(agv.id, selected, highlighted);
-        const name = `${agv.id}（位置がわからない・${lightLabel(light.color)}）`;
+        const name = say({ ja: `${agv.id}（位置がわからない・${lightLabel(light.color)}）`, en: `${agv.id} (position unknown, ${lightLabel(light.color)})` });
         return (
           <AgvMarker key={agv.id} data-agv={agv.id} label={agv.label} center={row.slots[i]!} heading={null} light={light} emphasis={emphasis} size={size} {...pressable(agv.id, name, emphasis, onSelect, onHighlight)} />
         );

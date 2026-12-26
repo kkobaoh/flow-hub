@@ -1,3 +1,5 @@
+import type { LocalizedText } from '../shared/i18n/language';
+
 /** 画面の一覧（docs/screens.md の「画面の一覧」と同じ）。 */
 export type ScreenKey =
   | 'map'
@@ -13,22 +15,22 @@ export type ScreenKey =
 
 export interface ScreenEntry {
   readonly key: ScreenKey;
-  readonly title: string;
+  readonly title: LocalizedText;
   /** 「設定」の見出しの下に並べるか（構成を変える画面）。 */
   readonly setting: boolean;
 }
 
 export const screens: readonly ScreenEntry[] = [
-  { key: 'map', title: '全体の様子（マップ）', setting: false },
-  { key: 'transports', title: '搬送の一覧', setting: false },
-  { key: 'devices', title: '装置とストッカー', setting: false },
-  { key: 'station', title: 'ステーションの在庫', setting: false },
-  { key: 'consumables', title: '消耗品の検索と手入力', setting: false },
-  { key: 'works', title: 'ワーク', setting: false },
-  { key: 'mapEdit', title: 'マップの編集', setting: true },
-  { key: 'agvs', title: 'AGV と AGV の種類の登録', setting: true },
-  { key: 'consumableConfig', title: '消耗品の構成', setting: true },
-  { key: 'users', title: 'ユーザーとロールの管理', setting: true },
+  { key: 'map', title: { ja: '全体の様子（マップ）', en: 'Overview (map)' }, setting: false },
+  { key: 'transports', title: { ja: '搬送の一覧', en: 'Transport list' }, setting: false },
+  { key: 'devices', title: { ja: '装置とストッカー', en: 'Devices and stockers' }, setting: false },
+  { key: 'station', title: { ja: 'ステーションの在庫', en: 'Station stock' }, setting: false },
+  { key: 'consumables', title: { ja: '消耗品の検索と手入力', en: 'Consumable search and manual entry' }, setting: false },
+  { key: 'works', title: { ja: 'ワーク', en: 'Workpieces' }, setting: false },
+  { key: 'mapEdit', title: { ja: 'マップの編集', en: 'Map editing' }, setting: true },
+  { key: 'agvs', title: { ja: 'AGV と AGV の種類の登録', en: 'AGV registration' }, setting: true },
+  { key: 'consumableConfig', title: { ja: '消耗品の構成', en: 'Consumable configuration' }, setting: true },
+  { key: 'users', title: { ja: 'ユーザーとロールの管理', en: 'Users and roles' }, setting: true },
 ];
 
 export const pagePermission = {

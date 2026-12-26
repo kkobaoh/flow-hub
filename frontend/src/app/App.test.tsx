@@ -357,13 +357,13 @@ describe('App', () => {
       select.value = 'DR-6';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    click(dialog.querySelector<HTMLInputElement>('input[value="中古品"]')!);
+    click(dialog.querySelector<HTMLInputElement>('input[value="used"]')!);
     await act(async () => {
       click(byText(dialog, '直して、要確認を外す'));
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'correct', consumable: 'X-1', variety: 'DR-6', condition: '中古品' }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'correct', consumable: 'X-1', variety: 'DR-6', condition: 'used' }]);
     window.location.hash = '';
   });
 
@@ -812,8 +812,8 @@ describe('App', () => {
       link.emitMessages({
         version: 1,
         messages: [
-          { sequence: 2, at: new Date(), title: '行ける充電ポートがありません', detail: 'AG0002 は、充電ポートが空いたら向かいます。' },
-          { sequence: 1, at: new Date(), title: '搬送を中断しました', detail: '搬送 #11' },
+          { sequence: 2, at: new Date(), title: { ja: '行ける充電ポートがありません', en: '行ける充電ポートがありません' }, detail: { ja: 'AG0002 は、充電ポートが空いたら向かいます。', en: 'AG0002 は、充電ポートが空いたら向かいます。' } },
+          { sequence: 1, at: new Date(), title: { ja: '搬送を中断しました', en: '搬送を中断しました' }, detail: { ja: '搬送 #11', en: '搬送 #11' } },
         ],
       }),
     );
@@ -834,7 +834,7 @@ describe('App', () => {
     act(() =>
       link.emitMessages({
         version: 2,
-        messages: [{ sequence: 3, at: new Date(), title: '予約が取れずに止まっています', detail: '' }, { sequence: 2, at: new Date(), title: '行ける充電ポートがありません', detail: '' }],
+        messages: [{ sequence: 3, at: new Date(), title: { ja: '予約が取れずに止まっています', en: '予約が取れずに止まっています' }, detail: { ja: '', en: '' } }, { sequence: 2, at: new Date(), title: { ja: '行ける充電ポートがありません', en: '行ける充電ポートがありません' }, detail: { ja: '', en: '' } }],
       }),
     );
     expect(container.querySelector('button[aria-controls="message-rail"]')!.getAttribute('aria-label')).toContain('1件');
@@ -851,7 +851,7 @@ describe('App', () => {
     act(() =>
       link.emitMessages({
         version: 1,
-        messages: [{ sequence: 2, at: new Date(), title: '知らせ2', detail: '' }, { sequence: 1, at: new Date(), title: '知らせ1', detail: '' }],
+        messages: [{ sequence: 2, at: new Date(), title: { ja: '知らせ2', en: '知らせ2' }, detail: { ja: '', en: '' } }, { sequence: 1, at: new Date(), title: { ja: '知らせ1', en: '知らせ1' }, detail: { ja: '', en: '' } }],
       }),
     );
     expect(label()).toContain('1件');

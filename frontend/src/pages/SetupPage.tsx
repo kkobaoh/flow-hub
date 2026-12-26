@@ -1,3 +1,4 @@
+import { say } from '../shared/i18n/language';
 import { errorText } from '../shared/utils/errorText';
 import { useState } from 'react';
 import { darkButton, field, section } from '../shared/components/forms';
@@ -18,7 +19,7 @@ export function SetupPage({ login = loginSetup }: { readonly login?: (password: 
       setPassword('');
       setAuthenticated(true);
     } catch (e) {
-      setError(errorText(e, 'サーバーに接続できませんでした。'));
+      setError(errorText(e, say({ ja: 'サーバーに接続できませんでした。', en: 'Could not connect to the server.' })));
     } finally {
       setBusy(false);
     }
@@ -27,15 +28,15 @@ export function SetupPage({ login = loginSetup }: { readonly login?: (password: 
   return (
     <main className="mx-auto max-w-lg px-4 py-12 text-graphite">
       <section className={section}>
-        <h1 className="text-xl font-bold">初期設定</h1>
-        <p>初期設定専用の setup でログインします。</p>
+        <h1 className="text-xl font-bold">{say({ ja: '初期設定', en: 'Setup' })}</h1>
+        <p>{say({ ja: '初期設定専用の setup でログインします。', en: 'Log in with the setup-only account "setup".' })}</p>
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-          <label className="flex flex-col gap-1">設置先のパスワード
+          <label className="flex flex-col gap-1">{say({ ja: '設置先のパスワード', en: 'Site password' })}
             <input className={field} type="password" autoComplete="current-password" value={password}
               onChange={(event) => setPassword(event.target.value)} disabled={busy} />
           </label>
           {error && <p role="alert">{error}</p>}
-          <button className={darkButton} disabled={!password || busy}>ログイン</button>
+          <button className={darkButton} disabled={!password || busy}>{say({ ja: 'ログイン', en: 'Log in' })}</button>
         </form>
       </section>
     </main>

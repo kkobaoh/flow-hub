@@ -1,3 +1,5 @@
+import { say, sayEach, labeled } from '../../../shared/i18n/language';
+import { listSeparator } from '../../../shared/i18n/language';
 import { agvId } from '../../fleet/agv';
 import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapshots';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -47,26 +49,26 @@ export interface TransferRefusal {
 
 const READINESS: readonly unknown[] = ['ready', 'systemStopped', 'paused', 'interrupted', 'notTransferring'];
 
-const NOT_READY_TEXT: Record<Exclude<PermissionRetryReadiness, 'ready'>, string> = {
-  systemStopped: '停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。',
-  paused: '搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。',
-  interrupted: '搬送が中断しています。中断した搬送として、やり直すか取りやめてください。',
-  notTransferring: '受け渡しを待っている搬送ではないので、頼み直せません。',
-};
+const NOT_READY_TEXT: Record<Exclude<PermissionRetryReadiness, 'ready'>, string> = sayEach({
+  systemStopped: { ja: '停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。', en: 'Transfers are not permitted while the system is stopped. Start the system, then request again.' },
+  paused: { ja: '搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。', en: 'The transport is paused (the AGV is in emergency stop). Clear the alarm, then request again.' },
+  interrupted: { ja: '搬送が中断しています。中断した搬送として、やり直すか取りやめてください。', en: 'The transport is interrupted. Retry or cancel it as an interrupted transport.' },
+  notTransferring: { ja: '受け渡しを待っている搬送ではないので、頼み直せません。', en: 'The transport is not waiting for a transfer, so permission cannot be requested again.' },
+});
 
 /** いま許可を頼み直せない理由の文（頼み直せるなら null）。 */
 export function retryBlockedText(readiness: PermissionRetryReadiness): string | null {
   return readiness === 'ready' ? null : NOT_READY_TEXT[readiness];
 }
 
-const REFUSAL_LABELS: Record<TransferRefusalReason, string> = {
-  notEnoughFreeSlots: 'ストッカーに空いているスロットが足りません',
-  notInStocker: '回収する消耗品が記録上ストッカーにありません',
-};
+const REFUSAL_LABELS: Record<TransferRefusalReason, string> = sayEach({
+  notEnoughFreeSlots: { ja: 'ストッカーに空いているスロットが足りません', en: 'The stocker does not have enough free slots' },
+  notInStocker: { ja: '回収する消耗品が記録上ストッカーにありません', en: 'The consumables to collect are not in the stocker according to the records' },
+});
 
 /** 断ったわけを、画面に出す文にする（消耗品があれば添える）。 */
 export function refusalText(reason: TransferRefusalReason, consumables: readonly string[]): string {
-  return consumables.length === 0 ? REFUSAL_LABELS[reason] : `${REFUSAL_LABELS[reason]}：${consumables.join('、')}`;
+  return consumables.length === 0 ? REFUSAL_LABELS[reason] : labeled(REFUSAL_LABELS[reason], consumables.join(listSeparator()));
 }
 
 /** サーバーから届く、1つの搬送。 */
@@ -230,20 +232,20 @@ export function parseTransports(value: unknown): TransportsSnapshot {
   return { version: parseVersion(value.version, '搬送の一覧'), transports: value.transports.map(parseTransport) };
 }
 
-const KIND_LABELS: Record<TransportPurpose, string> = {
-  delivery: '届ける',
-  recovery: '回収する',
-  deliveryFromAgv: '届ける（AGV から）',
-  returnFromAgv: '返す（AGV から）',
-  work: 'ワーク',
-  container: '入れ物',
-};
+const KIND_LABELS: Record<TransportPurpose, string> = sayEach({
+  delivery: { ja: '届ける', en: 'Deliver' },
+  recovery: { ja: '回収する', en: 'Collect' },
+  deliveryFromAgv: { ja: '届ける（AGV から）', en: 'Deliver (from AGV)' },
+  returnFromAgv: { ja: '返す（AGV から）', en: 'Return (from AGV)' },
+  work: { ja: 'ワーク', en: 'Workpiece' },
+  container: { ja: '入れ物', en: 'Container' },
+});
 
-const METHOD_LABELS: Record<TransportMethodWire, string> = {
-  kanban: 'カンバン',
-  oneTimeKanban: '1回きり',
-  abnormalRecovery: '異常の復旧',
-};
+const METHOD_LABELS: Record<TransportMethodWire, string> = sayEach({
+  kanban: { ja: 'カンバン', en: 'Kanban' },
+  oneTimeKanban: { ja: '1回きり', en: 'One-off' },
+  abnormalRecovery: { ja: '異常の復旧', en: 'Fault recovery' },
+});
 
 function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostRequested: boolean): TransportStatus {
   switch (stage) {
@@ -263,28 +265,29 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostR
 function cargoText(t: TransportData): string {
   // 入れ物は、ID と種類だけ（載っている消耗品は、このシステムは知らない）
   if (t.container !== undefined) {
-    return t.container.kind === null ? `入れ物 ${t.container.id}` : `入れ物 ${t.container.id}（${t.container.kind}）`;
+    return t.container.kind === null ? say({ ja: `入れ物 ${t.container.id}`, en: `Container ${t.container.id}` }) : say({ ja: `入れ物 ${t.container.id}（${t.container.kind}）`, en: `Container ${t.container.id} (${t.container.kind})` });
   }
   if (t.work !== undefined) {
     const w = t.work;
     // 中身を上位が持つワークは、ID だけ（レシピや工程にあたる言葉を出さない）。レシピを指定していないワークも、ID だけ
     if (w.contentsHeldByHost || w.recipe === null) {
-      return `ワーク ${w.id}`;
+      return say({ ja: `ワーク ${w.id}`, en: `Workpiece ${w.id}` });
     }
     return w.completedSteps >= w.totalSteps
-      ? `ワーク ${w.id}（レシピ ${w.recipe}、全 ${w.totalSteps} 工程が終わった）`
-      : `ワーク ${w.id}（レシピ ${w.recipe}、工程 ${w.completedSteps + 1}/${w.totalSteps}）`;
+      ? say({ ja: `ワーク ${w.id}（レシピ ${w.recipe}、全 ${w.totalSteps} 工程が終わった）`, en: `Workpiece ${w.id} (recipe ${w.recipe}, all ${w.totalSteps} steps finished)` })
+      : say({ ja: `ワーク ${w.id}（レシピ ${w.recipe}、工程 ${w.completedSteps + 1}/${w.totalSteps}）`, en: `Workpiece ${w.id} (recipe ${w.recipe}, step ${w.completedSteps + 1}/${w.totalSteps})` });
   }
   if (t.purpose === null) {
-    return `${t.cargo.reduce((sum, c) => sum + c.count, 0)}個`;
+    const total = t.cargo.reduce((sum, c) => sum + c.count, 0);
+    return say({ ja: `${total}個`, en: `${total} items` });
   }
-  const items = t.cargo.map((c) => `${c.variety ?? '不明な消耗品'} ${c.count}個`).join('、');
+  const items = t.cargo.map((c) => say({ ja: `${c.variety ?? '不明な消耗品'} ${c.count}個`, en: `${c.variety ?? 'Unknown consumable'} x${c.count}` })).join(listSeparator());
   if (t.plate === null) {
     return items;
   }
   // 届けるなら届ける先、回収するなら回収する元の置き場所
-  const where = `置き場所${t.plate.place} ${t.purpose === 'recovery' ? 'から' : 'へ'}`;
-  return `${t.plate.plateType} 1枚（${items === '' ? where : `${items}。${where}`}）`;
+  const where = say({ ja: `置き場所${t.plate.place} ${t.purpose === 'recovery' ? 'から' : 'へ'}`, en: `${t.purpose === 'recovery' ? 'from' : 'to'} place ${t.plate.place}` });
+  return say({ ja: `${t.plate.plateType} 1枚（${items === '' ? where : `${items}。${where}`}）`, en: `${t.plate.plateType} x1 (${items === '' ? where : `${items}; ${where}`})` });
 }
 
 /** サーバーから届いた搬送を、搬送の一覧の画面に出す形にする。 */
@@ -299,9 +302,9 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     cargo: cargoText(t),
     neededBy: t.neededBy,
     agv: t.agv === null ? null : agvId(t.agv),
-    step: t.stage === 'waiting' ? '割り当て待ち' : STAGE_LABELS[t.stage],
-    stepNote: t.paused ? '一時停止中' : t.panelCrowded === true ? '受け渡しパネルが混んでいます' : '',
-    refusal: t.refusal == null ? null : `受け渡しの許可を断りました（${refusalText(t.refusal.reason, t.refusal.consumables)}）`,
+    step: t.stage === 'waiting' ? say({ ja: '割り当て待ち', en: 'Waiting for assignment' }) : STAGE_LABELS[t.stage],
+    stepNote: t.paused ? say({ ja: '一時停止中', en: 'Paused' }) : t.panelCrowded === true ? say({ ja: '受け渡しパネルが混んでいます', en: 'The transfer panel is busy' }) : '',
+    refusal: t.refusal == null ? null : say({ ja: `受け渡しの許可を断りました（${refusalText(t.refusal.reason, t.refusal.consumables)}）`, en: `Transfer refused (${refusalText(t.refusal.reason, t.refusal.consumables)})` }),
     refusalBlocked: t.refusal == null ? null : retryBlockedText(t.refusal.retry),
   }));
 }

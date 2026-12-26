@@ -1,3 +1,4 @@
+import { say, noted } from '../../shared/i18n/language';
 import { field, segment } from '../../shared/components/forms';
 import { isWholeNumber } from '../../shared/utils/numberInput';
 import { needsPermission } from '../../shared/utils/sendBlocked';
@@ -58,12 +59,12 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
   const [message, setMessage] = useState<string | null>(null);
 
   const available = manualAvailability(input);
-  const stepDenied = { allowed: false, reason: needsPermission('単発動作') };
+  const stepDenied = { allowed: false, reason: needsPermission(say({ ja: '単発動作', en: 'Single steps' })) };
   const a = {
-    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: needsPermission('移動') },
+    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: needsPermission(say({ ja: '移動', en: 'Moving' })) },
     step: permissions.has('manualStep') ? available.step : stepDenied,
     forwardBackward: permissions.has('manualStep') ? available.forwardBackward : stepDenied,
-    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: needsPermission('キャリア昇降') },
+    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: needsPermission(say({ ja: 'キャリア昇降', en: 'Raising and lowering the carrier' })) },
   };
   // 送ってから結果が返るまでと、つながっていないあいだは、どれも送れない
   const blocked = pending || offline;
@@ -96,12 +97,12 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
 
   return (
     <div className="flex flex-col gap-3.5 border-t border-line px-5 pt-4 pb-6">
-      <h3 className="m-0 text-sm font-bold">マニュアル操作</h3>
-      <div role="group" aria-label="動かし方" className="grid grid-cols-2 overflow-hidden rounded-lg border border-control-border bg-white">
+      <h3 className="m-0 text-sm font-bold">{say({ ja: 'マニュアル操作', en: 'Manual operation' })}</h3>
+      <div role="group" aria-label={say({ ja: '動かし方', en: 'How to move' })} className="grid grid-cols-2 overflow-hidden rounded-lg border border-control-border bg-white">
         {(
           [
-            ['destination', '行き先を指定する'],
-            ['steps', '1つずつ動かす'],
+            ['destination', say({ ja: '行き先を指定する', en: 'Choose a destination' })],
+            ['steps', say({ ja: '1つずつ動かす', en: 'Move step by step' })],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -119,7 +120,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
       {mode === 'destination' ? (
         <div className="flex flex-col gap-2.5">
           <label htmlFor={ids.destination} className="text-[13px] font-bold">
-            行き先のパネル
+            {say({ ja: '行き先のパネル', en: 'Destination panel' })}
           </label>
           <select id={ids.destination} value={destination} onChange={(e) => setDestination(e.target.value)} className={field}>
             {destinations.map((d) => (
@@ -129,7 +130,7 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             ))}
           </select>
           <label htmlFor={ids.arrival} className="text-[13px] font-bold">
-            着いたときの向き
+            {say({ ja: '着いたときの向き', en: 'Heading on arrival' })}
           </label>
           <select
             id={ids.arrival}
@@ -138,14 +139,14 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             onChange={(e) => setArrival(e.target.value)}
             className={`${field} disabled:bg-ground disabled:text-disabled-text`}
           >
-            <option value="">指定しない</option>
+            <option value="">{say({ ja: '指定しない', en: 'Not specified' })}</option>
             {CARDINALS.map(([deg, dir]) => (
               <option key={deg} value={deg}>
-                {deg}°（{dir}）
+                {noted(`${deg}°`, dir)}
               </option>
             ))}
           </select>
-          {fixedArrival !== undefined && <p className="m-0 text-xs text-ink-muted">着いたら、キャリアを下ろす角度（{fixedArrival}°）を向きます。</p>}
+          {fixedArrival !== undefined && <p className="m-0 text-xs text-ink-muted">{say({ ja: `着いたら、キャリアを下ろす角度（${fixedArrival}°）を向きます。`, en: `On arrival, the AGV turns to the angle for lowering the carrier (${fixedArrival}°).` })}</p>}
           <button
             type="button"
             disabled={blocked || !a.destination.allowed || destination === ''}
@@ -159,21 +160,21 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
             }}
             className="min-h-11 rounded-lg bg-graphite px-4 text-sm font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:bg-disabled-border disabled:text-disabled-text"
           >
-            この行き先へ動かす
+            {say({ ja: 'この行き先へ動かす', en: 'Move to this destination' })}
           </button>
-          <p className="m-0 text-xs text-ink-muted">経路はシステムが決め、ほかの AGV を避けて動かします。</p>
+          <p className="m-0 text-xs text-ink-muted">{say({ ja: '経路はシステムが決め、ほかの AGV を避けて動かします。', en: 'The system chooses the route and avoids other AGVs.' })}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={blocked || !a.forwardBackward.allowed} onClick={() => void send('step', () => onStep({ kind: 'forward' }))} className={button}>
-              前進
+              {say({ ja: '前進', en: 'Forward' })}
             </button>
             <button type="button" disabled={blocked || !a.forwardBackward.allowed} onClick={() => void send('step', () => onStep({ kind: 'backward' }))} className={button}>
-              後退
+              {say({ ja: '後退', en: 'Backward' })}
             </button>
           </div>
-          <div className="text-[13px] font-bold">回転（ラインに合わせる）</div>
+          <div className="text-[13px] font-bold">{say({ ja: '回転（ラインに合わせる）', en: 'Rotate (align to line)' })}</div>
           <div className="grid grid-cols-2 gap-2">
             {CARDINALS.map(([deg, dir]) => (
               <button
@@ -183,12 +184,12 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
                 onClick={() => void send('step', () => onStep({ kind: 'rotate', heading: toHeading(deg) }))}
                 className={button}
               >
-                {deg}°（{dir}）
+                {noted(`${deg}°`, dir)}
               </button>
             ))}
           </div>
           <label htmlFor={ids.free} className="text-[13px] font-bold">
-            角度を指定した回転（0〜359度。北が0度、時計回り）
+            {say({ ja: '角度を指定した回転（0〜359度。北が0度、時計回り）', en: 'Rotate to an angle (0 to 359 degrees; north is 0, clockwise)' })}
           </label>
           <div className="flex gap-2">
             <input
@@ -210,20 +211,20 @@ export function ManualPanel({ permissions, input, destinations, onMove, onStep, 
               }}
               className={button}
             >
-              この角度に回す
+              {say({ ja: 'この角度に回す', en: 'Rotate to this angle' })}
             </button>
           </div>
-          {freeHeading === null && <p className="m-0 text-xs text-attention">0〜359 の整数を入れてください。</p>}
-          <p className="m-0 text-xs text-ink-muted">前の動作が終わる前に押すと、順に並べます。</p>
+          {freeHeading === null && <p className="m-0 text-xs text-attention">{say({ ja: '0〜359 の整数を入れてください。', en: 'Enter a whole number from 0 to 359.' })}</p>}
+          <p className="m-0 text-xs text-ink-muted">{say({ ja: '前の動作が終わる前に押すと、順に並べます。', en: 'Steps pressed before the previous one finishes are queued in order.' })}</p>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={blocked || !a.carrier.allowed} onClick={() => void send('carrier', () => onCarrier('raise'))} className={button}>
-          キャリアを上げる
+          {say({ ja: 'キャリアを上げる', en: 'Raise carrier' })}
         </button>
         <button type="button" disabled={blocked || !a.carrier.allowed} onClick={() => void send('carrier', () => onCarrier('lower'))} className={button}>
-          キャリアを下げる
+          {say({ ja: 'キャリアを下げる', en: 'Lower carrier' })}
         </button>
       </div>
 

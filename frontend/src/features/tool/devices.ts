@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import { offlineText } from '../../shared/utils/sendBlocked';
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
@@ -104,9 +105,9 @@ export interface SavedRow {
 /** 置き場所の「確かめてください」を確かめたことにするのを、押せない理由（押せるなら null）。パーミッションは要確認の消耗品の修正と同じ（2026-12-11 に決定）。 */
 export function placeCheckBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('consumableCorrect')) {
-    return '確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。';
+    return say({ ja: '確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。', en: 'Marking a place as checked requires permission to correct consumables that need checking.' });
   }
-  return offline ? offlineText('確かめたことにできません') : null;
+  return offline ? offlineText(say({ ja: '確かめたことにできません', en: 'places cannot be marked as checked' })) : null;
 }
 
 /** 品種ごとの設定で置ける個数の上限（すべてのスロットの数）。プレートの置き場所は、置き場所ごとの設定で決めるので数えない。 */
@@ -121,15 +122,15 @@ const priorityOk = (text: string) => text.trim() === '' || isPositiveWholeNumber
 export function settingProblem(draft: readonly DraftRow[], capacity: number | null): string | null {
   const bad = draft.find((r) => !isWholeNumber(r.target));
   if (bad) {
-    return `${bad.variety} の個数を、0 以上の整数で入れてください。`;
+    return say({ ja: `${bad.variety} の個数を、0 以上の整数で入れてください。`, en: `Enter a whole number of 0 or more for the count of ${bad.variety}.` });
   }
   const badPriority = draft.find((r) => !priorityOk(r.priority));
   if (badPriority) {
-    return `${badPriority.variety} の優先度は、空か 1 以上の整数で入れてください。`;
+    return say({ ja: `${badPriority.variety} の優先度は、空か 1 以上の整数で入れてください。`, en: `For the priority of ${badPriority.variety}, enter a whole number of 1 or more, or leave it empty.` });
   }
   const total = draft.reduce((sum, r) => sum + Number(r.target), 0);
   if (capacity !== null && total > capacity) {
-    return `合計 ${total}個が、スロットの数（${capacity}）を超えています。`;
+    return say({ ja: `合計 ${total}個が、スロットの数（${capacity}）を超えています。`, en: `The total of ${total} exceeds the number of slots (${capacity}).` });
   }
   return null;
 }
@@ -156,10 +157,10 @@ export function placeProblem(drafts: readonly PlaceDraft[]): string | null {
   for (const p of drafts) {
     const bad = p.lines.find((l) => !isPositiveWholeNumber(l.count));
     if (bad) {
-      return `置き場所${p.number} の ${bad.variety} の個数を、1 以上の整数で入れてください。`;
+      return say({ ja: `置き場所${p.number} の ${bad.variety} の個数を、1 以上の整数で入れてください。`, en: `Enter a whole number of 1 or more for the count of ${bad.variety} at place ${p.number}.` });
     }
     if (!priorityOk(p.priority)) {
-      return `置き場所${p.number} の優先度は、空か 1 以上の整数で入れてください。`;
+      return say({ ja: `置き場所${p.number} の優先度は、空か 1 以上の整数で入れてください。`, en: `For the priority of place ${p.number}, enter a whole number of 1 or more, or leave it empty.` });
     }
   }
   return null;

@@ -1,60 +1,20 @@
-import { Notice } from '../shared/components/Notice';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import {
-  cancelNominationBlockedReason,
-  draftOfRecord,
-  editBlockedReason,
-  findConsumables,
-  locationKey,
-  locationLabel,
-  locationOptions,
-  nominateBlockedReason,
-  recordProblem,
-  type ConsumableLocation,
-  type ConsumableRecord,
-  type RecordDraft,
-  type RecordMode,
-} from '../features/tool/consumables';
-import type { DeviceInside } from '../features/tool/devices';
-import { sortById } from '../shared/utils/listing';
+import { say, noted } from '../shared/i18n/language';
+import { useState } from 'react';
 import type { Permissions } from '../features/auth/permissions';
-import type { Condition } from '../features/tool/station';
-import {
-  HISTORY_CATEGORIES,
-  historyText,
-  readHistoryCategories,
-  writeHistoryCategories,
-  type HistoryCategory,
-  type HistoryEntry,
-  type HistoryPage,
-} from '../features/tool/api/consumableHistory';
+import type { HistoryPage } from '../features/tool/api/consumableHistory';
 import type { DiscardedConsumable } from '../features/tool/api/discardedConsumable';
-import { ConditionChoice } from '../features/tool/ConditionChoice';
-import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
+import { ConsumableDetail } from '../features/tool/consumable/ConsumableDetail';
+import { ConsumableHistory } from '../features/tool/consumable/ConsumableHistory';
+import { DiscardedRecord } from '../features/tool/consumable/DiscardedRecord';
+import { RecordDialog, type RecordInput } from '../features/tool/consumable/RecordDialog';
+import { editBlockedReason, findConsumables, locationLabel, locationOptions, manualOffline, type ConsumableRecord } from '../features/tool/consumables';
+import type { DeviceInside } from '../features/tool/devices';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { emptyBox, field, note, wideDarkButton as darkButton, widePlainButton as plainButton } from '../shared/components/forms';
+import { Notice } from '../shared/components/Notice';
+import { needsPermission, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 import { useOpenTarget } from '../shared/utils/useOpenTarget';
-import {
-  Choice,
-  emptyBox,
-  field,
-  FormDialog,
-  FormFooter,
-  note,
-  TextField,
-  wideDarkButton as darkButton,
-  widePlainButton as plainButton,
-  wideSection as section,
-} from '../shared/components/forms';
-import { fullDateTimeOf } from '../shared/utils/dateTime';
-
-/** 登録・直すときに送る記録。 */
-export interface RecordInput {
-  readonly id: string;
-  readonly variety: string;
-  readonly condition: Condition;
-  readonly location: ConsumableLocation;
-}
 
 export interface ConsumablesPageProps {
   readonly records: readonly ConsumableRecord[];
@@ -83,9 +43,6 @@ export interface ConsumablesPageProps {
   readonly historyStorage: Storage | null;
 }
 
-
-const MANUAL_OFFLINE = offlineText('在庫の手入力はできません');
-
 /** 消耗品の検索と手入力（docs/screens.md の「5 消耗品の検索と手入力」）。1個の消耗品の所在と動きを見て、指名し、記録を直す。 */
 export function ConsumablesPage(props: ConsumablesPageProps) {
   const { records, selected, permissions } = props;
@@ -93,19 +50,19 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [registering, setRegistering] = useState(false);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : needsPermission('在庫の登録');
+  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? manualOffline() : null) : needsPermission(say({ ja: '在庫の登録', en: 'Stock registration' }));
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send } = useCommand();
   // 直す・消す画面を開いているあいだに記録から消えたら（ほかの人が消した、出庫した）、送らずに閉じて知らせる
-  const gone = (id: string, notDone: string) => setNotice(`${id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${notDone}`);
+  const gone = (id: string, notDone: string) => setNotice(say({ ja: `${id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${notDone}`, en: `${id} is no longer in the records (someone may have deleted or shipped it). ${notDone}` }));
   const recordOf = (id: string) => records.find((r) => r.id === id);
-  const [editing, setEditing] = useOpenTarget(recordOf, (id) => gone(id, '直しませんでした。'));
-  const [deleting, setDeleting] = useOpenTarget(recordOf, (id) => gone(id, '消しませんでした。'));
+  const [editing, setEditing] = useOpenTarget(recordOf, (id) => gone(id, say({ ja: '直しませんでした。', en: 'It was not corrected.' })));
+  const [deleting, setDeleting] = useOpenTarget(recordOf, (id) => gone(id, say({ ja: '消しませんでした。', en: 'It was not deleted.' })));
   const closeRecord = () => {
     setRegistering(false);
     setEditing(null);
   };
-  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting.target, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
+  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting.target, permissions, 'stockDelete') ?? (props.offline ? manualOffline() : null));
 
   const submit = () => {
     const q = query.trim();
@@ -131,16 +88,16 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           className="flex flex-wrap items-end gap-2"
         >
           <label className="flex flex-col gap-1.5 text-sm font-bold">
-            消耗品の ID
-            <input type="search" value={query} placeholder="消耗品の ID を入れる" onChange={(e) => setQuery(e.target.value)} className={`${field} w-64`} />
+            {say({ ja: '消耗品の ID', en: 'Consumable ID' })}
+            <input type="search" value={query} placeholder={say({ ja: '消耗品の ID を入れる', en: 'Enter a consumable ID' })} onChange={(e) => setQuery(e.target.value)} className={`${field} w-64`} />
           </label>
           <button type="submit" className={darkButton}>
-            探す
+            {say({ ja: '探す', en: 'Search' })}
           </button>
         </form>
         <div className="flex flex-col items-end gap-1">
           <button type="button" disabled={registerBlocked !== null || sending} onClick={() => setRegistering(true)} className={plainButton}>
-            手入力で登録する
+            {say({ ja: '手入力で登録する', en: 'Register manually' })}
           </button>
           {registerBlocked !== null && <p className={note}>{registerBlocked}</p>}
         </div>
@@ -154,7 +111,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
 
       {results !== null &&
         (results.hits.length > 0 && (
-          <ul aria-label="見つかった消耗品" className="m-0 flex list-none flex-col gap-1.5 p-0">
+          <ul aria-label={say({ ja: '見つかった消耗品', en: 'Consumables found' })} className="m-0 flex list-none flex-col gap-1.5 p-0">
             {results.hits.map((r) => (
               <li key={r.id}>
                 <button
@@ -168,7 +125,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
                 >
                   <span className="font-number text-[17px] font-bold">{r.id}</span>
                   <span className="text-[13px] text-ink-muted">
-                    {r.variety ?? '品種不明'}（{locationLabel(r.location)}）
+                    {noted(r.variety ?? say({ ja: '品種不明', en: 'Variety unknown' }), locationLabel(r.location))}
                   </span>
                 </button>
               </li>
@@ -176,14 +133,14 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           </ul>
         ))}
       {results !== null && results.query !== '' && (
-        <Discarded
+        <DiscardedRecord
           key={results.query}
           id={results.query}
           onLoad={props.onLoadDiscarded}
           onLoadHistory={props.onLoadHistory}
           storage={props.historyStorage}
           otherwise={
-            results.hits.length === 0 && <p className="m-0 text-[15px] text-ink-muted">「{results.query}」に合う消耗品はありません。ID を確かめてください。</p>
+            results.hits.length === 0 && <p className="m-0 text-[15px] text-ink-muted">{say({ ja: `「${results.query}」に合う消耗品はありません。ID を確かめてください。`, en: `No consumables match "${results.query}". Check the ID.` })}</p>
           }
         />
       )}
@@ -191,36 +148,40 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       {opened === null ? (
         results === null &&
         (selected === null ? (
-          <p className={emptyBox}>消耗品の ID を入れて探すと、所在とこれまでの動きを出します。</p>
+          <p className={emptyBox}>{say({ ja: '消耗品の ID を入れて探すと、所在とこれまでの動きを出します。', en: 'Search for a consumable ID to see its location and history.' })}</p>
         ) : (
-          <Discarded
+          <DiscardedRecord
             key={selected}
             id={selected}
             onLoad={props.onLoadDiscarded}
             onLoadHistory={props.onLoadHistory}
             storage={props.historyStorage}
-            otherwise={<p className={emptyBox}>{selected} は、記録にありません。</p>}
+            otherwise={<p className={emptyBox}>{say({ ja: `${selected} は、記録にありません。`, en: `${selected} is not in the records.` })}</p>}
           />
         ))
       ) : (
         <>
-          <Detail
+          <ConsumableDetail
             key={opened.id}
             record={opened}
-            {...props}
+            devices={props.devices}
+            permissions={permissions}
+            offline={props.offline}
+            onNominate={props.onNominate}
+            onCancelNomination={props.onCancelNomination}
             manualSending={sending}
             onEditRecord={() => setEditing(opened.id)}
             onDeleteRecord={() => setDeleting(opened.id)}
           />
-          <History id={opened.id} revision={JSON.stringify(opened)} onLoad={props.onLoadHistory} storage={props.historyStorage} />
+          <ConsumableHistory id={opened.id} revision={JSON.stringify(opened)} onLoad={props.onLoadHistory} storage={props.historyStorage} />
         </>
       )}
 
       {deleting !== null && (
         <ConfirmDialog
-          title={`${deleting.key} の記録を消しますか？`}
-          body="記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。"
-          confirmLabel="記録を消す"
+          title={say({ ja: `${deleting.key} の記録を消しますか？`, en: `Delete the record of ${deleting.key}?` })}
+          body={say({ ja: '記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。', en: 'It is deleted from the records, and its reservations and designations are released. This cannot be undone.' })}
+          confirmLabel={say({ ja: '記録を消す', en: 'Delete record' })}
           tone="danger"
           blocked={sendBlockedReason(deleteBlocked, null, sending)}
           onConfirm={() => {
@@ -242,353 +203,9 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             void send(() => save(input));
           }}
           onCancel={closeRecord}
-          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing.target, permissions, 'stockUpdate') ?? (props.offline ? MANUAL_OFFLINE : null)), null, sending)}
+          blocked={sendBlockedReason(editing === null ? registerBlocked : (editBlockedReason(editing.target, permissions, 'stockUpdate') ?? (props.offline ? manualOffline() : null)), null, sending)}
         />
       )}
     </>
-  );
-}
-
-function Detail({
-  record: r,
-  devices,
-  permissions,
-  offline,
-  manualSending,
-  onNominate,
-  onCancelNomination,
-  onEditRecord,
-  onDeleteRecord,
-}: ConsumablesPageProps & {
-  readonly record: ConsumableRecord;
-  /** 在庫の手入力を送って、結果を待っている。 */
-  readonly manualSending: boolean;
-  readonly onEditRecord: () => void;
-  readonly onDeleteRecord: () => void;
-}) {
-  const [device, setDevice] = useState('');
-  // 送って結果を待っているあいだは、指名と取り消しを押せなくする。断られたら、理由を出す（次に送ったら消す）
-  const { sending, notice, send } = useCommand();
-  const offlineNote = offline ? offlineText('指名も取り消しもできません') : null;
-  const nominateBlocked = nominateBlockedReason(r, permissions) ?? offlineNote;
-  const cancelBlocked = cancelNominationBlockedReason(r, permissions) ?? offlineNote;
-  const offlineReason = offline ? MANUAL_OFFLINE : null;
-  const editBlocked = editBlockedReason(r, permissions, 'stockUpdate') ?? offlineReason;
-  const deleteBlocked = editBlockedReason(r, permissions, 'stockDelete') ?? offlineReason;
-  const reservation =
-    r.reservation === null ? 'なし' : r.reservation.transport === null ? r.reservation.purpose : `搬送 #${r.reservation.transport}（${r.reservation.purpose}）`;
-  const facts: readonly (readonly [string, string])[] = [
-    ['所在', locationLabel(r.location)],
-    ['加工の種類', r.processKind ?? '不明'],
-    ['予約', reservation],
-    ['指名', r.nomination === null ? 'なし' : `${r.nomination.device} へ届けるものに指名`],
-  ];
-
-  return (
-    <section aria-labelledby="item-title" className={section}>
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id="item-title" className="m-0 font-number text-[28px] leading-tight font-bold">
-          {r.id}
-        </h2>
-        <span className="text-[15px] font-bold">
-          {r.variety ?? '品種不明'}・{r.condition ?? '新品か中古品か不明'}
-        </span>
-        {r.needsCheck && <span className="rounded-full bg-attention px-2.5 py-0.5 text-[13px] font-bold text-white">要確認</span>}
-        {r.shipping && <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">出庫を頼んだ</span>}
-      </div>
-      <div className="flex flex-wrap gap-6">
-        <dl className="m-0 grid flex-[1_1_320px] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-5 gap-y-2.5 text-[15px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="font-bold text-ink-muted">{k}</dt>
-              <dd className="m-0">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="flex flex-[1_1_320px] flex-col gap-3">
-          <h3 className="m-0 text-sm font-bold text-ink-muted">装置へ届けるものに指名する（AGV での交換）</h3>
-          {r.nomination === null ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <select aria-label="届ける装置" value={device} disabled={nominateBlocked !== null} onChange={(e) => setDevice(e.target.value)} className={`${field} disabled:bg-ground`}>
-                  <option value="">装置を選ぶ</option>
-                  {sortById(devices).map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.id}
-                      </option>
-                    ))}
-                </select>
-                <button type="button" disabled={nominateBlocked !== null || device === '' || sending} onClick={() => void send(() => onNominate(r.id, device))} className={darkButton}>
-                  指名する
-                </button>
-              </div>
-              <p className={note}>{nominateBlocked ?? '照合が合わなかった消耗品を回収したあとや、その品種が足りなくなったときに、ほかのものより先に届けます。'}</p>
-            </>
-          ) : (
-            <>
-              <div>
-                <button type="button" disabled={cancelBlocked !== null || sending} onClick={() => void send(() => onCancelNomination(r.id))} className={plainButton}>
-                  指名を取り消す
-                </button>
-              </div>
-              {cancelBlocked !== null && <p className={note}>{cancelBlocked}</p>}
-            </>
-          )}
-          <Notice text={notice} />
-          <h3 className="m-0 mt-1 text-sm font-bold text-ink-muted">記録</h3>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={editBlocked !== null || manualSending} onClick={onEditRecord} className={plainButton}>
-              記録を直す
-            </button>
-            <button type="button" disabled={deleteBlocked !== null || manualSending} onClick={onDeleteRecord} className={plainButton}>
-              記録を消す
-            </button>
-          </div>
-          {editBlocked !== null && <p className={note}>{editBlocked}</p>}
-          {deleteBlocked !== null && deleteBlocked !== editBlocked && <p className={note}>{deleteBlocked}</p>}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-type HistoryState =
-  | { readonly status: 'loading' }
-  | { readonly status: 'failed' }
-  | { readonly status: 'ready'; readonly entries: readonly HistoryEntry[]; readonly hasMore: boolean; readonly loadingMore: boolean; readonly moreFailed: boolean };
-
-/**
- * 今の記録にない ID の、「廃棄した」記録（ID が全部合ったときだけ）と、これまでの動き。
- * 廃棄した記録がなければ（読んでいるあいだも）、otherwise を出す。
- */
-function Discarded({
-  id,
-  onLoad,
-  onLoadHistory,
-  storage,
-  otherwise,
-}: {
-  readonly id: string;
-  readonly onLoad: ConsumablesPageProps['onLoadDiscarded'];
-  readonly onLoadHistory: ConsumablesPageProps['onLoadHistory'];
-  readonly storage: Storage | null;
-  readonly otherwise: ReactNode;
-}) {
-  const [result, setResult] = useState<DiscardedConsumable | 'notFound' | 'failed'>('notFound');
-  useEffect(() => {
-    let current = true;
-    void onLoad(id).then((loaded) => {
-      if (current) {
-        setResult(loaded);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [id, onLoad]);
-
-  if (result === 'notFound') {
-    return otherwise;
-  }
-  if (result === 'failed') {
-    return (
-      <>
-        {otherwise}
-        <p role="alert" className="m-0 text-[15px]">
-          廃棄した記録があるかを、読めませんでした。サーバーとのつながりを確かめて、探し直してください。
-        </p>
-      </>
-    );
-  }
-  return (
-    <>
-      <section aria-labelledby="discarded-title" className={section}>
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h2 id="discarded-title" className="m-0 font-number text-[28px] leading-tight font-bold">
-            {result.id}
-          </h2>
-          <span className="text-[15px] font-bold">
-            {result.variety ?? '品種不明'}・{result.condition === 'new' ? '新品' : '中古品'}
-          </span>
-          <span className="rounded-full bg-track px-2.5 py-0.5 text-[13px] font-bold">廃棄した</span>
-        </div>
-        <p className="m-0 text-[15px]">
-          {fullDateTimeOf(result.at)} に、ステーション {result.station} が廃棄品として排出しました。今の在庫にはありません。
-        </p>
-      </section>
-      <History id={result.id} revision="discarded" onLoad={onLoadHistory} storage={storage} />
-    </>
-  );
-}
-
-/**
- * これまでの動き（新しい順）。新しいほうから決まった件数ずつ読み、「もっと見る」で古いほうを足す。
- * 種類ごとに出す・出さないを選べ、選んだ種類はこのブラウザーで覚える。記録が変わったら、読み直す。
- */
-function History({
-  id,
-  revision,
-  onLoad,
-  storage,
-}: {
-  readonly id: string;
-  /** 開いている消耗品の記録（変わったら、これまでの動きも読み直す）。 */
-  readonly revision: string;
-  readonly onLoad: (id: string, skip: number) => Promise<HistoryPage | 'failed'>;
-  readonly storage: Storage | null;
-}) {
-  const [state, setState] = useState<HistoryState>({ status: 'loading' });
-  const [shown, setShown] = useState<readonly HistoryCategory[]>(() => readHistoryCategories(storage));
-  // 読んでいるあいだに読み直したら、古い答えは捨てる
-  const request = useRef(0);
-
-  useEffect(() => {
-    const mine = ++request.current;
-    setState({ status: 'loading' });
-    void onLoad(id, 0).then((page) => {
-      if (request.current === mine) {
-        setState(page === 'failed' ? { status: 'failed' } : { status: 'ready', entries: page.entries, hasMore: page.hasMore, loadingMore: false, moreFailed: false });
-      }
-    });
-  }, [id, revision, onLoad]);
-
-  const loadMore = async (current: Extract<HistoryState, { status: 'ready' }>) => {
-    const mine = request.current;
-    setState({ ...current, loadingMore: true, moreFailed: false });
-    const page = await onLoad(id, current.entries.length);
-    if (request.current !== mine) {
-      return;
-    }
-    setState(
-      page === 'failed'
-        ? { ...current, loadingMore: false, moreFailed: true }
-        : { status: 'ready', entries: [...current.entries, ...page.entries], hasMore: page.hasMore, loadingMore: false, moreFailed: false },
-    );
-  };
-
-  const toggle = (category: HistoryCategory) => {
-    const next = HISTORY_CATEGORIES.map((c) => c.category).filter((c) => (c === category ? !shown.includes(c) : shown.includes(c)));
-    setShown(next);
-    writeHistoryCategories(storage, next);
-  };
-
-  return (
-    <section aria-labelledby="history-title" className={section}>
-      <h2 id="history-title" className="m-0 text-lg font-bold">
-        これまでの動き
-      </h2>
-      <fieldset className="m-0 flex flex-wrap gap-x-4 gap-y-2 border-0 p-0">
-        <legend className="mb-2 text-[13px] text-ink-muted">出す種類</legend>
-        {HISTORY_CATEGORIES.map(({ category, label }) => (
-          <label key={category} className="flex min-h-11 items-center gap-2 text-[15px]">
-            <input type="checkbox" className="size-5" checked={shown.includes(category)} onChange={() => toggle(category)} />
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      {state.status === 'loading' && <p className="m-0 text-[15px] text-ink-muted">これまでの動きを読んでいます。</p>}
-      {state.status === 'failed' && <p role="alert" className="m-0 text-[15px]">これまでの動きを読めませんでした。サーバーとのつながりを確かめて、開き直してください。</p>}
-      {state.status === 'ready' && <HistoryList state={state} shown={shown} onMore={() => void loadMore(state)} />}
-    </section>
-  );
-}
-
-function HistoryList({
-  state,
-  shown,
-  onMore,
-}: {
-  readonly state: Extract<HistoryState, { status: 'ready' }>;
-  readonly shown: readonly HistoryCategory[];
-  readonly onMore: () => void;
-}) {
-  const visible = state.entries.filter((e) => shown.includes(e.category));
-  const labels = new Map(HISTORY_CATEGORIES.map((c) => [c.category, c.label]));
-  return (
-    <>
-      {state.entries.length === 0 ? (
-        <p className="m-0 text-[15px] text-ink-muted">まだ記録がありません。</p>
-      ) : visible.length === 0 ? (
-        <p className="m-0 text-[15px] text-ink-muted">選んだ種類の記録は、読んだ中にはありません。</p>
-      ) : (
-        <ol className="m-0 flex list-none flex-col p-0" aria-label="これまでの動き（新しい順）">
-          {visible.map((entry, index) => {
-            const { text, operator } = historyText(entry.change);
-            return (
-              <li key={index} className="grid grid-cols-[auto_1fr] gap-x-4 border-b border-line py-2.5 last:border-b-0 max-sm:grid-cols-1">
-                <span className="font-number text-[15px] text-ink-muted">{fullDateTimeOf(entry.at)}</span>
-                <span className="text-[15px]">
-                  <span className="mr-2 text-[13px] text-ink-muted">{labels.get(entry.category)}</span>
-                  {text}
-                  {operator !== null && <span className="ml-2 text-[13px] text-ink-muted">（{operator}）</span>}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {state.moreFailed && <p role="alert" className="m-0 text-[15px]">続きを読めませんでした。もう一度「もっと見る」を押してください。</p>}
-      {state.hasMore && (
-        <div>
-          <button type="button" disabled={state.loadingMore} onClick={onMore} className={plainButton}>
-            {state.loadingMore ? '読んでいます' : 'もっと見る'}
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function RecordDialog({
-  record,
-  existingIds,
-  locations,
-  varieties,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly record: ConsumableRecord | null;
-  readonly existingIds: readonly string[];
-  readonly locations: readonly ConsumableLocation[];
-  readonly varieties: readonly string[];
-  readonly onSave: (input: RecordInput) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const [original] = useState<RecordDraft>(() => (record === null ? { id: '', variety: '', condition: null, location: '' } : draftOfRecord(record)));
-  const [draft, setDraft] = useState<RecordDraft>(original);
-  const mode: RecordMode = record === null ? { mode: 'register', existingIds } : { mode: 'edit', original };
-  const chosen = locations.find((l) => locationKey(l) === draft.location);
-  // 開いているあいだに、選んだところがふさがった・なくなったら、選び直してもらう
-  const problem = recordProblem(draft, mode) ?? (chosen === undefined ? '選んだ所在は、もう選べません。選び直してください。' : null);
-
-  return (
-    <FormDialog title={record === null ? '手入力で登録する' : `${record.id} の記録を直す`} onCancel={onCancel}>
-      <p className={note}>現物と合わない記録を直します。所在は、ステーションか、装置のストッカーの空いているところから選びます。</p>
-      <div className="flex flex-col gap-3">
-        {record === null && <TextField label="ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
-        <Choice label="品種" value={draft.variety} options={varieties} onChange={(variety) => setDraft((d) => ({ ...d, variety }))} />
-        <ConditionChoice value={draft.condition} onChange={(condition) => setDraft((d) => ({ ...d, condition }))} />
-        <Choice
-          label="所在"
-          value={draft.location}
-          options={locations.map((l) => [locationKey(l), locationLabel(l)] as const)}
-          onChange={(location) => setDraft((d) => ({ ...d, location }))}
-        />
-      </div>
-      <FormFooter
-        blocked={blocked}
-        problem={problem}
-        saveLabel="記録を保存する"
-        onCancel={onCancel}
-        onSave={() => {
-          if (chosen !== undefined && draft.condition !== null) {
-            onSave({ id: draft.id.trim(), variety: draft.variety, condition: draft.condition, location: chosen });
-          }
-        }}
-      />
-    </FormDialog>
   );
 }

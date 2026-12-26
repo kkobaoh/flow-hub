@@ -22,15 +22,15 @@ public class OutdatedMapWarningTests
         var notices = InMemoryNotices.Create(Time);
         var logs = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        MapValidationError[] problems = [new(default, "待機パネル B に、つながりが2本あります。"), new(default, "パネル X が、どこにもつながっていません。")];
+        MapValidationError[] problems = [new(default, "待機パネル B に、つながりが2本あります。", "Standby panel B has two connections."), new(default, "パネル X が、どこにもつながっていません。", "Panel X is not connected.")];
 
         await OutdatedMapWarning.WarnAsync(version: 3, problems, notices, factory.CreateLogger("test"), Token);
 
         var notice = Assert.Single(notices.Recent);
-        Assert.Equal("公開中のマップが、今の決まりに合いません", notice.Title);
+        Assert.Equal("公開中のマップが、今の決まりに合いません", notice.Title.Japanese);
         Assert.Equal(
             "マップの版 3 に、今の検証の決まりに合わないところがあります（待機パネル B に、つながりが2本あります。 / パネル X が、どこにもつながっていません。）。運転はスタートできません。マップの編集で直して、公開し直してください。",
-            notice.Detail);
+            notice.Detail.Japanese);
         Assert.Equal(NoticeAudience.WithPermission("viewMap"), notice.Audience);
         Assert.Contains(logs.Entries, e => e.Level == LogLevel.Warning);
     }

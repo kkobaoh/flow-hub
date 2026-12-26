@@ -299,8 +299,8 @@ internal sealed partial class FleetCatalog(
         {
             LogUndoFailed(logger, exception, subject);
             await notices.PostAsync(
-                "AGV の登録が食い違っています",
-                $"{subject} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
+                new("AGV の登録が食い違っています", "AGV registration is inconsistent"),
+                new($"{subject} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。", $"While saving {subject}, only one of traffic control and dispatching was updated, and it could not be undone. Check the AGV registration screen."),
                 NoticeAudience.WithPermission(PermissionName.ViewAgvs), CancellationToken.None).ConfigureAwait(false);
         }
     }

@@ -1,3 +1,4 @@
+import { say } from '../../shared/i18n/language';
 import type { AgvId, AgvOnMap, UnplacedAgv } from '../fleet/agv';
 import type { EquipmentId, EquipmentOnMap } from '../tool/equipment';
 import { AgvLayer, UnplacedAgvLayer } from './layers/AgvLayers';
@@ -68,7 +69,7 @@ export function MapLayers({
   const size = layout.panelSizeMm;
   const agvSelection = { selected: selectedAgv, highlighted: highlightedAgv, onSelect: onSelectAgv, onHighlight: onHighlightAgv };
   return (
-    <svg role="img" aria-label="マップ" viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`} className="block h-full w-full">
+    <svg role="img" aria-label={say({ ja: 'マップ', en: 'Map' })} viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`} className="block h-full w-full">
       <FloorTiles drawing={drawing} size={size} />
       <ReservedLayer drawing={drawing} size={size} panels={reservedPanels} />
       <FloorLines drawing={drawing} size={size} />

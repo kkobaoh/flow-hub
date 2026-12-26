@@ -3,7 +3,7 @@ namespace FlowHub.Identity.Contracts;
 /// <summary>画面の操作の1件（だれが、いつ、何をしたか。docs/domain/system.md「操作の記録」）。</summary>
 /// <param name="At">操作を受けた時刻。</param>
 /// <param name="UserId">操作した人のユーザー ID（ログインの失敗では、入れられた ID）。人を消しても残るように、文字のまま残す。</param>
-/// <param name="Operation">操作の名前（画面にそのまま出す文）。</param>
+/// <param name="Operation">操作の名前（日本語。画面では、画面の言語の名前にして出す）。</param>
 /// <param name="Target">相手（ワークの ID、AGV のシリアルナンバーなど）。なければ空。</param>
 /// <param name="Detail">送った中身（JSON。パスワードは除いてある）。なければ空。</param>
 /// <param name="Succeeded">できたか（断ったものも残す）。</param>
@@ -23,6 +23,9 @@ public sealed record OperationEntry(long Id, OperationRecord Record);
 /// <param name="Limit">多くて何件（1 以上）。</param>
 public sealed record OperationQuery(string UserId, string Text, DateTimeOffset From, DateTimeOffset Until, long Before, int Limit)
 {
+    /// <summary><see cref="Text"/> で絞るとき、名前がこのどれかの操作も合うものとする（ほかの言語の名前で探すときに使う）。</summary>
+    public IReadOnlyList<string> Operations { get; init; } = [];
+
     /// <summary>絞り込まない。</summary>
     public static OperationQuery Latest(int limit) => new(string.Empty, string.Empty, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, long.MaxValue, limit);
 }

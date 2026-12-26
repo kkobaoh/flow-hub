@@ -1,5 +1,6 @@
+import { say } from '../../shared/i18n/language';
 import { slotName } from './placeNames';
-import { needsPermission } from '../../shared/utils/sendBlocked';
+import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { DeviceInside } from './devices';
 import { byIdNumber, matchesQuery, sortById } from '../../shared/utils/listing';
 import type { Permissions } from '../auth/permissions';
@@ -44,17 +45,17 @@ export function locationLabel(location: ConsumableLocation): string {
     case 'station':
       return location.station;
     case 'slot':
-      return `${location.device} の${slotName(location.stocker, location.slot)}`;
+      return say({ ja: `${location.device} の${slotName(location.stocker, location.slot)}`, en: `${location.device} ${slotName(location.stocker, location.slot)}` });
     case 'plate':
-      return `${location.device} の置き場所${location.place}`;
+      return say({ ja: `${location.device} の置き場所${location.place}`, en: `${location.device} place ${location.place}` });
     case 'processing':
-      return `${location.device} の加工部`;
+      return say({ ja: `${location.device} の加工部`, en: `${location.device} processing section` });
     case 'handover':
-      return `${location.device} の受け渡し部`;
+      return say({ ja: `${location.device} の受け渡し部`, en: `${location.device} transfer section` });
     case 'agv':
-      return location.agv === null ? 'AGV の中' : `${location.agv} の中`;
+      return location.agv === null ? say({ ja: 'AGV の中', en: 'On an AGV' }) : say({ ja: `${location.agv} の中`, en: `On ${location.agv}` });
     case 'unknown':
-      return '所在不明';
+      return say({ ja: '所在不明', en: 'Unknown' });
   }
 }
 
@@ -74,23 +75,23 @@ export function findConsumables(records: readonly ConsumableRecord[], query: str
 /** 記録を直す・消すのを押せない理由（押せるなら null）。 */
 export function editBlockedReason(record: ConsumableRecord, permissions: Permissions, action: 'stockUpdate' | 'stockDelete' = 'stockUpdate'): string | null {
   if (!permissions.has(action)) {
-    return action === 'stockUpdate' ? needsPermission('記録を直す') : needsPermission('記録を消す');
+    return action === 'stockUpdate' ? needsPermission(say({ ja: '記録を直す', en: 'Correcting records' })) : needsPermission(say({ ja: '記録を消す', en: 'Deleting records' }));
   }
   switch (record.location.kind) {
     case 'agv':
-      return 'AGV に積んでいる消耗品は、直したり消したりできません。';
+      return say({ ja: 'AGV に積んでいる消耗品は、直したり消したりできません。', en: 'Consumables on an AGV cannot be corrected or deleted.' });
     case 'processing':
-      return '加工部にある消耗品は、直したり消したりできません。';
+      return say({ ja: '加工部にある消耗品は、直したり消したりできません。', en: 'Consumables in a processing section cannot be corrected or deleted.' });
     case 'handover':
-      return '受け渡し部にある消耗品は、直したり消したりできません。';
+      return say({ ja: '受け渡し部にある消耗品は、直したり消したりできません。', en: 'Consumables in a transfer section cannot be corrected or deleted.' });
     default:
       break;
   }
   if (record.reservation?.assigned) {
-    return `${record.reservation.transport === null ? '届ける・回収する搬送' : `搬送 #${record.reservation.transport}`} に AGV を割り当て済みなので、直したり消したりできません。`;
+    return say({ ja: `${record.reservation.transport === null ? '届ける・回収する搬送' : `搬送 #${record.reservation.transport}`} に AGV を割り当て済みなので、直したり消したりできません。`, en: `An AGV is already assigned to ${record.reservation.transport === null ? 'deliver or collect it' : `transport #${record.reservation.transport}`}, so it cannot be corrected or deleted.` });
   }
   if (record.shipping) {
-    return '出庫を頼んでいる消耗品は、直したり消したりできません。';
+    return say({ ja: '出庫を頼んでいる消耗品は、直したり消したりできません。', en: 'Consumables requested for shipment cannot be corrected or deleted.' });
   }
   return null;
 }
@@ -98,26 +99,30 @@ export function editBlockedReason(record: ConsumableRecord, permissions: Permiss
 /** 指名を押せない理由（押せるなら null）。ステーションにある、要確認でない新品で、予約も出庫の頼みもないものだけ。 */
 export function nominateBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
   if (!permissions.has('designate')) {
-    return needsPermission('指名と AGV での交換');
+    return needsPermission(say({ ja: '指名と AGV での交換', en: 'Designating and swapping on an AGV' }));
   }
-  const can = record.location.kind === 'station' && !record.needsCheck && record.condition === '新品' && record.reservation === null && !record.shipping;
-  return can ? null : '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みもないものです。';
+  const can = record.location.kind === 'station' && !record.needsCheck && record.condition === 'new' && record.reservation === null && !record.shipping;
+  return can ? null : say({ ja: '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みもないものです。', en: 'Only new items at a station that do not need checking and have no delivery reservation or shipment request can be designated.' });
 }
 
 /** 指名の取り消しを押せない理由（押せるなら null）。割り当て前なら取り消せる。 */
 export function cancelNominationBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
   if (!permissions.has('cancelDesignation')) {
-    return needsPermission('指名の取り消し');
+    return needsPermission(say({ ja: '指名の取り消し', en: 'Canceling designations' }));
   }
-  return record.nomination?.assigned ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。' : null;
+  return record.nomination?.assigned ? say({ ja: '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。', en: 'An AGV is already assigned to deliver it, so the designation cannot be canceled.' }) : null;
 }
 
-/** 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない。docs/domain/consumables.md「消耗品の在庫管理」）。直すときは、いまの所在も。 */
+/**
+ * 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロットと、プレートがある置き場所（「確かめてください」のところは除く。docs/domain/consumables.md「消耗品の在庫管理」）。
+ * 直すときは、いまの所在も。品種が合うか、載る個数を超えないかは、サーバーが確かめる。
+ */
 export function locationOptions(stations: readonly string[], devices: readonly DeviceInside[], current: ConsumableLocation | null): ConsumableLocation[] {
   const options: ConsumableLocation[] = [...stations].sort(byIdNumber).map((station) => ({ kind: 'station', station }));
   for (const d of sortById(devices)) {
     d.stockers.forEach((s, i) => {
       if (s.layout === 'plate') {
+        options.push(...s.places.filter((p) => p.plateType !== null && p.needsCheck !== true).map((p) => ({ kind: 'plate' as const, device: d.id, place: p.number })));
         return;
       }
       for (const slot of s.slots) {
@@ -148,22 +153,25 @@ export type RecordMode = { readonly mode: 'register'; readonly existingIds: read
 /** 保存できない理由（保存できるなら null）。すべて入れるまで保存できない。直すときは、何か変えるまで保存できない。 */
 export function recordProblem(draft: RecordDraft, mode: RecordMode): string | null {
   if (draft.id.trim() === '') {
-    return 'ID を入れてください。';
+    return say({ ja: 'ID を入れてください。', en: 'Enter an ID.' });
   }
   if (draft.variety === '') {
-    return '品種を選んでください。';
+    return say({ ja: '品種を選んでください。', en: 'Choose a variety.' });
   }
   if (draft.condition === null) {
-    return '新品か中古品かを選んでください。';
+    return say({ ja: '新品か中古品かを選んでください。', en: 'Choose new or used.' });
   }
   if (draft.location === '') {
-    return '所在を選んでください。';
+    return say({ ja: '所在を選んでください。', en: 'Choose a location.' });
   }
   if (mode.mode === 'register' && mode.existingIds.includes(draft.id.trim())) {
-    return `${draft.id.trim()} は、もう登録してあります。`;
+    return say({ ja: `${draft.id.trim()} は、もう登録してあります。`, en: `${draft.id.trim()} is already registered.` });
   }
   if (mode.mode === 'edit' && draft.variety === mode.original.variety && draft.condition === mode.original.condition && draft.location === mode.original.location) {
-    return '変えたところがありません。';
+    return say({ ja: '変えたところがありません。', en: 'Nothing has changed.' });
   }
   return null;
 }
+
+/** 在庫の手入力（登録する、直す、消す）を、つながっていなくて送れないわけ。 */
+export const manualOffline = () => offlineText(say({ ja: '在庫の手入力はできません', en: 'stock cannot be entered manually' }));

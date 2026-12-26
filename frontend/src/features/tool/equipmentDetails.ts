@@ -1,3 +1,5 @@
+import { say } from '../../shared/i18n/language';
+import { listSeparator } from '../../shared/i18n/language';
 import { slotName } from './placeNames';
 import type { DeviceStatus, EquipmentStatusSnapshot, StationStatus } from './api/equipmentStatus';
 import type { Attention, AttentionKind, EquipmentOnMap } from './equipment';
@@ -14,17 +16,17 @@ function attentionsOf(counts: readonly (readonly [AttentionKind, number])[]): At
 function deviceDetails(s: DeviceStatus): Details {
   const details: Details = {};
   if (s.shortage > 0) {
-    details.shortage = `届ける途中のものを引いて、まだ ${s.shortage}個足りません。`;
+    details.shortage = say({ ja: `届ける途中のものを引いて、まだ ${s.shortage}個足りません。`, en: `Still ${s.shortage} short, not counting those being delivered.` });
   }
   if (s.collectWaiting > 0) {
-    details.collectWaiting = `${s.collectWaiting}個の回収を待っています。`;
+    details.collectWaiting = say({ ja: `${s.collectWaiting}個の回収を待っています。`, en: `${s.collectWaiting} waiting for collection.` });
   }
   if (s.mismatchedSlots.length > 0) {
-    const slots = s.mismatchedSlots.map((p) => slotName(p.stocker, p.slot)).join('、');
-    details.idMismatch = `${slots} の ID が記録と合いませんでした。AGV で回収して、ステーションで現物を確かめます。`;
+    const slots = s.mismatchedSlots.map((p) => slotName(p.stocker, p.slot)).join(listSeparator());
+    details.idMismatch = say({ ja: `${slots} の ID が記録と合いませんでした。AGV で回収して、ステーションで現物を確かめます。`, en: `The IDs at ${slots} did not match the records. They will be collected by an AGV and checked at a station.` });
   }
   if (s.setupErrors.length > 0) {
-    details.setupError = `${s.setupErrors.join('、')} がストッカーの設定にありません。設定を変えるか、装置の段取りを確かめてください。`;
+    details.setupError = say({ ja: `${s.setupErrors.join(listSeparator())} がストッカーの設定にありません。設定を変えるか、装置の段取りを確かめてください。`, en: `${s.setupErrors.join(listSeparator())}: not in the stocker settings. Change the settings or check the device setup.` });
   }
   return details;
 }
@@ -32,10 +34,10 @@ function deviceDetails(s: DeviceStatus): Details {
 function stationDetails(s: StationStatus): Details {
   const details: Details = {};
   if (s.needsCheck > 0) {
-    details.needsCheck = `要確認の消耗品が ${s.needsCheck}個あります。現物を確かめて直してください。`;
+    details.needsCheck = say({ ja: `要確認の消耗品が ${s.needsCheck}個あります。現物を確かめて直してください。`, en: `${s.needsCheck} consumables need checking. Check the actual items and correct the records.` });
   }
   if (s.replenishWaiting > 0) {
-    details.replenishWaiting = `補充を頼んで、まだ ${s.replenishWaiting}個入っていません。`;
+    details.replenishWaiting = say({ ja: `補充を頼んで、まだ ${s.replenishWaiting}個入っていません。`, en: `Replenishment requested; ${s.replenishWaiting} have not arrived yet.` });
   }
   return details;
 }

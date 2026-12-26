@@ -53,7 +53,7 @@ internal sealed class EndpointHost : IAsyncDisposable
         builder.Services.AddAuthorizationBuilder().AddPolicy(ScreenAuthorization.Ready, p => p.RequireAuthenticatedUser());
         builder.Services.AddSingleton<IAntiforgery, FixedAntiforgery>();
         var logins = DispatchProxy.Create<IUserLogins, OneAccountLogins>();
-        ((OneAccountLogins)(object)logins).Account = new CurrentAccount(User, "テストのロール", permissions);
+        ((OneAccountLogins)(object)logins).Account = new CurrentAccount(User, "テストのロール", permissions, DisplayLanguage.NotChosen);
         builder.Services.AddSingleton(logins);
         var app = builder.Build();
         map(app);

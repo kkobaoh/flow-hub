@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Domain;
 
 namespace FlowHub.Identity.Application;
@@ -13,7 +14,11 @@ internal sealed record StoredUser(
     int Failures,
     long LockedUntilTicks,
     long LockGeneration,
-    long Version);
+    long Version)
+{
+    /// <summary>本人が選んだ、画面の言語。</summary>
+    public DisplayLanguage Language { get; init; }
+}
 
 /// <summary>残してあるロール（パーミッションの名前を含む）。</summary>
 internal sealed record StoredRole(string Id, string Name, bool IsDefault, long IdleTimeoutTicks, IReadOnlyList<string> Permissions);

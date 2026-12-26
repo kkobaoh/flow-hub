@@ -86,7 +86,7 @@ describe('useServer', () => {
   it('メッセージの様子も、番号の古いものは捨て、切れたら古いものにする', () => {
     const link = createFakeLink();
     const { latest } = watch(link);
-    const message = { sequence: 1, at: new Date('2026-11-24T01:00:00Z'), title: '搬送を中断しました', detail: '' };
+    const message = { sequence: 1, at: new Date('2026-11-24T01:00:00Z'), title: { ja: '搬送を中断しました', en: 'Transport interrupted' }, detail: { ja: '', en: '' } };
 
     act(() => {
       link.emitMessages({ version: 2, messages: [message] });

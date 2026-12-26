@@ -6,9 +6,9 @@ describe('demoValidate（見本の画面で、下書きを確かめる）', () =
     expect(demoValidate(demoMapDraft)).toEqual([]);
 
     const noAngle = { ...demoMapDraft, layout: { ...demoMapDraft.layout, panels: demoMapDraft.layout.panels.map(({ carrierLoweringHeading: _a, ...p }) => p) } };
-    expect(demoValidate(noAngle)).toContain('SP に、キャリアを下ろす角度が入っていません。');
+    expect(demoValidate(noAngle).map((p) => p.ja)).toContain('SP に、キャリアを下ろす角度が入っていません。');
 
     const cut = { ...demoMapDraft, layout: { ...demoMapDraft.layout, connections: demoMapDraft.layout.connections.filter((c) => c.from !== 'ST' && c.to !== 'ST') } };
-    expect(demoValidate(cut)).toContain('ST は行き止まりのパネルなので、つながりを1本だけにしてください（いまは 0本）。');
+    expect(demoValidate(cut).map((p) => p.ja)).toContain('ST は行き止まりのパネルなので、つながりを1本だけにしてください（いまは 0本）。');
   });
 });

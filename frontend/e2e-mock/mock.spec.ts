@@ -112,3 +112,20 @@ test('許可を断った搬送は、わけを出し、許可を頼み直せる',
   await expect(row.getByRole('button', { name: '許可を頼み直す' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('メニューで English を選ぶと、どの画面も英語になる', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/transports');
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: 'English' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Transport list' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  for (const [screen, title] of [['devices', 'Devices and stockers'], ['station', 'Station stock'], ['works', 'Workpieces'], ['mapEdit', 'Map editing'], ['consumableConfig', 'Consumable configuration']] as const) {
+    await page.goto(`/#/${screen}`);
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    // 人が付けた名前（見本の「標準の AGV」など）のほかに、日本語の文が残っていない
+    expect(await page.locator('main').innerText()).not.toMatch(/[。、（）]|ません|ください/);
+  }
+  expect(errors).toEqual([]);
+});

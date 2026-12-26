@@ -624,4 +624,45 @@ public class ConsumablesPlateTransferTests
         Assert.Equal(2, jammed.Length);
         Assert.Equal((Device, 2), (jammed[0].Device, jammed[0].Lacking.Single().Count));
     }
+
+    // ---- 在庫の手入力（docs/domain/consumables.md「消耗品の在庫管理」） ----
+
+    [Fact]
+    public async Task 手入力でプレートがある置き場所に登録でき載る個数には加工部に取り込んだものも数える()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+        await LoadAndUnloadAsync(f, [A1, A2]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+        Task<ManualEntryResult> RegisterAsync(string id, int place) =>
+            f.Service.RegisterManuallyAsync(new ConsumableId(id), DicingBladeA, ConsumableCondition.New, new OnPlate(Device, place), new OperatorName("tester"), None);
+
+        Assert.Equal(ManualEntryResult.Saved, await RegisterAsync("M-1", 1));
+        Assert.Equal(ManualEntryResult.Saved, await RegisterAsync("M-2", 1));
+        Assert.Equal(ManualEntryResult.Saved, await RegisterAsync("M-3", 1)); // 5個載るプレートの、5個め
+        Assert.Equal(ManualEntryResult.PlateFull, await RegisterAsync("M-4", 1));
+        Assert.Equal(ManualEntryResult.NoPlateAtPlace, await RegisterAsync("M-4", 2));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => RegisterAsync("M-4", 3)); // 装置にない置き場所
+
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(new ConsumableId("M-1")).Location);
+        Assert.Throws<InvalidOperationException>(() => f.Service.GetConsumable(new ConsumableId("M-4"))); // 断ったら、記録しない
+    }
+
+    [Fact]
+    public async Task 手入力で置き場所のものを直せてステーションのものを置き場所に直せる()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1], None);
+        await LoadAndUnloadAsync(f, [A1]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A1], None);
+        Task<ManualEntryResult> EditAsync(ConsumableId id, ConsumableCondition condition) =>
+            f.Service.EditManuallyAsync(id, DicingBladeA, condition, new OnPlate(Device, 1), new OperatorName("tester"), None);
+
+        Assert.Equal(ManualEntryResult.Saved, await EditAsync(A1, ConsumableCondition.Used));
+        Assert.Equal(ManualEntryResult.Saved, await EditAsync(A2, ConsumableCondition.New)); // ステーションから、プレートの上へ
+
+        Assert.Equal((ConsumableCondition.Used, new OnPlate(Device, 1)), (f.Service.GetConsumable(A1).Condition, f.Service.GetConsumable(A1).Location));
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A2).Location);
+    }
 }

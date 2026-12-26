@@ -1,3 +1,5 @@
+import { conditionLabel, type Condition } from '../station';
+import { say, sayEach } from '../../../shared/i18n/language';
 import { CHECK_REASONS, type CheckReason } from '../checkReasons';
 import { slotName } from '../placeNames';
 import { getParsed, type ServerTarget } from '../../../shared/api/serverTarget';
@@ -7,15 +9,15 @@ import { assertRecord, date, isRecord, oneOf, positive, text } from '../../../sh
 export type HistoryCategory = 'location' | 'manualEntry' | 'condition' | 'designation' | 'plannedSlot' | 'check' | 'shipment';
 
 /** 種類の並び（選ぶ欄に出す順）と、その名前。 */
-export const HISTORY_CATEGORIES: readonly { readonly category: HistoryCategory; readonly label: string }[] = [
-  { category: 'location', label: '所在' },
-  { category: 'manualEntry', label: '手入力' },
-  { category: 'condition', label: '新品・中古品' },
-  { category: 'designation', label: '指名' },
-  { category: 'plannedSlot', label: '入れ先のスロット' },
-  { category: 'check', label: '要確認' },
-  { category: 'shipment', label: '出庫の頼み' },
-];
+export const HISTORY_CATEGORIES: readonly { readonly category: HistoryCategory; readonly label: string }[] = sayEach([
+  { category: 'location', label: { ja: '所在', en: 'Location' } },
+  { category: 'manualEntry', label: { ja: '手入力', en: 'Manual entry' } },
+  { category: 'condition', label: { ja: '新品・中古品', en: 'New or used' } },
+  { category: 'designation', label: { ja: '指名', en: 'Designation' } },
+  { category: 'plannedSlot', label: { ja: '入れ先のスロット', en: 'Assigned slot' } },
+  { category: 'check', label: { ja: '要確認', en: 'Needs checking' } },
+  { category: 'shipment', label: { ja: '出庫の頼み', en: 'Shipment request' } },
+]);
 
 /** 最初に出す種類（入れ先のスロットと要確認は、細かいので出さない）。 */
 export const DEFAULT_HISTORY_CATEGORIES: readonly HistoryCategory[] = ['location', 'manualEntry', 'condition', 'designation', 'shipment'];
@@ -32,7 +34,6 @@ export type HistoryPlace =
   | { readonly kind: 'agv'; readonly transport: number }
   | { readonly kind: 'unknown' };
 
-type Condition = 'new' | 'used';
 
 /** これまでの動きの中身。 */
 export type HistoryChange =
@@ -145,37 +146,36 @@ export function loadConsumableHistory(baseUrl: ServerTarget, id: string, skip: n
   return getParsed(baseUrl, `/consumables/${encodeURIComponent(id)}/history?skip=${skip}`, timeoutMs, parseHistoryPage, 'これまでの動き');
 }
 
-const conditionText: Record<Condition, string> = { new: '新品', used: '中古品' };
 
-const reasonText: Record<CheckReason, string> = {
-  unregisteredId: '登録されていない ID として入ってきた',
-  foundAfterLost: '所在不明だったものが、ステーションで見つかった',
-  idMismatch: '装置で ID が食い違った',
-  unhandledKind: 'ステーションが扱えない種類が入った',
-  returnedAfterDiscard: '廃棄したはずの ID が、ステーションに入ってきた',
-};
+const reasonText: Record<CheckReason, string> = sayEach({
+  unregisteredId: { ja: '登録されていない ID として入ってきた', en: 'it arrived with an unregistered ID' },
+  foundAfterLost: { ja: '所在不明だったものが、ステーションで見つかった', en: 'its location was unknown and it was found at a station' },
+  idMismatch: { ja: '装置で ID が食い違った', en: 'its ID did not match at the device' },
+  unhandledKind: { ja: 'ステーションが扱えない種類が入った', en: 'a type the station does not handle was put in' },
+  returnedAfterDiscard: { ja: '廃棄したはずの ID が、ステーションに入ってきた', en: 'an ID that had been discarded arrived at a station' },
+});
 
 /** 所在を、画面に出す言葉にする。 */
 export function placeText(place: HistoryPlace): string {
   switch (place.kind) {
     case 'outside':
-      return 'システムの外';
+      return say({ ja: 'システムの外', en: 'Outside the system' });
     case 'discarded':
-      return `廃棄（${place.station}）`;
+      return say({ ja: `廃棄（${place.station}）`, en: `Discarded (${place.station})` });
     case 'station':
       return place.station;
     case 'slot':
-      return `${place.device} の${slotName(place.stocker, place.slot)}`;
+      return say({ ja: `${place.device} の${slotName(place.stocker, place.slot)}`, en: `${place.device} ${slotName(place.stocker, place.slot)}` });
     case 'plate':
-      return `${place.device} の置き場所${place.place}`;
+      return say({ ja: `${place.device} の置き場所${place.place}`, en: `${place.device} place ${place.place}` });
     case 'processing':
-      return `${place.device} の加工部`;
+      return say({ ja: `${place.device} の加工部`, en: `${place.device} processing section` });
     case 'handover':
-      return `${place.device} の受け渡し部`;
+      return say({ ja: `${place.device} の受け渡し部`, en: `${place.device} transfer section` });
     case 'agv':
-      return `AGV（搬送 #${place.transport}）`;
+      return say({ ja: `AGV（搬送 #${place.transport}）`, en: `AGV (transport #${place.transport})` });
     case 'unknown':
-      return '所在不明';
+      return say({ ja: '所在不明', en: 'Unknown' });
   }
 }
 
@@ -184,33 +184,33 @@ export function historyText(change: HistoryChange): { readonly text: string; rea
   switch (change.kind) {
     case 'moved':
       if (change.to.kind === 'discarded') {
-        return { text: `${placeText(change.from)} から排出して、廃棄した`, operator: null };
+        return { text: say({ ja: `${placeText(change.from)} から排出して、廃棄した`, en: `Removed from ${placeText(change.from)} and discarded` }), operator: null };
       }
-      return { text: `${placeText(change.from)} から ${placeText(change.to)} へ`, operator: null };
+      return { text: say({ ja: `${placeText(change.from)} から ${placeText(change.to)} へ`, en: `${placeText(change.from)} to ${placeText(change.to)}` }), operator: null };
     case 'conditionChanged':
-      return { text: `${conditionText[change.from]}から${conditionText[change.to]}になった`, operator: null };
+      return { text: say({ ja: `${conditionLabel[change.from]}から${conditionLabel[change.to]}になった`, en: `Changed from ${conditionLabel[change.from]} to ${conditionLabel[change.to]}` }), operator: null };
     case 'slotPlanned':
-      return { text: `入れ先を ${change.device} の${slotName(change.stocker, change.slot)} に決めた`, operator: null };
+      return { text: say({ ja: `入れ先を ${change.device} の${slotName(change.stocker, change.slot)} に決めた`, en: `Assigned to ${change.device} ${slotName(change.stocker, change.slot)}` }), operator: null };
     case 'checkRaised':
-      return { text: `要確認になった（${reasonText[change.reason]}）`, operator: null };
+      return { text: say({ ja: `要確認になった（${reasonText[change.reason]}）`, en: `Marked as needing a check (${reasonText[change.reason]})` }), operator: null };
     case 'checkResolved':
-      return { text: '要確認が解けた', operator: null };
+      return { text: say({ ja: '要確認が解けた', en: 'No longer needs checking' }), operator: null };
     case 'registered':
-      return { text: `手入力で登録した（${change.variety}、${conditionText[change.condition]}、${placeText(change.location)}）`, operator: change.operator };
+      return { text: say({ ja: `手入力で登録した（${change.variety}、${conditionLabel[change.condition]}、${placeText(change.location)}）`, en: `Registered manually (${change.variety}, ${conditionLabel[change.condition]}, ${placeText(change.location)})` }), operator: change.operator };
     case 'edited':
-      return { text: `手入力で直した（${change.variety}、${conditionText[change.condition]}、${placeText(change.location)}）`, operator: change.operator };
+      return { text: say({ ja: `手入力で直した（${change.variety}、${conditionLabel[change.condition]}、${placeText(change.location)}）`, en: `Corrected manually (${change.variety}, ${conditionLabel[change.condition]}, ${placeText(change.location)})` }), operator: change.operator };
     case 'deleted':
-      return { text: '手入力で記録を消した', operator: change.operator };
+      return { text: say({ ja: '手入力で記録を消した', en: 'Record deleted manually' }), operator: change.operator };
     case 'corrected':
-      return { text: `ステーションで直した（${change.variety}、${conditionText[change.condition]}）`, operator: change.operator };
+      return { text: say({ ja: `ステーションで直した（${change.variety}、${conditionLabel[change.condition]}）`, en: `Corrected at a station (${change.variety}, ${conditionLabel[change.condition]})` }), operator: change.operator };
     case 'designated':
-      return { text: `${change.device} に指名した`, operator: change.operator };
+      return { text: say({ ja: `${change.device} に指名した`, en: `Designated for ${change.device}` }), operator: change.operator };
     case 'designationCanceled':
-      return { text: `${change.device} への指名を取り消した`, operator: change.operator };
+      return { text: say({ ja: `${change.device} への指名を取り消した`, en: `Designation for ${change.device} canceled` }), operator: change.operator };
     case 'shipmentRequested':
-      return { text: '出庫を頼んだ', operator: change.operator };
+      return { text: say({ ja: '出庫を頼んだ', en: 'Shipment requested' }), operator: change.operator };
     case 'shipmentCanceled':
-      return { text: '出庫の頼みを取り消した', operator: change.operator };
+      return { text: say({ ja: '出庫の頼みを取り消した', en: 'Shipment request canceled' }), operator: change.operator };
   }
 }
 

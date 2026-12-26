@@ -1,3 +1,4 @@
+import type { LocalizedText } from '../../../shared/i18n/language';
 import { isAbnormal, sendWorkCommand, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import { correctable, sendContainerCommand, type ContainerCommand, type ContainerResult } from '../../../features/tool/api/containers';
@@ -6,7 +7,7 @@ import { COMMAND_TIMEOUT_MS } from '../../../shared/api/postCommand';
 import { jsonResponse, type LocalServer } from '../../../shared/api/serverTarget';
 import { sendRunCommand } from '../../../features/system/api/runCommands';
 import { sendAgvCommand, type AgvCommand, type AgvCommandResult } from '../../../features/fleet/api/agvCommands';
-import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult, type ManualRecord } from '../../../features/tool/api/consumableCommands';
+import { sendConsumableCommand, type ConsumableCommand, type ConsumableCommandResult } from '../../../features/tool/api/consumableCommands';
 import {
   sendCancelHeldRequest, sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport,
   type HeldCancelResult, type InterruptedTransportResult, type PermissionRetryResult, type TransportCancelResult,
@@ -90,8 +91,9 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       return result;
     }, (r) => r !== 'stale' && accepted(r));
 
-  const notice = (title: string, detail: string) => {
-    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail });
+  /** 見本のデータを変えたことを、メッセージで知らせる。 */
+  const notice = (title: LocalizedText) => {
+    world.messages.push({ sequence: world.nextMessage++, at: world.clock(), title, detail: { ja: '画面の中だけの見本のデータです。', en: 'This is sample data kept only in this screen.' } });
   };
 
   return {
@@ -105,7 +107,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     stopSystem: () => sendRunCommand(serve(() => { world.running = false; return 'stopped'; }, () => true, () => jsonResponse({})), 'stop', TIMEOUT_MS),
     operateAgv: (id, command) => sendAgvCommand(serve(() => operateAgv(world, id, command), (r) => r === 'accepted'), id, command, TIMEOUT_MS),
     operateConsumables: (command) => {
-      const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
+      const accepted = (r: ConsumableCommandResult) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'noPlateAtPlace', 'exceedsSlots', 'inAssignedTransport', 'alreadyRequested', 'notWaiting'].includes(r);
       const server = command.kind === 'stockerSetting'
         ? saveSetting('stocker', command.revision, () => operateConsumables(world, command), (r) => r === 'saved', accepted)
         : serve(() => operateConsumables(world, command), accepted);
@@ -119,7 +121,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'notCancelable';
           }
           world.transports = world.transports.filter((t) => t !== transport);
-          notice(`搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `搬送 ${number} を取りやめました`, en: `Transport ${number} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',
@@ -157,7 +159,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return { kind: 'notNow', reason: 'systemStopped' };
           }
           world.transports = world.transports.map((t) => (t === transport ? { ...t, refusal: null } : t));
-          notice(`搬送 ${number} の受け渡しの許可を出しました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `搬送 ${number} の受け渡しの許可を出しました`, en: `Transfer for transport ${number} permitted` });
           return { kind: 'granted' };
         },
         (r) => r.kind === 'granted',
@@ -174,7 +176,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'agvNotReady';
           }
           world.transports = world.transports.filter((t) => t !== transport);
-          notice(`中断した搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `中断した搬送 ${number} を取りやめました`, en: `Interrupted transport ${number} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',
@@ -188,7 +190,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
             return 'unknownCommand';
           }
           world.workWatch = { ...world.workWatch, waiting: world.workWatch.waiting.filter((w) => w !== request) };
-          notice(`上位の頼み ${commandId} を取りやめました`, '画面の中だけの見本のデータです。');
+          notice({ ja: `上位の頼み ${commandId} を取りやめました`, en: `Host request ${commandId} canceled` });
           return 'canceled';
         },
         (r) => r === 'canceled',
@@ -273,8 +275,11 @@ function heightView(panel: string, height: CarrierHeight): Record<string, unknow
   return { panel, heightMm: height.heightMm, source: height.source, setAt: height.at.toISOString() };
 }
 
+/** 見本のマップを公開した結果（検証の問題は、サーバーと同じに、言語ごとの文で返す）。 */
+type MockPublishOutcome = Exclude<MapPublishOutcome, { readonly result: 'problems' }> | { readonly result: 'problems'; readonly problems: readonly LocalizedText[] };
+
 /** サーバーと同じ形の、公開の答え（problems と agvs は、いつも並び）。 */
-function publishedResponse(outcome: MapPublishOutcome): Response {
+function publishedResponse(outcome: MockPublishOutcome): Response {
   switch (outcome.result) {
     case 'published':
       return jsonResponse({ result: 'published', version: outcome.version, problems: [], agvs: outcome.agvs });
@@ -332,7 +337,6 @@ function operateAgv(world: MockWorld, id: string, command: AgvCommand): AgvComma
   }
 }
 
-const conditionOf = (record: ManualRecord) => (record.condition === '新品' ? ('new' as const) : ('used' as const));
 
 function operateConsumables(world: MockWorld, command: ConsumableCommand): ConsumableCommandResult {
   const find = (id: string) => world.consumables.find((c) => c.id === id);
@@ -380,7 +384,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       if (c === undefined || c.checkReason === null) {
         return 'notNeedingCheck';
       }
-      replace(c.id, { variety: command.variety, processType: processTypeOf(command.variety), condition: command.condition === '新品' ? 'new' : 'used', checkReason: null });
+      replace(c.id, { variety: command.variety, processType: processTypeOf(command.variety), condition: command.condition, checkReason: null });
       return 'corrected';
     }
     case 'designate': {
@@ -401,13 +405,16 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       if (slotTaken(command.record.location, null)) {
         return 'slotTaken';
       }
+      if (command.record.location.kind === 'plate') {
+        return 'noPlateAtPlace'; // 見本の現場には、プレートを置いた置き場所がない
+      }
       world.consumables = [
         ...world.consumables,
         {
           id: command.record.id,
           variety: command.record.variety,
           processType: processTypeOf(command.record.variety),
-          condition: conditionOf(command.record),
+          condition: command.record.condition,
           location: command.record.location,
           checkReason: null,
           reservation: null,
@@ -427,10 +434,13 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       if (slotTaken(command.record.location, command.record.id)) {
         return 'slotTaken';
       }
+      if (command.record.location.kind === 'plate') {
+        return 'noPlateAtPlace';
+      }
       replace(command.record.id, {
         variety: command.record.variety,
         processType: processTypeOf(command.record.variety),
-        condition: conditionOf(command.record),
+        condition: command.record.condition,
         location: command.record.location,
         checkReason: null,
         reservation: null,
@@ -966,15 +976,15 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
 }
 
 /** 下書きの検証（見本の検証と、装置・ステーションの受け渡しパネルがあるか）。 */
-function validate(world: MockWorld, draft: MapDraft): readonly string[] {
+function validate(world: MockWorld, draft: MapDraft): readonly LocalizedText[] {
   const transfer = new Set(draft.layout.panels.filter((p) => p.type === 'Transfer' || p.type === 'SpecialTransfer').map((p) => p.id as string));
   const missing = [...world.devices, ...world.stations]
     .filter((e) => !transfer.has(e.panel))
-    .map((e) => `${e.id} の受け渡しパネル ${e.panel} が、この版にないか、受け渡しパネルではありません。`);
+    .map((e) => ({ ja: `${e.id} の受け渡しパネル ${e.panel} が、この版にないか、受け渡しパネルではありません。`, en: `The transfer panel ${e.panel} of ${e.id} is not in this version or is not a transfer panel.` }));
   return [...demoValidate(draft), ...missing];
 }
 
-function publishMap(world: MockWorld, revision: number, draft: MapDraft | null): MapPublishOutcome {
+function publishMap(world: MockWorld, revision: number, draft: MapDraft | null): MockPublishOutcome {
   if (revision !== world.draft.revision) {
     return { result: 'stale' };
   }
@@ -987,7 +997,7 @@ function publishMap(world: MockWorld, revision: number, draft: MapDraft | null):
   }
   const published = draft ?? world.draft.draft;
   if (published === null) {
-    return { result: 'problems', problems: ['公開する下書きがありません。'] };
+    return { result: 'problems', problems: [{ ja: '公開する下書きがありません。', en: 'There is no draft to publish.' }] };
   }
   const problems = validate(world, published);
   if (problems.length > 0) {

@@ -1,3 +1,4 @@
+using FlowHub.Api.Composition;
 using FlowHub.Identity.Contracts;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
@@ -16,8 +17,8 @@ internal sealed partial class TransferCompletionNotRelayedNotifier(ILogger<Trans
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "受け渡しの完了を配車へ伝えられませんでした",
-            $"搬送 {integrationEvent.Transport} の受け渡しの完了を、消耗品の所在には残しましたが、配車へ伝えられませんでした（{integrationEvent.Detail}）。受け渡しの相手が同じ完了を届け直したら、伝え直します。搬送が進まないときは、搬送の一覧で確かめてください。",
+            new("受け渡しの完了を配車へ伝えられませんでした", "Transfer completion could not be passed to dispatching"),
+            new($"搬送 {integrationEvent.Transport} の受け渡しの完了を、消耗品の所在には残しましたが、配車へ伝えられませんでした（{integrationEvent.Detail}）。受け渡しの相手が同じ完了を届け直したら、伝え直します。搬送が進まないときは、搬送の一覧で確かめてください。", $"The completed transfer for transport {integrationEvent.Transport} was recorded in the consumable locations, but it could not be passed to dispatching (see the server log). It will be passed on when the other side reports the same completion again. If the transport does not progress, check it in the transport list."),
             NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
@@ -32,17 +33,15 @@ internal sealed partial class TransferMismatchedNotifier(ILogger<TransferMismatc
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var missing = Join(integrationEvent.Missing);
-        var unexpected = Join(integrationEvent.Unexpected);
-        var unknown = Join(integrationEvent.UnknownIds);
-        Log(logger, integrationEvent.Transport.ToString(), missing, unexpected, unknown, m.EventId, m.CorrelationId, m.CausationId);
+        var missing = NoticeText.List(integrationEvent.Missing);
+        var unexpected = NoticeText.List(integrationEvent.Unexpected);
+        var unknown = NoticeText.List(integrationEvent.UnknownIds);
+        Log(logger, integrationEvent.Transport.ToString(), missing.Japanese, unexpected.Japanese, unknown.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "受け渡しの ID が食い違いました",
-            $"搬送 #{integrationEvent.Transport} の受け渡しで、頼んだのに入っていなかった消耗品：{missing}、頼んでいないのに入っていた消耗品：{unexpected}、登録されていない ID：{unknown}。所在は通知のとおりに更新しました。現物を確かめてください。",
+            new("受け渡しの ID が食い違いました", "Transferred IDs did not match"),
+            new($"搬送 #{integrationEvent.Transport} の受け渡しで、頼んだのに入っていなかった消耗品：{missing.Japanese}、頼んでいないのに入っていた消耗品：{unexpected.Japanese}、登録されていない ID：{unknown.Japanese}。所在は通知のとおりに更新しました。現物を確かめてください。", $"In the transfer for transport #{integrationEvent.Transport}: requested but missing: {missing.English}; not requested but included: {unexpected.English}; unregistered IDs: {unknown.English}. Locations were updated as reported. Check the actual items."),
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
-
-    private static string Join(IReadOnlyList<ConsumableId> ids) => ids.Count == 0 ? "なし" : string.Join("、", ids);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport} の受け渡しの ID が食い違いました。入っていなかった：{Missing}、頼んでいない：{Unexpected}、未登録：{Unknown}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string transport, string missing, string unexpected, string unknown, Guid eventId, string correlationId, Guid? causationId);
@@ -55,19 +54,19 @@ internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceRepor
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var report = integrationEvent.Report switch
+        LocalizedText report = integrationEvent.Report switch
         {
-            DeviceReportKind.TakenIntoProcessing => "加工部に取り込んだ",
-            DeviceReportKind.ReturnedToStocker => "ストッカーに戻した",
-            DeviceReportKind.StoredInStocker => "ストッカーに入れた",
-            DeviceReportKind.ReturnedToPlate => "プレートの置き場所に戻した",
+            DeviceReportKind.TakenIntoProcessing => new("加工部に取り込んだ", "taken into the processing section"),
+            DeviceReportKind.ReturnedToStocker => new("ストッカーに戻した", "returned to the stocker"),
+            DeviceReportKind.StoredInStocker => new("ストッカーに入れた", "stored in the stocker"),
+            DeviceReportKind.ReturnedToPlate => new("プレートの置き場所に戻した", "returned to the plate place"),
             _ => throw new InvalidOperationException($"想定していない装置の通知の種類です：{integrationEvent.Report}"),
         };
-        var ids = string.Join("、", integrationEvent.Mismatched);
-        Log(logger, integrationEvent.Device.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        var ids = NoticeText.List(integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Device.ToString(), report.Japanese, ids.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "装置の通知が記録と食い違いました",
-            $"装置 {integrationEvent.Device} の「{report}」の通知が、記録と食い違いました（{ids}）。所在は通知のとおりに更新しました。現物を確かめてください。",
+            new("装置の通知が記録と食い違いました", "Device report did not match the records"),
+            new($"装置 {integrationEvent.Device} の「{report.Japanese}」の通知が、記録と食い違いました（{ids.Japanese}）。所在は通知のとおりに更新しました。現物を確かめてください。", $"The report \"{report.English}\" from device {integrationEvent.Device} did not match the records ({ids.English}). Locations were updated as reported. Check the actual items."),
             NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
     }
 
@@ -82,18 +81,18 @@ internal sealed partial class StationReportMismatchedNotifier(ILogger<StationRep
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var report = integrationEvent.Report switch
+        LocalizedText report = integrationEvent.Report switch
         {
-            StationReportKind.Read => "ID の読み取り",
-            StationReportKind.Shipped => "出庫",
-            StationReportKind.Discarded => "廃棄品の排出",
+            StationReportKind.Read => new("ID の読み取り", "ID read"),
+            StationReportKind.Shipped => new("出庫", "shipment"),
+            StationReportKind.Discarded => new("廃棄品の排出", "discarded item removal"),
             _ => throw new InvalidOperationException($"想定していないステーションの知らせの種類です：{integrationEvent.Report}"),
         };
-        var ids = string.Join("、", integrationEvent.Mismatched);
-        Log(logger, integrationEvent.Station.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        var ids = NoticeText.List(integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Station.ToString(), report.Japanese, ids.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ステーションの知らせが記録と食い違いました",
-            $"ステーション {integrationEvent.Station} の{report}の知らせが、記録と食い違いました（{ids}）。所在は知らせのとおりに更新しました。現物を確かめてください。",
+            new("ステーションの知らせが記録と食い違いました", "Station report did not match the records"),
+            new($"ステーション {integrationEvent.Station} の{report.Japanese}の知らせが、記録と食い違いました（{ids.Japanese}）。所在は知らせのとおりに更新しました。現物を確かめてください。", $"The {report.English} report from station {integrationEvent.Station} did not match the records ({ids.English}). Locations were updated as reported. Check the actual items."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -108,17 +107,17 @@ internal sealed partial class TransferPermissionRefusedNotifier(ILogger<Transfer
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var because = integrationEvent.Reason switch
+        LocalizedText because = integrationEvent.Reason switch
         {
-            TransferRefusalReason.NotEnoughFreeSlots => "ストッカーに空いているスロットが足りない",
-            TransferRefusalReason.NotInStocker => "回収する消耗品が記録上ストッカーにない",
+            TransferRefusalReason.NotEnoughFreeSlots => new("ストッカーに空いているスロットが足りない", "the stocker does not have enough free slots"),
+            TransferRefusalReason.NotInStocker => new("回収する消耗品が記録上ストッカーにない", "the consumables to collect are not in the stocker according to the records"),
             _ => throw new InvalidOperationException($"想定していない断った理由です：{integrationEvent.Reason}"),
         };
-        var ids = string.Join("、", integrationEvent.Consumables);
-        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Device.ToString(), because, ids, m.EventId, m.CorrelationId, m.CausationId);
+        var ids = NoticeText.List(integrationEvent.Consumables);
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Device.ToString(), because.Japanese, ids.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "受け渡しの許可を出せません",
-            $"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because}ので許可を出していません（{ids}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。",
+            new("受け渡しの許可を出せません", "Transfer cannot be permitted"),
+            new($"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because.Japanese}ので許可を出していません（{ids.Japanese}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。", $"The transfer for transport #{integrationEvent.Transport} at device {integrationEvent.Device} has not been permitted because {because.English} ({ids.English}). The transport is stopped, waiting for the transfer. Check the device's stocker."),
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken); // 物（消耗品）の閲覧の人へ（ワークの許可を出さなかったときと同じ。2026-12-16）
     }
 
@@ -140,21 +139,21 @@ internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<Unrecorded
         {
             case UnrecordedPlateReport.RecoveryInstruction:
                 Log(logger, device.ToString(), place, m.EventId, m.CorrelationId, m.CausationId);
-                var recoveryAction = integrationEvent.Recorded
-                    ? "装置の知らせを正として、プレートがあるものとして記録を直し、回収します（載っているものは、わかりません）。"
-                    : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えていません。装置と記録を確かめてください。";
+                LocalizedText recoveryAction = integrationEvent.Recorded
+                    ? new("装置の知らせを正として、プレートがあるものとして記録を直し、回収します（載っているものは、わかりません）。", "Going by the device's report, the record was corrected to show a plate there, and it will be collected (what is on it is unknown).")
+                    : new("置き場所の設定がなく、プレートの種類がわからないので、記録は変えていません。装置と記録を確かめてください。", "The place is not configured, so the plate type is unknown and the records were not changed. Check the device and the records.");
                 return notices.PostAsync(
-                    "記録にないプレートの回収の指示がありました",
-                    $"装置 {device} から、置き場所{place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。{recoveryAction}",
+                    new("記録にないプレートの回収の指示がありました", "Collection requested for a plate not in the records"),
+                    new($"装置 {device} から、置き場所{place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。{recoveryAction.Japanese}", $"Device {device} asked for the plate at place {place} to be collected, but the records show no plate there. {recoveryAction.English}"),
                     audience, cancellationToken);
             case UnrecordedPlateReport.ReturnedToPlate:
                 LogReturned(logger, device.ToString(), place, m.EventId, m.CorrelationId, m.CausationId);
-                var returnAction = integrationEvent.Recorded
-                    ? "装置の知らせを正として、プレートがあるものとして記録を直し、戻した消耗品をそのプレートに載せました。"
-                    : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えず、戻した消耗品を所在不明にしました。装置と記録を確かめてください。";
+                LocalizedText returnAction = integrationEvent.Recorded
+                    ? new("装置の知らせを正として、プレートがあるものとして記録を直し、戻した消耗品をそのプレートに載せました。", "Going by the device's report, the record was corrected to show a plate there, and the returned consumables were placed on it.")
+                    : new("置き場所の設定がなく、プレートの種類がわからないので、記録は変えず、戻した消耗品を所在不明にしました。装置と記録を確かめてください。", "The place is not configured, so the plate type is unknown. The records were not changed, and the returned consumables were marked as location unknown. Check the device and the records.");
                 return notices.PostAsync(
-                    "記録にないプレートの置き場所に戻しました",
-                    $"装置 {device} が、加工部の消耗品を置き場所{place} に戻しましたが、記録ではその置き場所にプレートがありません。{returnAction}",
+                    new("記録にないプレートの置き場所に戻しました", "Consumables returned to a plate not in the records"),
+                    new($"装置 {device} が、加工部の消耗品を置き場所{place} に戻しましたが、記録ではその置き場所にプレートがありません。{returnAction.Japanese}", $"Device {device} returned consumables from the processing section to place {place}, but the records show no plate there. {returnAction.English}"),
                     audience, cancellationToken);
             default:
                 throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Report, "知らない知らせの種類です。");
@@ -175,26 +174,26 @@ internal sealed partial class ExternalCallFailedNotifier(ILogger<ExternalCallFai
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var partner = integrationEvent.Partner switch
+        LocalizedText partner = integrationEvent.Partner switch
         {
-            DevicePartner device => $"装置 {device.Device}",
-            StationPartner station => $"ステーション {station.Station}",
-            UpstreamPartner => "上位システム",
+            DevicePartner device => new($"装置 {device.Device}", $"device {device.Device}"),
+            StationPartner station => new($"ステーション {station.Station}", $"station {station.Station}"),
+            UpstreamPartner => new("上位システム", "the host system"),
             _ => throw new InvalidOperationException($"知らない通信の相手です（{integrationEvent.Partner}）。"),
         };
-        var call = integrationEvent.Call switch
+        LocalizedText call = integrationEvent.Call switch
         {
-            ExternalCall.TransferPermission => "受け渡しの許可",
-            ExternalCall.Shipment => "出庫の頼み",
-            ExternalCall.Replenishment => "補充の頼み",
-            ExternalCall.SetupError => "段取り替えのエラーの知らせ",
-            ExternalCall.PlateRequest => "プレートの頼み",
+            ExternalCall.TransferPermission => new("受け渡しの許可", "transfer permission"),
+            ExternalCall.Shipment => new("出庫の頼み", "shipment request"),
+            ExternalCall.Replenishment => new("補充の頼み", "replenishment request"),
+            ExternalCall.SetupError => new("段取り替えのエラーの知らせ", "setup change error report"),
+            ExternalCall.PlateRequest => new("プレートの頼み", "plate request"),
             _ => throw new InvalidOperationException($"知らない通信の中身です（{integrationEvent.Call}）。"),
         };
-        Log(logger, partner, call, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, partner.Japanese, call.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "外部との通信に失敗しました",
-            $"{partner} への「{call}」の通信に失敗しました（つながらないか、時間切れ）。届いたかわからないので、頼んだものとして扱い、出し直しません。相手を確かめてください。",
+            new("外部との通信に失敗しました", "Communication with an external system failed"),
+            new($"{partner.Japanese} への「{call.Japanese}」の通信に失敗しました（つながらないか、時間切れ）。届いたかわからないので、頼んだものとして扱い、出し直しません。相手を確かめてください。", $"Sending \"{call.English}\" to {partner.English} failed (no connection, or timed out). It may or may not have arrived, so it is treated as sent and will not be sent again. Check the other side."),
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
@@ -210,18 +209,18 @@ internal sealed partial class DeviceRegistrationDivergedNotifier(ILogger<DeviceR
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         var device = integrationEvent.Device.ToString();
-        var text = integrationEvent.Divergence switch
+        LocalizedText text = integrationEvent.Divergence switch
         {
             RegistrationDivergence.AddedWithoutSettings =>
-                $"装置 {device} を加えるときに、消耗品の設定を保存できず、装置の登録も取り消せませんでした。装置 {device} は、消耗品の設定（ストッカー、置き場所）のない装置として残っています。設定し直すか、消してください。",
+                new($"装置 {device} を加えるときに、消耗品の設定を保存できず、装置の登録も取り消せませんでした。装置 {device} は、消耗品の設定（ストッカー、置き場所）のない装置として残っています。設定し直すか、消してください。", $"While adding device {device}, its consumable settings could not be saved and its registration could not be undone. Device {device} remains without consumable settings (stocker and places). Configure it again or delete it."),
             RegistrationDivergence.ChangedWithoutSettings =>
-                $"装置 {device} を変えるときに、消耗品の設定を保存できず、装置の登録（受け渡しパネル、装置の種類）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。",
+                new($"装置 {device} を変えるときに、消耗品の設定を保存できず、装置の登録（受け渡しパネル、装置の種類）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。", $"While changing device {device}, its consumable settings could not be saved and its registration (transfer panel and device type) could not be restored. Only the registration changed; the consumable settings are as before. Configure it again."),
             RegistrationDivergence.RemovedSettingsOnly =>
-                $"装置 {device} を消すときに、消耗品の設定は消しましたが、装置の登録から消せませんでした。装置 {device} は、消耗品の設定のない装置として残っています。もう一度消してください。",
+                new($"装置 {device} を消すときに、消耗品の設定は消しましたが、装置の登録から消せませんでした。装置 {device} は、消耗品の設定のない装置として残っています。もう一度消してください。", $"While deleting device {device}, its consumable settings were deleted but its registration could not be. Device {device} remains without consumable settings. Delete it again."),
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, device, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("装置の登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
+        return notices.PostAsync(new("装置の登録と消耗品の設定がずれています", "Device registration and consumable settings are out of step"), text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "装置 {Device} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -236,18 +235,18 @@ internal sealed partial class StationRegistrationDivergedNotifier(ILogger<Statio
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         var station = integrationEvent.Station.ToString();
-        var text = integrationEvent.Divergence switch
+        LocalizedText text = integrationEvent.Divergence switch
         {
             RegistrationDivergence.AddedWithoutSettings =>
-                $"ステーション {station} を加えるときに、消耗品の設定を保存できず、ステーションの登録も取り消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。設定し直すか、消してください。",
+                new($"ステーション {station} を加えるときに、消耗品の設定を保存できず、ステーションの登録も取り消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。設定し直すか、消してください。", $"While adding station {station}, its consumable settings could not be saved and its registration could not be undone. Station {station} remains without any consumable types. Configure it again or delete it."),
             RegistrationDivergence.ChangedWithoutSettings =>
-                $"ステーション {station} を変えるときに、消耗品の設定を保存できず、ステーションの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。",
+                new($"ステーション {station} を変えるときに、消耗品の設定を保存できず、ステーションの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。", $"While changing station {station}, its consumable settings could not be saved and its registration (transfer panel) could not be restored. Only the registration changed; the consumable settings are as before. Configure it again."),
             RegistrationDivergence.RemovedSettingsOnly =>
-                $"ステーション {station} を消すときに、消耗品の設定は消しましたが、ステーションの登録から消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。もう一度消してください。",
+                new($"ステーション {station} を消すときに、消耗品の設定は消しましたが、ステーションの登録から消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。もう一度消してください。", $"While deleting station {station}, its consumable settings were deleted but its registration could not be. Station {station} remains without any consumable types. Delete it again."),
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, station, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("ステーションの登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
+        return notices.PostAsync(new("ステーションの登録と消耗品の設定がずれています", "Station registration and consumable settings are out of step"), text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ステーション {Station} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -261,20 +260,20 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var ids = string.Join("、", integrationEvent.Consumables.Select(c => c.Value));
-        Log(logger, ids, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
-        var reason = integrationEvent.Reason switch
+        var ids = NoticeText.List(integrationEvent.Consumables.Select(c => c.Value));
+        Log(logger, ids.Japanese, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        LocalizedText reason = integrationEvent.Reason switch
         {
-            TransportWaitReason.ReturnStationUnreachable => "返すステーションに、どこも行けません。行けるようになるまで、搬送を頼まずに待ちます。",
-            TransportWaitReason.DesignatedStationUnreachable => "指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。",
-            TransportWaitReason.NoStationForAllKinds => "積んだまま止まった AGV のものの種類をすべて扱うステーションがなく、返すステーションを決められません。積んだまま待ちます。ステーションの扱う消耗品の種類を確かめてください。",
-            TransportWaitReason.NoStationForKind => "回収する消耗品の種類を扱うステーションがなく、返すステーションを決められません。回収を頼まずに待ちます。ステーションの扱う消耗品の種類を確かめてください。",
-            TransportWaitReason.HoldingAgvStopUnknown => "積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
+            TransportWaitReason.ReturnStationUnreachable => new("返すステーションに、どこも行けません。行けるようになるまで、搬送を頼まずに待ちます。", "No station to return them to can be reached. The transport will not be requested until one can be."),
+            TransportWaitReason.DesignatedStationUnreachable => new("指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。", "The designated consumables are at a station with no route to the device. They will not be delivered until there is one."),
+            TransportWaitReason.NoStationForAllKinds => new("積んだまま止まった AGV のものの種類をすべて扱うステーションがなく、返すステーションを決められません。積んだまま待ちます。ステーションの扱う消耗品の種類を確かめてください。", "No station handles all the types on the stopped AGV, so there is nowhere to return them. They stay on the AGV. Check the consumable types each station handles."),
+            TransportWaitReason.NoStationForKind => new("回収する消耗品の種類を扱うステーションがなく、返すステーションを決められません。回収を頼まずに待ちます。ステーションの扱う消耗品の種類を確かめてください。", "No station handles the type to collect, so there is nowhere to return it. Collection will not be requested yet. Check the consumable types each station handles."),
+            TransportWaitReason.HoldingAgvStopUnknown => new("積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。", "It is not known where the AGV holding them will stop, so the transport cannot be requested. They stay on the AGV. Check the AGV position (reset it if needed)."),
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostWaitingAsync(
-            "消耗品の搬送を頼めずに待っています",
-            $"消耗品 {ids} の搬送を、頼めずに待っています。{reason}",
+            new("消耗品の搬送を頼めずに待っています", "Consumable transport cannot be requested yet"),
+            new($"消耗品 {ids.Japanese} の搬送を、頼めずに待っています。{reason.Japanese}", $"The transport of consumables {ids.English} is waiting. {reason.English}"),
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
@@ -289,11 +288,11 @@ internal sealed partial class StockerJammedNotifier(ILogger<StockerJammedNotifie
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var lacking = string.Join("、", integrationEvent.Lacking.Select(l => $"{l.Variety} が{l.Count}個"));
-        Log(logger, integrationEvent.Device.Value, lacking, m.EventId, m.CorrelationId, m.CausationId);
+        var lacking = NoticeText.Counts(integrationEvent.Lacking.Select(l => (l.Variety, l.Count)));
+        Log(logger, integrationEvent.Device.Value, lacking.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            $"{integrationEvent.Device} のストッカーに空きがなく、届けられません",
-            $"{integrationEvent.Device} は {lacking}足りませんが、ストッカーに空きがなく、空きを作る回収もありません（廃棄リクエストを待っています）。装置から廃棄リクエストを出すか、運用で空きを作ってください。",
+            new($"{integrationEvent.Device} のストッカーに空きがなく、届けられません", $"The stocker of {integrationEvent.Device} is full, so nothing can be delivered"),
+            new($"{integrationEvent.Device} は {lacking.Japanese}足りませんが、ストッカーに空きがなく、空きを作る回収もありません（廃棄リクエストを待っています）。装置から廃棄リクエストを出すか、運用で空きを作ってください。", $"{integrationEvent.Device} is short of {lacking.English}, but its stocker has no free slot and no collection is planned to free one (waiting for a discard request). Send a discard request from the device, or free a slot by hand."),
             NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
@@ -309,20 +308,20 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
-        var reason = integrationEvent.Reason switch
+        LocalizedText reason = integrationEvent.Reason switch
         {
-            PlateWaitReason.CarrierNotSet => "プレートを運ぶキャリアの種類を、まだ決めていません。消耗品の構成の画面で決めてください。",
-            PlateWaitReason.HeldPlateUnreachable => "プレートを積んだまま止まった AGV から、届け先の装置にも、出したステーションにも行けません。行けるようになるまで、積んだまま待ちます。",
-            PlateWaitReason.ReturnStationUnreachable => "回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。",
-            PlateWaitReason.NoStationForKind => "回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められません。ステーションの扱う消耗品の種類を確かめてください。",
-            PlateWaitReason.ItemsInProcessing => "回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。",
-            PlateWaitReason.PlaceNeedsCheck => "この置き場所に届けるプレートが所在不明になりました。置き場所を確かめてください。装置とストッカーの画面で確かめたことにするまで、プレートを頼まずに待ちます。",
-            PlateWaitReason.HoldingAgvStopUnknown => "プレートを積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。",
+            PlateWaitReason.CarrierNotSet => new("プレートを運ぶキャリアの種類を、まだ決めていません。消耗品の構成の画面で決めてください。", "The carrier type for plates has not been chosen yet. Choose it on the consumable configuration screen."),
+            PlateWaitReason.HeldPlateUnreachable => new("プレートを積んだまま止まった AGV から、届け先の装置にも、出したステーションにも行けません。行けるようになるまで、積んだまま待ちます。", "The AGV that stopped with the plate on board can reach neither the destination device nor the station it came from. The plate stays on the AGV until it can."),
+            PlateWaitReason.ReturnStationUnreachable => new("回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。", "No station to return the plate to can be reached. Collection will not be requested until one can be."),
+            PlateWaitReason.NoStationForKind => new("回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められません。ステーションの扱う消耗品の種類を確かめてください。", "No station handles the consumable type of the plate to collect, so there is nowhere to return it. Check the consumable types each station handles."),
+            PlateWaitReason.ItemsInProcessing => new("回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。", "Some consumables from the plate to collect are in the processing section. Collection will not be requested until they are all back on the plate."),
+            PlateWaitReason.PlaceNeedsCheck => new("この置き場所に届けるプレートが所在不明になりました。置き場所を確かめてください。装置とストッカーの画面で確かめたことにするまで、プレートを頼まずに待ちます。", "The location of the plate for this place is unknown. Check the place. No plate will be requested until it is marked as checked on the device and stocker screen."),
+            PlateWaitReason.HoldingAgvStopUnknown => new("プレートを積んだまま止まった AGV が、どこで止まるかわからないので、搬送を頼めません。積んだまま待ちます。AGV の位置を確かめてください（位置リセットなど）。", "It is not known where the AGV holding the plate will stop, so the transport cannot be requested. The plate stays on the AGV. Check the AGV position (reset it if needed)."),
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostWaitingAsync(
-            "プレートの搬送を頼めずに待っています",
-            $"装置 {integrationEvent.Device} の置き場所{integrationEvent.Place} のプレートの搬送を、頼めずに待っています。{reason}",
+            new("プレートの搬送を頼めずに待っています", "Plate transport cannot be requested yet"),
+            new($"装置 {integrationEvent.Device} の置き場所{integrationEvent.Place} のプレートの搬送を、頼めずに待っています。{reason.Japanese}", $"The transport of the plate at place {integrationEvent.Place} of device {integrationEvent.Device} is waiting. {reason.English}"),
             NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
     }
 
@@ -339,8 +338,8 @@ internal sealed partial class PlateRequestUnansweredNotifier(ILogger<PlateReques
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            "ステーションからプレートの応答がありません",
-            $"ステーション {integrationEvent.Station} に頼んだ、{integrationEvent.Device} の置き場所{integrationEvent.Place} のプレート（#{integrationEvent.Request}）に、応答もできた知らせもありません。ステーションを確かめてください。",
+            new("ステーションからプレートの応答がありません", "No response from the station about a plate"),
+            new($"ステーション {integrationEvent.Station} に頼んだ、{integrationEvent.Device} の置き場所{integrationEvent.Place} のプレート（#{integrationEvent.Request}）に、応答もできた知らせもありません。ステーションを確かめてください。", $"Station {integrationEvent.Station} was asked for the plate (#{integrationEvent.Request}) for place {integrationEvent.Place} of {integrationEvent.Device}, but has neither responded nor reported it ready. Check the station."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -357,8 +356,8 @@ internal sealed partial class ReplenishmentOverdueNotifier(ILogger<Replenishment
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Variety.ToString(), integrationEvent.Outstanding, integrationEvent.WaitingSince, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            "補充が入庫されません",
-            $"品種 {integrationEvent.Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数：{integrationEvent.Outstanding}個）。頼みが失われたおそれがあります。上位システムを確かめてください。届かないとわかったら、ステーションの画面でその品種の待ちの数を 0 に戻すと、次の判断で足りない数をまた頼みます。",
+            new("補充が入庫されません", "Replenishment has not arrived"),
+            new($"品種 {integrationEvent.Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数：{integrationEvent.Outstanding}個）。頼みが失われたおそれがあります。上位システムを確かめてください。届かないとわかったら、ステーションの画面でその品種の待ちの数を 0 に戻すと、次の判断で足りない数をまた頼みます。", $"The replenishment of variety {integrationEvent.Variety} has not arrived within the set time (still missing: {integrationEvent.Outstanding}). The request may have been lost. Check the host system. If it will not arrive, set the waiting count for that variety back to 0 on the station screen; what is missing will then be requested again."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -375,8 +374,8 @@ internal sealed partial class ShipmentOverdueNotifier(ILogger<ShipmentOverdueNot
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Consumable.ToString(), integrationEvent.Station.ToString(), integrationEvent.RequestedAt, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            "頼んだ出庫が終わりません",
-            $"ステーション {integrationEvent.Station} に消耗品 {integrationEvent.Consumable} の出庫を頼んでから、決めた時間がたっても、出た知らせが来ません。頼みが失われたおそれがあります。ステーションを確かめてください。出ないとわかったら、ステーションの画面で出庫の頼みを取り消すと、また届けたり、もう一度出庫を頼んだりできます。",
+            new("頼んだ出庫が終わりません", "Requested shipment has not finished"),
+            new($"ステーション {integrationEvent.Station} に消耗品 {integrationEvent.Consumable} の出庫を頼んでから、決めた時間がたっても、出た知らせが来ません。頼みが失われたおそれがあります。ステーションを確かめてください。出ないとわかったら、ステーションの画面で出庫の頼みを取り消すと、また届けたり、もう一度出庫を頼んだりできます。", $"Station {integrationEvent.Station} was asked to ship consumable {integrationEvent.Consumable}, but has not reported it within the set time. The request may have been lost. Check the station. If it will not be shipped, cancel the shipment request on the station screen; the consumable can then be delivered, or its shipment requested again."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -407,22 +406,25 @@ internal sealed partial class PlateShortageNoticedNotifier(ILogger<PlateShortage
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         var lack = integrationEvent.Lack;
-        var parts = new List<string>();
+        var parts = new List<LocalizedText>();
         if (lack.Varieties.Count > 0)
         {
-            parts.Add(string.Join("、", lack.Varieties.Select(v => $"{v.Variety} が{v.Count}個")));
+            parts.Add(NoticeText.Counts(lack.Varieties.Select(v => (v.Variety, v.Count))));
         }
 
         if (lack.StationsWithoutEmptyPlate.Count > 0)
         {
-            parts.Add($"空のプレート（{string.Join("、", lack.StationsWithoutEmptyPlate)}）");
+            var stations = NoticeText.List(lack.StationsWithoutEmptyPlate);
+            parts.Add(new($"空のプレート（{stations.Japanese}）", $"empty plates ({stations.English})"));
         }
 
-        var what = parts.Count == 0 ? "載せるもの" : string.Join("と、", parts);
-        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, what, m.EventId, m.CorrelationId, m.CausationId);
+        LocalizedText what = parts.Count == 0
+            ? new("載せるもの", "items to put on it")
+            : new(string.Join("と、", parts.Select(part => part.Japanese)), string.Join(", and ", parts.Select(part => part.English)));
+        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, what.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostWaitingAsync(
-            "プレートを作れません",
-            $"{integrationEvent.Device} の置き場所{integrationEvent.Place} に届けるプレートを、どのステーションでも作れません。{what}が足りません。足りるようになったら、頼みます。",
+            new("プレートを作れません", "Plate cannot be made"),
+            new($"{integrationEvent.Device} の置き場所{integrationEvent.Place} に届けるプレートを、どのステーションでも作れません。{what.Japanese}が足りません。足りるようになったら、頼みます。", $"No station can make the plate for place {integrationEvent.Place} of {integrationEvent.Device}. Short of: {what.English}. It will be requested when there is enough."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -437,11 +439,11 @@ internal sealed partial class PlateContentsMismatchedNotifier(ILogger<PlateConte
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var ids = string.Join("、", integrationEvent.Made);
-        Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), ids, m.EventId, m.CorrelationId, m.CausationId);
+        var ids = NoticeText.List(integrationEvent.Made);
+        Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), ids.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "プレートの中身が頼んだものと違います",
-            $"ステーション {integrationEvent.Station} が作ったプレート（#{integrationEvent.Request}）に載せた消耗品（{ids}）が、頼んだ品種や個数と合いません。知らせのとおりに届けます。",
+            new("プレートの中身が頼んだものと違います", "Plate contents differ from the request"),
+            new($"ステーション {integrationEvent.Station} が作ったプレート（#{integrationEvent.Request}）に載せた消耗品（{ids.Japanese}）が、頼んだ品種や個数と合いません。知らせのとおりに届けます。", $"The consumables ({ids.English}) that station {integrationEvent.Station} put on the plate (#{integrationEvent.Request}) do not match the requested varieties or quantities. The plate will be delivered as reported."),
             NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
@@ -458,19 +460,19 @@ internal sealed partial class StationPickFailedNotifier(ILogger<StationPickFaile
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var varieties = string.Join("、", integrationEvent.Varieties.Select(v => v.ToString()));
-        var returned = integrationEvent.Returned.Count == 0 ? "なし" : string.Join("、", integrationEvent.Returned.Select(id => id.ToString()));
-        var (title, detail) = integrationEvent.Problem switch
+        var varieties = NoticeText.List(integrationEvent.Varieties);
+        var returned = NoticeText.List(integrationEvent.Returned);
+        (LocalizedText title, LocalizedText detail) = integrationEvent.Problem switch
         {
             StationPickProblem.NoAnswer => (
-                "ステーションから、出す消耗品の返事がありません",
-                $"{integrationEvent.Station} に {varieties} を出すよう頼みましたが、決まった時間のうちに返事がありませんでした。この回は届けません（次の判断で、また頼みます）。ステーションを確かめてください。"),
+                new LocalizedText("ステーションから、出す消耗品の返事がありません", "The station did not answer which consumables to release"),
+                new LocalizedText($"{integrationEvent.Station} に {varieties.Japanese} を出すよう頼みましたが、決まった時間のうちに返事がありませんでした。この回は届けません（次の判断で、また頼みます）。ステーションを確かめてください。", $"{integrationEvent.Station} was asked to release {varieties.English} but did not answer in time. They will not be delivered this time (they will be requested again at the next check). Check the station.")),
             StationPickProblem.Undeliverable => (
-                "ステーションが、届けられない消耗品を返しました",
-                $"{integrationEvent.Station} が出すと返した消耗品（{returned}）は、記録上届けられないもの（そのステーションにない、要確認、予約済み、品種が違う、数が合わない など）なので、{varieties} はこの回は届けません。ステーションと記録を確かめてください。"),
+                new LocalizedText("ステーションが、届けられない消耗品を返しました", "The station answered with consumables that cannot be delivered"),
+                new LocalizedText($"{integrationEvent.Station} が出すと返した消耗品（{returned.Japanese}）は、記録上届けられないもの（そのステーションにない、要確認、予約済み、品種が違う、数が合わない など）なので、{varieties.Japanese} はこの回は届けません。ステーションと記録を確かめてください。", $"According to the records, the consumables {integrationEvent.Station} offered ({returned.English}) cannot be delivered (for example: not at that station, needs checking, reserved, wrong variety, or wrong quantity), so {varieties.English} will not be delivered this time. Check the station and the records.")),
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Problem, "知らないわけです。"),
         };
-        Log(logger, integrationEvent.Station.ToString(), varieties, integrationEvent.Problem.ToString(), returned, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Station.ToString(), varieties.Japanese, integrationEvent.Problem.ToString(), returned.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return integrationEvent.FirstTime ? notices.PostAsync(title, detail, NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken) : Task.CompletedTask;
     }
 

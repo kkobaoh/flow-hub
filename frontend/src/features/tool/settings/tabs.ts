@@ -1,3 +1,4 @@
+import { sayEach } from '../../../shared/i18n/language';
 import type { Permission, Permissions } from '../../auth/permissions';
 import type { ConfigurationTab } from '../api/configurationSnapshot';
 
@@ -5,19 +6,19 @@ import type { ConfigurationTab } from '../api/configurationSnapshot';
 export type Tab = ConfigurationTab;
 
 /** タブと、画面に出す名前（並べる順）。 */
-export const TABS: readonly (readonly [Tab, string])[] = [
-  ['process', '加工の種類'],
-  ['kind', '消耗品の種類'],
-  ['plate', 'プレートの種類'],
-  ['variety', '品種'],
-  ['device', '装置'],
-  ['station', 'ステーション'],
-  ['deviceWork', '装置のワーク'],
-  ['loader', 'ローダー'],
-  ['recipe', 'レシピ'],
-  ['workSize', 'ワークのサイズ'],
-  ['frameType', 'フレームの種類'],
-];
+export const TABS: readonly (readonly [Tab, string])[] = sayEach([
+  ['process', { ja: '加工の種類', en: 'Processing types' }],
+  ['kind', { ja: '消耗品の種類', en: 'Consumable types' }],
+  ['plate', { ja: 'プレートの種類', en: 'Plate types' }],
+  ['variety', { ja: '品種', en: 'Varieties' }],
+  ['device', { ja: '装置', en: 'Devices' }],
+  ['station', { ja: 'ステーション', en: 'Stations' }],
+  ['deviceWork', { ja: '装置のワーク', en: 'Device workpieces' }],
+  ['loader', { ja: 'ローダー', en: 'Loaders' }],
+  ['recipe', { ja: 'レシピ', en: 'Recipes' }],
+  ['workSize', { ja: 'ワークのサイズ', en: 'Workpiece sizes' }],
+  ['frameType', { ja: 'フレームの種類', en: 'Frame types' }],
+]);
 
 /** ワークの上位の役割の設定のタブ（ワークの搬送が上位と連携しているときは、出さない。レシピのタブは、レシピと、入庫の指定をするもとの設定）。 */
 const WORK_HOST_ROLE_TABS: ReadonlySet<Tab> = new Set(['recipe']);

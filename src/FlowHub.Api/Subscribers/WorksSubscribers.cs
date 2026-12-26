@@ -16,18 +16,18 @@ internal sealed partial class LoaderRegistrationDivergedNotifier(ILogger<LoaderR
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         var loader = integrationEvent.Loader.ToString();
-        var text = integrationEvent.Divergence switch
+        LocalizedText text = integrationEvent.Divergence switch
         {
             LoaderDivergence.AddedWithoutSettings =>
-                $"ローダー {loader} を加えるときに、ワークの設定を保存できず、ローダーの登録も取り消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。設定し直すか、消してください。",
+                new($"ローダー {loader} を加えるときに、ワークの設定を保存できず、ローダーの登録も取り消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。設定し直すか、消してください。", $"While adding loader {loader}, its workpiece settings could not be saved and its registration could not be undone. Loader {loader} remains without settings. Configure it again or delete it."),
             LoaderDivergence.ChangedWithoutSettings =>
-                $"ローダー {loader} を変えるときに、ワークの設定を保存できず、ローダーの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、設定は前のままです。設定し直してください。",
+                new($"ローダー {loader} を変えるときに、ワークの設定を保存できず、ローダーの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、設定は前のままです。設定し直してください。", $"While changing loader {loader}, its workpiece settings could not be saved and its registration (transfer panel) could not be restored. Only the registration changed; the settings are as before. Configure it again."),
             LoaderDivergence.RemovedSettingsOnly =>
-                $"ローダー {loader} を消すときに、ワークの設定は消しましたが、ローダーの登録から消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。もう一度消してください。",
+                new($"ローダー {loader} を消すときに、ワークの設定は消しましたが、ローダーの登録から消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。もう一度消してください。", $"While deleting loader {loader}, its workpiece settings were deleted but its registration could not be. Loader {loader} remains without settings. Delete it again."),
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, loader, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken);
+        return notices.PostAsync(new("ローダーの登録とワークの設定がずれています", "Loader registration and workpiece settings are out of step"), text, NoticeAudience.WithPermission(PermissionName.ViewWorks), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ローダー {Loader} の登録とワークの設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -41,16 +41,16 @@ internal sealed partial class WorkGivenTemporaryIdNotifier(ILogger<WorkGivenTemp
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var reason = integrationEvent.Reason switch
+        LocalizedText reason = integrationEvent.Reason switch
         {
-            IdUnreadable => "ID を読めなかった",
-            IdDuplicated { Read: var read } => $"読んだ ID {read} のワークが、すでにある",
+            IdUnreadable => new("ID を読めなかった", "its ID could not be read"),
+            IdDuplicated { Read: var read } => new($"読んだ ID {read} のワークが、すでにある", $"a workpiece with the ID that was read ({read}) already exists"),
             _ => throw new InvalidOperationException($"知らない、仮の ID を付けたわけです（{integrationEvent.Reason}）。"),
         };
-        Log(logger, integrationEvent.Work.Value, integrationEvent.Loader.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Work.Value, integrationEvent.Loader.Value, reason.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ワークに仮の ID を付けました",
-            $"ローダー {integrationEvent.Loader} に入庫したワークは、{reason}ので、仮の ID {integrationEvent.Work} を付けました。ワークを確かめて、本当の ID に直してください。",
+            new("ワークに仮の ID を付けました", "Workpiece given a temporary ID"),
+            new($"ローダー {integrationEvent.Loader} に入庫したワークは、{reason.Japanese}ので、仮の ID {integrationEvent.Work} を付けました。ワークを確かめて、本当の ID に直してください。", $"The workpiece received at loader {integrationEvent.Loader} was given the temporary ID {integrationEvent.Work} because {reason.English}. Check the workpiece and enter its real ID."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -68,8 +68,8 @@ internal sealed partial class LoaderOverfilledNotifier(ILogger<LoaderOverfilledN
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Loader.Value, integrationEvent.Count, integrationEvent.Capacity, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ローダーの置ける数を超えました",
-            $"ローダー {integrationEvent.Loader} に、置ける数（{integrationEvent.Capacity}）より多い {integrationEvent.Count} 個のワークがあります。ローダーの知らせを正として受け付けました。ローダーと設定を確かめてください。",
+            new("ローダーの置ける数を超えました", "Loader capacity exceeded"),
+            new($"ローダー {integrationEvent.Loader} に、置ける数（{integrationEvent.Capacity}）より多い {integrationEvent.Count} 個のワークがあります。ローダーの知らせを正として受け付けました。ローダーと設定を確かめてください。", $"Loader {integrationEvent.Loader} holds {integrationEvent.Count} workpieces, more than its capacity ({integrationEvent.Capacity}). They were accepted, going by the loader's report. Check the loader and its settings."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -85,19 +85,19 @@ internal sealed partial class ProcessingRequestFailedNotifier(ILogger<Processing
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var what = integrationEvent.Failure switch
+        LocalizedText what = integrationEvent.Failure switch
         {
-            ProcessingFailure.Refused => "断られました",
-            ProcessingFailure.NoReply => "返事がありませんでした（届いたかわかりません）",
-            ProcessingFailure.WorkMissing => "出せませんでした",
+            ProcessingFailure.Refused => new("断られました", "was refused"),
+            ProcessingFailure.NoReply => new("返事がありませんでした（届いたかわかりません）", "got no reply (it may or may not have arrived)"),
+            ProcessingFailure.WorkMissing => new("出せませんでした", "could not be sent"),
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Failure, "知らない、加工のリクエストの失敗です。"),
         };
-        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, what, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, what.Japanese, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "加工のリクエストがうまくいきませんでした",
+            new("加工のリクエストがうまくいきませんでした", "Processing request did not succeed"),
             integrationEvent.Failure == ProcessingFailure.WorkMissing
-                ? $"装置 {integrationEvent.Device} で降ろしたワーク {integrationEvent.Work} の加工のリクエストを{what}（{integrationEvent.Detail}）。記録があれば要確認にしました。ワークの記録と装置を確かめてください。"
-                : $"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。",
+                ? new($"装置 {integrationEvent.Device} で降ろしたワーク {integrationEvent.Work} の加工のリクエストを{what.Japanese}（{integrationEvent.Detail}）。記録があれば要確認にしました。ワークの記録と装置を確かめてください。", $"The processing request for workpiece {integrationEvent.Work}, unloaded at device {integrationEvent.Device}, {what.English} (see the server log). If there is a record, it was marked as needing a check. Check the workpiece record and the device.")
+                : new($"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what.Japanese}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。", $"The processing request for workpiece {integrationEvent.Work} to device {integrationEvent.Device} {what.English} (see the server log). The workpiece was marked as needing a check. The request will not be sent again. Check the device."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -115,8 +115,8 @@ internal sealed partial class DeviceAcceptanceOverCapacityNotifier(ILogger<Devic
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Device.Value, integrationEvent.Held, integrationEvent.Capacity, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "装置の持てる数と知らせが食い違っています",
-            $"装置 {integrationEvent.Device} は、ワークを {integrationEvent.Held} 個持っている（届ける途中を含む）はずで、持てる数（{integrationEvent.Capacity}）に空きがありませんが、「受け入れできる」が届きました。装置の知らせを正として運びます。装置と設定を確かめてください。",
+            new("装置の持てる数と知らせが食い違っています", "Device report does not match its capacity"),
+            new($"装置 {integrationEvent.Device} は、ワークを {integrationEvent.Held} 個持っている（届ける途中を含む）はずで、持てる数（{integrationEvent.Capacity}）に空きがありませんが、「受け入れできる」が届きました。装置の知らせを正として運びます。装置と設定を確かめてください。", $"Device {integrationEvent.Device} should already hold {integrationEvent.Held} workpieces (including those on the way) and have no room (capacity {integrationEvent.Capacity}), but it reported that it can accept one. The transport will go ahead, going by the device's report. Check the device and its settings."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -134,8 +134,8 @@ internal sealed partial class TakenOutMismatchedNotifier(ILogger<TakenOutMismatc
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Loader.Value, integrationEvent.Work.Value, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ローダーにないワークが取り出されました",
-            $"ローダー {integrationEvent.Loader} から、ワーク {integrationEvent.Work} が取り出されたと知らされましたが、記録ではそのローダーの上にありません。記録は変えていません。現物を確かめてください。",
+            new("ローダーにないワークが取り出されました", "A workpiece that is not on the loader was taken out"),
+            new($"ローダー {integrationEvent.Loader} から、ワーク {integrationEvent.Work} が取り出されたと知らされましたが、記録ではそのローダーの上にありません。記録は変えていません。現物を確かめてください。", $"Loader {integrationEvent.Loader} reported that workpiece {integrationEvent.Work} was taken out, but the records do not show it on that loader. The records were not changed. Check the actual workpiece."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -151,16 +151,16 @@ internal sealed partial class ProcessingFinishedMismatchedNotifier(ILogger<Proce
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var why = integrationEvent.Result switch
+        LocalizedText why = integrationEvent.Result switch
         {
-            ProcessingFinishedResult.WorkNotFound => "記録にありません",
-            ProcessingFinishedResult.WorkNotOnDevice => "記録ではその装置の上にありません",
+            ProcessingFinishedResult.WorkNotFound => new("記録にありません", "there is no record of that workpiece"),
+            ProcessingFinishedResult.WorkNotOnDevice => new("記録ではその装置の上にありません", "the records do not show that workpiece on the device"),
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Result, "記録と合わないわけではありません。"),
         };
-        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, why, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, why.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "記録と合わないワークの加工が終わったと知らされました",
-            $"装置 {integrationEvent.Device} から、ワーク {integrationEvent.Work} の加工が終わったと知らされましたが、そのワークは{why}。記録は変えていません。現物と装置を確かめてください。",
+            new("記録と合わないワークの加工が終わったと知らされました", "Processing reported finished for a workpiece that does not match the records"),
+            new($"装置 {integrationEvent.Device} から、ワーク {integrationEvent.Work} の加工が終わったと知らされましたが、そのワークは{why.Japanese}。記録は変えていません。現物と装置を確かめてください。", $"Device {integrationEvent.Device} reported that processing of workpiece {integrationEvent.Work} finished, but {why.English}. The records were not changed. Check the actual workpiece and the device."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -176,16 +176,16 @@ internal sealed partial class WorkEntryFromUnknownLoaderNotifier(ILogger<WorkEnt
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var work = integrationEvent.Read switch
+        LocalizedText work = integrationEvent.Read switch
         {
-            WorkIdRead { Id: var id } => $"ワーク {id}",
-            WorkIdUnreadable => "ID の読めなかったワーク",
+            WorkIdRead { Id: var id } => new($"ワーク {id}", $"workpiece {id}"),
+            WorkIdUnreadable => new("ID の読めなかったワーク", "a workpiece whose ID could not be read"),
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Read, "知らない、読んだ ID の形です。"),
         };
-        Log(logger, integrationEvent.Loader.Value, work, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Loader.Value, work.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "登録のないローダーから入庫が届きました",
-            $"ローダー {integrationEvent.Loader} から、{work}を入庫したと知らされましたが、そのローダーは登録がないか、ワークの設定がありません。記録は作っていません。ローダーの登録と現物を確かめてください。",
+            new("登録のないローダーから入庫が届きました", "Workpiece received at an unregistered loader"),
+            new($"ローダー {integrationEvent.Loader} から、{work.Japanese}を入庫したと知らされましたが、そのローダーは登録がないか、ワークの設定がありません。記録は作っていません。ローダーの登録と現物を確かめてください。", $"Loader {integrationEvent.Loader} reported receiving {work.English}, but that loader is not registered or has no workpiece settings. No record was made. Check the loader registration and the actual workpiece."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -203,8 +203,8 @@ internal sealed partial class WorkTransferPermissionRepeatedNotifier(ILogger<Wor
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Work.Value, integrationEvent.Endpoint, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "同じ受け渡しの許可がもう一度頼まれました",
-            $"搬送 {integrationEvent.Transport} のワーク {integrationEvent.Work} の受け渡し（{integrationEvent.Endpoint}）の許可が、もう一度頼まれました。許可はもう出してあるので、もう一度は出していません。相手が許可を受け取ったか、確かめてください。",
+            new("同じ受け渡しの許可がもう一度頼まれました", "The same transfer permission was requested again"),
+            new($"搬送 {integrationEvent.Transport} のワーク {integrationEvent.Work} の受け渡し（{integrationEvent.Endpoint}）の許可が、もう一度頼まれました。許可はもう出してあるので、もう一度は出していません。相手が許可を受け取ったか、確かめてください。", $"Permission to transfer workpiece {integrationEvent.Work} for transport {integrationEvent.Transport} ({integrationEvent.Endpoint}) was requested again. It has already been given, so it was not given again. Check whether the other side received it."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -220,20 +220,20 @@ internal sealed partial class WorkLostNotifier(ILogger<WorkLostNotifier> logger,
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var reason = ReasonText(integrationEvent.Reason);
-        Log(logger, integrationEvent.Work.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        LocalizedText reason = ReasonText(integrationEvent.Reason);
+        Log(logger, integrationEvent.Work.Value, reason.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ワークの所在がわからなくなりました",
-            $"ワーク {integrationEvent.Work} の所在がわからなくなったので、運びません（{reason}）。現物を確かめ、ワークの画面で取り除いてください。",
+            new("ワークの所在がわからなくなりました", "Workpiece location is unknown"),
+            new($"ワーク {integrationEvent.Work} の所在がわからなくなったので、運びません（{reason.Japanese}）。現物を確かめ、ワークの画面で取り除いてください。", $"The location of workpiece {integrationEvent.Work} is unknown, so it will not be transported ({reason.English}). Check the actual workpiece, then remove it on the workpiece screen."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
-    internal static string ReasonText(WorkLostReason reason) => reason switch
+    internal static LocalizedText ReasonText(WorkLostReason reason) => reason switch
     {
-        WorkLostReason.IdMismatch => "受け渡しで、約束と違うワークの ID が届きました",
-        WorkLostReason.TransferInterrupted => "受け渡しの途中で、搬送を取りやめました",
-        WorkLostReason.RestartedOnAgv => "AGV の中にあったまま、システムを再起動しました",
+        WorkLostReason.IdMismatch => new("受け渡しで、約束と違うワークの ID が届きました", "an unexpected workpiece ID was reported at the transfer"),
+        WorkLostReason.TransferInterrupted => new("受け渡しの途中で、搬送を取りやめました", "the transport was canceled during the transfer"),
+        WorkLostReason.RestartedOnAgv => new("AGV の中にあったまま、システムを再起動しました", "the system was restarted while it was on an AGV"),
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、所在不明のわけです。"),
     };
 
@@ -250,8 +250,8 @@ internal sealed partial class WorkTransferMismatchedNotifier(ILogger<WorkTransfe
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Expected.Value, integrationEvent.Reported.Value, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "受け渡したワークの ID が約束と違います",
-            $"搬送 #{integrationEvent.Transport} で、ワーク {integrationEvent.Expected} を受け渡すはずが、{integrationEvent.Reported} と知らされました。{integrationEvent.Expected} を所在不明にしました。現物を確かめてください。",
+            new("受け渡したワークの ID が約束と違います", "Transferred workpiece ID was not the expected one"),
+            new($"搬送 #{integrationEvent.Transport} で、ワーク {integrationEvent.Expected} を受け渡すはずが、{integrationEvent.Reported} と知らされました。{integrationEvent.Expected} を所在不明にしました。現物を確かめてください。", $"Transport #{integrationEvent.Transport} was to transfer workpiece {integrationEvent.Expected}, but {integrationEvent.Reported} was reported. {integrationEvent.Expected} was marked as location unknown. Check the actual workpiece."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -267,18 +267,18 @@ internal sealed partial class WorkTransferNotGrantedNotifier(ILogger<WorkTransfe
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        var reason = integrationEvent.Reason switch
+        LocalizedText reason = integrationEvent.Reason switch
         {
-            WorkTransferRefusal.RequestUnreadable => "運ぶものか受け渡しの相手が読めません",
-            WorkTransferRefusal.WorkNotFound => "そのワークの記録がありません",
-            WorkTransferRefusal.WorkNotThere => "そのワークが、記録では受け渡しの相手のところにありません",
+            WorkTransferRefusal.RequestUnreadable => new("運ぶものか受け渡しの相手が読めません", "The items to transport or the transfer partner cannot be read"),
+            WorkTransferRefusal.WorkNotFound => new("そのワークの記録がありません", "There is no record of that workpiece"),
+            WorkTransferRefusal.WorkNotThere => new("そのワークが、記録では受け渡しの相手のところにありません", "According to the records, that workpiece is not at the transfer partner"),
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Reason, "知らない、許可を出さなかったわけです。"),
         };
         var partner = TransferPartnerReference.DisplayName(integrationEvent.Partner);
-        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Cargo, partner, reason, m.EventId, m.CorrelationId, m.CausationId);
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Cargo, partner, reason.Japanese, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ワークの受け渡しの許可を出しませんでした",
-            $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Cargo}、{partner}）の受け渡しの許可を出しませんでした。{reason}。搬送は受け渡しを待ったまま止まっています。現物を確かめ、搬送を取りやめてください。",
+            new("ワークの受け渡しの許可を出しませんでした", "Workpiece transfer was not permitted"),
+            new($"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Cargo}、{partner}）の受け渡しの許可を出しませんでした。{reason.Japanese}。搬送は受け渡しを待ったまま止まっています。現物を確かめ、搬送を取りやめてください。", $"The transfer for transport #{integrationEvent.Transport} (workpiece {integrationEvent.Cargo}, {partner}) was not permitted. {reason.English}. The transport is stopped, waiting for the transfer. Check the actual workpiece and cancel the transport."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
@@ -296,8 +296,8 @@ internal sealed partial class WorkTransferGrantFailedNotifier(ILogger<WorkTransf
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Work.Value, integrationEvent.Partner, integrationEvent.Error, m.EventId, m.CorrelationId, m.CausationId);
         return notices.PostAsync(
-            "ワークの受け渡しの許可を送れませんでした",
-            $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Work}）の受け渡しの許可を、{integrationEvent.Partner} へ送れませんでした（{integrationEvent.Error}）。届いたかわからないので、送り直しません。{integrationEvent.Partner} を確かめてください。",
+            new("ワークの受け渡しの許可を送れませんでした", "Workpiece transfer permission could not be sent"),
+            new($"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Work}）の受け渡しの許可を、{integrationEvent.Partner} へ送れませんでした（{integrationEvent.Error}）。届いたかわからないので、送り直しません。{integrationEvent.Partner} を確かめてください。", $"The transfer permission for transport #{integrationEvent.Transport} (workpiece {integrationEvent.Work}) could not be sent to {integrationEvent.Partner} (see the server log). It may or may not have arrived, so it will not be sent again. Check {integrationEvent.Partner}."),
             NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }

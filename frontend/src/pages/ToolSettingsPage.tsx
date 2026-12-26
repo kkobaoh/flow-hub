@@ -1,3 +1,4 @@
+import { say, sayEach } from '../shared/i18n/language';
 import { Tabs } from '../shared/components/Tabs';
 import { BlockedNote, Notice } from '../shared/components/Notice';
 import { useState } from 'react';
@@ -44,12 +45,12 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
   readonly onOperate: (command: ConfigurationCommand, revision: string) => Promise<string | null>;
 }
 
-const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
-const OFFLINE = offlineText('消耗品の構成を加えたり変えたりできません');
-const WORK_HOST_ROLE = 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。';
+const NO_PERMISSION = { ja: 'このタブで許可されている構成操作はありません。', en: 'There are no configuration operations you are permitted to do on this tab.' };
+const offlineNote = () => offlineText(say({ ja: '消耗品の構成を加えたり変えたりできません', en: 'the consumable configuration cannot be changed' }));
+const WORK_HOST_ROLE = { ja: 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。', en: 'At this site, the host system manages workpiece recipes and designations for received workpieces (the recipe tab is not shown).' };
 /** スタンダードでは使わない設定（タブごと。設定は残るので、出し続ける）。docs/domain/host-link.md「未決事項から推奨で決定したもの」。 */
-const STANDARD_UNUSED: Partial<Record<Tab, string>> = { deviceWork: '持てる数', loader: '置ける数', workSize: 'ワークのサイズ' };
-const CONSUMABLE_HOST_ROLE = 'この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。';
+const STANDARD_UNUSED: Partial<Record<Tab, string>> = sayEach({ deviceWork: { ja: '持てる数', en: 'Capacity (device)' }, loader: { ja: '置ける数', en: 'Capacity (loader)' }, workSize: { ja: 'ワークのサイズ', en: 'Workpiece sizes' } });
+const CONSUMABLE_HOST_ROLE = { ja: 'この現場では、消耗品の品種と、どの装置へ何を届けるかは、上位システムが受け持ちます（品種のタブは出しません）。', en: 'At this site, the host system manages consumable varieties and what is delivered to which device (the variety tab is not shown).' };
 
 /** タブごとの部品（消耗品は features/tool/settings/、ワークは features/work/settings/）。 */
 function TabContent({ tab, ...props }: TabProps & { readonly tab: Tab }) {
@@ -90,14 +91,14 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   // 開いていたタブを出さなくなったら（上位に任せることになった）、最初のタブを出す
   const tab = tabs.some(([key]) => key === chosen) ? chosen : 'process';
   const actions = tabActions(tab, permissions);
-  const blocked = actions.allowed ? null : NO_PERMISSION;
+  const blocked = actions.allowed ? null : say(NO_PERMISSION);
   // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
   const { sending, notice, setNotice, send: run } = useCommand();
   const send = (command: ConfigurationCommand, revision: string) => run(() => onOperate(command, revision));
   const context: TabContext = {
     actions,
     permissions,
-    sendBlocked: sendBlockedReason(null, offline ? OFFLINE : null, sending),
+    sendBlocked: sendBlockedReason(null, offline ? offlineNote() : null, sending),
     notice: <Notice text={notice} />,
     revision: revisions[tab],
     operate: (command, revision) => void send(command, revision),
@@ -107,13 +108,13 @@ export function ToolSettingsPage({ permissions, offline, workHostRole, consumabl
   return (
     <>
       <BlockedNote text={blocked} />
-      {blocked === null && offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
-      {workHostRole && <p className="m-0 text-sm text-ink-muted">{WORK_HOST_ROLE}</p>}
-      {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{CONSUMABLE_HOST_ROLE}</p>}
-      <Tabs label="登録するもの" tabs={tabs} current={tab} onSelect={setTab} />
+      {blocked === null && offline && <p className="m-0 text-sm font-bold">{offlineNote()}</p>}
+      {workHostRole && <p className="m-0 text-sm text-ink-muted">{say(WORK_HOST_ROLE)}</p>}
+      {consumableHostRole && <p className="m-0 text-sm text-ink-muted">{say(CONSUMABLE_HOST_ROLE)}</p>}
+      <Tabs label={say({ ja: '登録するもの', en: 'What to register' })} tabs={tabs} current={tab} onSelect={setTab} />
       {workStandard && STANDARD_UNUSED[tab] !== undefined && (
         <p data-standard-unused="" className="m-0 text-sm font-bold">
-          {STANDARD_UNUSED[tab]}は、スタンダードでは使いません。
+          {say({ ja: `${STANDARD_UNUSED[tab]}は、スタンダードでは使いません。`, en: `${STANDARD_UNUSED[tab]}: not used in Standard mode.` })}
         </p>
       )}
       {/* タブを移ったら、開いていたダイアログは閉じる（ワークのサイズとフレームの種類は同じ部品なので、key で分ける） */}

@@ -22,8 +22,8 @@ public class GatewayAlertsTests
         Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Contains("flying", log.Message, StringComparison.Ordinal);
         var notice = Assert.Single(board.Recent);
-        Assert.Equal("AGV から読めない通知が届きました", notice.Title);
-        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("AGV から読めない通知が届きました", notice.Title.Japanese);
+        Assert.Contains("AG0001", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public class GatewayAlertsTests
         Assert.Contains("commandId", log.Message, StringComparison.Ordinal);
         Assert.True(log.Message.Length < 1000); // 長い中身は、先頭だけ
         var notice = Assert.Single(board.Recent);
-        Assert.Equal("上位システムから読めない頼みが届きました", notice.Title);
-        Assert.Contains("POST /host/works/transports", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("上位システムから読めない頼みが届きました", notice.Title.Japanese);
+        Assert.Contains("POST /host/works/transports", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -68,8 +68,8 @@ public class GatewayAlertsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("GET /host/agvs", log.Message, StringComparison.Ordinal);
         var notice = Assert.Single(board.Recent);
-        Assert.Equal("上位システムからの頼みを、キーが合わないので断りました", notice.Title);
-        Assert.Contains("HostLink:ApiKey", notice.Detail, StringComparison.Ordinal);
+        Assert.Equal("上位システムからの頼みを、キーが合わないので断りました", notice.Title.Japanese);
+        Assert.Contains("HostLink:ApiKey", notice.Detail.Japanese, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class GatewayAlertsTests
         time.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
         await alerts.HostPreviousKeyUsedAsync("GET /host/agvs", TestContext.Current.CancellationToken);
         Assert.Single(logs.Entries);
-        Assert.Contains("HostLink:PreviousApiKey", Assert.Single(board.Recent).Detail, StringComparison.Ordinal);
+        Assert.Contains("HostLink:PreviousApiKey", Assert.Single(board.Recent).Detail.Japanese, StringComparison.Ordinal);
 
         time.Advance(TimeSpan.FromSeconds(1));
         await alerts.HostPreviousKeyUsedAsync("GET /host/agvs", TestContext.Current.CancellationToken);
@@ -110,6 +110,6 @@ public class GatewayAlertsTests
 
         Assert.Equal(3, logs.Entries.Count);
         Assert.Equal(2, board.Recent.Count);
-        Assert.Contains("この1分に、ほかに 1 件", board.Recent[0].Detail, StringComparison.Ordinal); // 知らせなかったぶんの件数を添える
+        Assert.Contains("この1分に、ほかに 1 件", board.Recent[0].Detail.Japanese, StringComparison.Ordinal); // 知らせなかったぶんの件数を添える
     }
 }

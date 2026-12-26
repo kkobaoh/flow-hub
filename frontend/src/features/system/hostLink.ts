@@ -1,3 +1,4 @@
+import { say, type LocalizedText } from '../../shared/i18n/language';
 import type { SnapshotView } from '../../shared/realtime/versioned';
 import type { HostConnection, HostLinkJudgements, HostLinkMode, HostLinkSnapshot, StoppedBy, WorkHost } from './api/hostLinkSnapshot';
 
@@ -16,7 +17,7 @@ export type HostLinkIndicator =
       readonly stoppedBy: StoppedBy;
     } & HostLinkJudgements);
 
-const MODE_TEXTS: Readonly<Record<HostLinkMode, string>> = { standard: 'スタンダード', connected: 'コネクテッド', integrated: 'インテグレーテッド' };
+const MODE_TEXTS: Readonly<Record<HostLinkMode, LocalizedText>> = { standard: { ja: 'スタンダード', en: 'Standard' }, connected: { ja: 'コネクテッド', en: 'Connected' }, integrated: { ja: 'インテグレーテッド', en: 'Integrated' } };
 
 /** 画面に出す、上位システムとの連携。切れている間は、最後に受け取ったものを出す（古いことは、つながりの帯で知らせる）。 */
 export function hostLinkIndicator(view: HostLinkView): HostLinkIndicator {
@@ -44,7 +45,7 @@ export function hostLinkIndicator(view: HostLinkView): HostLinkIndicator {
 
 /** モードの言葉（画面の頭に出す）。 */
 export function hostLinkModeText(value: HostLinkMode): string {
-  return MODE_TEXTS[value];
+  return say(MODE_TEXTS[value]);
 }
 
 /** ワークのインテグレーテッドで、上位とつないでいるか（1台の装置として、上位と通信している。サーバーの判定 workCellLinked）。 */
@@ -54,7 +55,8 @@ export function workHostLinked(indicator: HostLinkIndicator): boolean {
 
 /** 画面の頭に出す、ワークのモードの言葉。インテグレーテッドで上位とつないでいれば、そのことを添える。 */
 export function hostLinkWorkText(indicator: Extract<HostLinkIndicator, { kind: 'known' }>): string {
-  return workHostLinked(indicator) ? `${MODE_TEXTS[indicator.work]}（上位とつないでいる）` : MODE_TEXTS[indicator.work];
+  const mode = say(MODE_TEXTS[indicator.work]);
+  return workHostLinked(indicator) ? say({ ja: `${mode}（上位とつないでいる）`, en: `${mode} (connected to the host system)` }) : mode;
 }
 
 /**
@@ -77,9 +79,9 @@ export function stoppedByText(indicator: HostLinkIndicator, run: 'running' | 'st
   }
   switch (indicator.stoppedBy) {
     case 'screen':
-      return '画面で停止（上位システムからは、スタートできません）';
+      return say({ ja: '画面で停止（上位システムからは、スタートできません）', en: 'Stopped from the screen (the host system cannot start it)' });
     case 'host':
-      return '上位システムが停止';
+      return say({ ja: '上位システムが停止', en: 'Stopped by the host system' });
     case 'none':
       return null;
     default:

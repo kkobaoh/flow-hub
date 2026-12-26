@@ -19,6 +19,10 @@ internal sealed class NoticeRow
     [MaxLength(Notice.MaxTitleLength)]
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>英語の見出し。</summary>
+    [MaxLength(Notice.MaxTitleLength)]
+    public string TitleEnglish { get; set; } = string.Empty;
+
     public string? RequiredPermission { get; set; }
 
     /// <summary>待ちの知らせか（そうでなければ、起きたこと）。残す件数は、この種類ごとに数える。</summary>
@@ -26,6 +30,10 @@ internal sealed class NoticeRow
 
     [MaxLength(Notice.MaxDetailLength)]
     public string Detail { get; set; } = string.Empty;
+
+    /// <summary>英語の中身。</summary>
+    [MaxLength(Notice.MaxDetailLength)]
+    public string DetailEnglish { get; set; } = string.Empty;
 }
 
 /// <summary>見る人ごとの、どこまで見たか。</summary>

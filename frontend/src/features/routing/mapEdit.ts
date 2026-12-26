@@ -1,3 +1,5 @@
+import { say, sayEach } from '../../shared/i18n/language';
+import { listSeparator } from '../../shared/i18n/language';
 import { needsPermission } from '../../shared/utils/sendBlocked';
 import { crossPoint, type Rect } from './drawing';
 import { heading, panelId, type Connection, type Heading, type MapLayout, type Panel, type PanelId, type PanelType } from './model';
@@ -9,12 +11,12 @@ export interface MapDraft {
   readonly outlines: Readonly<Record<string, Rect>>;
 }
 
-export const panelTypeLabel: Record<PanelType, string> = {
-  Normal: '通常パネル',
-  Transfer: '受け渡しパネル',
-  Standby: '待機パネル',
-  SpecialTransfer: '特殊消耗品受け渡しパネル',
-};
+export const panelTypeLabel: Record<PanelType, string> = sayEach({
+  Normal: { ja: '通常パネル', en: 'Normal panel' },
+  Transfer: { ja: '受け渡しパネル', en: 'Transfer panel' },
+  Standby: { ja: '待機パネル', en: 'Standby panel' },
+  SpecialTransfer: { ja: '特殊消耗品受け渡しパネル', en: 'Special consumable transfer panel' },
+});
 
 const PREFIX: Record<PanelType, string> = { Normal: 'P', Transfer: 'D', Standby: 'SB', SpecialTransfer: 'SP' };
 
@@ -89,10 +91,10 @@ export function connect(d: MapDraft, a: PanelId, b: PanelId): Refusable {
     throw new RangeError(`下書きにないパネルです（${a}、${b}）。`);
   }
   if (Math.abs(from.column - to.column) + Math.abs(from.row - to.row) !== 1) {
-    return { kind: 'refused', reason: `${a} と ${b} は、上下左右に隣り合っていないので、つなげません。` };
+    return { kind: 'refused', reason: say({ ja: `${a} と ${b} は、上下左右に隣り合っていないので、つなげません。`, en: `${a} and ${b} are not neighbors, so they cannot be connected.` }) };
   }
   if (d.layout.connections.some((c) => (c.from === a && c.to === b) || (c.from === b && c.to === a))) {
-    return { kind: 'refused', reason: `${a} と ${b} は、もうつながっています。` };
+    return { kind: 'refused', reason: say({ ja: `${a} と ${b} は、もうつながっています。`, en: `${a} and ${b} are already connected.` }) };
   }
   const added: Connection = { from: a, to: b, ...degreesBetween(from, to, d.layout.panelSizeMm), oneWay: false };
   return { kind: 'connected', draft: withLayout(d, { connections: [...d.layout.connections, added] }) };
@@ -133,13 +135,13 @@ export function setConnection(
 export function renamePanel(d: MapDraft, id: PanelId, next: string, lockedIds: readonly string[]): Refusable {
   const n = next.trim();
   if (n === '') {
-    return { kind: 'refused', reason: 'パネルの ID を入れてください。' };
+    return { kind: 'refused', reason: say({ ja: 'パネルの ID を入れてください。', en: 'Enter the panel ID.' }) };
   }
   if (lockedIds.includes(id)) {
-    return { kind: 'refused', reason: `${id} は装置かステーションの受け渡しパネルなので、ID を直せません。` };
+    return { kind: 'refused', reason: say({ ja: `${id} は装置かステーションの受け渡しパネルなので、ID を直せません。`, en: `${id} is the transfer panel of a device or station, so its ID cannot be changed.` }) };
   }
   if (d.layout.panels.some((p) => p.id === n && p.id !== id)) {
-    return { kind: 'refused', reason: `${n} は、もう使っています。` };
+    return { kind: 'refused', reason: say({ ja: `${n} は、もう使っています。`, en: `${n} is already in use.` }) };
   }
   const to = panelId(n);
   const swap = (x: PanelId) => (x === id ? to : x);
@@ -189,25 +191,25 @@ export interface PublishInput {
 /** 公開を押せない理由。検証が通った下書きで、運転状態が停止、走っている AGV がないときだけ公開できる。 */
 export function publishBlockedReason(input: PublishInput): string | null {
   if (!input.allowed) {
-    return needsPermission('マップの公開');
+    return needsPermission(say({ ja: 'マップの公開', en: 'Publishing the map' }));
   }
   if (!input.validateAtPublish && input.validated === null) {
-    return '先に「確かめる（検証）」を押してください。';
+    return say({ ja: '先に「確かめる（検証）」を押してください。', en: 'Press "Validate" first.' });
   }
   if (!input.validateAtPublish && input.validated !== null && isDraftChanged(input.validated, input.current)) {
-    return '検証のあとに変えたところがあります。もう一度確かめてください。';
+    return say({ ja: '検証のあとに変えたところがあります。もう一度確かめてください。', en: 'Something changed after validation. Validate again.' });
   }
   if (input.problems.length > 0 && (!input.validateAtPublish || input.validated === input.current)) {
-    return '検証で見つかった問題を直すと、公開できます。';
+    return say({ ja: '検証で見つかった問題を直すと、公開できます。', en: 'Fix the problems found in validation to publish.' });
   }
   if (input.running) {
-    return '運転状態を停止にすると、公開できます。';
+    return say({ ja: '運転状態を停止にすると、公開できます。', en: 'Stop the system to publish.' });
   }
   if (input.travelingAgvs === null) {
-    return 'AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。';
+    return say({ ja: 'AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。', en: 'AGV data has not arrived, so it is unknown whether any AGV is moving. The map cannot be published until it arrives.' });
   }
   if (input.travelingAgvs.length > 0) {
-    return `${input.travelingAgvs.join('、')} が走っているので、止まるまで公開できません。`;
+    return say({ ja: `${input.travelingAgvs.join(listSeparator())} が走っているので、止まるまで公開できません。`, en: `${input.travelingAgvs.join(listSeparator())} are moving, so the map cannot be published until they stop.` });
   }
   return null;
 }

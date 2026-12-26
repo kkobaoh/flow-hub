@@ -1,3 +1,4 @@
+import type { LocalizedText } from '../../shared/i18n/language';
 import { parseAgvs, type AgvsSnapshot } from '../../features/fleet/api/agvSnapshots';
 import { parseMap, type MapSnapshot } from '../../features/routing/api/mapSnapshot';
 import { parseEquipmentStatus, type EquipmentStatusSnapshot } from '../../features/tool/api/equipmentStatus';
@@ -40,7 +41,7 @@ export interface SnapshotKindEntry<T> {
   /** 届いた値の形を確かめて、画面の型にする（features の parse…。正しくなければ例外）。 */
   readonly parse: (value: unknown) => T;
   /** 画面に出す名前（「〜の様子を読めなかった」の知らせ）。 */
-  readonly label: string;
+  readonly label: LocalizedText;
   /** 使えなかったときに、ログに出す様子の名前。 */
   readonly description: string;
 }
@@ -51,19 +52,19 @@ export interface SnapshotKindEntry<T> {
  * 並びは、モックが送る順と、画面に「最新ではない」を並べる順。
  */
 export const SNAPSHOT_KINDS: { readonly [K in SnapshotKind]: SnapshotKindEntry<SnapshotTypes[K]> } = {
-  systemStatus: { parse: parseSystemStatus, label: '運転状態', description: '運転状態の様子' },
-  hostLink: { parse: parseHostLink, label: '上位との連携', description: '上位システムとの連携の様子' },
-  agvs: { parse: parseAgvs, label: 'AGV', description: 'AGV の様子' },
-  messages: { parse: parseMessages, label: 'メッセージ', description: 'メッセージの様子' },
-  map: { parse: parseMap, label: 'マップ', description: 'マップの様子' },
-  equipment: { parse: parseEquipmentStatus, label: '装置とストッカー', description: '装置とステーションの様子' },
-  transports: { parse: parseTransports, label: '搬送の一覧', description: '搬送の一覧' },
-  consumables: { parse: parseConsumables, label: '消耗品', description: '消耗品の記録' },
-  fleet: { parse: parseFleet, label: 'AGV の登録', description: 'AGV と AGV の種類の登録' },
-  configuration: { parse: parseConfiguration, label: '消耗品の構成', description: '消耗品の構成' },
-  works: { parse: parseWorks, label: 'ワーク', description: 'ワークの一覧' },
-  workWatch: { parse: parseWorkWatch, label: 'ワークの見える化', description: 'ワークの見える化の様子' },
-  containers: { parse: parseContainers, label: '入れ物', description: '入れ物の一覧' },
+  systemStatus: { parse: parseSystemStatus, label: { ja: '運転状態', en: 'Run status' }, description: '運転状態の様子' },
+  hostLink: { parse: parseHostLink, label: { ja: '上位との連携', en: 'Host system link' }, description: '上位システムとの連携の様子' },
+  agvs: { parse: parseAgvs, label: { ja: 'AGV', en: 'AGVs' }, description: 'AGV の様子' },
+  messages: { parse: parseMessages, label: { ja: 'メッセージ', en: 'Messages' }, description: 'メッセージの様子' },
+  map: { parse: parseMap, label: { ja: 'マップ', en: 'Map' }, description: 'マップの様子' },
+  equipment: { parse: parseEquipmentStatus, label: { ja: '装置とストッカー', en: 'Devices and stockers' }, description: '装置とステーションの様子' },
+  transports: { parse: parseTransports, label: { ja: '搬送の一覧', en: 'Transport list' }, description: '搬送の一覧' },
+  consumables: { parse: parseConsumables, label: { ja: '消耗品', en: 'Consumables' }, description: '消耗品の記録' },
+  fleet: { parse: parseFleet, label: { ja: 'AGV の登録', en: 'AGV registration' }, description: 'AGV と AGV の種類の登録' },
+  configuration: { parse: parseConfiguration, label: { ja: '消耗品の構成', en: 'Consumable configuration' }, description: '消耗品の構成' },
+  works: { parse: parseWorks, label: { ja: 'ワーク', en: 'Workpieces' }, description: 'ワークの一覧' },
+  workWatch: { parse: parseWorkWatch, label: { ja: 'ワークの見える化', en: 'Workpiece monitoring' }, description: 'ワークの見える化の様子' },
+  containers: { parse: parseContainers, label: { ja: '入れ物', en: 'Containers' }, description: '入れ物の一覧' },
 };
 
 /** 様子の種類の並び（表の順）。 */

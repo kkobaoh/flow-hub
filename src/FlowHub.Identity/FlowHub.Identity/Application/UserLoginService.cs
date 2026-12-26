@@ -7,7 +7,7 @@ namespace FlowHub.Identity.Application;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><see cref="UserAuthentication"/>：ログインとセッション。</item>
+/// <item><see cref="UserAuthentication"/>：ログインとセッション、本人が選ぶ画面の言語。</item>
 /// <item><see cref="PasswordChanges"/>：本人がパスワードを変える。</item>
 /// <item><see cref="UserAdministration"/>：利用者の管理。</item>
 /// <item><see cref="RoleAdministration"/>：ロールの管理。</item>
@@ -23,6 +23,9 @@ internal sealed class UserLoginService(IIdentityRepository repository) : IUserLo
 
     public Task<CurrentAccount?> GetCurrentAccountAsync(UserSession session, CancellationToken token) =>
         _authentication.GetCurrentAccountAsync(session, token);
+
+    public Task<ChooseLanguageResult> ChooseLanguageAsync(UserSession session, DisplayLanguage language, CancellationToken token) =>
+        _authentication.ChooseLanguageAsync(session, language, token);
 
     public Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token) =>
         _authentication.GetIdleTimeoutAsync(userId, token);

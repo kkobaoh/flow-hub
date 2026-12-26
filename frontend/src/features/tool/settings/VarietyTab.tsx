@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { useState, type ReactNode } from 'react';
 import { idProblem, kindName, removeIdBlockedReason, varietyDeleteBlockedReason, varietyKindChoices, varietyProblem, type Variety } from '../config';
 import { byIdNumber } from '../../../shared/utils/listing';
@@ -6,7 +7,7 @@ import { DialogBlocked } from '../../../shared/components/DialogFrame';
 import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, saveBlocked, type TabProps } from './parts';
 
 /** 消耗品の閲覧の権限がなくて、在庫にある ID をサーバーが隠したときに出す文（ないとはしない）。 */
-const HIDDEN_STOCK = '在庫にある ID（閲覧の権限がありません）';
+const HIDDEN_STOCK = { ja: '在庫にある ID（閲覧の権限がありません）', en: 'IDs in stock (no permission to view)' };
 
 /** 品種のタブ（品種と、ID と品種の対応）。 */
 export function VarietyTab({ data, context }: TabProps) {
@@ -28,11 +29,11 @@ export function VarietyTab({ data, context }: TabProps) {
   return (
     <>
       <Table
-        note="品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。"
-        addLabel="品種を加える"
+        note={say({ ja: '品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。', en: 'Varieties are not interchangeable. Register in advance which variety each ID read at a station belongs to.' })}
+        addLabel={say({ ja: '品種を加える', en: 'Add variety' })}
         allowed={canAdd && context.sendBlocked === null}
         onAdd={() => setEditing({ target: null })}
-        columns={['品種', '消耗品の種類', '対応させた ID']}
+        columns={[say({ ja: '品種', en: 'Variety' }), say({ ja: '消耗品の種類', en: 'Consumable type' }), say({ ja: '対応させた ID', en: 'Assigned IDs' })]}
         notice={context.notice}
       >
         {[...data.varieties]
@@ -41,13 +42,13 @@ export function VarietyTab({ data, context }: TabProps) {
             <tr key={v.name} className="border-b border-disabled-border">
               <td className={`${td} font-bold`}>{v.name}</td>
               <td className={td}>{kindName(v.kind, data.kinds)}</td>
-              <td className={`${td} ${num}`}>{v.stockedHidden ? `${v.ids.length} ＋ ${HIDDEN_STOCK}` : v.ids.length}</td>
+              <td className={`${td} ${num}`}>{v.stockedHidden ? `${v.ids.length} ＋ ${say(HIDDEN_STOCK)}` : v.ids.length}</td>
               <td className="px-3 py-1.5">
                 <RowButtons
                   context={context}
                   reason={varietyDeleteBlockedReason(v)}
                   onChange={() => setEditing({ target: v })}
-                  onDelete={() => remove.ask('品種', v.name, { kind: 'deleteVariety', name: v.name })}
+                  onDelete={() => remove.ask(say({ ja: '品種', en: 'variety' }), v.name, { kind: 'deleteVariety', name: v.name })}
                   extra={
                     <button
                       type="button"
@@ -55,7 +56,7 @@ export function VarietyTab({ data, context }: TabProps) {
                       onClick={() => setIds({ target: v })}
                       className={plainButton}
                     >
-                      ID の対応
+                      {say({ ja: 'ID の対応', en: 'Assign IDs' })}
                     </button>
                   }
                 />
@@ -116,13 +117,13 @@ function VarietyDialog({
   const [draft, setDraft] = useState({ name: target?.name ?? '', kind: target?.kind ?? '' });
   const problem = varietyProblem(draft, existing, target);
   return (
-    <FormDialog title={target === null ? '品種を加える' : `${target.name} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="品種の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
-      <Choice label="消耗品の種類" value={draft.kind} options={kinds} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
+    <FormDialog title={target === null ? say({ ja: '品種を加える', en: 'Add variety' }) : say({ ja: `${target.name} を変える`, en: `Change ${target.name}` })} onCancel={onCancel}>
+      {target === null && <TextField label={say({ ja: '品種の名前', en: 'Variety name' })} value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
+      <Choice label={say({ ja: '消耗品の種類', en: 'Consumable type' })} value={draft.kind} options={kinds} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
       <FormFooter
         blocked={blocked}
         problem={problem}
-        saveLabel="品種を保存する"
+        saveLabel={say({ ja: '品種を保存する', en: 'Save variety' })}
         onCancel={onCancel}
         onSave={() => onSave({ name: draft.name.trim(), kind: draft.kind })}
       />
@@ -161,11 +162,11 @@ function IdsDialog({
   }
   const problem = id.trim() === '' ? null : idProblem(id, varieties);
   return (
-    <FormDialog title={`${name} の ID の対応`} onCancel={onClose}>
-      <p className={note}>ステーションで読んだ ID が、ここにあれば、{name} の新品として入庫します。在庫にある ID は外せません。</p>
+    <FormDialog title={say({ ja: `${name} の ID の対応`, en: `IDs assigned to ${name}` })} onCancel={onClose}>
+      <p className={note}>{say({ ja: `ステーションで読んだ ID が、ここにあれば、${name} の新品として入庫します。在庫にある ID は外せません。`, en: `If an ID read at a station is listed here, the item is received as a new ${name}. IDs in stock cannot be removed.` })}</p>
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <TextField label="加える ID" value={id} onChange={setId} />
+          <TextField label={say({ ja: '加える ID', en: 'ID to add' })} value={id} onChange={setId} />
         </div>
         <button
           type="button"
@@ -176,15 +177,15 @@ function IdsDialog({
           }}
           className={darkButton}
         >
-          加える
+          {say({ ja: '加える', en: 'Add' })}
         </button>
       </div>
       {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
       <DialogBlocked reason={blocked} />
       {notice}
-      {variety.stockedHidden && <p className="m-0 text-[15px] text-ink-muted">{HIDDEN_STOCK}</p>}
+      {variety.stockedHidden && <p className="m-0 text-[15px] text-ink-muted">{say(HIDDEN_STOCK)}</p>}
       {variety.ids.length === 0 ? (
-        variety.stockedHidden ? null : <p className="m-0 text-[15px] text-ink-muted">まだ ID を対応させていません。</p>
+        variety.stockedHidden ? null : <p className="m-0 text-[15px] text-ink-muted">{say({ ja: 'まだ ID を対応させていません。', en: 'No IDs are assigned yet.' })}</p>
       ) : (
         <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0">
           {[...variety.ids].sort(byIdNumber).map((i) => {
@@ -193,9 +194,9 @@ function IdsDialog({
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-disabled-border py-1.5">
                 <span className="font-number text-[17px] font-semibold">{i}</span>
                 <span className="flex items-center gap-2">
-                  {reason !== null && <span className={note}>在庫にある</span>}
+                  {reason !== null && <span className={note}>{say({ ja: '在庫にある', en: 'In stock' })}</span>}
                   <button type="button" disabled={!canRemove || reason !== null} title={reason ?? undefined} onClick={() => onRemove(i)} className={plainButton}>
-                    外す
+                    {say({ ja: '外す', en: 'Remove' })}
                   </button>
                 </span>
               </li>
@@ -205,7 +206,7 @@ function IdsDialog({
       )}
       <div className="flex justify-end">
         <button type="button" onClick={onClose} className={plainButton}>
-          閉じる
+          {say({ ja: '閉じる', en: 'Close' })}
         </button>
       </div>
     </FormDialog>

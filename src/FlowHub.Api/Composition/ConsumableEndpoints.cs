@@ -24,7 +24,7 @@ namespace FlowHub.Api.Composition;
 /// - 要確認を直す（<c>POST /consumables/{id}/correct</c>）：<c>corrected</c>、<c>notNeedingCheck</c>（もうステーションにある要確認の消耗品ではない）。
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
 /// - 指名の取り消し（<c>POST /consumables/{id}/cancel-designation</c>）：<c>canceled</c>、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
-/// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
+/// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>、<c>noPlateAtPlace</c>・<c>placeNeedsCheck</c>・<c>plateTypeMismatch</c>・<c>plateMixedKinds</c>・<c>plateFull</c>・<c>plateInTransport</c>（プレートの置き場所に入れられない）。所在は <c>{ "kind": "station", "stationSerialNumber": "…" }</c>、<c>{ "kind": "slot", "deviceSerialNumber": "…", "stocker": 1, "slot": 1 }</c>、<c>{ "kind": "plate", "deviceSerialNumber": "…", "place": 1 }</c> のどれか。
 /// - 出庫の頼みを取り消す（<c>POST /consumables/{id}/cancel-shipment</c>）：<c>canceled</c>、<c>notRequested</c>（出庫を頼んでいない。知らない消耗品も）。ステーションへは知らせない。
 /// - 補充の待ちを 0 に戻す（<c>POST /consumables/replenishments/{variety}/reset</c>）：<c>reset</c>、<c>notWaiting</c>（その品種の補充を待っていない）。知らない品種は 400。
 /// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
@@ -161,15 +161,15 @@ internal static class ConsumableEndpoints
                 : Results.Json(new { result = "notFound" }));
 
         MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage(PermissionName.ViewConsumables), toolPlanning, logger);
-        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage(PermissionName.ViewConsumables), consumables, toolPlanning, logger);
+        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage(PermissionName.ViewConsumables), toolPlanning, logger);
     }
 
-    private static void MapManualEntryEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)
+    private static void MapManualEntryEndpoints(IEndpointRouteBuilder endpoints, ToolPlanningService toolPlanning, ILogger logger)
     {
         endpoints.MapGroup("").RequireScreenCommand(PermissionName.StockCreate).MapPost("", (RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の登録", body.Id ?? "", async () =>
             {
-                var result = await consumables.RegisterManuallyAsync(ToConsumable(body.Id ?? ""), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
+                var result = await toolPlanning.RegisterManuallyAsync(ToConsumable(body.Id ?? ""), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return ManualText(result);
             }));
 
@@ -192,15 +192,22 @@ internal static class ConsumableEndpoints
         ManualEntryResult.NotEditable => "notEditable",
         ManualEntryResult.InAssignedTransport => "inAssignedTransport",
         ManualEntryResult.SlotTaken => "slotTaken",
+        ManualEntryResult.NoPlateAtPlace => "noPlateAtPlace",
+        ManualEntryResult.PlaceNeedsCheck => "placeNeedsCheck",
+        ManualEntryResult.PlateTypeMismatch => "plateTypeMismatch",
+        ManualEntryResult.PlateMixedKinds => "plateMixedKinds",
+        ManualEntryResult.PlateFull => "plateFull",
+        ManualEntryResult.PlateInTransport => "plateInTransport",
         _ => throw new InvalidOperationException($"知らない在庫の手入力の結果です（{result}）。"),
     };
 
-    /// <summary>画面から届いた所在（ステーションか、ストッカーのスロット）。ほかは頼みの形の誤り。</summary>
+    /// <summary>画面から届いた所在（ステーションか、ストッカーのスロットか、プレートの置き場所）。ほかは頼みの形の誤り。</summary>
     private static ConsumableLocation ToLocation(LocationBody? body) => body?.Kind switch
     {
         "station" when !string.IsNullOrWhiteSpace(body.StationSerialNumber) => new AtStation(new StationSerialNumber(body.StationSerialNumber)),
         "slot" when !string.IsNullOrWhiteSpace(body.DeviceSerialNumber) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.DeviceSerialNumber), new SlotRef(stocker, slot)),
-        _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットを指定してください（{body?.Kind}）。", nameof(body)),
+        "plate" when !string.IsNullOrWhiteSpace(body.DeviceSerialNumber) && body.Place is { } place => new OnPlate(new DeviceSerialNumber(body.DeviceSerialNumber), place),
+        _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットか、プレートの置き場所を指定してください（{body?.Kind}）。", nameof(body)),
     };
 
     private static void MapDesignationEndpoints(IEndpointRouteBuilder endpoints, ToolPlanningService toolPlanning, ILogger logger)
@@ -269,5 +276,5 @@ internal static class ConsumableEndpoints
 
     private sealed record RecordBody(string? Id, string? Variety, string? Condition, LocationBody? Location);
 
-    private sealed record LocationBody(string? Kind, string? StationSerialNumber, string? DeviceSerialNumber, int? Stocker, int? Slot);
+    private sealed record LocationBody(string? Kind, string? StationSerialNumber, string? DeviceSerialNumber, int? Stocker, int? Slot, int? Place);
 }

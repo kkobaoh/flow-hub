@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../shared/i18n/language';
 import { needsPermission, offlineText } from '../../shared/utils/sendBlocked';
 import type { AgvId } from '../fleet/agv';
 import type { Permissions } from '../auth/permissions';
@@ -60,24 +61,24 @@ export function initialTransportTab(transports: readonly Transport[]): Transport
   return transports.some((t) => t.status.stage === 'suspended') ? 'suspended' : 'running';
 }
 
-const NO_PERMISSION = needsPermission('搬送の取りやめとやり直し');
-const OFFLINE = offlineText('送れません');
-const NOT_READY: Record<'positionReset' | 'notAuto', string> = {
-  positionReset: '位置リセットのあとに選べます。',
-  notAuto: 'コントロールステータスをオートにすると選べます。',
-};
-const DURING_TRANSFER = '受け渡しの途中で中断したので、やり直せません（取りやめだけ）。';
-const HOST_REQUESTED = '上位システムの頼みなので、やり直せません（取りやめだけ）。';
+const noPermission = () => needsPermission(say({ ja: '搬送の取りやめとやり直し', en: 'Canceling and retrying transports' }));
+const offlineNote = () => offlineText(say({ ja: '送れません', en: 'transports cannot be changed' }));
+const NOT_READY: Record<'positionReset' | 'notAuto', string> = sayEach({
+  positionReset: { ja: '位置リセットのあとに選べます。', en: 'Available after the position is reset.' },
+  notAuto: { ja: 'コントロールステータスをオートにすると選べます。', en: 'Available when the control status is set to Automatic.' },
+});
+const DURING_TRANSFER = { ja: '受け渡しの途中で中断したので、やり直せません（取りやめだけ）。', en: 'Interrupted during a transfer, so it cannot be retried (only canceled).' };
+const HOST_REQUESTED = { ja: '上位システムの頼みなので、やり直せません（取りやめだけ）。', en: 'Requested by the host system, so it cannot be retried (only canceled).' };
 
 /** 取りやめを押せない理由（押せるなら null）。中断した搬送は、AGV が動かせるようになってから取りやめられる。 */
 export function cancelBlockedReason(transport: Transport, permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('transportCancel')) {
-    return NO_PERMISSION;
+    return noPermission();
   }
   if (transport.status.stage === 'suspended' && transport.status.notReady !== null) {
     return NOT_READY[transport.status.notReady];
   }
-  return offline ? OFFLINE : null;
+  return offline ? offlineNote() : null;
 }
 
 /**
@@ -86,9 +87,9 @@ export function cancelBlockedReason(transport: Transport, permissions: Permissio
  */
 export function heldCancelBlockedReason(permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('transportCancel')) {
-    return NO_PERMISSION;
+    return noPermission();
   }
-  return offline ? OFFLINE : null;
+  return offline ? offlineNote() : null;
 }
 
 /** 中断した搬送の「やり直す」を押せない理由（押せるなら null）。受け渡しの途中で中断した搬送は、やり直せない。 */
@@ -98,9 +99,9 @@ export function retryBlockedReason(transport: Transport, permissions: Permission
   }
   switch (transport.status.retry) {
     case 'duringTransfer':
-      return permissions.has('transportCancel') ? DURING_TRANSFER : NO_PERMISSION;
+      return permissions.has('transportCancel') ? say(DURING_TRANSFER) : noPermission();
     case 'hostRequested':
-      return permissions.has('transportCancel') ? HOST_REQUESTED : NO_PERMISSION;
+      return permissions.has('transportCancel') ? say(HOST_REQUESTED) : noPermission();
     case 'allowed':
       return cancelBlockedReason(transport, permissions, offline);
     default:
@@ -115,5 +116,5 @@ export function hostRequestedSuspension(transport: Transport): boolean {
 
 /** 権限がないことの理由（画面の上に1つだけ出す）。権限があれば null。 */
 export function permissionNote(permissions: Permissions): string | null {
-  return permissions.has('transportCancel') ? null : NO_PERMISSION;
+  return permissions.has('transportCancel') ? null : noPermission();
 }

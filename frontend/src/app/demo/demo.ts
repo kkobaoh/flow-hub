@@ -1,3 +1,4 @@
+import { type LocalizedText } from '../../shared/i18n/language';
 import { deviceClock } from '../../shared/utils/clock';
 import { agvId } from '../../features/fleet/agv';
 import { heading, panelId } from '../../features/routing/model';
@@ -273,10 +274,10 @@ export const demoStations: readonly StationInventory[] = [
       { variety: '[品種C]', available: 1, reserved: 0, replenishWaiting: 0 },
     ],
     items: [
-      { id: 'T-0110', variety: '[品種A]', condition: '新品', receivedAt: onDay(2, '14:02'), state: { kind: 'available' } },
-      { id: 'T-0111', variety: '[品種A]', condition: '新品', receivedAt: onDay(2, '14:02'), state: { kind: 'reserved', device: 'BB0001' } },
-      { id: 'T-0208', variety: '[品種B]', condition: '新品', receivedAt: onDay(3, '09:30'), state: { kind: 'nominated', device: 'AA0001' } },
-      { id: 'T-0303', variety: '[品種C]', condition: '新品', receivedAt: onDay(4, '16:45'), state: { kind: 'available' } },
+      { id: 'T-0110', variety: '[品種A]', condition: 'new', receivedAt: onDay(2, '14:02'), state: { kind: 'available' } },
+      { id: 'T-0111', variety: '[品種A]', condition: 'new', receivedAt: onDay(2, '14:02'), state: { kind: 'reserved', device: 'BB0001' } },
+      { id: 'T-0208', variety: '[品種B]', condition: 'new', receivedAt: onDay(3, '09:30'), state: { kind: 'nominated', device: 'AA0001' } },
+      { id: 'T-0303', variety: '[品種C]', condition: 'new', receivedAt: onDay(4, '16:45'), state: { kind: 'available' } },
       {
         id: 'X-9001',
         variety: null,
@@ -299,7 +300,7 @@ const consumable = (
   id,
   variety,
   processKind: variety === null ? null : variety === '[品種C]' ? '[加工の種類B]' : '[加工の種類A]',
-  condition: variety === null ? null : '新品',
+  condition: variety === null ? null : 'new',
   location,
   needsCheck: false,
   reservation: null,
@@ -311,11 +312,11 @@ const consumable = (
 /** 見本の消耗品の記録（消耗品の検索と手入力の画面）。所在は、装置とステーションの見本とそろえている。 */
 export const demoRecords: readonly ConsumableRecord[] = [
   consumable('T-0101', '[品種A]', { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 }),
-  consumable('T-0100', '[品種A]', { kind: 'processing', device: 'AA0001' }, { condition: '中古品' }),
+  consumable('T-0100', '[品種A]', { kind: 'processing', device: 'AA0001' }, { condition: 'used' }),
   consumable('T-0110', '[品種A]', { kind: 'station', station: 'ST0001' }),
   consumable('T-0111', '[品種A]', { kind: 'station', station: 'ST0001' }, { reservation: { transport: 14, assigned: false, purpose: 'BB0001 へ届ける' } }),
   consumable('T-0207', '[品種B]', { kind: 'agv', agv: 'AG0001' }, { reservation: { transport: 12, assigned: true, purpose: 'AA0001 へ届ける' } }),
-  consumable('T-0203', '[品種B]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 1 }, { condition: '中古品' }),
+  consumable('T-0203', '[品種B]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 1 }, { condition: 'used' }),
   consumable('T-0208', '[品種B]', { kind: 'station', station: 'ST0001' }, { nomination: { device: 'AA0001', assigned: false } }),
   consumable('T-0303', '[品種C]', { kind: 'station', station: 'ST0001' }),
   consumable('T-0410', '[品種D]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 2 }),
@@ -404,15 +405,15 @@ export const demoHeights: Readonly<Record<string, CarrierHeight | null>> = {
  * 見本の画面で、下書きを確かめる（本物は、サーバーのマップのコンテキストが検証する）。
  * 見本では、特殊消耗品受け渡しパネルの下ろす角度と、行き止まりのパネルのつながりの数だけ確かめる。
  */
-export function demoValidate(draft: MapDraft): readonly string[] {
-  const problems: string[] = [];
+export function demoValidate(draft: MapDraft): readonly LocalizedText[] {
+  const problems: LocalizedText[] = [];
   for (const p of draft.layout.panels) {
     if (p.type === 'SpecialTransfer' && p.carrierLoweringHeading === undefined) {
-      problems.push(`${p.id} に、キャリアを下ろす角度が入っていません。`);
+      problems.push({ ja: `${p.id} に、キャリアを下ろす角度が入っていません。`, en: `${p.id} has no carrier lowering angle.` });
     }
     const links = draft.layout.connections.filter((c) => c.from === p.id || c.to === p.id).length;
     if ((p.type === 'Transfer' || p.type === 'Standby') && links !== 1) {
-      problems.push(`${p.id} は行き止まりのパネルなので、つながりを1本だけにしてください（いまは ${links}本）。`);
+      problems.push({ ja: `${p.id} は行き止まりのパネルなので、つながりを1本だけにしてください（いまは ${links}本）。`, en: `${p.id} is a dead-end panel, so it must have exactly one connection (it has ${links} now).` });
     }
   }
   return problems;

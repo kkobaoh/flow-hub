@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../../shared/i18n/language';
 import { assertRecord, flag, list, oneOf, optionalText, positive, text } from '../../../shared/api/wire';
 import type { AgvDetail, AgvTransport } from '../AgvCard';
 import { CONTROL_STATUSES, type AgvOperation, type ControlStatus } from '../controlStatus';
@@ -24,19 +25,19 @@ export type TransportStageWire =
   | 'raisingForRetry';
 
 /** 段階を、画面に出す言葉にする（搬送の一覧の見本と同じ言い方）。 */
-export const STAGE_LABELS: Record<TransportStageWire, string> = {
-  movingToSource: '搬送元へ移動',
-  loweringAtSource: '搬送元でキャリアを下げている',
-  transferringAtSource: '搬送元で受け渡し中',
-  raisingAtSource: '搬送元でキャリアを上げている',
-  movingToDestination: '搬送先へ移動',
-  loweringAtDestination: '搬送先でキャリアを下げている',
-  transferringAtDestination: '搬送先で受け渡し中',
-  raisingAtDestination: '搬送先でキャリアを上げている',
-  interrupted: '中断',
-  interruptedDuringTransfer: '中断（受け渡しの途中）',
-  raisingForRetry: 'やり直す前にキャリアを上げている',
-};
+export const STAGE_LABELS: Record<TransportStageWire, string> = sayEach({
+  movingToSource: { ja: '搬送元へ移動', en: 'Moving to the source' },
+  loweringAtSource: { ja: '搬送元でキャリアを下げている', en: 'Lowering the carrier at the source' },
+  transferringAtSource: { ja: '搬送元で受け渡し中', en: 'Transferring at the source' },
+  raisingAtSource: { ja: '搬送元でキャリアを上げている', en: 'Raising the carrier at the source' },
+  movingToDestination: { ja: '搬送先へ移動', en: 'Moving to the destination' },
+  loweringAtDestination: { ja: '搬送先でキャリアを下げている', en: 'Lowering the carrier at the destination' },
+  transferringAtDestination: { ja: '搬送先で受け渡し中', en: 'Transferring at the destination' },
+  raisingAtDestination: { ja: '搬送先でキャリアを上げている', en: 'Raising the carrier at the destination' },
+  interrupted: { ja: '中断', en: 'Interrupted' },
+  interruptedDuringTransfer: { ja: '中断（受け渡しの途中）', en: 'Interrupted (during a transfer)' },
+  raisingForRetry: { ja: 'やり直す前にキャリアを上げている', en: 'Raising the carrier before retrying' },
+});
 
 /** サーバーから届く、割り当て済みの搬送。 */
 export interface TransportWire {
@@ -170,9 +171,9 @@ function waitingText(w: AgvWaitingWire): string | null {
     case 'none':
       return null;
     case 'blocked':
-      return '塞がれて行けません';
+      return say({ ja: '塞がれて行けません', en: 'Blocked' });
     case 'turn':
-      return `順番待ち（${w.agv} が ${w.panel} を通るのを待っています）`;
+      return say({ ja: `順番待ち（${w.agv} が ${w.panel} を通るのを待っています）`, en: `Waiting its turn (for ${w.agv} to pass ${w.panel})` });
     default:
       throw new Error(`知らない待ち方です: ${JSON.stringify(w satisfies never)}`);
   }
@@ -212,8 +213,8 @@ function transportOf(t: TransportWire | null): AgvTransport | null {
     return null;
   }
   const step = STAGE_LABELS[t.stage];
-  const label = t.work === undefined ? `#${t.id} ${t.from} から ${t.to} へ` : `#${t.id} ワーク ${t.work} を ${t.from} から ${t.to} へ`;
-  return { label, step: t.paused ? `${step}（一時停止中）` : step };
+  const label = t.work === undefined ? say({ ja: `#${t.id} ${t.from} から ${t.to} へ`, en: `#${t.id} ${t.from} to ${t.to}` }) : say({ ja: `#${t.id} ワーク ${t.work} を ${t.from} から ${t.to} へ`, en: `#${t.id} workpiece ${t.work}, ${t.from} to ${t.to}` });
+  return { label, step: t.paused ? say({ ja: `${step}（一時停止中）`, en: `${step} (paused)` }) : step };
 }
 
 /** サーバーの状態を、画面の動き（標示灯）と状態の言葉にする（docs/screens.md「画面とサーバーの通信」）。 */

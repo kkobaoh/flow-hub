@@ -19,12 +19,12 @@ internal static class MapDrawingValidator
     {
         foreach (var panel in panelsById.Keys.Where(id => !drawing.Placements.ContainsKey(id)).OrderBy(id => id.Value, StringComparer.Ordinal))
         {
-            errors.Add(new(MapValidationErrorCode.MissingPlacement, $"パネル {panel} の位置がありません。"));
+            errors.Add(new(MapValidationErrorCode.MissingPlacement, $"パネル {panel} の位置がありません。", $"Panel {panel} has no position."));
         }
 
         foreach (var panel in drawing.Placements.Keys.Where(id => !panelsById.ContainsKey(id)).OrderBy(id => id.Value, StringComparer.Ordinal))
         {
-            errors.Add(new(MapValidationErrorCode.PlacementForUnknownPanel, $"マップにないパネル {panel} の位置があります。"));
+            errors.Add(new(MapValidationErrorCode.PlacementForUnknownPanel, $"マップにないパネル {panel} の位置があります。", $"There is a position for panel {panel}, which is not on the map."));
         }
 
         // ここから先は、マップにあって位置のあるパネルだけを見る
@@ -37,12 +37,12 @@ internal static class MapDrawingValidator
             {
                 errors.Add(new(
                     MapValidationErrorCode.DuplicateGridPosition,
-                    $"パネル {byCell[placement.Position]} と {panel} が、同じ格子（列 {placement.Position.Column}、行 {placement.Position.Row}）にあります。"));
+                    $"パネル {byCell[placement.Position]} と {panel} が、同じ格子（列 {placement.Position.Column}、行 {placement.Position.Row}）にあります。", $"Panels {byCell[placement.Position]} and {panel} are in the same cell (column {placement.Position.Column}, row {placement.Position.Row})."));
             }
 
             if (placement.Outline is Outline && !panelsById[panel].IsTransfer)
             {
-                errors.Add(new(MapValidationErrorCode.OutlineOnNonTransferPanel, $"パネル {panel} は受け渡しパネルではないので、外形を置けません。"));
+                errors.Add(new(MapValidationErrorCode.OutlineOnNonTransferPanel, $"パネル {panel} は受け渡しパネルではないので、外形を置けません。", $"Panel {panel} is not a transfer panel, so it cannot have an outline."));
             }
         }
 
@@ -76,7 +76,7 @@ internal static class MapDrawingValidator
                 {
                     errors.Add(new(
                         MapValidationErrorCode.CrossDistanceTooShort,
-                        $"パネル {panel} と {neighbor} の十字の交点の間が {Math.Round(distance).ToString(CultureInfo.InvariantCulture)}mm で、{minimumMm}mm より短くなっています。十字のずれを確かめてください。"));
+                        $"パネル {panel} と {neighbor} の十字の交点の間が {Math.Round(distance).ToString(CultureInfo.InvariantCulture)}mm で、{minimumMm}mm より短くなっています。十字のずれを確かめてください。", $"The crosses of panels {panel} and {neighbor} are {Math.Round(distance).ToString(CultureInfo.InvariantCulture)} mm apart, less than {minimumMm} mm. Check the cross offsets."));
                 }
 
                 var connection = connections.FirstOrDefault(c => (c.From == panel && c.To == neighbor) || (c.From == neighbor && c.To == panel));
@@ -84,7 +84,7 @@ internal static class MapDrawingValidator
                 {
                     errors.Add(new(
                         MapValidationErrorCode.ConnectionDistanceTooShort,
-                        $"パネル {panel} と {neighbor} のつながりの距離が {connection.DistanceMm}mm で、{minimumMm}mm より短くなっています。"));
+                        $"パネル {panel} と {neighbor} のつながりの距離が {connection.DistanceMm}mm で、{minimumMm}mm より短くなっています。", $"The connection between panels {panel} and {neighbor} is {connection.DistanceMm} mm, less than {minimumMm} mm."));
                 }
             }
         }

@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { useState } from 'react';
 import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../workConfig';
 import { needsPermission } from '../../../shared/utils/sendBlocked';
@@ -24,39 +25,39 @@ export function DeviceWorkTab({ data, context }: TabProps) {
     (d) =>
       context.inform(
         d.kind === 'remove'
-          ? `${d.device} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`
-          : `${d.device} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`,
+          ? say({ ja: `${d.device} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`, en: `The workpiece settings of ${d.device} no longer exist (they may have been changed on another screen). Nothing was removed.` })
+          : say({ ja: `${d.device} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`, en: `${d.device} no longer exists (it may have been changed on another screen). It was not changed.` }),
       ),
   );
   const { canAdd, canEdit, canDelete } = context.actions;
   const serverEnabled = context.sendBlocked === null;
   const open = (kind: Dialog['kind'], device: string) => setOpened({ kind, device, revision: context.revision });
   const close = () => setOpened(null);
-  const removeBlocked = canDelete ? context.sendBlocked : needsPermission('ワークの設定を外す');
+  const removeBlocked = canDelete ? context.sendBlocked : needsPermission(say({ ja: 'ワークの設定を外す', en: 'Removing workpiece settings' }));
   return (
     <>
       <div className="flex flex-col gap-2">
         <CarrierField
-          label="フレームに載っているワークを運ぶキャリアの種類"
-          missing="まだ決めていないので、フレームに載っているワークを運べません。"
+          label={say({ ja: 'フレームに載っているワークを運ぶキャリアの種類', en: 'Carrier type for workpieces on frames' })}
+          missing={say({ ja: 'まだ決めていないので、フレームに載っているワークを運べません。', en: 'It has not been chosen yet, so workpieces on frames cannot be transported.' })}
           current={data.workCarriers.framed}
           disabled={!serverEnabled || !canEdit}
           onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'framed', carrier }, context.revision)}
         />
         <CarrierField
-          label="そのまま搬送するワークを運ぶキャリアの種類"
-          missing="まだ決めていないので、そのまま搬送するワークを運べません。"
+          label={say({ ja: 'そのまま搬送するワークを運ぶキャリアの種類', en: 'Carrier type for bare workpieces' })}
+          missing={say({ ja: 'まだ決めていないので、そのまま搬送するワークを運べません。', en: 'It has not been chosen yet, so bare workpieces cannot be transported.' })}
           current={data.workCarriers.bare}
           disabled={!serverEnabled || !canEdit}
           onSave={(carrier) => context.operate({ kind: 'setWorkCarrier', form: 'bare', carrier }, context.revision)}
         />
       </div>
       <Table
-        note="ワークを扱う装置だけが、ワークの設定を持ちます。形は、フレームに載っているか、そのままかです。持てる数は、装置にあるワークすべてと、届ける途中のワークを数えます。装置そのものは、装置のタブで加えて消します。"
+        note={say({ ja: 'ワークを扱う装置だけが、ワークの設定を持ちます。形は、フレームに載っているか、そのままかです。持てる数は、装置にあるワークすべてと、届ける途中のワークを数えます。装置そのものは、装置のタブで加えて消します。', en: 'Only devices that handle workpieces have workpiece settings. The shape is either on a frame or bare. The capacity counts all workpieces at the device and those on their way. Add and delete devices themselves on the devices tab.' })}
         addLabel={null}
         allowed={false}
         onAdd={() => undefined}
-        columns={['装置', '受け取る形', '出す形', '持てる数']}
+        columns={[say({ ja: '装置', en: 'Device' }), say({ ja: '受け取る形', en: 'Input shape' }), say({ ja: '出す形', en: 'Output shape' }), say({ ja: '持てる数', en: 'Capacity' })]}
         notice={context.notice}
       >
         {data.devices.map((d) => {
@@ -64,14 +65,14 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           return (
             <tr key={d.id} className="border-b border-disabled-border">
               <td className={`${td} font-bold`}>{d.id}</td>
-              <td className={td}>{setting === null ? '扱わない' : workFormName(setting.input)}</td>
+              <td className={td}>{setting === null ? say({ ja: '扱わない', en: 'Not handled' }) : workFormName(setting.input)}</td>
               <td className={td}>{setting === null ? '－' : workFormName(setting.output)}</td>
               <td className={`${td} ${num}`}>{setting === null ? '－' : setting.capacity}</td>
               <td className="px-3 py-1.5">
                 {setting === null ? (
                   <RowActions reason={null}>
                     <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => open('edit', d.id)} className={plainButton}>
-                      決める
+                      {say({ ja: '決める', en: 'Set up' })}
                     </button>
                   </RowActions>
                 ) : (
@@ -82,7 +83,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
                     onDelete={null}
                     extra={
                       <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => open('remove', d.id)} className={plainButton}>
-                        外す
+                        {say({ ja: '外す', en: 'Remove' })}
                       </button>
                     }
                   />
@@ -106,9 +107,9 @@ export function DeviceWorkTab({ data, context }: TabProps) {
       )}
       {opened?.key.kind === 'remove' && (
         <ConfirmDialog
-          title={`${opened.key.device} のワークの設定を外しますか？`}
-          body="外すと、この装置はワークを扱わなくなります（レシピに使えなくなります）。"
-          confirmLabel="ワークの設定を外す"
+          title={say({ ja: `${opened.key.device} のワークの設定を外しますか？`, en: `Remove the workpiece settings of ${opened.key.device}?` })}
+          body={say({ ja: '外すと、この装置はワークを扱わなくなります（レシピに使えなくなります）。', en: 'This device will no longer handle workpieces (it cannot be used in recipes).' })}
+          confirmLabel={say({ ja: 'ワークの設定を外す', en: 'Remove workpiece settings' })}
           tone="danger"
           blocked={removeBlocked}
           onConfirm={() => {
@@ -142,14 +143,14 @@ function DeviceWorkDialog({
   );
   const problem = deviceWorkProblem(draft);
   return (
-    <FormDialog title={`${device} のワークの設定を${target === null ? '決める' : '変える'}`} onCancel={onCancel}>
-      <Choice label="受け取る形" value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
-      <Choice label="出す形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
-      <TextField label="持てる数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
+    <FormDialog title={say({ ja: `${device} のワークの設定を${target === null ? '決める' : '変える'}`, en: `${target === null ? 'Set up' : 'Change'} the workpiece settings of ${device}` })} onCancel={onCancel}>
+      <Choice label={say({ ja: '受け取る形', en: 'Input shape' })} value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
+      <Choice label={say({ ja: '出す形', en: 'Output shape' })} value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
+      <TextField label={say({ ja: '持てる数', en: 'Capacity' })} value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
       <FormFooter
         blocked={blocked}
         problem={problem}
-        saveLabel="ワークの設定を保存する"
+        saveLabel={say({ ja: 'ワークの設定を保存する', en: 'Save workpiece settings' })}
         onCancel={onCancel}
         onSave={() => {
           if (draft.input !== '' && draft.output !== '') {

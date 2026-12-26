@@ -184,8 +184,16 @@ internal static class UserLoginEndpoints
             var account = await store.GetCurrentAccountAsync(ScreenAuthorization.ReadTicket(user)!, token).ConfigureAwait(false);
             return account is null
                 ? Results.Unauthorized()
-                : Results.Ok(new { account.UserId, account.RoleName, account.Permissions, timeZone = ServerRegion.IanaNameOf(clock.LocalTimeZone) });
+                : Results.Ok(new { account.UserId, account.RoleName, account.Permissions, language = LanguageNames.Of(account.Language), timeZone = ServerRegion.IanaNameOf(clock.LocalTimeZone) });
         }).RequireAuthorization(ScreenAuthorization.Ready);
+        group.MapPost("/language", async (LanguageChoice input, HttpContext context, IUserLogins store, CancellationToken token) =>
+            !LanguageNames.TryRead(input.Language, out var language) ? Results.BadRequest()
+            : await store.ChooseLanguageAsync(ScreenAuthorization.ReadTicket(context.User)!, language, token).ConfigureAwait(false) switch
+            {
+                ChooseLanguageResult.Chosen => Results.Json(new { result = "chosen" }),
+                ChooseLanguageResult.Expired => Results.Unauthorized(),
+                _ => throw new InvalidOperationException("未対応の、言語を選んだ結果です。"),
+            }).RequireCsrfToken().RequireAuthorization(ScreenAuthorization.Ready);
         var directoryPages = group.MapGroup("").RequirePage(PermissionName.ViewUsers);
         directoryPages.MapGet("/roles", (IRoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
             .RequireAuthorization(ScreenAuthorization.Ready);
@@ -250,9 +258,9 @@ internal static class UserLoginEndpoints
             {
                 SaveRoleResult.Saved => Results.Json(new { result = "saved" }),
                 SaveRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
-                SaveRoleResult.InvalidPermissions => Results.BadRequest("選択したパーミッションを確認してください。"),
-                SaveRoleResult.InvalidName => Results.BadRequest("ロールの名前を確認してください。"),
-                SaveRoleResult.InvalidTimeout => Results.BadRequest("無操作期限を認証で扱える範囲の正の整数で入力してください。"),
+                SaveRoleResult.InvalidPermissions => Results.BadRequest(new { reason = "invalidPermissions" }),
+                SaveRoleResult.InvalidName => Results.BadRequest(new { reason = "invalidName" }),
+                SaveRoleResult.InvalidTimeout => Results.BadRequest(new { reason = "invalidTimeout" }),
                 SaveRoleResult.NotFound => Results.Json(new { result = "notFound" }),
                 SaveRoleResult.Duplicate => Results.Json(new { result = "duplicate" }),
                 _ => throw new InvalidOperationException("未対応のロール保存結果です。"),
@@ -371,5 +379,27 @@ internal static class UserLoginEndpoints
     {
         context.Response.StatusCode = status;
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>本人が選んだ、画面の言語（ja か en）。</summary>
+internal sealed record LanguageChoice(string? Language);
+
+/// <summary>画面の言語の、画面とやり取りするときの名前。</summary>
+internal static class LanguageNames
+{
+    public static string Of(DisplayLanguage language) => language switch
+    {
+        DisplayLanguage.NotChosen => "notChosen",
+        DisplayLanguage.Japanese => "ja",
+        DisplayLanguage.English => "en",
+        _ => throw new ArgumentOutOfRangeException(nameof(language), language, "知らない言語です。"),
+    };
+
+    /// <summary>画面で選んだ言語を読む。選べる言語でなければ false（選んでいないことに戻すことはできない）。</summary>
+    public static bool TryRead(string? name, out DisplayLanguage language)
+    {
+        language = name switch { "ja" => DisplayLanguage.Japanese, "en" => DisplayLanguage.English, _ => DisplayLanguage.NotChosen };
+        return language != DisplayLanguage.NotChosen;
     }
 }

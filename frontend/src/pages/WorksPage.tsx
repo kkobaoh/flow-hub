@@ -1,16 +1,16 @@
+import { say, sayEach } from '../shared/i18n/language';
 import { BlockedNote, Notice } from '../shared/components/Notice';
 import { DataTable } from '../shared/components/DataTable';
-import { useState } from 'react';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField } from '../shared/components/forms';
+import { note, plainButton, RowActions, section, td } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
 import { MissingPermissions } from '../features/auth/MissingPermissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
-import { PLACE_KINDS, PLACE_ONLY_KINDS, placeTargetName, readDesignation, readLocation, readPlaceOnly, readPriority, readWorkId, type CorrectedLocation, type Designation, type WorkInput } from '../features/work/work';
+import { DesignateDialog, LocationDialog, PlaceDialog, PriorityDialog, RenameDialog } from '../features/work/WorkDialogs';
 import { workFormName } from '../features/work/workConfig';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
-import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlaceOnly, type PendingDesignation, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type PendingDesignation, type ScreenDesignation, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 import { needsPermission, offlineText, sendBlockedReason } from '../shared/utils/sendBlocked';
 import { useCommand } from '../shared/utils/useCommand';
 import { useOpenTarget } from '../shared/utils/useOpenTarget';
@@ -60,42 +60,37 @@ type Dialog = { readonly kind: 'designate' | 'priority' | 'rename' | 'remove' | 
 type WorkPermission = 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry';
 
 /** ワークがなくなって送らなかったときに、知らせの最後に添える文。 */
-const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
-  designate: '指定しませんでした。',
-  priority: '優先度を変えませんでした。',
-  rename: 'ID を直しませんでした。',
-  remove: '取り除いたにしませんでした。',
-  location: '所在を直しませんでした。',
-};
+const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = sayEach({
+  designate: { ja: '指定しませんでした。', en: 'No designation was made.' },
+  priority: { ja: '優先度を変えませんでした。', en: 'The priority was not changed.' },
+  rename: { ja: 'ID を直しませんでした。', en: 'The ID was not corrected.' },
+  remove: { ja: '取り除いたにしませんでした。', en: 'It was not marked as removed.' },
+  location: { ja: '所在を直しませんでした。', en: 'The location was not corrected.' },
+});
 
 /** この画面の操作（パーミッションと名前）。上位に任せている操作は、この画面に出さないので、手直しだけになる。 */
-const FLOOR_OPERATIONS = [['workCorrect', '手直し']] as const;
-const WORK_OPERATIONS = [['workDesignate', '指定'], ['workPriority', '優先度の変更'], ...FLOOR_OPERATIONS, ['workProcessingRetry', '加工のリクエストの出し直し']] as const;
+const FLOOR_OPERATIONS = sayEach([['workCorrect', { ja: '手直し', en: 'corrections' }]]);
+const WORK_OPERATIONS = sayEach([['workDesignate', { ja: '指定', en: 'designation' }], ['workPriority', { ja: '優先度の変更', en: 'changing priority' }], ...FLOOR_OPERATIONS, ['workProcessingRetry', { ja: '加工のリクエストの出し直し', en: 'resending processing requests' }]]);
 
 /** 入庫の指定で決まる項目の列（上位に任せていれば、出さない）。 */
-const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先度'] as const;
+const DESIGNATION_COLUMNS = sayEach([{ ja: '進み具合', en: 'Progress' }, { ja: 'レシピ', en: 'Recipe' }, { ja: 'サイズ', en: 'Size' }, { ja: '優先度', en: 'Priority' }]);
 
 /** 上位に任せているときに、一覧の上に出す説明。 */
 const HOST_ROLE_NOTE =
-  'この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。現物と記録が合わないときの手直し（ID を直す、所在を直す、取り除いた）は、ここで行います。';
+  { ja: 'この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。現物と記録が合わないときの手直し（ID を直す、所在を直す、取り除いた）は、ここで行います。', en: 'At this site, the host system decides where workpieces go. Recipes, priorities and resending processing requests are not available on this screen. Use it to correct records that do not match the actual workpieces (correct the ID or location, or mark as removed).' };
 
 /** 上位システムが指定する現場で、上位の代わりに画面で指定できるときに添える、わけ（上位とつないでいて通信が切れている／上位とつないでいない設定）。 */
-const STANDING_IN_NOTES = {
-  disconnected: '上位システムとの通信が切れているので、画面で指定できます。指定したことは、つながったときに上位システムへ報告します。',
-  noHost: '入庫の指定をするもとが「上位システム」ですが、上位システムとつないでいないので、画面で指定できます。',
-} as const;
-
-/** まだ送れないわけ（送れるなら null）。 */
-function problemOf(input: WorkInput<unknown>): string | null {
-  return input.kind === 'problem' ? input.text : null;
-}
+const STANDING_IN_NOTES = sayEach({
+  disconnected: { ja: '上位システムとの通信が切れているので、画面で指定できます。指定したことは、つながったときに上位システムへ報告します。', en: 'The host system is disconnected, so designations can be made on the screen. They are reported to the host system when it is connected again.' },
+  noHost: { ja: '入庫の指定をするもとが「上位システム」ですが、上位システムとつないでいないので、画面で指定できます。', en: 'The source of receiving designations is the host system, but no host system is connected, so designations can be made on the screen.' },
+});
 
 /** ワーク（docs/screens.md の「10 ワーク」）。入庫したワークに指定し、所在と進み具合を見て、手直しする。 */
 export function WorksPage(props: WorksPageProps) {
   const { sending, notice, setNotice, send: sendCommand } = useCommand();
   const [opened, setDialog] = useOpenTarget(
     (d: Dialog) => props.works.find((w) => w.id === d.work),
-    (d) => setNotice(`${d.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[d.kind]}`),
+    (d) => setNotice(say({ ja: `${d.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[d.kind]}`, en: `${d.work} is no longer in the list (it may have been changed on another screen). ${NOT_SENT[d.kind]}` })),
   );
   const close = () => setDialog(null);
   // 入庫の指定を、この画面でするか（画面で指定する現場か、上位の代わり）。上位の役割を上位に任せていれば（スタンダード・コネクテッド）、しない
@@ -108,23 +103,22 @@ export function WorksPage(props: WorksPageProps) {
     close();
     void send(command);
   };
-  const offlineNote = props.offline ? offlineText('ワークを操作できません') : null;
+  const offlineNote = props.offline ? offlineText(say({ ja: 'ワークを操作できません', en: 'workpieces cannot be changed' })) : null;
   // 確かめる画面と入力の画面を開いたあとに送れなくなったら、実行を押せなくして、わけを出す（入れた値は残す）
   const blockedOf = (permission: WorkPermission, what: string) => sendBlockedReason(props.permissions.has(permission) ? null : needsPermission(what), offlineNote, sending);
-  const correctBlocked = blockedOf('workCorrect', 'ワークの手直し');
+  const correctBlocked = blockedOf('workCorrect', say({ ja: 'ワークの手直し', en: 'Correcting workpieces' }));
 
   return (
     <>
       <BlockedNote text={offlineNote} />
-      <MissingPermissions what="ワークの操作" operations={props.hostRole ? FLOOR_OPERATIONS : WORK_OPERATIONS} permissions={props.permissions} />
+      <MissingPermissions what={say({ ja: 'ワークの操作', en: 'Using workpieces' })} operations={props.hostRole ? FLOOR_OPERATIONS : WORK_OPERATIONS} permissions={props.permissions} />
       <DeviceWatchSection devices={props.watch?.devices ?? []} loaders={props.watch?.loaders ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
         {props.hostRole ? (
-          <p className={note}>{HOST_ROLE_NOTE}</p>
+          <p className={note}>{say(HOST_ROLE_NOTE)}</p>
         ) : (
           <p className={note}>
-            ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
-            {props.screenDesignation === 'byHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
+            {say({ ja: `ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。${props.screenDesignation === 'byHost' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}`, en: `Workpieces received at a loader appear as "Waiting for designation". They start moving once you designate a recipe, size and priority. A priority change applies to transports requested from then on.${props.screenDesignation === 'byHost' && ' At this site, the host system makes designations for received workpieces.'}` })}
           </p>
         )}
         {standingIn && (
@@ -134,14 +128,14 @@ export function WorksPage(props: WorksPageProps) {
         )}
         <Notice text={notice} />
         {props.works.length === 0 ? (
-          <p className={note}>{props.hostRole ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
+          <p className={note}>{props.hostRole ? say({ ja: 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。', en: 'There are no workpieces. They appear here when the host system requests a transport.' }) : say({ ja: 'ワークはありません。ローダーに入庫すると、ここに出ます。', en: 'There are no workpieces. They appear here when received at a loader.' })}</p>
         ) : (
-          <DataTable columns={['ID', '所在', '形', '入庫のもと', ...(props.hostRole ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻']} buttons="操作" minWidth="min-w-[820px]" large>
+          <DataTable columns={['ID', say({ ja: '所在', en: 'Location' }), say({ ja: '形', en: 'Shape' }), say({ ja: '入庫のもと', en: 'Received at' }), ...(props.hostRole ? [] : DESIGNATION_COLUMNS), say({ ja: '入庫した時刻', en: 'Received time' }), say({ ja: '待ち始めた時刻', en: 'Waiting since' })]} buttons={say({ ja: '操作', en: 'Actions' })} minWidth="min-w-[820px]" large>
             {props.works.map((w) => (
               <tr key={w.id} className="border-b border-disabled-border">
                 <td className={`${td} font-bold`}>
                   {w.id}
-                  {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
+                  {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">{say({ ja: '仮の ID', en: 'Temporary ID' })}</span>}
                 </td>
                 <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
                 <td className={td}>{workFormName(w.form)}</td>
@@ -151,7 +145,7 @@ export function WorksPage(props: WorksPageProps) {
                     <td className={td}>{progressText(w.designation)}</td>
                     <td className={td}>{w.designation?.recipe ?? '－'}</td>
                     <td className={td}>{w.designation?.size ?? '－'}</td>
-                    <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
+                    <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? say({ ja: '順位なし', en: 'No rank' }))}</td>
                   </>
                 )}
                 <td className={td}>{dateTimeOf(w.enteredAt)}</td>
@@ -162,31 +156,31 @@ export function WorksPage(props: WorksPageProps) {
                     {props.hostRole ? null : w.designation === null ? (
                       designatesOnScreen && (
                         <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
-                          指定する
+                          {say({ ja: '指定する', en: 'Designate' })}
                         </button>
                       )
                     ) : (
                       <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w.id })} className={plainButton}>
-                        優先度を変える
+                        {say({ ja: '優先度を変える', en: 'Change priority' })}
                       </button>
                     )}
                     {w.temporary && (
                       <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w.id })} className={plainButton}>
-                        ID を直す
+                        {say({ ja: 'ID を直す', en: 'Correct ID' })}
                       </button>
                     )}
                     {isAbnormal(w) && (
                       <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w.id })} className={plainButton}>
-                        所在を直す
+                        {say({ ja: '所在を直す', en: 'Correct location' })}
                       </button>
                     )}
                     {!props.hostRole && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
                       <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
-                        加工のリクエストを出し直す
+                        {say({ ja: '加工のリクエストを出し直す', en: 'Resend processing request' })}
                       </button>
                     )}
                     <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w.id })} className={plainButton}>
-                      取り除いた
+                      {say({ ja: '取り除いた', en: 'Removed' })}
                     </button>
                   </RowActions>
                 </td>
@@ -205,11 +199,11 @@ export function WorksPage(props: WorksPageProps) {
           sizes={props.sizes}
           onSave={(designation) => run({ kind: 'designate', work: opened.target.id, ...designation })}
           onCancel={close}
-          blocked={blockedOf('workDesignate', 'ワークの指定')}
+          blocked={blockedOf('workDesignate', say({ ja: 'ワークの指定', en: 'Workpiece designation' }))}
         />
       )}
       {opened?.key.kind === 'priority' && !props.hostRole && (
-        <PriorityDialog work={opened.target} onSave={(priority) => run({ kind: 'priority', work: opened.target.id, priority })} onCancel={close} blocked={blockedOf('workPriority', '優先度の変更')} />
+        <PriorityDialog work={opened.target} onSave={(priority) => run({ kind: 'priority', work: opened.target.id, priority })} onCancel={close} blocked={blockedOf('workPriority', say({ ja: '優先度の変更', en: 'Priority change' }))} />
       )}
       {opened?.key.kind === 'rename' && (
         <RenameDialog
@@ -235,9 +229,9 @@ export function WorksPage(props: WorksPageProps) {
       )}
       {opened?.key.kind === 'remove' && (
         <ConfirmDialog
-          title={`${opened.target.id} を取り除いたにしますか？`}
-          body="人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。"
-          confirmLabel="取り除いたにする"
+          title={say({ ja: `${opened.target.id} を取り除いたにしますか？`, en: `Mark ${opened.target.id} as removed?` })}
+          body={say({ ja: '人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。', en: 'A workpiece that someone removed is taken out of this system\'s records. This cannot be undone.' })}
+          confirmLabel={say({ ja: '取り除いたにする', en: 'Mark as removed' })}
           tone="danger"
           blocked={correctBlocked}
           onConfirm={() => run({ kind: 'remove', work: opened.target.id })}
@@ -256,185 +250,20 @@ function PendingDesignations({ items }: { readonly items: readonly PendingDesign
   return (
     <section aria-labelledby="pending-designations-title" className={section}>
       <h2 id="pending-designations-title" className="m-0 text-lg font-bold">
-        入庫を待っている指定
+        {say({ ja: '入庫を待っている指定', en: 'Designations waiting for receiving' })}
       </h2>
-      <p className={note}>上位システムが、入庫の前に指定したワークです。同じ ID のワークが入庫したら、この指定を当てます。取り消すときは、上位システムから取り消してください。</p>
-      <DataTable columns={['ID', 'レシピ', 'サイズ', '優先度', '受けた時刻']} minWidth="min-w-[560px]" large>
+      <p className={note}>{say({ ja: '上位システムが、入庫の前に指定したワークです。同じ ID のワークが入庫したら、この指定を当てます。取り消すときは、上位システムから取り消してください。', en: 'Workpieces the host system designated before they are received. The designation is applied when a workpiece with the same ID is received. To cancel one, do so from the host system.' })}</p>
+      <DataTable columns={['ID', say({ ja: 'レシピ', en: 'Recipe' }), say({ ja: 'サイズ', en: 'Size' }), say({ ja: '優先度', en: 'Priority' }), say({ ja: '受けた時刻', en: 'Received time' })]} minWidth="min-w-[560px]" large>
         {items.map((d) => (
           <tr key={d.work} className="border-b border-disabled-border">
             <td className={`${td} font-bold`}>{d.work}</td>
             <td className={td}>{d.recipe}</td>
             <td className={td}>{d.size}</td>
-            <td className={td}>{d.priority ?? '順位なし'}</td>
+            <td className={td}>{d.priority ?? say({ ja: '順位なし', en: 'No rank' })}</td>
             <td className={td}>{dateTimeOf(d.receivedAt)}</td>
           </tr>
         ))}
       </DataTable>
     </section>
-  );
-}
-
-function DesignateDialog({
-  work,
-  recipes,
-  sizes,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly work: WorkView;
-  readonly recipes: readonly string[];
-  readonly sizes: readonly string[];
-  readonly onSave: (designation: Designation) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const [recipe, setRecipe] = useState('');
-  const [size, setSize] = useState('');
-  const [priority, setPriority] = useState('');
-  const input = readDesignation(recipe, size, priority);
-  return (
-    <FormDialog title={`${work.id} に指定する`} onCancel={onCancel}>
-      <Choice label="レシピ" value={recipe} options={recipes} onChange={setRecipe} />
-      <Choice label="サイズ" value={size} options={sizes} onChange={setSize} />
-      <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
-      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="指定する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
-    </FormDialog>
-  );
-}
-
-function PriorityDialog({
-  work,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly work: WorkView;
-  readonly onSave: (priority: number | null) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const [priority, setPriority] = useState(work.designation?.priority === null || work.designation === null ? '' : String(work.designation.priority));
-  const input = readPriority(priority);
-  return (
-    <FormDialog title={`${work.id} の優先度を変える`} onCancel={onCancel}>
-      <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
-      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="優先度を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
-    </FormDialog>
-  );
-}
-
-/**
- * 異常のワークの所在と、終わった工程の数を直す。レシピと合うかは、サーバーが確かめる
- * （加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったとき）。
- */
-function LocationDialog({
-  work,
-  loaders,
-  devices,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly work: WorkView;
-  readonly loaders: readonly string[];
-  readonly devices: readonly string[];
-  readonly onSave: (location: CorrectedLocation) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const total = work.designation?.totalSteps ?? 0;
-  const [kind, setKind] = useState('');
-  const [target, setTarget] = useState('');
-  const [steps, setSteps] = useState(String(work.designation?.completedSteps ?? 0));
-  const targetName = placeTargetName(kind);
-  const input = readLocation(kind, target, steps, total);
-  return (
-    <FormDialog title={`${work.id} の所在を直す`} onCancel={onCancel}>
-      <p className={note}>
-        現物を確かめて、今ある場所と、終わった工程の数を入れてください。直したら、レシピの続きから運びます。加工が始まっていた要確認のワークは「装置の上で加工中」に直します（加工のリクエストは出しません）。
-      </p>
-      <Choice
-        label="所在の種類"
-        value={kind}
-        options={PLACE_KINDS}
-        onChange={(k) => {
-          setKind(k);
-          setTarget('');
-        }}
-      />
-      {kind !== '' && <Choice label={targetName} value={target} options={targetName === 'ローダー' ? loaders : devices} onChange={setTarget} />}
-      <TextField label={`終わった工程の数（全 ${total}）`} value={steps} onChange={setSteps} />
-      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
-    </FormDialog>
-  );
-}
-
-/**
- * ワークの搬送が上位と連携しているときの、異常のワークの所在の手直し。所在（ローダーか装置と、シリアルナンバー）だけを選ぶ
- * （レシピを持たないので、加工の段階と終わった工程の数は出さない。直した所在は、サーバーが上位へ報告する）。
- */
-function PlaceDialog({
-  work,
-  loaders,
-  devices,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly work: WorkView;
-  readonly loaders: readonly string[];
-  readonly devices: readonly string[];
-  readonly onSave: (place: CorrectedPlaceOnly) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const [kind, setKind] = useState('');
-  const [target, setTarget] = useState('');
-  const targetName = placeTargetName(kind);
-  const input = readPlaceOnly(kind, target);
-  return (
-    <FormDialog title={`${work.id} の所在を直す`} onCancel={onCancel}>
-      <p className={note}>現物を確かめて、今ある場所を選んでください。直した所在は、上位システムへ報告します。</p>
-      <Choice
-        label="所在の種類"
-        value={kind}
-        options={PLACE_ONLY_KINDS}
-        onChange={(k) => {
-          setKind(k);
-          setTarget('');
-        }}
-      />
-      {kind !== '' && <Choice label={targetName} value={target} options={targetName === 'ローダー' ? loaders : devices} onChange={setTarget} />}
-      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
-    </FormDialog>
-  );
-}
-
-function RenameDialog({
-  work,
-  existing,
-  onSave,
-  onCancel,
-  blocked,
-}: {
-  readonly work: WorkView;
-  readonly existing: readonly string[];
-  readonly onSave: (id: string) => void;
-  readonly onCancel: () => void;
-  /** 今は送れないわけ（送れるなら null）。 */
-  readonly blocked: string | null;
-}) {
-  const [id, setId] = useState('');
-  const input = readWorkId(id, existing);
-  return (
-    <FormDialog title={`${work.id} の ID を直す`} onCancel={onCancel}>
-      <TextField label="本当の ID" value={id} onChange={setId} />
-      <FormFooter blocked={blocked} problem={problemOf(input)} saveLabel="ID を保存する" onCancel={onCancel} onSave={() => input.kind === 'ready' && onSave(input.value)} />
-    </FormDialog>
   );
 }

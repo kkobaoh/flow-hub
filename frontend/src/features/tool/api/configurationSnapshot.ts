@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { slotName } from '../placeNames';
 import type { ServerTarget } from '../../../shared/api/serverTarget';
 import { forbiddenText, invalidText, notFoundText, postSessionOperation, refusalNotice, revisionHeader, staleText, type Rejection } from '../../../shared/api/postCommand';
@@ -66,6 +67,9 @@ export interface WorkCarriers {
   readonly bare: string | null;
 }
 
+/** 消耗品の種類の英語の名前。消耗品の種類は、サーバーのコードで決まっている（人が付けた名前ではない）ので、画面で訳す。 */
+const ENGLISH_KIND_NAMES: Readonly<Record<string, string>> = { dicingBlade: 'Dicing blade', precutBoard: 'Precut board', grinderWheel: 'Grinder wheel' };
+
 /** 消耗品の種類の設定を読む。決めていなければ（加工の種類が null）、null。 */
 function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | 'carrier'): KindSetup | null {
   if (k.processType === null) {
@@ -100,7 +104,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       }
       return {
         id,
-        name: text(k.name, `消耗品の種類 ${id} の名前`),
+        name: say({ ja: text(k.name, `消耗品の種類 ${id} の名前`), en: ENGLISH_KIND_NAMES[id] ?? String(k.name) }),
         carriage,
         setup: kindSetup(k, id, carriage),
         hasVarieties: flag(k.hasVarieties, `消耗品の種類 ${id} の、品種があるか`),
@@ -445,53 +449,53 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
   const what = subjectOf(command);
   switch (result) {
     case 'forbidden':
-      return forbiddenText('消耗品の構成を変更する');
+      return forbiddenText(say({ ja: '消耗品の構成を変更する', en: 'change the consumable configuration' }));
     case 'saved':
       return null;
     case 'hostRole':
       // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んだ（古い画面や競合のとき）
-      return 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。', en: 'At this site, the host system manages workpiece recipes and designations for received workpieces. They cannot be changed from the screen (nothing was changed). Check the display.' });
     case 'noHostLink':
       // 上位システムとつながないインテグレーテッドで、入庫の指定をするもとを「上位」にしようとした（画面は選ばせないので、古い画面か競合のとき）
-      return '上位システムとつないでいないので、入庫したワークに指定するのを「上位システム」にはできません（何も変えていません）。表示を確かめてください。';
+      return say({ ja: '上位システムとつないでいないので、入庫したワークに指定するのを「上位システム」にはできません（何も変えていません）。表示を確かめてください。', en: 'No host system is connected, so designations for received workpieces cannot be set to "Host system" (nothing was changed). Check the display.' });
     case 'alreadyRegistered':
       return command.kind === 'addId'
-        ? refusalNotice(`${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります`, 'ほかの ID を入れてください。')
-        : refusalNotice(`その名前の${what}は、もう登録してあります`, 'ほかの名前を入れてください。');
+        ? refusalNotice(say({ ja: `${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります`, en: `${command.id} is already assigned to another variety or is in the consumable records` }), say({ ja: 'ほかの ID を入れてください。', en: 'Enter another ID.' }))
+        : refusalNotice(say({ ja: `その名前の${what}は、もう登録してあります`, en: `That name is already registered (${what})` }), say({ ja: 'ほかの名前を入れてください。', en: 'Enter another name.' }));
     case 'notFound':
       return command.kind === 'addVariety' || command.kind === 'editVariety'
-        ? refusalNotice('その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです')
+        ? refusalNotice(say({ ja: 'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです', en: 'That variety or consumable type was not found, or the consumable type has not been set up yet' }))
         : notFoundText(what);
     case 'inUse':
       return refusalNotice(inUseReason(command, what));
     case 'panelUnavailable':
-      return refusalNotice('その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています');
+      return refusalNotice(say({ ja: 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています', en: 'That transfer panel is not in the published map, or another device, station or loader uses it' }));
     case 'slotsOccupied':
-      return refusalNotice('減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした');
+      return refusalNotice(say({ ja: '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした', en: 'A stocker or slot to be removed holds a consumable or has a delivery planned, so it could not be reduced' }));
     case 'placesOccupied':
-      return refusalNotice('減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした');
+      return refusalNotice(say({ ja: '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした', en: 'A plate place to be removed holds a plate or has one requested, so it could not be reduced' }));
     case 'exceedsStockerSetting':
       return command.kind === 'editKind' || command.kind === 'editPlateType'
-        ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした（何も変えていません）。先に置き場所の設定を減らしてください。'
-        : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした（何も変えていません）。先にストッカーの設定を減らしてください。';
+        ? say({ ja: 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした（何も変えていません）。先に置き場所の設定を減らしてください。', en: 'The total count in a plate place setting would exceed what one plate holds, so it could not be changed (nothing was changed). Reduce the place settings first.' })
+        : say({ ja: 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした（何も変えていません）。先にストッカーの設定を減らしてください。', en: 'There would be fewer slots than the total count in the stocker settings, so they could not be reduced (nothing was changed). Reduce the stocker settings first.' });
     case 'usedByWorks':
       return refusalNotice(usedByWorksReason(command, what));
     case 'recipeInvalid':
-      return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした（何も変えていません）。表示を確かめてください。';
+      return say({ ja: 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした（何も変えていません）。表示を確かめてください。', en: 'Something does not fit the recipe (a device that does not handle workpieces, mismatched types, or steps whose shapes do not connect), so it could not be saved (nothing was changed). Check the display.' });
     case 'kindRequired': {
-      const kindOf = command.kind === 'addLoader' ? 'ローダーの種類' : '装置の種類';
-      return `シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を${kindOf}に使えませんでした（何も変えていません）。${kindOf}を入れてください。`;
+      const kindOf = command.kind === 'addLoader' ? say({ ja: 'ローダーの種類', en: 'the loader type' }) : say({ ja: '装置の種類', en: 'the device type' });
+      return say({ ja: `シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を${kindOf}に使えませんでした（何も変えていません）。${kindOf}を入れてください。`, en: `The serial number is not two uppercase letters and four digits, so its first two letters could not be used as ${kindOf} (nothing was changed). Enter ${kindOf}.` });
     }
     case 'kindConflict':
-      return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。';
+      return say({ ja: 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした（何も変えていません）。レシピのタブで確かめてください。', en: 'A recipe lists this device in the same step as others, so changing its device type would cause a mismatch and it could not be changed (nothing was changed). Check the recipe tab.' });
     case 'transferInProgress':
-      return refusalNotice('その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', '搬送が終わってから変えてください。');
+      return refusalNotice(say({ ja: 'その相手との搬送がまだ終わっていないので、受け渡しパネルを変えられませんでした', en: 'A transport with that partner has not finished, so the transfer panel could not be changed' }), say({ ja: '搬送が終わってから変えてください。', en: 'Change it after the transport finishes.' }));
     case 'stale':
-      return staleText('このタブの設定');
+      return staleText(say({ ja: 'このタブの設定', en: 'the settings on this tab' }));
     case 'invalid':
       return invalidText();
     case 'failed':
-      return 'サーバーから応答がなく、保存できたかわかりません。表示を確かめてください。';
+      return say({ ja: 'サーバーから応答がなく、保存できたかわかりません。表示を確かめてください。', en: 'The server did not respond, so it is unknown whether it was saved. Check the display.' });
     default:
       throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
   }
@@ -501,25 +505,25 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
 function inUseReason(command: ConfigurationCommand, what: string): string {
   switch (command.kind) {
     case 'deleteProcessKind':
-      return 'その加工の種類に入れた消耗品の種類があるので、消せませんでした';
+      return say({ ja: 'その加工の種類に入れた消耗品の種類があるので、消せませんでした', en: 'Some consumable types belong to that processing type, so it could not be deleted' });
     case 'editKind':
-      return 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした';
+      return say({ ja: 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした', en: 'There are varieties of that consumable type, so its processing type could not be changed' });
     case 'deletePlateType':
-      return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした';
+      return say({ ja: 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした', en: 'Some consumable types use that plate type, so it could not be deleted' });
     case 'deleteDevice':
-      return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした';
+      return say({ ja: 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした', en: 'That device holds consumables, has related transports, or has workpiece settings, so it could not be deleted' });
     case 'deleteWorkSize':
-      return 'そのサイズは、ワークが使っているので、消せませんでした';
+      return say({ ja: 'そのサイズは、ワークが使っているので、消せませんでした', en: 'Workpieces use that size, so it could not be deleted' });
     case 'editDeviceWork':
     case 'deleteDeviceWork':
-      return 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした';
+      return say({ ja: 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした', en: 'A recipe uses that device, so its workpiece settings could not be removed or changed to shapes that would no longer connect' });
     case 'editStation':
-      return 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした';
+      return say({ ja: 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした', en: 'That station holds consumables or has related transports, so its transfer panel or consumable types could not be changed' });
     case 'editDevice':
     case 'deleteStation':
-      return `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind === 'deleteStation' ? '消せません' : '受け渡しパネルを変えられません'}でした`;
+      return say({ ja: `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind === 'deleteStation' ? '消せません' : '受け渡しパネルを変えられません'}でした`, en: `It holds consumables or has related transports, so ${command.kind === 'deleteStation' ? 'it could not be deleted' : 'its transfer panel could not be changed'} (${what})` });
     default:
-      return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした';
+      return say({ ja: 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした', en: 'That variety is used in the consumable records or stocker settings, so its consumable type could not be changed' });
   }
 }
 
@@ -530,15 +534,15 @@ function inUseReason(command: ConfigurationCommand, what: string): string {
 function usedByWorksReason(command: ConfigurationCommand, what: string): string {
   switch (command.kind) {
     case 'deleteLoader':
-      return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした';
+      return say({ ja: 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした', en: 'Workpieces are on that loader or due to return to it, so it could not be deleted' });
     case 'editLoader':
-      return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした';
+      return say({ ja: 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした', en: 'Workpieces are on that loader or due to return to it, so its receiving or shipping shape could not be changed' });
     case 'deleteDeviceWork':
-      return 'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした';
+      return say({ ja: 'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした', en: 'Workpieces are on that device or on their way to it, so its workpiece settings could not be removed' });
     case 'editDeviceWork':
-      return 'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした';
+      return say({ ja: 'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした', en: 'Workpieces are on that device or on their way to it, so its input or output shape could not be changed' });
     default:
-      return `その${what}は、ワークが使っているので、変えられませんでした`;
+      return say({ ja: `その${what}は、ワークが使っているので、変えられませんでした`, en: `Workpieces use it, so it could not be changed (${what})` });
   }
 }
 
@@ -546,54 +550,54 @@ function subjectOf(command: ConfigurationCommand): string {
   switch (command.kind) {
     case 'addProcessKind':
     case 'deleteProcessKind':
-      return '加工の種類';
+      return say({ ja: '加工の種類', en: 'processing type' });
     case 'editKind':
-      return '消耗品の種類';
+      return say({ ja: '消耗品の種類', en: 'consumable type' });
     case 'addPlateType':
     case 'editPlateType':
     case 'deletePlateType':
-      return 'プレートの種類';
+      return say({ ja: 'プレートの種類', en: 'plate type' });
     case 'setPlateCarrier':
-      return 'プレートを運ぶキャリアの種類';
+      return say({ ja: 'プレートを運ぶキャリアの種類', en: 'carrier type for plates' });
     case 'setWorkCarrier':
-      return 'ワークを運ぶキャリアの種類';
+      return say({ ja: 'ワークを運ぶキャリアの種類', en: 'carrier type for workpieces' });
     case 'setDesignationSource':
-      return '入庫の指定をするもと';
+      return say({ ja: '入庫の指定をするもと', en: 'source of receiving designations' });
     case 'addVariety':
     case 'editVariety':
     case 'deleteVariety':
-      return '品種';
+      return say({ ja: '品種', en: 'variety' });
     case 'addId':
     case 'removeId':
-      return '入庫の予定';
+      return say({ ja: '入庫の予定', en: 'receiving plan' });
     case 'addDevice':
     case 'editDevice':
     case 'deleteDevice':
-      return '装置';
+      return say({ ja: '装置', en: 'device' });
     case 'addStation':
     case 'editStation':
     case 'deleteStation':
-      return 'ステーション';
+      return say({ ja: 'ステーション', en: 'station' });
     case 'setStationSelection':
-      return 'ステーションの選び方';
+      return say({ ja: 'ステーションの選び方', en: 'how stations are chosen' });
     case 'addWorkSize':
     case 'deleteWorkSize':
-      return 'ワークのサイズ';
+      return say({ ja: 'ワークのサイズ', en: 'workpiece size' });
     case 'addFrameType':
     case 'deleteFrameType':
-      return 'フレームの種類';
+      return say({ ja: 'フレームの種類', en: 'frame type' });
     case 'addDeviceWork':
     case 'editDeviceWork':
     case 'deleteDeviceWork':
-      return '装置のワークの設定';
+      return say({ ja: '装置のワークの設定', en: 'device workpiece settings' });
     case 'addLoader':
     case 'editLoader':
     case 'deleteLoader':
-      return 'ローダー';
+      return say({ ja: 'ローダー', en: 'loader' });
     case 'addRecipe':
     case 'editRecipe':
     case 'deleteRecipe':
-      return 'レシピ';
+      return say({ ja: 'レシピ', en: 'recipe' });
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

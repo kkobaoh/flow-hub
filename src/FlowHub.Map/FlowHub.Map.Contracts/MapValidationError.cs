@@ -73,5 +73,6 @@ public enum MapValidationErrorCode
 /// マップの検証の違反。
 /// </summary>
 /// <param name="Code">違反の種類。</param>
-/// <param name="Message">画面などに表示するためのメッセージ。</param>
-public sealed record MapValidationError(MapValidationErrorCode Code, string Message);
+/// <param name="Message">画面などに表示するためのメッセージ（日本語）。</param>
+/// <param name="EnglishMessage">同じことを、画面を英語で使う人に見せる文。</param>
+public sealed record MapValidationError(MapValidationErrorCode Code, string Message, string EnglishMessage);

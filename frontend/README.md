@@ -77,6 +77,18 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 - E2E テストは `e2e/*.spec.ts` に置きます。ふだんの `npm test` には含めません。**サーバーの状態（設定、記録、運転状態、AGV）を変える spec は、1つずつ流します**（`playwright.config.ts` の `changes`。新しい spec が状態を変えるなら、そこに足す。見るだけのものは並べて流す。2026-12-23）。敵対するテスト（`adversarial.spec.ts`。競合と連打、通信の異常、不正な入力と権限、現場からの変な知らせ）は、ほかの E2E が使わないタブ（ワークのサイズ）だけを使い、ファイルの中は順に流します（2026-12-20）。画面をまたぐ流れ（メニューで移る、確かめる画面、URL に覚えたもの）、マップの操作（ドラッグ、拡大・縮小、カード、一覧）、スマートフォンの幅（`phone.spec.ts`。横にはみ出さない、下から出す欄）と、ブラウザーでエラーが出ないことを確かめます。
 - 色と字は、デザインの試作の値を `src/styles/global.css` の `@theme` にまとめています。部品の中に色の値（`#23262B` など）を直接書かず、`bg-paper`、`text-graphite` のように名前で使います。
 
+## 文と言語
+
+画面は日本語と英語で切り替えられます（仕様と英語の用語は [docs/screens.md](../docs/screens.md) の「言語」）。`src/shared/i18n/language.ts` の関数を使い、文は使う所に2つ並べて書きます（文に名前を付けた辞書のファイルは作りません。日本語を直すときに、英語も同じ所で目に入るようにするため）。
+
+- `say({ ja: '停止中', en: 'Stopped' })`：今の言語の文にします。片方を書かなければ、型の誤りになります。**描くとき（関数の中）に呼びます。** ファイルを読み込むときに呼ぶと、前の言語のまま残ります。
+- `sayEach({ stopped: { ja: '停止中', en: 'Stopped' }, … })`：ファイルの先頭に置く表に使います。読むたびに、そのときの言語の文になります。
+- `noted(名前, 補足)`・`labeled(名前, 中身)`・`together(…)`・`listSeparator()`：かっこ、コロン、区切りを、言語に合わせて書きます。
+- サーバーから届く言語ごとの文（`{ "ja", "en" }`）は、`parseLocalizedText` で読みます。
+- 今の言語は `App.tsx` が本人情報から決めます。変わったら画面をはじめから作り直すので、中の部品は、言語が変わることを考えなくてかまいません。
+- 文を、値の見分けや判断に使いません（`'new'` のような値で持ち、出すときに名前にする）。
+- `src/shared/i18n/translated.test.ts` が、英語のない日本語の文と、ファイルを読み込むときに決めた文を見つけます。作りの誤りの例外（画面に出さない）と、サーバーの値を読むときの名前（`wire.ts` に渡すもの）は、日本語だけでかまいません。
+
 ## 図（システム構成、ユースケース、ドメインモデル、オブジェクト）
 
 運用・保守・管理者が使う画面の、くわしい説明です。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../docs/screens.md) にあります。2026-12-10 時点のコードから描いています。
@@ -93,7 +105,7 @@ flowchart LR
     subgraph frontend["frontend/src"]
         Main["main.tsx<br/>（/setup、/login、業務の画面のどれを開くかを選ぶ）"]
         Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、<br/>mock（mockLink、mockWorld、mockSnapshots、mockIdentity）"]
-        App["app<br/>App、router、screens、lazyPages、layouts（AppHeader、<br/>MainLayout、ConnectionBanner、StaleNotice）"]
+        App["app<br/>App、ScreenContent、MapEditScreen、hooks、router、screens、lazyPages、layouts（AppHeader、<br/>MainLayout、ConnectionBanner、StaleNotice）"]
         Realtime["app/realtime<br/>ServerLink（ポート）、snapshotKinds（様子の種類の表）、<br/>signalRLink、useServer"]
         Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings（タブは features の settings）・<br/>UserDirectory（Users）・UserLogin・Setup（FirstAdministrator）"]
         Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management・work"]
@@ -131,10 +143,10 @@ flowchart LR
 
 | フォルダー | 受け持つこと | 知らないこと |
 | --- | --- | --- |
-| `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
+| `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、開いている画面を出します。`hooks/` は、様子を画面の引数の形に直すこと（`useScreenData`）と、メッセージ、運転の切り替え、AGV への操作、言語の選択、ログアウトを、1つずつ受け持ちます。`ScreenContent.tsx` は、マップのほかの画面へ様子を渡し、画面の操作を `ServerLink` へつなぎます。`MapEditScreen.tsx` は、マップの下書きを読んで保存します。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
 | `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成のタブごとの部品は、`features/tool/settings/` と `features/work/settings/`）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
 | `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts`・`workConfig.ts` の「保存できない理由」、`work.ts` のワークの入力の読み方、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
-| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、GET で読む `serverTarget.ts`、届いた JSON の値を確かめる `wire.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（ダイアログの枠 `DialogFrame`、`FormDialog` と `FormFooter`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`、一覧の表の枠 `DataTable`、断られたわけなどの知らせ `Notice`、タブ `Tabs`）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`（送って断られたら理由を出す `useCommand.ts`、整数の入力の確かめ `numberInput.ts`、日時の形 `dateTime.ts` など）。 | `features/`（参照しません） |
+| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、GET で読む `serverTarget.ts`、届いた JSON の値を確かめる `wire.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（ダイアログの枠 `DialogFrame`、`FormDialog` と `FormFooter`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`、一覧の表の枠 `DataTable`、断られたわけなどの知らせ `Notice`、タブ `Tabs`）、`i18n/`（画面の文を日本語と英語で切り替える。上の「文と言語」）、`realtime/versioned.ts`（番号つきの様子）、`realtime/revisions.ts`（設定のタブごとの版。保存のときに `X-FlowHub-Revision` で添える）、`utils/`（送って断られたら理由を出す `useCommand.ts`、整数の入力の確かめ `numberInput.ts`、日時の形 `dateTime.ts` など）。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
 
 - `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
@@ -146,7 +158,24 @@ flowchart LR
 
 - **形**：`mapGeometry.ts` が、床の形（`drawing.ts`）と描く範囲（`unplaced.ts`）を求めます。画面いっぱいのマップでは `MapViewport` が求めて `MapLayers` へ渡し、マップの編集では `MapCanvas` が求めます。装置の札の置き方は `equipmentShape.ts`、大きさの割合は `mapScale.ts` にあります。
 - **層**：`MapLayers` が、`layers/` の部品を下から順に重ねます（パネル → 予約 → ライン → 経路 → 充電ピン・穴・番号 → 装置 → AGV → 位置がわからない AGV）。床の3つは、マップが変わるまで描き直しません（`memo`）。
+- **見え方**：拡大と位置の状態は `useMapView.ts`、指とホイールの操作は `useMapGestures.ts`、その計算は `viewport.ts` にあります。
 - **押せるもの**（AGV、装置、ステーション）：押す・キーで選ぶ・マウスを乗せるの扱いは、`layers/pressable.ts` 1つです。
+
+#### 大きい画面の分け方
+
+`pages/` の部品は、欄とダイアログを並べて、操作を渡すだけにします。欄とダイアログの中身は、業務の `features/` に置きます。
+
+| 画面 | 中身を置くところ |
+| --- | --- |
+| 搬送の一覧 | `features/dispatch/`（`HostWaitingList`） |
+| 装置とストッカー | `features/tool/stocker/`（装置の中、品種ごとの設定、置き場所ごとの設定。変え始める・やめる・保存するは `useSettingDraft`） |
+| ステーションの在庫 | `features/tool/inventory/`（品種ごとの数、プレート、消耗品の一覧） |
+| 消耗品の検索と手入力 | `features/tool/consumable/`（所在と指名、これまでの動き、廃棄した記録、手入力） |
+| ワーク | `features/work/WorkDialogs.tsx`（指定、優先度、ID、所在） |
+| マップの編集 | `features/routing/edit/`（格子、パネルの欄。押したときの判断は `mapTool.ts`） |
+| AGV と AGV の種類の登録 | `features/fleet/registration/`（AGV、AGV の種類） |
+| ユーザーとロールの管理 | `features/user-management/`（ユーザー、ロール、パーミッションの表、仮のパスワード） |
+| 消耗品の構成 | `features/tool/settings/` と `features/work/settings/`（タブごと） |
 
 #### 様子の受け方
 
@@ -178,7 +207,7 @@ flowchart LR
 4. 正しければ、`useServer` が `receiveSnapshot`（`shared/realtime/versioned.ts`）で差し替えます。
    - **番号（`version`）が今のもの以下なら捨てます**（届く順が入れ替わっても、重なって届いても崩れない）。
    - つながりが切れたら、最後の様子を「古いもの（`stale`）」にして出し続けます。つなぎ直したあとは、番号にかかわらず届いた様子を使います（サーバーが起動し直すと、番号は 1 から始まるため）。
-5. `App.tsx` が、様子を画面の引数の形に直して渡します（`toAgvDetails`、`toTransports`、`deviceInsideOf` など）。まだ一度も届いていない（`waiting`）あいだは、「〜を読み込んでいます」を出します。
+5. `useScreenData`（`app/hooks/`）が、様子を画面の引数の形に直し、`App.tsx` と `ScreenContent.tsx` が画面へ渡します（`toAgvDetails`、`toTransports`、`deviceInsideOf` など）。まだ一度も届いていない（`waiting`）あいだは、「〜を読み込んでいます」を出します。
 
 - 様子で届かないものが3つあります。マップの下書きと、消耗品のこれまでの動きは、画面を開いたときに HTTP で読みます（`loadMapDraft`、`loadConsumableHistory`）。メッセージをどこまで見たか（ログインした人ごとにサーバーに残す）は、つながったとき（つなぎ直したときも）に読み、「すべて見たことにする」で進めます（`loadSeenMessages`、`markMessagesSeen`。`alarm/api/seenMessages.ts`）。ブラウザーには覚えません。
 - 本人情報（ユーザー ID、ロール、パーミッション）と、ユーザーとロールの一覧も、様子ではなく `IdentityClient` が HTTP で読みます。
@@ -186,8 +215,8 @@ flowchart LR
 #### 操作の送り方
 
 1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
-2. `App.tsx` が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
-3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。確かめる画面・入力の画面の相手は、`shared/utils/useOpenTarget.ts` で ID だけを覚え、描くたびに今の様子から引き直します（なくなったら、送らずに閉じて知らせます）。送れないときに実行を止めるのは `ConfirmDialog` の `blocked` が受け持つので、画面で二重に確かめません。
+2. `ScreenContent.tsx`（マップの画面は `App.tsx`）が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。届いた JSON の値は `shared/api/wire.ts` の関数で確かめ、画面で「送って、断られたら理由を出す」ところは `shared/utils/useCommand.ts` を使います。確かめる画面・入力の画面の相手は、`shared/utils/useOpenTarget.ts` で ID だけを覚え、描くたびに今の様子から引き直します（なくなったら、送らずに閉じて知らせます）。送れないときに実行を止めるのは `ConfirmDialog` の `blocked` が受け持つので、画面で二重に確かめません。欄が複数ある画面（AGV の登録、ステーションの在庫）は、`useAreaCommands` で、どこかの欄で送っているあいだはどの欄も押せなくし、断られた理由を操作した欄に出します。
    - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
    - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
 4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。

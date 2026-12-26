@@ -1,4 +1,5 @@
 import { afterEach } from 'vitest';
+import { setLanguage } from '../shared/i18n/language';
 import { cleanup } from './render';
 
 // React に、テストの中で act を使っていることを知らせる
@@ -6,6 +7,7 @@ import { cleanup } from './render';
 
 afterEach(() => {
   cleanup();
+  setLanguage('ja');
 });
 
 // jsdom には ResizeObserver がなく、大きさも測れない。テストでは、見たものを決まった大きさ（1048 x 648）として知らせる。

@@ -1,3 +1,4 @@
+import { say } from '../../../shared/i18n/language';
 import { parseVersion, type SnapshotView, type Versioned } from '../../../shared/realtime/versioned';
 import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
 import type { WorkLocation } from './worksSnapshot';
@@ -255,11 +256,11 @@ export function deviceConditions(d: WatchedDevice): readonly DeviceCondition[] {
  */
 export function neverHeardNotes(d: WatchedDevice): readonly string[] {
   if (d.acceptSignals === 'neverHeard' && d.finishSignals === 'neverHeard') {
-    return ['装置からの知らせが、まだ届いていません。この装置へは、待たせずに運びます。'];
+    return [say({ ja: '装置からの知らせが、まだ届いていません。この装置へは、待たせずに運びます。', en: 'No reports have arrived from this device yet. Transports to it start without waiting.' })];
   }
   return [
-    ...(d.acceptSignals === 'neverHeard' ? ['「受け入れできる」の知らせが、まだ届いていません。この装置へ運ぶ頼みは、待たせずに運びます。'] : []),
-    ...(d.finishSignals === 'neverHeard' ? ['「加工が終わった」の知らせが、まだ届いていません。この装置から積む頼みは、待たせずに運びます。'] : []),
+    ...(d.acceptSignals === 'neverHeard' ? [say({ ja: '「受け入れできる」の知らせが、まだ届いていません。この装置へ運ぶ頼みは、待たせずに運びます。', en: '"Can accept" has not been reported yet. Transports to this device start without waiting.' })] : []),
+    ...(d.finishSignals === 'neverHeard' ? [say({ ja: '「加工が終わった」の知らせが、まだ届いていません。この装置から積む頼みは、待たせずに運びます。', en: '"Processing finished" has not been reported yet. Pickups from this device start without waiting.' })] : []),
   ];
 }
 
@@ -267,19 +268,19 @@ export function neverHeardNotes(d: WatchedDevice): readonly string[] {
 export function conditionText(condition: DeviceCondition): string {
   switch (condition.kind) {
     case 'neverHeard':
-      return '知らせをまだ受けていない';
+      return say({ ja: '知らせをまだ受けていない', en: 'No reports received yet' });
     case 'acceptNeverHeard':
-      return '受け入れの知らせをまだ受けていない';
+      return say({ ja: '受け入れの知らせをまだ受けていない', en: 'No acceptance report received yet' });
     case 'finishNeverHeard':
-      return '加工の知らせをまだ受けていない';
+      return say({ ja: '加工の知らせをまだ受けていない', en: 'No processing report received yet' });
     case 'accepting':
-      return '受け入れできる';
+      return say({ ja: '受け入れできる', en: 'Can accept' });
     case 'notAccepting':
-      return '受け入れできない';
+      return say({ ja: '受け入れできない', en: 'Cannot accept' });
     case 'processing':
-      return '加工中';
+      return say({ ja: '加工中', en: 'Processing' });
     case 'finished':
-      return '加工が終わって、取りに来るのを待っている';
+      return say({ ja: '加工が終わって、取りに来るのを待っている', en: 'Finished, waiting for pickup' });
     default:
       throw new Error(`知らない装置の様子です: ${JSON.stringify(condition satisfies never)}`);
   }
@@ -289,17 +290,17 @@ export function conditionText(condition: DeviceCondition): string {
 export function conditionTag(condition: DeviceCondition): string {
   switch (condition.kind) {
     case 'neverHeard':
-      return '知らせなし';
+      return say({ ja: '知らせなし', en: 'No reports' });
     case 'acceptNeverHeard':
-      return '受け入れの知らせなし';
+      return say({ ja: '受け入れの知らせなし', en: 'No acceptance report' });
     case 'finishNeverHeard':
-      return '加工の知らせなし';
+      return say({ ja: '加工の知らせなし', en: 'No processing report' });
     case 'accepting':
     case 'notAccepting':
     case 'processing':
       return conditionText(condition);
     case 'finished':
-      return `取り待ち ${condition.works.length}`;
+      return say({ ja: `取り待ち ${condition.works.length}`, en: `To pick up ${condition.works.length}` });
     default:
       throw new Error(`知らない装置の様子です: ${JSON.stringify(condition satisfies never)}`);
   }
@@ -329,13 +330,13 @@ export function loaderConditions(l: WatchedLoader): readonly LoaderCondition[] {
 export function loaderConditionText(condition: LoaderCondition): string {
   switch (condition.kind) {
     case 'neverHeard':
-      return '知らせをまだ受けていない';
+      return say({ ja: '知らせをまだ受けていない', en: 'No reports received yet' });
     case 'accepting':
-      return '出庫を受け入れできる';
+      return say({ ja: '出庫を受け入れできる', en: 'Can accept shipments' });
     case 'notAccepting':
-      return '出庫を受け入れできない';
+      return say({ ja: '出庫を受け入れできない', en: 'Cannot accept shipments' });
     case 'entered':
-      return '入庫して、運ばれるのを待っている';
+      return say({ ja: '入庫して、運ばれるのを待っている', en: 'Received, waiting to be transported' });
     default:
       throw new Error(`知らないローダーの様子です: ${JSON.stringify(condition satisfies never)}`);
   }
@@ -376,10 +377,10 @@ export function forecastOf(expectedFinishAt: Date, now: Date): Forecast {
   const remainingMs = expectedFinishAt.getTime() - now.getTime();
   const clock = clockOf(expectedFinishAt);
   if (remainingMs > 0) {
-    return { overdue: false, text: `あと ${Math.ceil(remainingMs / MINUTE_MS)} 分`, clock };
+    return { overdue: false, text: say({ ja: `あと ${Math.ceil(remainingMs / MINUTE_MS)} 分`, en: `${Math.ceil(remainingMs / MINUTE_MS)} min left` }), clock };
   }
   const overMinutes = Math.floor(-remainingMs / MINUTE_MS);
-  return { overdue: true, text: overMinutes === 0 ? '見込みの時刻を過ぎています' : `見込みを ${overMinutes} 分過ぎています`, clock };
+  return { overdue: true, text: overMinutes === 0 ? say({ ja: '見込みの時刻を過ぎています', en: 'Past the expected time' }) : say({ ja: `見込みを ${overMinutes} 分過ぎています`, en: `${overMinutes} min past the expected time` }), clock };
 }
 
 /** 時間（秒）を「2 分 5 秒」の形にする（秒は四捨五入）。 */
@@ -388,16 +389,16 @@ export function durationText(value: number): string {
   const minutes = Math.floor(total / 60);
   const rest = total % 60;
   if (minutes === 0) {
-    return `${rest} 秒`;
+    return say({ ja: `${rest} 秒`, en: `${rest} s` });
   }
-  return rest === 0 ? `${minutes} 分` : `${minutes} 分 ${rest} 秒`;
+  return rest === 0 ? say({ ja: `${minutes} 分`, en: `${minutes} min` }) : say({ ja: `${minutes} 分 ${rest} 秒`, en: `${minutes} min ${rest} s` });
 }
 
 /** 装置の待ち時間の実績の文（今日の回数と平均、直近の値）。 */
 export function pickupWaitTexts(waits: PickupWaits): { readonly today: string; readonly latest: string } {
   return {
-    today: waits.todayAverageSeconds === null ? `今日 ${waits.todayCount} 回` : `今日 ${waits.todayCount} 回（平均 ${durationText(waits.todayAverageSeconds)}）`,
-    latest: waits.latest === null ? '直近 まだない' : `直近 ${durationText(waits.latest.seconds)}（${dateTimeOf(waits.latest.at)}）`,
+    today: waits.todayAverageSeconds === null ? say({ ja: `今日 ${waits.todayCount} 回`, en: `Today ${waits.todayCount} times` }) : say({ ja: `今日 ${waits.todayCount} 回（平均 ${durationText(waits.todayAverageSeconds)}）`, en: `Today ${waits.todayCount} times (average ${durationText(waits.todayAverageSeconds)})` }),
+    latest: waits.latest === null ? say({ ja: '直近 まだない', en: 'Latest: none yet' }) : say({ ja: `直近 ${durationText(waits.latest.seconds)}（${dateTimeOf(waits.latest.at)}）`, en: `Latest ${durationText(waits.latest.seconds)} (${dateTimeOf(waits.latest.at)})` }),
   };
 }
 
@@ -405,9 +406,9 @@ export function pickupWaitTexts(waits: PickupWaits): { readonly today: string; r
 export function waitingReasonText(reason: WaitingReason): string {
   switch (reason) {
     case 'destinationNotAccepting':
-      return '搬送先が受け入れできない';
+      return say({ ja: '搬送先が受け入れできない', en: 'The destination cannot accept it' });
     case 'sourceNotFinished':
-      return '搬送元の加工が終わっていない';
+      return say({ ja: '搬送元の加工が終わっていない', en: 'Processing at the source has not finished' });
     default:
       throw new Error(`知らない、待っているわけです: ${JSON.stringify(reason satisfies never)}`);
   }
@@ -417,9 +418,9 @@ export function waitingReasonText(reason: WaitingReason): string {
 export function placeText(p: WatchedPlace): string {
   switch (p.kind) {
     case 'loader':
-      return `ローダー ${p.serialNumber}`;
+      return say({ ja: `ローダー ${p.serialNumber}`, en: `Loader ${p.serialNumber}` });
     case 'device':
-      return `装置 ${p.serialNumber}`;
+      return say({ ja: `装置 ${p.serialNumber}`, en: `Device ${p.serialNumber}` });
     default:
       throw new Error(`知らない場所です: ${JSON.stringify(p.kind satisfies never)}`);
   }
@@ -429,9 +430,9 @@ export function placeText(p: WatchedPlace): string {
 export function prepositionNote(p: Preposition): string {
   switch (p.basis.kind) {
     case 'forecast':
-      return `${p.workId} の加工が終わるのを待っています。`;
+      return say({ ja: `${p.workId} の加工が終わるのを待っています。`, en: `Waiting for ${p.workId} to finish processing.` });
     case 'finished':
-      return `${p.workId} の加工は終わっています。上位システムからの、積む頼みを待っています。`;
+      return say({ ja: `${p.workId} の加工は終わっています。上位システムからの、積む頼みを待っています。`, en: `${p.workId} has finished processing. Waiting for a pickup request from the host system.` });
     default:
       throw new Error(`知らない、先回りのもとです: ${JSON.stringify(p.basis satisfies never)}`);
   }

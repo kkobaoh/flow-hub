@@ -132,7 +132,7 @@ public class DispatchingOperationTests
     /// <summary>今の版が、今の検証の決まりに合わないところを持つマップ（起動のときに読み直した、前の版）。</summary>
     private sealed class OutdatedMap(IMapReader inner) : IMapReader
     {
-        public IReadOnlyList<MapValidationError> CurrentProblems { get; set; } = [new MapValidationError(default, "待機パネル B に、つながりが2本あります。")];
+        public IReadOnlyList<MapValidationError> CurrentProblems { get; set; } = [new MapValidationError(default, "待機パネル B に、つながりが2本あります。", "Standby panel B has two connections.")];
 
         public CurrentMap Current => inner.Current;
 

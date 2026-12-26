@@ -34,13 +34,13 @@ public class NotificationsDatabaseTests
         var board = await OpenAsync(options, capacity: 2);
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", $"中身{i}", NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"知らせ{i}", $"知らせ{i}"), new($"中身{i}", $"中身{i}"), NoticeAudience.Administrators, Token);
         }
 
         var reopened = await OpenAsync(options, capacity: 10);
 
         Assert.Equal([3L, 2L], reopened.Recent.Select(n => n.Sequence));
-        Assert.Equal("中身3", reopened.Recent[0].Detail);
+        Assert.Equal("中身3", reopened.Recent[0].Detail.Japanese);
         Assert.Equal(new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero), reopened.Recent[0].At);
     }
 
@@ -50,22 +50,22 @@ public class NotificationsDatabaseTests
         var options = LocalPostgres.Options();
         await LocalPostgres.DropSchemaAsync(options, NotificationsDatabase.Schema, Token);
         var board = await OpenAsync(options, capacity: 2);
-        await board.PostWaitingAsync("待ち1", string.Empty, NoticeAudience.Administrators, Token);
+        await board.PostWaitingAsync(new("待ち1", "待ち1"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         for (var i = 2; i <= 4; i++)
         {
-            await board.PostAsync($"起きた{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"起きた{i}", $"起きた{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
 
         var reopened = await OpenAsync(options, capacity: 2);
-        await reopened.PostAsync("起きた5", string.Empty, NoticeAudience.Administrators, Token);
-        await reopened.PostWaitingAsync("待ち6", string.Empty, NoticeAudience.Administrators, Token);
-        await reopened.PostWaitingAsync("待ち7", string.Empty, NoticeAudience.Administrators, Token);
+        await reopened.PostAsync(new("起きた5", "起きた5"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
+        await reopened.PostWaitingAsync(new("待ち6", "待ち6"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
+        await reopened.PostWaitingAsync(new("待ち7", "待ち7"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
 
         // 件数を増やして開き直しても、消したもの（起きた2〜3、待ち1）は戻らない
         var widened = await OpenAsync(options, capacity: 10);
         Assert.Equal(
             [("待ち7", NoticeKind.Waiting), ("待ち6", NoticeKind.Waiting), ("起きた5", NoticeKind.Occurrence), ("起きた4", NoticeKind.Occurrence)],
-            widened.Recent.Select(n => (n.Title, n.Kind)));
+            widened.Recent.Select(n => (n.Title.Japanese, n.Kind)));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class NotificationsDatabaseTests
         var board = await OpenAsync(options, capacity: 10);
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
+            await board.PostAsync(new($"知らせ{i}", $"知らせ{i}"), LocalizedText.Empty, NoticeAudience.Administrators, Token);
         }
 
         var seen = NotificationsDatabase.OpenSeenMarks(builder => Databases.Configure(builder, options, NotificationsDatabase.Schema), board);

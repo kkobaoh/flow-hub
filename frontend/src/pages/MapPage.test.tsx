@@ -45,6 +45,7 @@ function props(overrides: Partial<MapPageProps> = {}): MapPageProps {
     onNavigate: () => {},
     onChangePassword: () => {},
     onLogout: () => {},
+    onChooseLanguage: () => {},
     onStart: () => {},
     onStop: () => {},
     onMarkAllSeen: () => {},

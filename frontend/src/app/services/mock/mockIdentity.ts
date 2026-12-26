@@ -1,3 +1,4 @@
+import { type Language } from '../../../shared/i18n/language';
 import type { Permission } from '../../../features/auth/permissions';
 import type { Role, UserAccount } from '../../../features/user-management/users';
 import { DIRECTORY_REFUSALS } from '../../../features/user-management/api/userDirectory';
@@ -17,6 +18,7 @@ export const MOCK_TEMPORARY_PASSWORD = 'mock-temp-0000';
 export function createMockIdentity(): IdentityClient {
   let roles: Role[] = demoRoles.map((r) => ({ ...r, permissions: new Set(r.permissions) }));
   let users: UserAccount[] = [...demoUsers];
+  let language: Language | undefined;
   const role = (id: string) => roles.find((r) => r.id === id);
   const replaceRole = (id: string, patch: Partial<Role>) => {
     roles = roles.map((r) => (r.id === id ? { ...r, ...patch } : r));
@@ -26,7 +28,11 @@ export function createMockIdentity(): IdentityClient {
   return {
     loadAccount() {
       const mine = myRole();
-      return Promise.resolve({ userId: MOCK_USER, roleName: mine?.name ?? '管理者', permissions: [...(mine?.permissions ?? [])], timeZone: null });
+      return Promise.resolve({ userId: MOCK_USER, roleName: mine?.name ?? '管理者', permissions: [...(mine?.permissions ?? [])], timeZone: null, language });
+    },
+    chooseLanguage(chosen) {
+      language = chosen;
+      return Promise.resolve();
     },
     directory: {
       loadOperations() {

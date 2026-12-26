@@ -211,11 +211,11 @@ describe('stationInventoryOf（ステーションの在庫の画面に出す、�
 
     expect(inventory).toMatchObject({ id: 'ST0001', panel: 'ST', summary: [{ variety: 'DR-5', available: 1, reserved: 1, replenishWaiting: 2 }] });
     expect(inventory.items).toEqual([
-      { id: 'T-1', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'available' } },
-      { id: 'T-2', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },
-      { id: 'T-3', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'nominated', device: 'BB0001' } },
-      { id: 'T-4', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'shipping' } },
-      { id: 'U-1', variety: 'DR-5', condition: '中古品', receivedAt: at, state: { kind: 'notDeliverable' } },
+      { id: 'T-1', variety: 'DR-5', condition: 'new', receivedAt: at, state: { kind: 'available' } },
+      { id: 'T-2', variety: 'DR-5', condition: 'new', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },
+      { id: 'T-3', variety: 'DR-5', condition: 'new', receivedAt: at, state: { kind: 'nominated', device: 'BB0001' } },
+      { id: 'T-4', variety: 'DR-5', condition: 'new', receivedAt: at, state: { kind: 'shipping' } },
+      { id: 'U-1', variety: 'DR-5', condition: 'used', receivedAt: at, state: { kind: 'notDeliverable' } },
     ]);
   });
 

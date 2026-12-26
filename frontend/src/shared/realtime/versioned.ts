@@ -15,6 +15,11 @@ export type SnapshotView<T extends Versioned> =
   | { readonly kind: 'live'; readonly snapshot: T }
   | { readonly kind: 'stale'; readonly snapshot: T };
 
+/** 届いている様子（古くても、最後に届いたもの）。まだ一度も届いていなければ null。 */
+export function snapshotOf<T extends Versioned>(view: SnapshotView<T>): T | null {
+  return view.kind === 'waiting' ? null : view.snapshot;
+}
+
 /** 様子を変えるきっかけ。 */
 export type SnapshotInput<T extends Versioned> = { readonly type: 'snapshot'; readonly snapshot: T } | { readonly type: 'disconnected' };
 

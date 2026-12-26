@@ -13,11 +13,11 @@ public interface INoticeBoard
 
     /// <summary>起きたことの知らせを残す。次の番号と今の時刻を付ける。</summary>
     /// <param name="audience">だれに見せるか。</param>
-    Task<Notice> PostAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken);
+    Task<Notice> PostAsync(LocalizedText title, LocalizedText detail, NoticeAudience audience, CancellationToken cancellationToken);
 
     /// <summary>
     /// 待ちの知らせを残す（待ちはじめや、期限を過ぎたときに1回だけ出すもの）。起きたことの知らせがいくら届いても、押し出されない。
     /// </summary>
     /// <param name="audience">だれに見せるか。</param>
-    Task<Notice> PostWaitingAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken);
+    Task<Notice> PostWaitingAsync(LocalizedText title, LocalizedText detail, NoticeAudience audience, CancellationToken cancellationToken);
 }

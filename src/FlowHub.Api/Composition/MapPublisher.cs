@@ -36,7 +36,7 @@ internal enum MapPublishResult
 
 /// <summary>受け渡す相手（装置、ステーション、ローダー）と、その受け渡しパネル。</summary>
 /// <param name="Kind">画面に出す、相手の種類の名前。</param>
-internal sealed record TransferPartnerPlace(string Kind, string SerialNumber, PanelId Panel);
+internal sealed record TransferPartnerPlace(LocalizedText Kind, string SerialNumber, PanelId Panel);
 
 /// <summary>マップを公開するときの確かめ（副作用のない計算）。</summary>
 internal static class MapPublishRules
@@ -52,14 +52,14 @@ internal static class MapPublishRules
     /// AGV がいまいるパネルと、これから使うパネル（予約、行き先）が、新しい版にあるか。ないパネルごとに、問題の文を返す
     /// （位置がわからない AGV は、確かめない）。
     /// </summary>
-    public static string[] AgvProblems(MapSnapshot snapshot, IReadOnlyList<AgvView> agvs)
+    public static LocalizedText[] AgvProblems(MapSnapshot snapshot, IReadOnlyList<AgvView> agvs)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(agvs);
         var panels = snapshot.Panels.Select(p => p.Id).ToHashSet();
         return [.. agvs.OrderBy(a => a.Id.Value, StringComparer.Ordinal).SelectMany(ProblemsOf)];
 
-        IEnumerable<string> ProblemsOf(AgvView agv)
+        IEnumerable<LocalizedText> ProblemsOf(AgvView agv)
         {
             if (agv.Position is not KnownAgvPosition { Panel: var at })
             {
@@ -68,12 +68,12 @@ internal static class MapPublishRules
 
             if (!panels.Contains(at))
             {
-                yield return $"AGV {agv.Id} がいるパネル {at} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。";
+                yield return new LocalizedText($"AGV {agv.Id} がいるパネル {at} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。", $"AGV {agv.Id} is on panel {at}, which is not in this version. First move the AGV to a panel in this version, or remove its registration.");
             }
 
             foreach (var panel in agv.PanelsInUse.Where(p => p != at && !panels.Contains(p)))
             {
-                yield return $"AGV {agv.Id} が使うことになっているパネル {panel}（行き先か、予約しているパネル）が、この版にありません。先に AGV を着かせるか、位置リセットするか、ロックして行き先をなくしてください。";
+                yield return new LocalizedText($"AGV {agv.Id} が使うことになっているパネル {panel}（行き先か、予約しているパネル）が、この版にありません。先に AGV を着かせるか、位置リセットするか、ロックして行き先をなくしてください。", $"AGV {agv.Id} is going to use panel {panel} (its destination or a reserved panel), which is not in this version. First let the AGV arrive, reset its position, or lock it to clear its destination.");
             }
         }
     }
@@ -81,14 +81,14 @@ internal static class MapPublishRules
     /// <summary>
     /// 受け渡す相手の受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。そうでない相手ごとに、問題の文を返す。
     /// </summary>
-    public static string[] EquipmentProblems(MapSnapshot snapshot, IReadOnlyList<TransferPartnerPlace> partners)
+    public static LocalizedText[] EquipmentProblems(MapSnapshot snapshot, IReadOnlyList<TransferPartnerPlace> partners)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(partners);
         var transfer = snapshot.Panels.Where(p => p.IsTransfer).Select(p => p.Id).ToHashSet();
         return [.. partners
             .Where(e => !transfer.Contains(e.Panel))
-            .Select(e => $"{e.Kind} {e.SerialNumber} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind}を消してください。")];
+            .Select(e => new LocalizedText($"{e.Kind.Japanese} {e.SerialNumber} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind.Japanese}を消してください。", $"The transfer panel {e.Panel} of {e.Kind.English} {e.SerialNumber} is not in this version or is not a transfer panel. Change the transfer panel in the consumable configuration, or delete the {e.Kind.English}."))];
     }
 }
 
@@ -96,7 +96,7 @@ internal static class MapPublishRules
 /// <param name="Version">公開した版の番号（公開したときだけ）。</param>
 /// <param name="Problems">検証で見つかった問題（<see cref="MapPublishResult.Invalid"/> のとき）。</param>
 /// <param name="Agvs">走っている AGV（<see cref="MapPublishResult.AgvMoving"/> のとき）。ほかは空。</param>
-internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, IReadOnlyList<string> Problems, IReadOnlyList<string> Agvs);
+internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, IReadOnlyList<LocalizedText> Problems, IReadOnlyList<string> Agvs);
 
 /// <summary>
 /// マップの下書きを検証し、公開する（組み立て）。マップ、交通整理、配車、消耗品の管理にまたがるので、組み立てで行う。
@@ -122,11 +122,11 @@ internal sealed partial class MapPublisher(
     public void Dispose() => _gate.Dispose();
 
     /// <summary>下書きを、公開するときと同じに検証し、見つかった問題を返す（装置やステーションの受け渡しパネルも確かめる）。</summary>
-    public IReadOnlyList<string> Validate(MapDraft draft)
+    public IReadOnlyList<LocalizedText> Validate(MapDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
         var result = draft.ToSnapshot(validation);
-        return result.IsValid ? [.. EquipmentProblems(result.Snapshot), .. AgvProblems(result.Snapshot)] : [.. result.Errors.Select(e => e.Message)];
+        return result.IsValid ? [.. EquipmentProblems(result.Snapshot), .. AgvProblems(result.Snapshot)] : [.. result.Errors.Select(e => new LocalizedText(e.Message, e.EnglishMessage))];
     }
 
     public async Task<MapDraftSaveOutcome> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
@@ -178,11 +178,11 @@ internal sealed partial class MapPublisher(
         var result = draft.ToSnapshot(validation);
         if (!result.IsValid)
         {
-            return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => e.Message)], []);
+            return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => new LocalizedText(e.Message, e.EnglishMessage))], []);
         }
 
         var snapshot = result.Snapshot;
-        string[] problems = [.. EquipmentProblems(snapshot), .. AgvProblems(snapshot)];
+        LocalizedText[] problems = [.. EquipmentProblems(snapshot), .. AgvProblems(snapshot)];
         if (problems.Length > 0)
         {
             return new MapPublishOutcome(MapPublishResult.Invalid, 0, problems, []);
@@ -198,14 +198,14 @@ internal sealed partial class MapPublisher(
     }
 
     /// <summary>AGV がいまいるパネルと、これから使うパネル（予約、行き先）が、新しい版にあるか（位置がわからない AGV は、確かめない）。</summary>
-    private string[] AgvProblems(MapSnapshot snapshot) => MapPublishRules.AgvProblems(snapshot, traffic.ListAgvs());
+    private LocalizedText[] AgvProblems(MapSnapshot snapshot) => MapPublishRules.AgvProblems(snapshot, traffic.ListAgvs());
 
     /// <summary>登録してある装置・ステーション・ローダーの受け渡しパネルが、新しい版の受け渡しパネルか（ローダーは 2026-12-09 に足した）。</summary>
-    private string[] EquipmentProblems(MapSnapshot snapshot)
+    private LocalizedText[] EquipmentProblems(MapSnapshot snapshot)
     {
-        var devices = consumables.Devices.Select(d => new TransferPartnerPlace("装置", d.Value, consumables.DeviceEndpoint(d).Panel));
-        var stations = consumables.Stations.Select(s => new TransferPartnerPlace("ステーション", s.Value, consumables.StationEndpoint(s).Panel));
-        var loaders = works.Loaders().Select(l => new TransferPartnerPlace("ローダー", l.Registration.SerialNumber.Value, l.Registration.TransferPanel));
+        var devices = consumables.Devices.Select(d => new TransferPartnerPlace(new("装置", "device"), d.Value, consumables.DeviceEndpoint(d).Panel));
+        var stations = consumables.Stations.Select(s => new TransferPartnerPlace(new("ステーション", "station"), s.Value, consumables.StationEndpoint(s).Panel));
+        var loaders = works.Loaders().Select(l => new TransferPartnerPlace(new("ローダー", "loader"), l.Registration.SerialNumber.Value, l.Registration.TransferPanel));
         return MapPublishRules.EquipmentProblems(snapshot, [.. devices, .. stations, .. loaders]);
     }
 

@@ -1,3 +1,4 @@
+import { say, currentLanguage, noted, labeled, type LocalizedText, type Language } from '../../shared/i18n/language';
 import { useEffect, useRef, useState } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
 import { screens, pagePermission, type ScreenKey } from '../screens';
@@ -23,6 +24,8 @@ export interface AppHeaderProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  /** 画面の言語を選ぶ。 */
+  readonly onChooseLanguage: (language: Language) => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類（帯のすぐ下に知らせる）。 */
   readonly unreadable?: readonly SnapshotKind[];
   /** 上位システムとの連携（今のモードと、上位との通信の様子）。サーバーから届くまでは、わからない。 */
@@ -33,25 +36,28 @@ const HOST_LINK_UNKNOWN: HostLinkIndicator = { kind: 'unknown' };
 
 /** 上位との通信が切れているあいだ、帯のすぐ下に出す知らせ（docs/domain/host-link.md「上位と連携するときの画面」）。 */
 const HOST_DISCONNECTED =
-  '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。';
+  { ja: '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。', en: 'The host system is disconnected. Accepted transports will be carried out to the end, and reports are stored and sent after reconnecting. No new transport requests arrive from the host system until then.' };
 
 /**
  * 上位とつなぐインテグレーテッドで、上位との通信が切れているあいだに出す知らせ（搬送の頼みは受けないモードなので、ワークの指定と報告のことを言う。
  * docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
  */
 const CELL_HOST_DISCONNECTED =
-  '上位システムとの通信が切れています。指定の済んだワークは最後まで加工して運び、報告はためておいて、つながったら送ります。入庫の指定を上位システムがする現場では、つながるまで、画面で指定できます。';
+  { ja: '上位システムとの通信が切れています。指定の済んだワークは最後まで加工して運び、報告はためておいて、つながったら送ります。入庫の指定を上位システムがする現場では、つながるまで、画面で指定できます。', en: 'The host system is disconnected. Workpieces that already have a designation will be processed and transported to the end, and reports are stored and sent after reconnecting. Where the host system makes receiving designations, they can be made on the screen until then.' };
 
 /** 帯に出す運転状態の言葉。 */
-const runLabels: Record<RunIndicator, string> = { running: '運転中', stopped: '停止中', unknown: '運転状態を確かめています' };
+const runLabels: Record<RunIndicator, LocalizedText> = { running: { ja: '運転中', en: 'Running' }, stopped: { ja: '停止中', en: 'Stopped' }, unknown: { ja: '運転状態を確かめています', en: 'Checking the run status' } };
 
 const menuItem =
   'flex min-h-11 w-full items-center rounded-md px-3 text-left text-[15px] text-graphite hover:bg-ground focus-visible:outline-3 focus-visible:outline-focus';
 const smallButton =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[13px] font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
+/** 言語の名前（読めない言語になっていても選べるように、それぞれの言語で出す）。 */
+const LANGUAGE_NAMES: LocalizedText = { ja: '日本語', en: 'English' };
+
 /** どの画面にも出す上の帯。左に名前と運転状態、右にユーザーとメニュー。名前を押すと、マップの画面へ移る。 */
-export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, unreadable = [], hostLink = HOST_LINK_UNKNOWN }: AppHeaderProps) {
+export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, onChooseLanguage, unreadable = [], hostLink = HOST_LINK_UNKNOWN }: AppHeaderProps) {
   const [open, setOpen] = useState(false);
   const allowed = screens.filter(s => !user.visible || user.visible.has(pagePermission[s.key]));
   const menuRef = useRef<HTMLDivElement>(null);
@@ -97,7 +103,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
       <button
         type="button"
         data-home=""
-        aria-label="FlowHub（マップの画面へ）"
+        aria-label={say({ ja: 'FlowHub（マップの画面へ）', en: 'FlowHub (go to the map screen)' })}
         disabled={!!user.visible && !user.visible.has(pagePermission.map)}
         onClick={() => choose('map')}
         className="-mx-1 rounded-md px-1 font-number text-2xl leading-none font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -111,7 +117,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
           className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${run === 'running' ? 'bg-running text-white' : 'bg-paper text-graphite'}`}
         >
           {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
-          {runLabels[run]}
+          {say(runLabels[run])}
         </div>
       </div>
       {/* だれが運転を止めたか（上位とつなぐインテグレーテッドで、停止中のときだけ） */}
@@ -122,27 +128,27 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
       )}
       {/* 今のモード（ワークと消耗品それぞれ）。どちらも、上位とつながないインテグレーテッドのときは、何も出さない */}
       {hostLink.kind === 'known' && showsHostLink(hostLink) && (
-        <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex max-sm:order-1 flex-wrap items-center gap-1.5 text-[13px] font-bold">
+        <div data-host-link="" aria-label={say({ ja: '上位システムとの連携', en: 'Host system link' })} role="group" className="flex max-sm:order-1 flex-wrap items-center gap-1.5 text-[13px] font-bold">
           {(
             [
-              ['ワーク', hostLinkWorkText(hostLink), hostLink.workLinked || hostLink.workCellLinked],
-              ['消耗品', hostLinkModeText(hostLink.consumable), hostLink.consumableLinked],
+              [say({ ja: 'ワーク', en: 'Workpieces' }), hostLinkWorkText(hostLink), hostLink.workLinked || hostLink.workCellLinked],
+              [say({ ja: '消耗品', en: 'Consumables' }), hostLinkModeText(hostLink.consumable), hostLink.consumableLinked],
             ] as const
           ).map(([what, text, withHost]) => (
             <span key={what} className={`rounded-full border px-2.5 py-1 ${withHost ? 'border-white text-white' : 'border-header-border text-header-muted'}`}>
-              {what}：{text}
+              {labeled(what, text)}
             </span>
           ))}
         </div>
       )}
       <div className="flex-1 max-sm:hidden" />
       <span className="hidden text-sm text-header-muted sm:inline">
-        {user.name}（{user.role}）
+        {noted(user.name, user.role)}
       </span>
       <div ref={menuRef} className="relative">
         <button
           type="button"
-          aria-label="メニュー"
+          aria-label={say({ ja: 'メニュー', en: 'Menu' })}
           aria-expanded={open}
           aria-controls="main-menu"
           onClick={() => setOpen((v) => !v)}
@@ -153,12 +159,12 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
             <path d="M4 12h16" />
             <path d="M4 17h16" />
           </svg>
-          <span className="hidden sm:inline">メニュー</span>
+          <span className="hidden sm:inline">{say({ ja: 'メニュー', en: 'Menu' })}</span>
         </button>
         {open && (
           <nav
             id="main-menu"
-            aria-label="画面"
+            aria-label={say({ ja: '画面', en: 'Screens' })}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 setOpen(false);
@@ -173,16 +179,30 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
               </div>
               <div className="flex gap-1.5">
                 <button type="button" onClick={act(onChangePassword)} className={smallButton}>
-                  パスワードを変える
+                  {say({ ja: 'パスワードを変える', en: 'Change password' })}
                 </button>
                 <button type="button" onClick={act(onLogout)} className={smallButton}>
-                  ログアウト
+                  {say({ ja: 'ログアウト', en: 'Log out' })}
                 </button>
               </div>
+              <div role="group" aria-label={say({ ja: '画面の言語', en: 'Language' })} className="flex w-full gap-1.5">
+                {(['ja', 'en'] as const).map((language) => (
+                  <button
+                    key={language}
+                    type="button"
+                    lang={language}
+                    aria-pressed={currentLanguage() === language}
+                    onClick={act(() => onChooseLanguage(language))}
+                    className={`${smallButton} flex-1 aria-pressed:border-graphite aria-pressed:bg-graphite aria-pressed:text-white`}
+                  >
+                    {LANGUAGE_NAMES[language]}
+                  </button>
+                ))}
+              </div>
             </div>
-            {allowed.filter((s) => !s.setting).map((s) => entry(s.key, s.title))}
-            {allowed.some(s => s.setting) && <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] font-bold text-ink-muted">設定</div>}
-            {allowed.filter((s) => s.setting).map((s) => entry(s.key, s.title))}
+            {allowed.filter((s) => !s.setting).map((s) => entry(s.key, say(s.title)))}
+            {allowed.some(s => s.setting) && <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] font-bold text-ink-muted">{say({ ja: '設定', en: 'Settings' })}</div>}
+            {allowed.filter((s) => s.setting).map((s) => entry(s.key, say(s.title)))}
             {(!user.visible || user.visible.has(pagePermission.map)) && <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] text-ink-muted">{mapVersion}</div>}
           </nav>
         )}
@@ -190,7 +210,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
     </header>
     {hostLink.kind === 'known' && hostLink.connection === 'disconnected' && (
       <p role="alert" data-host-disconnected="" className="m-0 bg-estop px-3 py-2 text-center text-sm font-bold text-balance text-white sm:px-24">
-        {workHostLinked(hostLink) ? CELL_HOST_DISCONNECTED : HOST_DISCONNECTED}
+        {say(workHostLinked(hostLink) ? CELL_HOST_DISCONNECTED : HOST_DISCONNECTED)}
       </p>
     )}
     <StaleNotice kinds={unreadable} />

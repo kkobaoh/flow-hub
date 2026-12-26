@@ -48,6 +48,30 @@ public class UserLoginServiceTests
     }
 
     [Fact]
+    public async Task 画面の言語は本人が選んで残りほかの書き換えと重なったら書き直す()
+    {
+        var (store, service, admin) = Setup();
+        Assert.Equal(DisplayLanguage.NotChosen, (await service.GetCurrentAccountAsync(admin, Token))!.Language);
+        store.ConflictsToSimulate = 1;
+
+        var result = await service.ChooseLanguageAsync(admin, DisplayLanguage.English, Token);
+
+        Assert.Equal(ChooseLanguageResult.Chosen, result);
+        Assert.Equal(DisplayLanguage.English, (await service.GetCurrentAccountAsync(admin, Token))!.Language); // ログインはそのまま続く
+        Assert.Equal(DisplayLanguage.NotChosen, store.Users["viewer1"].Language);
+    }
+
+    [Fact]
+    public async Task 古いセッションでは画面の言語を変えない()
+    {
+        var (store, service, _) = Setup();
+
+        var result = await service.ChooseLanguageAsync(UserSessions.Of("admin1", "old-hash", mustChangePassword: false), DisplayLanguage.English, Token);
+
+        Assert.Equal((ChooseLanguageResult.Expired, DisplayLanguage.NotChosen), (result, store.Users["admin1"].Language));
+    }
+
+    [Fact]
     public async Task 管理者でないかセッションが古ければ断る()
     {
         var (store, service, _) = Setup();

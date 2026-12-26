@@ -223,7 +223,7 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new ContainerTransferGrantFailed(EventMetadata.CreateRoot("test", TimeProvider.System), transport, P1, "ST0001", "つながらない"), Token);
         await SettleAsync(system); // 上位への報告などの裏の処理が届けている途中でも、届け終えてから読む
 
-        var titles = system.Notices.Recent.Select(n => n.Title).ToArray();
+        var titles = system.Notices.Recent.Select(n => n.Title.Japanese).ToArray();
         Assert.Contains("受け渡した入れ物の ID が約束と違います", titles);
         Assert.Contains("入れ物の所在がわからなくなりました", titles);
         Assert.Contains("入れ物の受け渡しの許可を出しませんでした", titles);
@@ -258,10 +258,10 @@ public sealed class FlowHubSystemConsumableStandardTests : FlowHubSystemTestBase
         await system.Events.PublishAsync(new ContainerTransferMismatched(EventMetadata.CreateRoot("test", TimeProvider.System), new TransportId(3), P1, new ContainerId("P-9")), Token);
         await system.AfterWorkAsync(Token);
 
-        Assert.DoesNotContain(system.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います"); // まだ届いていない
+        Assert.DoesNotContain(system.Notices.Recent, n => n.Title.Japanese == "受け渡した入れ物の ID が約束と違います"); // まだ届いていない
         release.SetResult();
         await SettleAsync(system);
-        Assert.Contains(system.Notices.Recent, n => n.Title == "受け渡した入れ物の ID が約束と違います");
+        Assert.Contains(system.Notices.Recent, n => n.Title.Japanese == "受け渡した入れ物の ID が約束と違います");
         await background;
     }
 

@@ -215,9 +215,9 @@ public class ScreenAccessTests
     public void メッセージは見てよいものだけに絞り見る権限の決まっていないものは利用者の管理者にだけ送る()
     {
         var at = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
-        var forMap = new MessageSnapshot(1, at, "マップ", "") { RequiredPermission = PermissionName.ViewMap };
-        var forDevices = new MessageSnapshot(2, at, "装置", "") { RequiredPermission = PermissionName.ViewDevices };
-        var forAdmin = new MessageSnapshot(3, at, "管理", "");
+        var forMap = new MessageSnapshot(1, at, new("マップ", "マップ"), new("", "")) { RequiredPermission = PermissionName.ViewMap };
+        var forDevices = new MessageSnapshot(2, at, new("装置", "装置"), new("", "")) { RequiredPermission = PermissionName.ViewDevices };
+        var forAdmin = new MessageSnapshot(3, at, new("管理", "管理"), new("", ""));
         var message = new ScreenMessage(ScreenFeed.MessagesMethod, new MessagesSnapshot(7, [forMap, forDevices, forAdmin]));
 
         MessagesSnapshot Visible(params string[] permissions) => Assert.IsType<MessagesSnapshot>(ScreenAccess.Project(message, permissions));

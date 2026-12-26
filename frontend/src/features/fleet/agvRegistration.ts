@@ -1,3 +1,5 @@
+import { say, sayEach } from '../../shared/i18n/language';
+import { listSeparator } from '../../shared/i18n/language';
 import type { AgvId } from './agv';
 import { controlStatusLabel, type ControlStatus } from './controlStatus';
 import { byIdNumber } from '../../shared/utils/listing';
@@ -64,12 +66,12 @@ export type TypeMode =
   | { readonly mode: 'add'; readonly existingIds: readonly string[]; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults }
   | { readonly mode: 'edit'; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults };
 
-export const registrationLabel: Record<Registration, string> = {
-  both: '登録済み',
-  trafficOnly: '走行の登録だけ（配車に未登録）',
-  dispatchOnly: '配車の登録だけ（走行に未登録）',
-  unconfigured: '種類が未定（自動で登録）',
-};
+export const registrationLabel: Record<Registration, string> = sayEach({
+  both: { ja: '登録済み', en: 'Registered' },
+  trafficOnly: { ja: '走行の登録だけ（配車に未登録）', en: 'Traffic control only (not in dispatching)' },
+  dispatchOnly: { ja: '配車の登録だけ（走行に未登録）', en: 'Dispatching only (not in traffic control)' },
+  unconfigured: { ja: '種類が未定（自動で登録）', en: 'Type not set (registered automatically)' },
+});
 
 /** 並べ方：登録が食い違っているものを上にし、それぞれの中と残りは番号の順（一覧の決まり、docs/screens.md）。 */
 export function sortAgvEntries(entries: readonly AgvEntry[]): AgvEntry[] {
@@ -80,7 +82,7 @@ export function sortAgvEntries(entries: readonly AgvEntry[]): AgvEntry[] {
 /** AGV の種類・キャリアの種類を変える、AGV を消すのを押せない理由。切り離しのときだけできる。 */
 export function agvChangeBlockedReason(entry: AgvEntry): string | null {
   if (entry.control !== null && entry.control !== 'detached') {
-    return `切り離しのときだけ、変えたり消したりできます（いまは${controlStatusLabel[entry.control]}）。`;
+    return say({ ja: `切り離しのときだけ、変えたり消したりできます（いまは${controlStatusLabel[entry.control]}）。`, en: `Can be changed or deleted only while detached (now ${controlStatusLabel[entry.control]}).` });
   }
   return null;
 }
@@ -88,16 +90,16 @@ export function agvChangeBlockedReason(entry: AgvEntry): string | null {
 /** AGV を保存できない理由（加えるときは番号も確かめる）。 */
 export function agvProblem(draft: AgvDraft, existingIds: readonly string[] | null): string | null {
   if (existingIds !== null && draft.id.trim() === '') {
-    return 'AGV の番号を入れてください。';
+    return say({ ja: 'AGV の番号を入れてください。', en: 'Enter the AGV number.' });
   }
   if (draft.type === '') {
-    return 'AGV の種類を選んでください。';
+    return say({ ja: 'AGV の種類を選んでください。', en: 'Choose the AGV type.' });
   }
   if (draft.carrier === '') {
-    return 'キャリアの種類を選んでください。';
+    return say({ ja: 'キャリアの種類を選んでください。', en: 'Choose the carrier type.' });
   }
   if (existingIds?.includes(draft.id.trim())) {
-    return `${draft.id.trim()} は、もう登録してあります。`;
+    return say({ ja: `${draft.id.trim()} は、もう登録してあります。`, en: `${draft.id.trim()} is already registered.` });
   }
   return null;
 }
@@ -113,42 +115,42 @@ export function typeProblem(draft: TypeDraft, mode: TypeMode): string | null {
   if (mode.mode === 'add') {
     const id = draft.id.trim();
     if (id === '') {
-      return '種類の ID を入れてください。';
+      return say({ ja: '種類の ID を入れてください。', en: 'Enter the type ID.' });
     }
     if (!TYPE_ID.test(id)) {
-      return '種類の ID は、英数字と「-」「_」で入れてください。';
+      return say({ ja: '種類の ID は、英数字と「-」「_」で入れてください。', en: 'Use only letters, digits, "-" and "_" for the type ID.' });
     }
     if (mode.existingIds.includes(id)) {
-      return `ID ${id} の種類は、もう登録してあります。`;
+      return say({ ja: `ID ${id} の種類は、もう登録してあります。`, en: `A type with ID ${id} is already registered.` });
     }
   }
   const name = draft.name.trim();
   if (name === '') {
-    return '種類の名前を入れてください。';
+    return say({ ja: '種類の名前を入れてください。', en: 'Enter the type name.' });
   }
   if (mode.existingNames.includes(name)) {
-    return `${name} という名前の種類は、もう登録してあります。`;
+    return say({ ja: `${name} という名前の種類は、もう登録してあります。`, en: `A type named ${name} is already registered.` });
   }
   for (const [text, label] of [
-    [draft.forward, '前進の速さ'],
-    [draft.backward, '後退の速さ'],
-    [draft.rotation, '回転の速さ'],
+    [draft.forward, say({ ja: '前進の速さ', en: 'forward speed' })],
+    [draft.backward, say({ ja: '後退の速さ', en: 'backward speed' })],
+    [draft.rotation, say({ ja: '回転の速さ', en: 'rotation speed' })],
   ] as const) {
     if (!isPositiveWholeNumber(text)) {
-      return `${label}を、1 以上の整数で入れてください。`;
+      return say({ ja: `${label}を、1 以上の整数で入れてください。`, en: `Enter a whole number of 1 or more for the ${label}.` });
     }
   }
   for (const [text, label] of [
-    [draft.chargeAt, '充電に向かう残量'],
-    [draft.resumeAt, '割り当てに戻す残量'],
+    [draft.chargeAt, say({ ja: '充電に向かう残量', en: 'battery level to start charging' })],
+    [draft.resumeAt, say({ ja: '割り当てに戻す残量', en: 'battery level to resume assignment' })],
   ] as const) {
     if (!(mode.mode === 'add' && text.trim() === '') && !percentOk(text)) {
-      return `${label}を、0〜100 の整数で入れてください。`;
+      return say({ ja: `${label}を、0〜100 の整数で入れてください。`, en: `Enter a whole number from 0 to 100 for the ${label}.` });
     }
   }
   const t = toAgvType(draft, mode.defaults);
   if (t.resumeAt < t.chargeAt) {
-    return `割り当てに戻す残量は、充電に向かう残量（${t.chargeAt}%）以上にしてください。`;
+    return say({ ja: `割り当てに戻す残量は、充電に向かう残量（${t.chargeAt}%）以上にしてください。`, en: `The level to resume assignment must be at least the level to start charging (${t.chargeAt}%).` });
   }
   return null;
 }
@@ -192,5 +194,5 @@ export function typeDeleteBlockedReason(type: AgvType, entries: readonly AgvEntr
     .filter((e) => e.type === type.id)
     .map((e) => e.id)
     .sort(byIdNumber);
-  return users.length === 0 ? null : `${users.join('、')} が使っているので、消せません。`;
+  return users.length === 0 ? null : say({ ja: `${users.join(listSeparator())} が使っているので、消せません。`, en: `It cannot be deleted because ${users.join(listSeparator())} use it.` });
 }

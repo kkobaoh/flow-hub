@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.ComponentModel.DataAnnotations;
+using FlowHub.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Identity.Infrastructure;
@@ -17,6 +18,9 @@ internal sealed class UserRow
     public int Failures { get; set; }
     public long LockedUntilTicks { get; set; }
     public long LockGeneration { get; set; }
+
+    /// <summary>本人が選んだ、画面の言語（0 はまだ選んでいない、1 は日本語、2 は英語）。</summary>
+    public DisplayLanguage Language { get; set; }
     [ConcurrencyCheck]
     public long Version { get; set; }
 }

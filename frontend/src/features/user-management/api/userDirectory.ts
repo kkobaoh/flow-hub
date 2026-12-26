@@ -1,3 +1,4 @@
+import { say, sayEach } from '../../../shared/i18n/language';
 import { parseAccount } from '../../auth/account';
 import { deviceClock, type Clock } from '../../../shared/utils/clock';
 import { screenFetch } from '../../../shared/api/screenSession';
@@ -37,7 +38,7 @@ export class DirectoryAccessError extends Error {}
 async function read(name: string, signal: AbortSignal): Promise<Response> {
   const response = await screenFetch('/identity/user/' + name, { signal, cache: 'no-store' });
   if (response.status === 401 || response.status === 403) throw new DirectoryAccessError();
-  if (!response.ok) throw new Error('一覧を取得できませんでした。');
+  if (!response.ok) throw new Error(say({ ja: '一覧を取得できませんでした。', en: 'The list could not be loaded.' }));
   return response;
 }
 
@@ -85,14 +86,14 @@ const directoryResult = async (response: Response): ReturnType<typeof readResult
 
 /** 断りの文（docs/screens.md「断りの文の形」）。モックも同じ文で断る。 */
 export const DIRECTORY_REFUSALS = {
-  duplicateRole: refusalNotice('このロール名は、もう使われています', 'ほかの名前を入れてください。'),
-  roleNotFound: notFoundText('そのロール', 'ほかの画面で消されたかもしれません。'),
-  rolesDeleted: refusalNotice('そのロールが、もうありません', '変更をすべて取り消しました。一覧を確かめてください。'),
-  protectedRole: refusalNotice('固定・デフォルト・ユーザーに付けてあるロールは、消せません'),
-  lastAdministrator: refusalNotice('最後の管理者のロールは、変えられません'),
-  userNotFound: notFoundText('そのユーザー', 'ほかの画面で変えられたかもしれません。'),
-  lockChanged: refusalNotice('表示したあとに、新しいロックがかかりました'),
-  duplicateUser: refusalNotice('このユーザー ID は、もう使われています', 'ほかの ID を入れてください。'),
+  get duplicateRole() { return refusalNotice(say({ ja: 'このロール名は、もう使われています', en: 'That role name is already in use' }), say({ ja: 'ほかの名前を入れてください。', en: 'Enter another name.' })); },
+  get roleNotFound() { return notFoundText(say({ ja: 'そのロール', en: 'That role' }), say({ ja: 'ほかの画面で消されたかもしれません。', en: 'It may have been deleted on another screen. ' })); },
+  get rolesDeleted() { return refusalNotice(say({ ja: 'そのロールが、もうありません', en: 'That role no longer exists' }), say({ ja: '変更をすべて取り消しました。一覧を確かめてください。', en: 'All changes were canceled. Check the list.' })); },
+  get protectedRole() { return refusalNotice(say({ ja: '固定・デフォルト・ユーザーに付けてあるロールは、消せません', en: 'Fixed roles, the default role and roles assigned to users cannot be deleted' })); },
+  get lastAdministrator() { return refusalNotice(say({ ja: '最後の管理者のロールは、変えられません', en: 'The role of the last administrator cannot be changed' })); },
+  get userNotFound() { return notFoundText(say({ ja: 'そのユーザー', en: 'That user' }), say({ ja: 'ほかの画面で変えられたかもしれません。', en: 'It may have been changed on another screen. ' })); },
+  get lockChanged() { return refusalNotice(say({ ja: '表示したあとに、新しいロックがかかりました', en: 'A new lock was set after this was displayed' })); },
+  get duplicateUser() { return refusalNotice(say({ ja: 'このユーザー ID は、もう使われています', en: 'That user ID is already in use' }), say({ ja: 'ほかの ID を入れてください。', en: 'Enter another ID.' })); },
 } as const;
 
 /**
@@ -106,11 +107,18 @@ async function accepted(response: Response, action: string, success: string, ref
   return body;
 }
 
+/** ロールの中身が正しくなくて断られた（400）ときの、わけごとの文。 */
+const ROLE_PROBLEMS = sayEach({
+  invalidPermissions: { ja: '選択したパーミッションを確認してください。', en: 'Check the permissions you selected.' },
+  invalidName: { ja: 'ロールの名前を確認してください。', en: 'Check the role name.' },
+  invalidTimeout: { ja: '無操作期限を認証で扱える範囲の正の整数で入力してください。', en: 'Enter a positive whole number within the supported range for the time until logout.' },
+});
+
 export async function saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void> {
   const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
   const response = await postDirectory('roles/save', { ...(id === null ? { permissions: role.permissions ?? [] } : { roleId: id }), name: role.name, minutes: String(minutes) });
-  if (response.status === 400) throw new Error(await response.json().catch(() => invalidText()));
-  await accepted(response, 'ロールを保存する', 'saved', { duplicate: DIRECTORY_REFUSALS.duplicateRole, notFound: DIRECTORY_REFUSALS.roleNotFound });
+  if (response.status === 400) throw new Error(ROLE_PROBLEMS[(await response.json().catch(() => ({}))).reason as keyof typeof ROLE_PROBLEMS] ?? invalidText());
+  await accepted(response, say({ ja: 'ロールを保存する', en: 'save roles' }), 'saved', { duplicate: DIRECTORY_REFUSALS.duplicateRole, notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 
 /** 変えようとしたロールが消されていて、パーミッションの変更をすべて取り消した（画面に入れた変更も片付ける）。 */
@@ -118,40 +126,40 @@ export class PermissionChangesCanceledError extends Error {}
 
 export async function savePermissions(changes: readonly PermissionChange[]): Promise<void> {
   try {
-    await accepted(await postDirectory('roles/permissions', changes), 'パーミッションを保存する', 'saved', { notFound: DIRECTORY_REFUSALS.rolesDeleted });
+    await accepted(await postDirectory('roles/permissions', changes), say({ ja: 'パーミッションを保存する', en: 'save permissions' }), 'saved', { notFound: DIRECTORY_REFUSALS.rolesDeleted });
   } catch (error) {
     throw error instanceof Error && error.message === DIRECTORY_REFUSALS.rolesDeleted ? new PermissionChangesCanceledError(error.message) : error;
   }
 }
 
 export async function deleteRole(roleId: string): Promise<void> {
-  await accepted(await postDirectory('roles/delete', { roleId }), 'ロールを消す', 'deleted', { protected: DIRECTORY_REFUSALS.protectedRole });
+  await accepted(await postDirectory('roles/delete', { roleId }), say({ ja: 'ロールを消す', en: 'delete roles' }), 'deleted', { protected: DIRECTORY_REFUSALS.protectedRole });
 }
 
 export async function setDefaultRole(roleId: string): Promise<void> {
-  await accepted(await postDirectory('roles/default', { roleId }), 'デフォルトのロールを変える', 'changed', { notFound: DIRECTORY_REFUSALS.roleNotFound });
+  await accepted(await postDirectory('roles/default', { roleId }), say({ ja: 'デフォルトのロールを変える', en: 'change the default role' }), 'changed', { notFound: DIRECTORY_REFUSALS.roleNotFound });
 }
 
 export async function changeUserRole(userId: string, roleId: string): Promise<void> {
-  await accepted(await postDirectory('users/role', { userId, roleId }), 'ユーザーのロールを変える', 'changed', {
+  await accepted(await postDirectory('users/role', { userId, roleId }), say({ ja: 'ユーザーのロールを変える', en: 'change users\' roles' }), 'changed', {
     lastAdministrator: DIRECTORY_REFUSALS.lastAdministrator,
     notFound: DIRECTORY_REFUSALS.userNotFound,
   });
 }
 
 export async function unlockUser(userId: string, lockToken: string): Promise<void> {
-  await accepted(await postDirectory('users/unlock', { userId, lockToken }), 'ロックを外す', 'unlocked', {
+  await accepted(await postDirectory('users/unlock', { userId, lockToken }), say({ ja: 'ロックを外す', en: 'unlock users' }), 'unlocked', {
     lockChanged: DIRECTORY_REFUSALS.lockChanged,
     notFound: DIRECTORY_REFUSALS.userNotFound,
   });
 }
 
 export async function addUser(userId: string): Promise<string> {
-  const body = await accepted(await postDirectory('users', { userId }), 'ユーザーを加える', 'created', { duplicate: DIRECTORY_REFUSALS.duplicateUser });
+  const body = await accepted(await postDirectory('users', { userId }), say({ ja: 'ユーザーを加える', en: 'add users' }), 'created', { duplicate: DIRECTORY_REFUSALS.duplicateUser });
   return String(body.temporaryPassword);
 }
 
 export async function resetUserPassword(userId: string): Promise<string> {
-  const body = await accepted(await postDirectory('users/temporary-password', { userId }), '仮のパスワードにする', 'issued', { notFound: DIRECTORY_REFUSALS.userNotFound });
+  const body = await accepted(await postDirectory('users/temporary-password', { userId }), say({ ja: '仮のパスワードにする', en: 'set temporary passwords' }), 'issued', { notFound: DIRECTORY_REFUSALS.userNotFound });
   return String(body.temporaryPassword);
 }

@@ -1,3 +1,4 @@
+import { say, type Language } from '../../shared/i18n/language';
 import { fetchOperations, type OperationFilter, type OperationPage } from '../user-management/api/operationLog';
 import { createContext, useContext } from 'react';
 import { parseAccount, type AccountData } from './account';
@@ -16,6 +17,7 @@ import {
   unlockUser,
   type UserDirectory,
 } from '../user-management/api/userDirectory';
+import { COMMAND_TIMEOUT_MS, sendPost } from '../../shared/api/postCommand';
 import { endScreenSession, screenFetch, watchDeniedOperation, watchScreenSession } from '../../shared/api/screenSession';
 
 /** 利用者とロールの管理のポート。断られたときは、理由の文を持つ例外にする。 */
@@ -39,6 +41,8 @@ export interface UserDirectoryClient {
 export interface IdentityClient {
   /** ログインしている人の情報を読む（取れなければ例外）。 */
   loadAccount(signal: AbortSignal): Promise<AccountData>;
+  /** 画面の言語を選ぶ（本人の設定としてサーバーに残す）。残せなければ、理由の文を持つ例外にする。 */
+  chooseLanguage(language: Language): Promise<void>;
   readonly directory: UserDirectoryClient;
   /** ログアウトする。 */
   logout(): Promise<void>;
@@ -59,9 +63,15 @@ export const realIdentity: IdentityClient = {
   async loadAccount(signal) {
     const response = await screenFetch('/identity/user/account', { signal, cache: 'no-store' });
     if (!response.ok) {
-      throw new Error('本人情報を取得できませんでした。');
+      throw new Error(say({ ja: '本人情報を取得できませんでした。', en: 'Your account could not be read.' }));
     }
     return parseAccount(await response.json());
+  },
+  async chooseLanguage(language) {
+    const result = await sendPost('', '/identity/user/language', COMMAND_TIMEOUT_MS, { language }, async (response) => (response.ok ? 'chosen' : 'failed'));
+    if (result !== 'chosen') {
+      throw new Error(say({ ja: '画面の言語を変えられませんでした。もう一度選んでください。', en: 'The language could not be changed. Choose it again.' }));
+    }
   },
   directory: { load: fetchUserDirectory, saveRole, savePermissions, deleteRole, setDefaultRole, changeUserRole, unlockUser, addUser, resetUserPassword, loadOperations: fetchOperations },
   async logout() {

@@ -514,7 +514,7 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, """{"result":"removed"}"""), takenOut);
         Assert.Empty(system.Dispatching.ListTransports());
         Assert.Empty(system.WorkLedger.Works());
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位システムから読めない頼みが届きました")));
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese == "上位システムから読めない頼みが届きました")));
     }
 
     [Fact]
@@ -576,10 +576,10 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.True(await TestWait.EventuallyAsync(() => sink.Attempts > 0));
         await SettleAsync(system);
 
-        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Contains("上位へ報告を送れません", StringComparison.Ordinal))));
-        var dropped = Assert.Single(system.Notices.Recent, n => n.Title.Contains("上位への報告を捨てました", StringComparison.Ordinal));
-        Assert.Contains("1 件", dropped.Detail, StringComparison.Ordinal);
-        Assert.Contains("HostLink:ReportCapacity", dropped.Detail, StringComparison.Ordinal);
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Japanese.Contains("上位へ報告を送れません", StringComparison.Ordinal))));
+        var dropped = Assert.Single(system.Notices.Recent, n => n.Title.Japanese.Contains("上位への報告を捨てました", StringComparison.Ordinal));
+        Assert.Contains("1 件", dropped.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("HostLink:ReportCapacity", dropped.Detail.Japanese, StringComparison.Ordinal);
     }
 
     /// <summary>モードを変えて再起動したときに出す知らせ（docs/domain/host-link.md「モードを変えたとき」）。</summary>
@@ -599,10 +599,10 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         var standard = await StartAsync("Standard");
 
         var notice = Assert.Single(ModeChangeNotices(standard));
-        Assert.Contains("インテグレーテッド", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("スタンダード", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("知らせの覚え（2 件）", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("入庫の前の指定（0 件）", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("インテグレーテッド", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("スタンダード", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("知らせの覚え（2 件）", notice.Detail.Japanese, StringComparison.Ordinal);
+        Assert.Contains("入庫の前の指定（0 件）", notice.Detail.Japanese, StringComparison.Ordinal);
         Assert.Equal(NoticeAudience.WithPermission(PermissionName.ViewWorks), notice.Audience);
         Assert.Empty(standard.WorkLedger.Acceptances());
         standard.Dispose();

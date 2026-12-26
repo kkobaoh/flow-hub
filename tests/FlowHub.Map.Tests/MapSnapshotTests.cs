@@ -19,7 +19,11 @@ public class MapSnapshotTests
         new(new PanelId(from), new PanelId(to), distanceMm, new Heading(heading), oneWay);
 
     private static MapValidationErrorCode[] ErrorCodes(MapSnapshotResult result) =>
-        result.Errors.Select(e => e.Code).ToArray();
+        [.. result.Errors.Select(e =>
+        {
+            Assert.DoesNotMatch("[ぁ-んァ-ヶ一-龠「」（）、。]", e.EnglishMessage); // 英語の文に、日本語が混ざらない
+            return e.Code;
+        })];
 
     // ---- 行き止まりのパネルの向き（位置リセット。plan.md AS-5） ----
 

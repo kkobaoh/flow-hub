@@ -23,7 +23,7 @@
 | [docs/update.md](docs/update.md) | 版の更新と DB の作り替えの手順（はじめて入れる、更新する、前の版に戻す、本番に入れたあとのマイグレーションの足し方） |
 | [docs/requirements.md](docs/requirements.md) | 動く環境（OS、PostgreSQL、ブラウザーの対応する版と、確かめたか。測った台数、ディスク、ネットワーク） |
 | [docs/installation.md](docs/installation.md) | 導入の手引き（新しい現場に入れる流れ、最初のマップ、登録の順番、AGV と上位のつなぎ方、始める前の確かめ） |
-| [docs/operation.md](docs/operation.md) | 運用の手引き（起動と停止、決まって行うこと、困ったとき、画面の知らせごとにすること、ログの見方）。**画面の知らせを足す・題を変えるときは、ここも直します** |
+| [docs/operation.md](docs/operation.md) | 運用の手引き（起動と停止、決まって行うこと、困ったとき、画面の知らせごとにすること、ログの見方）。**画面の知らせを足す・題を変えるときは、ここも直します**（知らせと画面の文は、日本語と英語の両方を書く。docs/screens.md「言語」） |
 | [docs/service.md](docs/service.md) | Windows サービスとして動かす手順（現場に置く形を作る、登録する、設定と秘密を書く、時計を合わせる） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
 | [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |

@@ -21,7 +21,7 @@ function record(overrides: Partial<ConsumableRecord> = {}): ConsumableRecord {
     id: 'T-0101',
     variety: '[品種A]',
     processKind: '[加工の種類A]',
-    condition: '新品',
+    condition: 'new',
     location: { kind: 'station', station: 'ST0001' },
     needsCheck: false,
     reservation: null,
@@ -84,7 +84,7 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
     for (const r of [
       record({ location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } }),
       record({ needsCheck: true }),
-      record({ condition: '中古品' }),
+      record({ condition: 'used' }),
       record({ reservation: { transport: 14, assigned: false, purpose: '' } }),
       record({ shipping: true }),
     ]) {
@@ -135,8 +135,17 @@ const dev1: DeviceInside = {
 const dev3: DeviceInside = { ...dev1, id: equipmentId('CC0001'), stockers: [{ name: 'ストッカー（プレートの置き場所 1枚）', layout: 'plate', places: [{ number: 1, plateType: 'PL', items: [], state: 'プレートがある（まだ使う）', tone: 'ok' }] }] };
 
 describe('locationOptions（選べる所在）', () => {
-  it('ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない）', () => {
-    expect(locationOptions(['ST0001'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST0001', 'AA0001 のストッカー1 のスロット2']);
+  it('ステーションと、装置のストッカーの空きスロットと、プレートがある置き場所', () => {
+    expect(locationOptions(['ST0001'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST0001', 'AA0001 のストッカー1 のスロット2', 'CC0001 の置き場所1']);
+  });
+
+  it('プレートがない置き場所と、「確かめてください」の置き場所は選べない', () => {
+    const place = { items: [], state: '', tone: 'ok' } as const;
+    const device: DeviceInside = {
+      ...dev3,
+      stockers: [{ name: 'ストッカー', layout: 'plate', places: [{ ...place, number: 1, plateType: null }, { ...place, number: 2, plateType: 'PL', needsCheck: true }, { ...place, number: 3, plateType: 'PL' }] }],
+    };
+    expect(locationOptions([], [device], null).map(locationLabel)).toEqual(['CC0001 の置き場所3']);
   });
 
   it('直すときは、いまの所在も選べる', () => {
@@ -146,7 +155,7 @@ describe('locationOptions（選べる所在）', () => {
 });
 
 describe('recordProblem（保存できない理由）', () => {
-  const full = { id: 'T-0500', variety: '[品種A]', condition: '新品', location: 'station:ST0001' } as const;
+  const full = { id: 'T-0500', variety: '[品種A]', condition: 'new', location: 'station:ST0001' } as const;
 
   it('登録は、すべて入れるまで保存できず、登録済みの ID は使えない', () => {
     expect(recordProblem({ ...full, id: ' ' }, { mode: 'register', existingIds: [] })).toBe('ID を入れてください。');
@@ -161,11 +170,11 @@ describe('recordProblem（保存できない理由）', () => {
     const r = record({ id: 'T-0500' });
     const draft = draftOfRecord(r);
     expect(recordProblem(draft, { mode: 'edit', original: draft })).toBe('変えたところがありません。');
-    expect(recordProblem({ ...draft, condition: '中古品' }, { mode: 'edit', original: draft })).toBeNull();
+    expect(recordProblem({ ...draft, condition: 'used' }, { mode: 'edit', original: draft })).toBeNull();
   });
 
   it('直すときの下書きは、いまの記録を入れ、記録にない項目は未選択', () => {
-    expect(draftOfRecord(record())).toEqual({ id: 'T-0101', variety: '[品種A]', condition: '新品', location: locationKey({ kind: 'station', station: 'ST0001' }) });
+    expect(draftOfRecord(record())).toEqual({ id: 'T-0101', variety: '[品種A]', condition: 'new', location: locationKey({ kind: 'station', station: 'ST0001' }) });
     expect(draftOfRecord(record({ variety: null, condition: null, location: { kind: 'unknown' } }))).toEqual({ id: 'T-0101', variety: '', condition: null, location: '' });
   });
 });

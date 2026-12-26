@@ -15,8 +15,20 @@ internal sealed class UserAuthentication(IIdentityRepository repository)
         ArgumentNullException.ThrowIfNull(session);
         var account = await repository.FindAccountAsync(session.UserId, token).ConfigureAwait(false);
         return account is not null && !account.User.MustChangePassword && SessionOf(account.User) == session
-            ? new CurrentAccount(session.UserId, account.RoleName, account.Permissions)
+            ? new CurrentAccount(session.UserId, account.RoleName, account.Permissions, account.User.Language)
             : null;
+    }
+
+    public async Task<ChooseLanguageResult> ChooseLanguageAsync(UserSession session, DisplayLanguage language, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        while (true)
+        {
+            var user = await repository.FindUserAsync(session.UserId, token).ConfigureAwait(false);
+            if (user is null || SessionOf(user) != session) return ChooseLanguageResult.Expired;
+            if (user.Language == language || await repository.TryUpdateUserAsync(user with { Language = language }, token).ConfigureAwait(false))
+                return ChooseLanguageResult.Chosen;
+        }
     }
 
     public async Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token) =>
