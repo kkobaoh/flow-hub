@@ -3,7 +3,7 @@ import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ConsumableLocation } from '../../../features/tool/consumables';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
-import type { WorkView } from '../../../features/work/api/worksSnapshot';
+import type { ScreenDesignation, WorkView } from '../../../features/work/api/worksSnapshot';
 import type { Preposition, WorkWatch } from '../../../features/work/api/workWatch';
 import type { ContainerData } from '../../../features/tool/api/containers';
 import type { SnapshotKind } from '../../realtime/snapshotKinds';
@@ -41,10 +41,9 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
       loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
       devices: world.deviceWorkSettings.map((d) => d.device).sort(),
       designationSource: contentsHeldByHost ? 'heldByHost' : world.workDesignationSource,
-      // 見本は、上位とつないでいる現場を持たないので、「上位の代わりに画面で指定できる」（standingIn）は送らない（今までの見本の見た目のまま）
-      screenDesignation: !contentsHeldByHost && world.workDesignationSource === 'screen' ? 'onScreen' : 'byHost',
+      screenDesignation: contentsHeldByHost ? 'byHost' : screenDesignationOf(world),
       contentsHeldByHost,
-      pendingDesignations: [], // 見本は、上位とつないでいる現場を持たないので、ない
+      pendingDesignations: world.pendingDesignations.map((d) => ({ ...d, receivedAt: iso(d.receivedAt) })),
     },
     workWatch: workWatchJson(world.workWatch, version),
     containers: { version, containers: world.containers.map(containerJson) },
@@ -80,6 +79,17 @@ function hostLinkJudgementsOf(world: MockWorld) {
 /** 入庫の指定をするもとに「上位」を選べるか（サーバーと同じく、上位とつながないインテグレーテッドでは選べない）。 */
 export function upstreamDesignationOf(world: MockWorld): 'selectable' | 'noHostLink' {
   return world.hostLink.workMode === 'integrated' && world.hostLink.workHost === 'none' ? 'noHostLink' : 'selectable';
+}
+
+/**
+ * 画面からの入庫の指定の扱い（サーバーの HostScreenDesignationRules と同じ決め方）：もとが「画面」なら画面で、「上位」なら上位が指定する。
+ * 「上位」でも、上位とつないでいないか、通信が切れているあいだは、上位の代わりに画面で指定できる。
+ */
+export function screenDesignationOf(world: MockWorld): ScreenDesignation {
+  if (world.workDesignationSource === 'screen') {
+    return 'onScreen';
+  }
+  return world.hostLink.workHost === 'linked' && world.hostLink.hostConnection === 'connected' ? 'byHost' : 'standingIn';
 }
 
 function workWatchJson(watch: WorkWatch, version: number) {
